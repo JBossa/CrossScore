@@ -10,7 +10,10 @@ import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.aead.AesGcmKeyManager
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.security.GeneralSecurityException
 
 private val Context.secretsDataStore by preferencesDataStore(name = "logros_secrets")
 
@@ -32,19 +35,31 @@ class AndroidSecretStore(context: Context) : SecretStore {
         handle.getPrimitive(RegistryConfiguration.get(), Aead::class.java)
     }
 
-    override suspend fun get(key: String): String? {
-        val stored = appContext.secretsDataStore.data.first()[stringPreferencesKey(key)] ?: return null
-        val cipher = Base64.decode(stored, Base64.NO_WRAP)
-        return aead.decrypt(cipher, key.encodeToByteArray()).decodeToString()
+    override suspend fun get(key: String): String? = withContext(Dispatchers.IO) {
+        val prefKey = stringPreferencesKey(key)
+        val stored = appContext.secretsDataStore.data.first()[prefKey] ?: return@withContext null
+        try {
+            val cipher = Base64.decode(stored, Base64.NO_WRAP)
+            aead.decrypt(cipher, key.encodeToByteArray()).decodeToString()
+        } catch (e: GeneralSecurityException) {
+            // Clave maestra perdida (restauración de copia, reinicio del Keystore): se descarta la entrada.
+            appContext.secretsDataStore.edit { it.remove(prefKey) }
+            null
+        } catch (e: IllegalArgumentException) {
+            appContext.secretsDataStore.edit { it.remove(prefKey) }
+            null
+        }
     }
 
-    override suspend fun put(key: String, value: String) {
+    override suspend fun put(key: String, value: String) = withContext(Dispatchers.IO) {
         val cipher = aead.encrypt(value.encodeToByteArray(), key.encodeToByteArray())
         val encoded = Base64.encodeToString(cipher, Base64.NO_WRAP)
         appContext.secretsDataStore.edit { it[stringPreferencesKey(key)] = encoded }
+        Unit
     }
 
-    override suspend fun remove(key: String) {
+    override suspend fun remove(key: String) = withContext(Dispatchers.IO) {
         appContext.secretsDataStore.edit { it.remove(stringPreferencesKey(key)) }
+        Unit
     }
 }

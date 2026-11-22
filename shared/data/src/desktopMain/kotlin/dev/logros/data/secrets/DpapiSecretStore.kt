@@ -35,8 +35,18 @@ class DpapiSecretStore(
 
     private suspend fun read(): Map<String, String> = withContext(Dispatchers.IO) {
         if (!Files.exists(file)) return@withContext emptyMap()
-        val plain = Crypt32Util.cryptUnprotectData(Files.readAllBytes(file))
-        Json.decodeFromString(serializer, plain.decodeToString())
+        val bytes = Files.readAllBytes(file)
+        if (bytes.isEmpty()) return@withContext emptyMap()
+        try {
+            val plain = Crypt32Util.cryptUnprotectData(bytes)
+            Json.decodeFromString(serializer, plain.decodeToString())
+        } catch (e: Exception) {
+            // Archivo corrupto o de otro usuario/equipo: se aparta y el almacén queda vacío.
+            val aside = file.resolveSibling(file.fileName.toString() + ".corrupt-" + System.currentTimeMillis())
+            runCatching { Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING) }
+            System.err.println("DpapiSecretStore: archivo ilegible movido a ${aside.fileName}")
+            emptyMap()
+        }
     }
 
     private suspend fun write(map: Map<String, String>) = withContext(Dispatchers.IO) {
