@@ -26,17 +26,34 @@ class RetroAchievementsConnector(
         return dto.toAccount(username)
     }
 
+    /**
+     * Une dos fuentes: el progreso de compleción (contadores y premios) y los jugados recientemente,
+     * porque RA omite del primero los juegos sin logros desbloqueados.
+     */
     override suspend fun fetchGames(): List<GameSummary> {
-        val result = mutableListOf<GameSummary>()
+        val byId = LinkedHashMap<Long, GameSummary>()
         var offset = 0
         while (true) {
             val page = api.completionPage(offset)
             if (page.results.isEmpty()) break
-            result += page.results.map { it.toSummary() }
+            page.results.forEach { byId[it.gameId] = it.toSummary() }
             offset += page.results.size
             if (offset >= page.total) break
         }
-        return result
+        offset = 0
+        val seenRecent = HashSet<Long>()
+        while (true) {
+            val page = api.recentlyPlayedPage(offset)
+            // Si RA repitiera una página (offset ignorado), se corta en vez de pedir sin fin.
+            if (page.count { seenRecent.add(it.gameId) } == 0) break
+            for (r in page) {
+                val existing = byId[r.gameId]
+                byId[r.gameId] = if (existing == null) r.toSummary() else existing.withLastPlayed(parseRaDate(r.lastPlayed))
+            }
+            if (page.size < RA_RECENT_PAGE_SIZE) break
+            offset += page.size
+        }
+        return byId.values.toList()
     }
 
     override suspend fun fetchGameDetail(game: GameKey): GameDetail =

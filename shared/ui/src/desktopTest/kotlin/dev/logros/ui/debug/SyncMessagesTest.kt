@@ -21,4 +21,19 @@ class SyncMessagesTest {
         assertEquals(listOf("1 juego omitido"), syncMessages(mapOf(Platform.RETROACHIEVEMENTS to PlatformSyncResult.Ok(0, 1))))
         assertEquals(emptyList(), syncMessages(mapOf(Platform.RETROACHIEVEMENTS to PlatformSyncResult.Ok(2))))
     }
+
+    @Test
+    fun statusAfterSuccessfulSync() {
+        val ok = mapOf(Platform.RETROACHIEVEMENTS to PlatformSyncResult.Ok(0))
+        assertEquals("Sincronizado. Aún no hay juegos en tu cuenta.", syncStatus(ok, gameCount = 0))
+        assertEquals("Sincronizado: 2 juegos", syncStatus(ok, gameCount = 2))
+        assertEquals("Sincronizado: 1 juego", syncStatus(ok, gameCount = 1))
+    }
+
+    @Test
+    fun statusWhenNothingSyncedOrFailed() {
+        assertEquals("No hay cuentas vinculadas para sincronizar.", syncStatus(emptyMap(), gameCount = 0))
+        val failed = mapOf(Platform.RETROACHIEVEMENTS to PlatformSyncResult.Failed(ConnectorError.Unauthorized("x")))
+        assertEquals(null, syncStatus(failed, gameCount = 0))
+    }
 }

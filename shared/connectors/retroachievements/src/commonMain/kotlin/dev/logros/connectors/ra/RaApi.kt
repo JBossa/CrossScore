@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonTransformingSerializer
 internal const val RA_API_BASE = "https://retroachievements.org/API/"
 internal const val RA_MEDIA_BASE = "https://media.retroachievements.org"
 internal const val RA_PAGE_SIZE = 500
+internal const val RA_RECENT_PAGE_SIZE = 50
 internal const val RA_UNAUTHORIZED_MESSAGE = "Usuario o clave de RetroAchievements inválidos"
 
 @Serializable
@@ -52,6 +53,18 @@ internal data class RaCompletionEntryDto(
     @SerialName("MostRecentAwardedDate") val mostRecentAwardedDate: String? = null,
     @SerialName("HighestAwardKind") val highestAwardKind: String? = null,
     @SerialName("HighestAwardDate") val highestAwardDate: String? = null,
+)
+
+/** Entrada de API_GetUserRecentlyPlayedGames: incluye juegos sin logros desbloqueados. */
+@Serializable
+internal data class RaRecentGameDto(
+    @SerialName("GameID") val gameId: Long,
+    @SerialName("Title") val title: String,
+    @SerialName("ImageIcon") val imageIcon: String? = null,
+    @SerialName("ConsoleName") val consoleName: String? = null,
+    @SerialName("LastPlayed") val lastPlayed: String? = null,
+    @SerialName("NumPossibleAchievements") val numPossibleAchievements: Int = 0,
+    @SerialName("NumAchieved") val numAchieved: Int = 0,
 )
 
 @Serializable
@@ -115,6 +128,12 @@ internal class RaApi(
     suspend fun completionPage(offset: Int): RaCompletionPageDto =
         get("API_GetUserCompletionProgress.php") {
             parameter("c", RA_PAGE_SIZE)
+            parameter("o", offset)
+        }
+
+    suspend fun recentlyPlayedPage(offset: Int): List<RaRecentGameDto> =
+        get("API_GetUserRecentlyPlayedGames.php") {
+            parameter("c", RA_RECENT_PAGE_SIZE)
             parameter("o", offset)
         }
 

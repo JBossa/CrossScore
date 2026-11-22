@@ -29,6 +29,7 @@ import dev.logros.data.repo.GameWithProgress
 import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -60,12 +61,22 @@ fun syncMessages(results: Map<Platform, PlatformSyncResult>): List<String> =
         }
     }
 
+/** Confirmación tras sincronizar; `null` si alguna plataforma falló (los errores ya se muestran). */
+fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): String? = when {
+    results.isEmpty() -> "No hay cuentas vinculadas para sincronizar."
+    results.values.any { it is PlatformSyncResult.Failed } -> null
+    gameCount == 0 -> "Sincronizado. Aún no hay juegos en tu cuenta."
+    gameCount == 1 -> "Sincronizado: 1 juego"
+    else -> "Sincronizado: $gameCount juegos"
+}
+
 @Composable
 fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
     val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
     val progress by engine.progress.collectAsState()
     var syncing by remember { mutableStateOf(false) }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var status by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -74,10 +85,12 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
                 enabled = !syncing,
                 onClick = {
                     syncing = true
+                    status = null
                     scope.launch {
                         try {
                             val results = engine.syncAll()
                             errors = syncMessages(results)
+                            status = syncStatus(results, repo.observeGames(null).first().size)
                         } finally {
                             syncing = false
                         }
@@ -90,6 +103,7 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
                 )
             }
         }
+        status?.let { Text(it) }
         errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(games, key = { it.game.key.toString() }) { GameRow(it) }

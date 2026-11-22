@@ -52,6 +52,8 @@ class RetroAchievementsConnectorTest {
                     } else {
                         resource("completion_progress_2.json")
                     }
+                "API_GetUserRecentlyPlayedGames.php" ->
+                    if (offset == null || offset == "0") resource("recently_played.json") else "[]"
                 "API_GetGameInfoAndUserProgress.php" -> resource("game_progress.json")
                 else -> error("ruta inesperada $path")
             }
@@ -100,11 +102,11 @@ class RetroAchievementsConnectorTest {
     fun paginatesCompletionProgress() = runTest {
         val requests = mutableListOf<String>()
         val games = fixtureConnector(requests).fetchGames()
-        assertEquals(3, games.size)
-        assertEquals(listOf("1", "2", "3"), games.map { it.game.key.externalId })
-        assertEquals(2, requests.size)
-        assertTrue(requests.all { "c=500" in it })
-        assertTrue("o=2" in requests[1])
+        assertEquals(listOf("1", "2", "3"), games.take(3).map { it.game.key.externalId })
+        val completion = requests.filter { "API_GetUserCompletionProgress.php" in it }
+        assertEquals(2, completion.size)
+        assertTrue(completion.all { "c=500" in it })
+        assertTrue("o=2" in completion[1])
         val sonic = games[0]
         assertEquals(12, sonic.earned)
         assertEquals(12, sonic.total)
@@ -115,6 +117,74 @@ class RetroAchievementsConnectorTest {
         assertNull(games[2].raAward)
         assertNull(games[2].lastActivityAt)
         assertEquals(0, games[2].total)
+    }
+
+    @Test
+    fun includesPlayedGamesWithZeroUnlocks() = runTest {
+        // RA omite de API_GetUserCompletionProgress los juegos sin logros desbloqueados;
+        // API_GetUserRecentlyPlayedGames sí los trae (caso real: cuenta con 0 logros).
+        val games = fixtureConnector().fetchGames()
+        assertEquals(4, games.size)
+        val nfs = games.single { it.game.key.externalId == "7788" }
+        assertEquals("Need for Speed: Most Wanted - Black Edition", nfs.game.title)
+        assertEquals("PlayStation 2", nfs.game.subPlatform)
+        assertEquals("https://media.retroachievements.org/Images/115876.png", nfs.game.iconUrl)
+        assertEquals(0, nfs.earned)
+        assertEquals(131, nfs.total)
+        assertEquals(Instant.parse("2025-05-27T18:35:11Z"), nfs.lastActivityAt)
+        assertEquals(nfs.lastActivityAt, nfs.game.lastPlayedAt)
+        assertNull(nfs.raAward)
+    }
+
+    @Test
+    fun lastPlayedRaisesActivityOfGamesWithProgress() = runTest {
+        val mario = fixtureConnector().fetchGames().single { it.game.key.externalId == "2" }
+        // Último logro 2023-06-01 09:00, pero jugado por última vez 2023-06-02 20:00.
+        assertEquals(Instant.parse("2023-06-02T20:00:00Z"), mario.lastActivityAt)
+        assertEquals(mario.lastActivityAt, mario.game.lastPlayedAt)
+        assertEquals(10, mario.earned)
+        assertEquals(50, mario.total)
+        assertEquals(RaAwardKind.BEATEN_HARDCORE, mario.raAward?.kind)
+    }
+
+    @Test
+    fun paginatesRecentlyPlayed() = runTest {
+        val requests = mutableListOf<String>()
+        val fullPage = (1..50).joinToString(",", "[", "]") {
+            """{"GameID":${1000 + it},"Title":"G$it","ConsoleName":"NES","LastPlayed":"2024-01-01 00:00:00","NumPossibleAchievements":5,"NumAchieved":0}"""
+        }
+        val c = connector(requests = requests) { path, offset ->
+            when (path) {
+                "API_GetUserCompletionProgress.php" -> """{"Count":0,"Total":0,"Results":[]}"""
+                "API_GetUserRecentlyPlayedGames.php" -> when (offset) {
+                    null, "0" -> fullPage
+                    "50" -> """[{"GameID":2000,"Title":"Último","LastPlayed":"2020-01-01 00:00:00"}]"""
+                    else -> "[]"
+                }
+                else -> error("ruta inesperada $path")
+            }
+        }
+        val games = c.fetchGames()
+        assertEquals(51, games.size)
+        val recent = requests.filter { "API_GetUserRecentlyPlayedGames.php" in it }
+        assertEquals(2, recent.size)
+        assertTrue(recent.all { "c=50" in it })
+        assertTrue("o=50" in recent[1])
+    }
+
+    @Test
+    fun recentlyPlayedStopsWhenPagesRepeat() = runTest {
+        val requests = mutableListOf<String>()
+        val fullPage = (1..50).joinToString(",", "[", "]") { """{"GameID":$it,"Title":"G$it"}""" }
+        val c = connector(requests = requests) { path, _ ->
+            when (path) {
+                "API_GetUserCompletionProgress.php" -> """{"Count":0,"Total":0,"Results":[]}"""
+                "API_GetUserRecentlyPlayedGames.php" -> fullPage
+                else -> error("ruta inesperada $path")
+            }
+        }
+        assertEquals(50, c.fetchGames().size)
+        assertEquals(2, requests.count { "API_GetUserRecentlyPlayedGames.php" in it })
     }
 
     @Test

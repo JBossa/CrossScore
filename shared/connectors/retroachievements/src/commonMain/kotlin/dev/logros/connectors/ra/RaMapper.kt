@@ -72,6 +72,31 @@ internal fun RaCompletionEntryDto.toSummary(): GameSummary {
     )
 }
 
+internal fun RaRecentGameDto.toSummary(): GameSummary {
+    val played = parseRaDate(lastPlayed)
+    return GameSummary(
+        game = Game(
+            key = GameKey(Platform.RETROACHIEVEMENTS, gameId.toString()),
+            title = title,
+            coverUrl = null,
+            iconUrl = raMediaUrl(imageIcon),
+            subPlatform = consoleName,
+            lastPlayedAt = played,
+            playtimeMinutes = null,
+        ),
+        earned = numAchieved,
+        total = numPossibleAchievements,
+        lastActivityAt = played,
+        raAward = null,
+    )
+}
+
+/** La actividad es lo más reciente entre el último logro y la última vez que se jugó. */
+internal fun GameSummary.withLastPlayed(played: Instant?): GameSummary {
+    val latest = listOfNotNull(lastActivityAt, played).maxOrNull() ?: return this
+    return copy(lastActivityAt = latest, game = game.copy(lastPlayedAt = latest))
+}
+
 internal fun RaGameProgressDto.toDetail(key: GameKey): GameDetail {
     val game = Game(
         key = key,
