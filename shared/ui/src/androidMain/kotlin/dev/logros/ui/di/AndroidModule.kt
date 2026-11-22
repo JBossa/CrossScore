@@ -5,11 +5,11 @@ import dev.logros.data.db.DriverFactory
 import dev.logros.data.secrets.AndroidSecretStore
 import dev.logros.data.secrets.SecretStore
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.android.Android
 import org.koin.dsl.module
 
 fun androidModule(context: Context) = module {
     single { DriverFactory(context.applicationContext) }
     single<SecretStore> { AndroidSecretStore(context.applicationContext) }
-    single { HttpClient(OkHttp) }
+    single { HttpClient(Android) }
 }

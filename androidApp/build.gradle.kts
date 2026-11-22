@@ -31,10 +31,3 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.koin.android)
 }
-
-// Ktor 3.6.1 (ktor-client-okhttp) arrastra OkHttp 5.5.x, que exige compileSdk 37; con compileSdk 36 (AGP 8.13.2, R6) se fija 5.3.2.
-configurations.all {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "com.squareup.okhttp3") useVersion(libs.versions.okhttp.get())
-    }
-}

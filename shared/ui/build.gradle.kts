@@ -23,7 +23,8 @@ kotlin {
             implementation(libs.compose.material3)
         }
         androidMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
+            // Motor HttpURLConnection de Android (R9): sin OkHttp, que en Ktor 3.6 exige compileSdk 37.
+            implementation(libs.ktor.client.android)
         }
         val desktopMain by getting {
             dependencies {
