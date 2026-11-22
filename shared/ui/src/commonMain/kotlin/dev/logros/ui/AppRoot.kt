@@ -39,8 +39,13 @@ fun AppRoot() {
 
     val appScope = remember { koin.get<AppScope>() }
     val linker = remember {
-        // Tras vincular se lanza la primera sincronización en AppScope y se vuelve a cuentas.
-        AccountLinker(secrets, repo, onLinkedHandler(appScope, { engine.syncAll() }) { screen = Screen.ACCOUNTS })
+        // Vincular y desvincular detienen la sincronización en curso (runExclusive). Tras vincular se lanza
+        // la primera sincronización en AppScope y se vuelve a cuentas.
+        AccountLinker(
+            secrets, repo,
+            runExclusive = { block -> engine.runExclusive(block) },
+            onLinked = onLinkedHandler(appScope, { engine.syncAll() }) { screen = Screen.ACCOUNTS },
+        )
     }
     val raViewModel = remember { RaLinkViewModel(raConnectorFactory(koin.get<HttpClient>()), linker) }
     val steamViewModel = remember {

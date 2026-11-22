@@ -46,7 +46,7 @@ class RaLinkViewModelTest {
         calls: MutableList<Pair<String, String>> = mutableListOf(),
         onLinked: suspend () -> Unit = {},
         profile: () -> Account = { account() },
-    ) = RaLinkViewModel({ u, k -> calls += u to k; FakeConnector(profile) }, AccountLinker(secrets, newRepo(), onLinked))
+    ) = RaLinkViewModel({ u, k -> calls += u to k; FakeConnector(profile) }, AccountLinker(secrets, newRepo(), { it() }, onLinked))
 
     @Test
     fun linkSavesSecretsOnlyWhenProfileFetchSucceeds() = runTest {

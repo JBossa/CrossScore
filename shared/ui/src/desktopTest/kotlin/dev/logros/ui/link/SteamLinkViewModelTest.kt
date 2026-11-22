@@ -41,7 +41,7 @@ class SteamLinkViewModelTest {
         return SteamLinkViewModel(
             resolve = { key, input -> resolveCalls += key to input; resolve() },
             connectorFactory = { _, _ -> FakeSteamConnector(games) },
-            linker = AccountLinker(secrets, SqlAchievementRepository(LogrosDatabase(driver)), onLinked),
+            linker = AccountLinker(secrets, SqlAchievementRepository(LogrosDatabase(driver)), { it() }, onLinked),
         )
     }
 
