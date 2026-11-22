@@ -69,4 +69,11 @@ class ApiHttpTest {
         assertEquals(Sample(3), Json.decodeOrUnexpected<Sample>("Servicio", "{\"a\":3}"))
         assertNull(null)
     }
+
+    @Test
+    fun apiResponseToStringHidesBodyAndLocation() {
+        val r = ApiResponse(200, "token-SECRETO", null, "app://redirect?code=SECRETO")
+        assertFalse(r.toString().contains("SECRETO"))
+        assertEquals("ApiResponse(status=200, body=<13 chars>, location=present, retryAfterSeconds=null)", r.toString())
+    }
 }

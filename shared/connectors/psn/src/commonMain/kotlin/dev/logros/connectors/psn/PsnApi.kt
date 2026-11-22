@@ -1,13 +1,16 @@
 package dev.logros.connectors.psn
 
+import dev.logros.connectors.common.ApiResponse
 import dev.logros.connectors.common.apiGet
 import dev.logros.connectors.common.decodeOrUnexpected
 import dev.logros.core.connector.ConnectorError
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -23,6 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.time.Clock
 
+const val PSN_SESSION_SAVE_MESSAGE = "No se pudo guardar la sesión de PlayStation. Vuelve a vincular PSN."
 const val PSN_PRIVATE_MESSAGE = "PlayStation no permite ver tus trofeos. Revisa la privacidad de tu cuenta."
 
 private const val PSN_TROPHY_LANGUAGE = "es-419"
@@ -149,8 +153,15 @@ internal class PsnApi(
         return all
     }
 
-    suspend fun trophyGroups(id: String, service: String): PsnGroupsDto =
-        decode(get("$PSN_API_BASE/trophy/v1/npCommunicationIds/$id/trophyGroups?npServiceName=$service", trophy = true))
+    /** Grupos del título; null si PSN responde 404 (título sin grupos). Cualquier otro fallo se propaga. */
+    suspend fun trophyGroups(id: String, service: String): PsnGroupsDto? {
+        val response = request("$PSN_API_BASE/trophy/v1/npCommunicationIds/$id/trophyGroups?npServiceName=$service", trophy = true)
+        return when (response.status) {
+            in 200..299 -> decode(response.body)
+            404 -> null
+            else -> throw ConnectorError.Unexpected("PSN respondió HTTP ${response.status}")
+        }
+    }
 
     suspend fun titleTrophies(id: String, service: String): List<PsnTrophyDto> =
         trophyPages("$PSN_API_BASE/trophy/v1/npCommunicationIds/$id/trophyGroups/all/trophies?npServiceName=$service")
@@ -180,6 +191,13 @@ internal class PsnApi(
     private suspend inline fun <reified T> decode(body: String): T = json.decodeOrUnexpected<T>(PSN_SERVICE, body)
 
     private suspend fun get(url: String, trophy: Boolean): String {
+        val response = request(url, trophy)
+        if (response.status in 200..299) return response.body
+        throw ConnectorError.Unexpected("PSN respondió HTTP ${response.status}")
+    }
+
+    /** Devuelve la respuesta (2xx u otro estado salvo 401/403, que se resuelven aquí). */
+    private suspend fun request(url: String, trophy: Boolean): ApiResponse {
         var access = freshAccessToken()
         var retried = false
         while (true) {
@@ -188,14 +206,13 @@ internal class PsnApi(
                 if (trophy) header(HttpHeaders.AcceptLanguage, PSN_TROPHY_LANGUAGE)
             }
             when (response.status) {
-                in 200..299 -> return response.body
                 401 -> {
                     if (retried) throw ConnectorError.Unauthorized(PSN_SESSION_EXPIRED_MESSAGE)
                     retried = true
                     access = forceRefresh()
                 }
                 403 -> throw ConnectorError.Unauthorized(PSN_PRIVATE_MESSAGE)
-                else -> throw ConnectorError.Unexpected("PSN respondió HTTP ${response.status}")
+                else -> return response
             }
         }
     }
@@ -211,9 +228,14 @@ internal class PsnApi(
     private suspend fun forceRefresh(): String = refreshLock.withLock { renew(loadOrExpired()) }
 
     /** Renueva y guarda el refresh token nuevo ANTES de devolver el access token para usarlo. */
-    private suspend fun renew(tokens: PsnTokens): String {
+    private suspend fun renew(tokens: PsnTokens): String = withContext(NonCancellable) {
         val fresh = auth.refresh(tokens.refreshToken)
-        store.save(fresh)
-        return fresh.accessToken
+        try {
+            store.save(fresh)
+        } catch (e: Exception) {
+            // Sin mensaje original (podría arrastrar datos); el refresh token rotado se perdió: hay que re-vincular.
+            throw ConnectorError.Unauthorized(PSN_SESSION_SAVE_MESSAGE)
+        }
+        fresh.accessToken
     }
 }

@@ -66,20 +66,9 @@ class PsnConnector(
     override suspend fun fetchGameDetail(game: GameKey): GameDetail {
         val info = known[game.externalId] ?: throw ConnectorError.Unexpected("PSN: juego sin datos de servicio")
         val id = game.externalId
-        // Solo un fallo inesperado (o una lista vacía) cae a un único grupo base; el resto se propaga.
-        val groups = try {
-            api.trophyGroups(id, info.service).trophyGroups
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ConnectorError.Unauthorized) {
-            throw e
-        } catch (e: ConnectorError.RateLimited) {
-            throw e
-        } catch (e: ConnectorError.Network) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
-        }
+        // Solo una respuesta exitosa sin grupos (o un 404) cae a un único grupo base; todo fallo se propaga
+        // y el motor reintenta el juego en la próxima sincronización.
+        val groups = api.trophyGroups(id, info.service)?.trophyGroups.orEmpty()
         val definitions = api.titleTrophies(id, info.service)
         val earned = api.earnedTrophies(id, info.service)
         return buildPsnDetail(game, info.title, groups, definitions, earned)

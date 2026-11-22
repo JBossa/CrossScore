@@ -201,4 +201,37 @@ class PsnProfileTest {
         assertEquals("3", a.nativeStats["levelProgress"])
         assertEquals("0", a.nativeStats["platinum"])
     }
+
+    @Test
+    fun failedTokenSaveDuringProfileIsUnauthorizedNotSwallowed() = runTest {
+        val store = object : PsnTokenStore {
+            override suspend fun load(): PsnTokens = PsnTokens("OLD-ACCESS", 1_030_000, "OLD-REFRESH", 99_000_000)
+            override suspend fun save(tokens: PsnTokens) = throw IllegalStateException("fallo REFRESH-TOKEN-1")
+        }
+        val engine = MockEngine { req ->
+            val (s, b) = ok(req)
+            respond(b, s, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val c = PsnConnector(HttpClient(engine), store, clock)
+        val e = assertFailsWith<ConnectorError.Unauthorized> { c.fetchProfile() }
+        assertEquals(PSN_SESSION_SAVE_MESSAGE, e.message)
+        assertFalse(e.toString().contains("TOKEN"))
+    }
+
+    @Test
+    fun invalidGrantOnRefreshIsSessionExpired() = runTest {
+        val expiring = PsnTokens("OLD-ACCESS", 1_030_000, "OLD-REFRESH", 99_000_000)
+        val c = connector(Store(expiring, mutableListOf())) { req ->
+            if (req.url.encodedPath.endsWith("/token")) HttpStatusCode.BadRequest to """{"error":"invalid_grant"}""" else ok(req)
+        }
+        assertEquals(PSN_SESSION_EXPIRED_MESSAGE, assertFailsWith<ConnectorError.Unauthorized> { c.fetchProfile() }.message)
+
+        val c2 = connector(Store(validTokens, mutableListOf())) { req ->
+            when {
+                req.url.encodedPath.endsWith("/token") -> HttpStatusCode.BadRequest to """{"error":"invalid_grant"}"""
+                else -> HttpStatusCode.Unauthorized to ""
+            }
+        }
+        assertEquals(PSN_SESSION_EXPIRED_MESSAGE, assertFailsWith<ConnectorError.Unauthorized> { c2.fetchProfile() }.message)
+    }
 }

@@ -23,7 +23,11 @@ data class ApiResponse(
     val retryAfterSeconds: Long?,
     /** Solo el encabezado Location (para flujos de redirección); ningún otro encabezado se expone. */
     val location: String? = null,
-)
+) {
+    /** El cuerpo y Location pueden llevar tokens o códigos de autorización: no se imprimen. */
+    override fun toString(): String =
+        "ApiResponse(status=$status, body=<${body.length} chars>, location=${if (location != null) "present" else "absent"}, retryAfterSeconds=$retryAfterSeconds)"
+}
 
 /**
  * Hace la petición y traduce los fallos de transporte: IOException o timeout → Network;

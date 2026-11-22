@@ -5,7 +5,6 @@ import dev.logros.connectors.common.apiPostForm
 import dev.logros.connectors.common.decodeOrUnexpected
 import dev.logros.core.connector.ConnectorError
 import io.ktor.client.HttpClient
-
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
@@ -62,7 +61,9 @@ private data class TokenResponse(
     @SerialName("expires_in") val expiresIn: Long,
     @SerialName("refresh_token") val refreshToken: String,
     @SerialName("refresh_token_expires_in") val refreshExpiresIn: Long,
-)
+) {
+    override fun toString(): String = "TokenResponse(***)"
+}
 
 /** URL `authorize` de Sony; la usan `codeFromNpsso` (con cookie) y el WebView de Android (sin cookie). */
 fun psnAuthorizeUrl(): String =
@@ -70,7 +71,7 @@ fun psnAuthorizeUrl(): String =
         "&redirect_uri=${PSN_REDIRECT_URI.encodeURLParameter()}&response_type=code&scope=${PSN_SCOPE.encodeURLParameter()}"
 
 class PsnAuth(private val http: HttpClient, private val clock: Clock = Clock.System) {
-    private val noRedirects = http.config { followRedirects = false }
+    private val noRedirects by lazy { http.config { followRedirects = false } }
 
     suspend fun codeFromNpsso(npsso: String): String {
         val response = noRedirects.apiGet(
@@ -120,6 +121,4 @@ class PsnAuth(private val http: HttpClient, private val clock: Clock = Clock.Sys
             refreshExpiresAt = now + t.refreshExpiresIn * 1000,
         )
     }
-
-    private fun enc(s: String): String = s.encodeURLParameter()
 }

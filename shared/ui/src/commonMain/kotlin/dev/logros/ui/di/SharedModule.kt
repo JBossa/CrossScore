@@ -12,7 +12,6 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SqlAchievementRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlin.coroutines.cancellation.CancellationException
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
@@ -41,16 +40,9 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
     val steamId = secret(SecretKeys.STEAM_ID)
     val steamKey = secret(SecretKeys.STEAM_API_KEY)
     if (steamId != null && steamKey != null) result += SteamConnector(http, steamId, steamKey)
-    // PSN solo si los tokens guardados se pueden leer (un JSON ilegible equivale a no vinculada).
-    val psnStore = SecretStorePsnTokens(secrets)
-    val psnTokens = try {
-        psnStore.load()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
-    if (psnTokens != null) result += PsnConnector(http, psnStore)
+    // PSN siempre que haya un secreto de tokens no vacío, aunque sea ilegible: PsnApi lanza
+    // Unauthorized(sesión vencida) y la interfaz pide volver a vincular.
+    if (secret(SecretKeys.PSN_TOKENS) != null) result += PsnConnector(http, SecretStorePsnTokens(secrets))
     return result
 }
 

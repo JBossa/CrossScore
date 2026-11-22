@@ -1,5 +1,7 @@
 package dev.logros.ui.di
 
+import dev.logros.connectors.psn.PSN_SESSION_EXPIRED_MESSAGE
+import dev.logros.core.connector.ConnectorError
 import dev.logros.core.model.Platform
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.secrets.SecretKeys
@@ -7,6 +9,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class ConnectorsFromSecretsTest {
     private suspend fun InMemorySecretStore.withRa() {
@@ -47,7 +50,15 @@ class ConnectorsFromSecretsTest {
                 connectorsFromSecrets(ok, http).map { it.platform }.toSet(),
             )
             val bad = InMemorySecretStore().also { it.withRa(); it.put(SecretKeys.PSN_TOKENS, "{no json") }
-            assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(bad, http).map { it.platform })
+            val connectors = connectorsFromSecrets(bad, http)
+            assertEquals(setOf(Platform.RETROACHIEVEMENTS, Platform.PSN), connectors.map { it.platform }.toSet())
+            val e = assertFailsWith<ConnectorError.Unauthorized> {
+                connectors.first { it.platform == Platform.PSN }.fetchProfile()
+            }
+            assertEquals(PSN_SESSION_EXPIRED_MESSAGE, e.message)
+
+            val blank = InMemorySecretStore().also { it.withRa(); it.put(SecretKeys.PSN_TOKENS, "  ") }
+            assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(blank, http).map { it.platform })
         }
     }
 }

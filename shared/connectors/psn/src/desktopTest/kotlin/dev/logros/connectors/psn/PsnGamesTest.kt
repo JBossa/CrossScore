@@ -161,12 +161,12 @@ class PsnGamesTest {
     }
 
     @Test
-    fun groupsFailureFallsBackToSingleBaseGroup() = runTest {
-        val c = connector { req ->
-            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.InternalServerError to "" else defaultHandler(req)
+    fun emptyOrMissingGroupsFallBackToSingleBaseGroup() = runTest {
+        val empty = connector { req ->
+            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.OK to """{"trophyGroups":[]}""" else defaultHandler(req)
         }
-        c.fetchGames()
-        val d = c.fetchGameDetail(astro)
+        empty.fetchGames()
+        val d = empty.fetchGameDetail(astro)
         assertEquals(1, d.groups.size)
         assertEquals(BASE_GROUP_ID, d.groups[0].groupId)
         assertTrue(d.groups[0].isBase)
@@ -174,11 +174,51 @@ class PsnGamesTest {
         assertTrue(d.achievements.all { it.groupId == BASE_GROUP_ID })
         assertEquals(3, d.unlocks.size)
 
-        val empty = connector { req ->
-            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.OK to """{"trophyGroups":[]}""" else defaultHandler(req)
+        val notFound = connector { req ->
+            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.NotFound to "" else defaultHandler(req)
         }
-        empty.fetchGames()
-        assertEquals(1, empty.fetchGameDetail(astro).groups.size)
+        notFound.fetchGames()
+        assertEquals(1, notFound.fetchGameDetail(astro).groups.size)
+    }
+
+    @Test
+    fun groupsServerErrorOrBadBodyIsUnexpectedNotFlattened() = runTest {
+        val c = connector { req ->
+            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.InternalServerError to "" else defaultHandler(req)
+        }
+        c.fetchGames()
+        assertFailsWith<ConnectorError.Unexpected> { c.fetchGameDetail(astro) }
+        val bad = connector { req ->
+            if (req.url.encodedPath.endsWith("/trophyGroups")) HttpStatusCode.OK to "no es json" else defaultHandler(req)
+        }
+        bad.fetchGames()
+        assertFailsWith<ConnectorError.Unexpected> { bad.fetchGameDetail(astro) }
+    }
+
+    @Test
+    fun failedTokenSaveDuringDetailIsUnauthorized() = runTest {
+        val store = object : PsnTokenStore {
+            var current = tokens
+            var failSave = false
+            override suspend fun load(): PsnTokens = current
+            override suspend fun save(tokens: PsnTokens) {
+                if (failSave) throw IllegalStateException("disco lleno REFRESH-TOKEN-1")
+                current = tokens
+            }
+        }
+        val engine = MockEngine { req ->
+            val (s, b) = if (req.url.encodedPath.endsWith("/token")) HttpStatusCode.OK to fixture("tokens.json") else defaultHandler(req)
+            respond(b, s, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val c = PsnConnector(HttpClient(engine), store, clock)
+        c.fetchGames()
+        store.current = PsnTokens("OLD-ACCESS", 1_030_000, "OLD-REFRESH", 99_000_000)
+        store.failSave = true
+        val e = assertFailsWith<ConnectorError.Unauthorized> { c.fetchGameDetail(astro) }
+        assertEquals(PSN_SESSION_SAVE_MESSAGE, e.message)
+        listOf("OLD-ACCESS", "OLD-REFRESH", "ACCESS-TOKEN-1", "REFRESH-TOKEN-1").forEach {
+            assertFalse(e.toString().contains(it))
+        }
     }
 
     @Test
