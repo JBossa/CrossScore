@@ -12,6 +12,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Permite a Gradle descargar el JDK 21 del daemon (gradle/gradle-daemon-jvm.properties) y de los toolchains.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositories {
         google {
