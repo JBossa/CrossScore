@@ -15,11 +15,20 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class SqlAchievementRepositoryTest {
+    private lateinit var driver: JdbcSqliteDriver
+
     private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         LogrosDatabase.Schema.create(driver)
         return SqlAchievementRepository(LogrosDatabase(driver))
     }
+
+    /** Filas de [table] de la plataforma (todas las tablas hijas guardan la plataforma en `platform`). */
+    private fun rows(table: String, p: Platform): Long =
+        driver.executeQuery(
+            null, "SELECT COUNT(*) FROM $table WHERE platform = '${p.name}'",
+            { c -> app.cash.sqldelight.db.QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
+        ).value ?: 0L
 
     private fun key(id: String, p: Platform = Platform.RETROACHIEVEMENTS) = GameKey(p, id)
     private fun game(id: String, p: Platform = Platform.RETROACHIEVEMENTS) =
@@ -275,6 +284,15 @@ class SqlAchievementRepositoryTest {
     }
 
     @Test
+    fun nullSummaryCountsKeepKnownSummaryCounts() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummaries(listOf(GameSummaryRow(game("1"), null, t1, Progress(2, 3))))
+        repo.saveGameSummaries(listOf(GameSummaryRow(game("1"), null, t2, null)))
+        // Sin detalle, base muestra los contadores del resumen.
+        assertEquals(Progress(2, 3), repo.observeGames(null).first().single().base)
+    }
+
+    @Test
     fun syncErrorsRoundTrip() = runTest {
         val repo = newRepo()
         val err = SyncError(SyncErrorKind.UNAUTHORIZED, "clave invalida", t1)
@@ -310,7 +328,13 @@ class SqlAchievementRepositoryTest {
             repo.setSyncState(p, t1)
             repo.setSyncError(p, SyncError(SyncErrorKind.NETWORK, null, t1))
         }
+        val tables = listOf("account", "game", "achievement_group", "achievement", "unlock", "ra_award", "sync_state", "sync_error")
+        tables.forEach { assertEquals(1L, rows(it, Platform.STEAM), "antes: $it STEAM") }
         repo.clearPlatform(Platform.STEAM)
+        tables.forEach {
+            assertEquals(0L, rows(it, Platform.STEAM), "despues: $it STEAM")
+            assertEquals(1L, rows(it, Platform.RETROACHIEVEMENTS), "despues: $it RA")
+        }
         assertTrue(repo.observeGames(Platform.STEAM).first().isEmpty())
         assertNull(repo.accountOf(Platform.STEAM))
         assertNull(repo.syncState(Platform.STEAM))
