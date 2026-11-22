@@ -300,6 +300,8 @@ internal class XboxApi(
     private suspend fun persist(t: XboxTokens) {
         try {
             store.save(t)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Sin mensaje original (podría arrastrar datos); el refresh token rotado se perdió: hay que re-vincular.
             throw ConnectorError.Unauthorized(XBOX_SESSION_SAVE_MESSAGE)

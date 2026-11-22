@@ -241,6 +241,21 @@ class XboxProfileTest {
     }
 
     @Test
+    fun cancellationWhileSavingIsNotTurnedIntoUnauthorized() = runTest {
+        val store = object : XboxTokenStore {
+            override suspend fun load(): XboxTokens? = valid.copy(xstsExpiresAt = 1_030_000)
+            override suspend fun save(tokens: XboxTokens) = throw kotlin.coroutines.cancellation.CancellationException("cancelado")
+        }
+        val engine = MockEngine { req ->
+            val (status, body) = ok(req)
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        assertFailsWith<kotlin.coroutines.cancellation.CancellationException> {
+            XboxConnector(HttpClient(engine), store, clock).fetchProfile()
+        }
+    }
+
+    @Test
     fun forbiddenIsPrivate() = runTest {
         val c = connector(Store(valid, mutableListOf())) { HttpStatusCode.Forbidden to """{"code":1,"description":"x"}""" }
         val e = assertFailsWith<ConnectorError.Unauthorized> { c.fetchProfile() }
