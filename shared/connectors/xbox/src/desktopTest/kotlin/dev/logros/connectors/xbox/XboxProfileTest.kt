@@ -172,6 +172,39 @@ class XboxProfileTest {
     }
 
     @Test
+    fun rejectedUserTokenRefreshesAccessOnceAndRedoesChain() = runTest {
+        // El access token aun es valido por reloj pero Microsoft ya no lo acepta (400 en el user token).
+        val log = mutableListOf<String>()
+        val store = Store(valid.copy(xstsExpiresAt = 1_030_000), log)
+        var userCalls = 0
+        val c = connector(store) { req ->
+            if (req.url.host == "user.auth.xboxlive.com" && userCalls++ == 0) HttpStatusCode.BadRequest to "" else ok(req)
+        }
+        assertEquals("Jugador", c.fetchProfile().username)
+        assertEquals(listOf("user", "refresh", "save", "user", "xsts", "save", goodApi), log)
+        assertEquals("ACCESS-SECRETO", store.tokens?.accessToken)
+        assertEquals("XSTS-SECRETO", store.tokens?.xsts)
+    }
+
+    @Test
+    fun userTokenRejectedAgainAfterRefreshIsSessionExpired() = runTest {
+        for (status in listOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)) {
+            val log = mutableListOf<String>()
+            val store = Store(valid.copy(xstsExpiresAt = 1_030_000), log)
+            val c = connector(store) { req -> if (req.url.host == "user.auth.xboxlive.com") status to "" else ok(req) }
+            val e = assertFailsWith<ConnectorError.Unauthorized> { c.fetchProfile() }
+            assertEquals(XBOX_SESSION_EXPIRED_MESSAGE, e.message)
+            assertEquals(listOf("user", "refresh", "save", "user"), log, status.toString())
+        }
+        // Si el access token ya se renovo en esta misma renovacion, no se renueva otra vez.
+        val log = mutableListOf<String>()
+        val store = Store(valid.copy(accessExpiresAt = 1_030_000, xstsExpiresAt = 1_030_000), log)
+        val c = connector(store) { req -> if (req.url.host == "user.auth.xboxlive.com") HttpStatusCode.BadRequest to "" else ok(req) }
+        assertFailsWith<ConnectorError.Unauthorized> { c.fetchProfile() }
+        assertEquals(listOf("refresh", "save", "user"), log)
+    }
+
+    @Test
     fun revokedRefreshIsSessionExpired() = runTest {
         val store = Store(valid.copy(accessExpiresAt = 1_030_000, xstsExpiresAt = 1_030_000), mutableListOf())
         val c = connector(store) { req ->

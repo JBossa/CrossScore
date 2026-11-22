@@ -147,7 +147,14 @@ class XboxAuth(
         return tokensFrom(r, previousRefresh = t.refreshToken, base = t)
     }
 
-    suspend fun authorizeXsts(t: XboxTokens): XboxTokens {
+    suspend fun authorizeXsts(t: XboxTokens): XboxTokens =
+        authorizeXstsOrNull(t) ?: throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
+
+    /**
+     * Como [authorizeXsts], pero devuelve null si el user token rechaza el access token (400/401/403):
+     * quien llama puede renovar el access token y reintentar una vez.
+     */
+    internal suspend fun authorizeXstsOrNull(t: XboxTokens): XboxTokens? {
         val userBody = buildJsonObject {
             put("RelyingParty", "http://auth.xboxlive.com")
             put("TokenType", "JWT")
@@ -161,7 +168,7 @@ class XboxAuth(
             header("x-xbl-contract-version", "1")
             header(HttpHeaders.Accept, "application/json")
         }
-        if (ur.status == 400 || ur.status == 401 || ur.status == 403) throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
+        if (ur.status == 400 || ur.status == 401 || ur.status == 403) return null
         if (ur.status !in 200..299) throw ConnectorError.Unexpected("Respuesta inesperada de $XBOX_SERVICE (HTTP ${ur.status})")
         val userObj = parseObject(ur.body)
         val userToken = userObj.string("Token") ?: throw ConnectorError.Unexpected("Respuesta inesperada de $XBOX_SERVICE")

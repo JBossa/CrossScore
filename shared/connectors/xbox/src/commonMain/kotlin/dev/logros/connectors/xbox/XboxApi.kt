@@ -273,14 +273,26 @@ internal class XboxApi(
         return Credentials(uhs, xsts, t.xuid)
     }
 
-    /** Renueva el access token si hace falta y luego la cadena Xbox; guarda cada paso ANTES de usarlo. */
+    /**
+     * Renueva el access token si hace falta y luego la cadena Xbox; guarda cada paso ANTES de usarlo.
+     * Si el user token rechaza un access token aun vigente por reloj (revocado o caducado antes de
+     * tiempo), renueva el access token una vez y repite la cadena antes de dar la sesion por vencida.
+     */
     private suspend fun renew(tokens: XboxTokens): XboxTokens = withContext(NonCancellable) {
         var t = tokens
+        var refreshed = false
         if (expiresSoon(t.accessExpiresAt)) {
             t = auth.refreshAccess(t)
             persist(t)
+            refreshed = true
         }
-        t = auth.authorizeXsts(t)
+        var chained = auth.authorizeXstsOrNull(t)
+        if (chained == null && !refreshed) {
+            t = auth.refreshAccess(t)
+            persist(t)
+            chained = auth.authorizeXstsOrNull(t)
+        }
+        t = chained ?: throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
         persist(t)
         t
     }
