@@ -20,6 +20,9 @@ class AccountLinker(
     suspend fun complete(account: Account, newSecrets: Map<String, String>): LinkResult {
         try {
             newSecrets.forEach { (key, value) -> secrets.put(key, value) }
+            // Si el borrado falla, no dejar secretos nuevos sobre los datos de la cuenta anterior.
+            val stored = repo.accountOf(account.platform)
+            if (stored != null && stored.externalId != account.externalId) repo.clearPlatform(account.platform)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -35,15 +38,31 @@ class AccountLinker(
             }
             return LinkResult.Error(SAVE_ERROR_MESSAGE)
         }
-        val stored = repo.accountOf(account.platform)
-        if (stored != null && stored.externalId != account.externalId) repo.clearPlatform(account.platform)
         onLinked()
         return LinkResult.Ok
     }
 
-    /** Quita los secretos de la plataforma y borra sus datos. */
-    suspend fun unlink(platform: Platform, secretKeys: List<String>) {
-        secretKeys.forEach { secrets.remove(it) }
-        repo.clearPlatform(platform)
+    /** Quita los secretos de la plataforma y borra sus datos; siempre intenta ambos pasos. */
+    suspend fun unlink(platform: Platform, secretKeys: List<String>): LinkResult {
+        var failed = false
+        for (key in secretKeys) {
+            try {
+                secrets.remove(key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+            }
+        }
+        try {
+            repo.clearPlatform(platform)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+        return if (failed) LinkResult.Error(UNLINK_ERROR_MESSAGE) else LinkResult.Ok
     }
 }
+
+const val UNLINK_ERROR_MESSAGE = "No se pudo desvincular la cuenta. Inténtalo de nuevo."

@@ -87,10 +87,42 @@ class AccountLinkerTest {
         val repo = newRepo(); val secrets = InMemorySecretStore()
         repo.seed(acc("A"))
         secretsMap.forEach { (k, v) -> secrets.put(k, v) }
-        AccountLinker(secrets, repo) {}.unlink(ra, secretsMap.keys.toList())
+        assertEquals(LinkResult.Ok, AccountLinker(secrets, repo) {}.unlink(ra, secretsMap.keys.toList()))
         assertNull(secrets.get(SecretKeys.RA_USERNAME))
         assertNull(secrets.get(SecretKeys.RA_API_KEY))
         assertEquals(0, repo.observeGames(ra).first().size)
         assertNull(repo.accountOf(ra))
+    }
+
+    @Test
+    fun clearPlatformFailureRollsBackSecretsAndSkipsOnLinked() = runTest {
+        val real = newRepo(); val secrets = InMemorySecretStore()
+        real.seed(acc("A"))
+        val failing = object : AchievementRepository by real {
+            override suspend fun clearPlatform(p: Platform) = throw IllegalStateException("db rota")
+        }
+        var linked = false
+        val result = AccountLinker(secrets, failing) { linked = true }.complete(acc("B"), secretsMap)
+        assertEquals(LinkResult.Error(SAVE_ERROR_MESSAGE), result)
+        assertEquals(false, linked)
+        assertNull(secrets.get(SecretKeys.RA_USERNAME))
+        assertNull(secrets.get(SecretKeys.RA_API_KEY))
+    }
+
+    @Test
+    fun unlinkRemoveFailureStillClearsDataAndReturnsError() = runTest {
+        val repo = newRepo(); val backing = InMemorySecretStore()
+        repo.seed(acc("A"))
+        secretsMap.forEach { (k, v) -> backing.put(k, v) }
+        val failing = object : SecretStore by backing {
+            override suspend fun remove(key: String) {
+                if (key == SecretKeys.RA_USERNAME) throw IllegalStateException("Keystore roto")
+                backing.remove(key)
+            }
+        }
+        val result = AccountLinker(failing, repo) {}.unlink(ra, secretsMap.keys.toList())
+        assertEquals(LinkResult.Error(UNLINK_ERROR_MESSAGE), result)
+        assertEquals(0, repo.observeGames(ra).first().size)
+        assertNull(backing.get(SecretKeys.RA_API_KEY))
     }
 }
