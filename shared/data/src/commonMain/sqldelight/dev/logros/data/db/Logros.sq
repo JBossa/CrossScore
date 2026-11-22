@@ -18,9 +18,14 @@ CREATE TABLE game (
     playtime_minutes INTEGER,
     -- Actividad segun el ultimo resumen (se usa para ordenar).
     last_activity_at INTEGER,
-    -- Datos de la ultima sincronizacion de detalle.
+    -- Contadores del ultimo resumen (se muestran mientras no haya detalle).
+    summary_earned INTEGER,
+    summary_total INTEGER,
+    -- Datos de la ultima sincronizacion de detalle (con el resumen que la motivo).
     detail_synced_at INTEGER,
     detail_activity_at INTEGER,
+    detail_earned INTEGER,
+    detail_total INTEGER,
     PRIMARY KEY (platform, external_id)
 );
 
@@ -84,16 +89,28 @@ SELECT * FROM account ORDER BY platform, external_id;
 insertGameIfAbsent:
 INSERT OR IGNORE INTO game(platform, external_id, title) VALUES (?, ?, ?);
 
+-- Los metadatos nulos no borran valores conocidos (COALESCE).
+updateGameMetadata:
+UPDATE game SET title = :title,
+    cover_url = COALESCE(:cover_url, cover_url),
+    icon_url = COALESCE(:icon_url, icon_url),
+    sub_platform = COALESCE(:sub_platform, sub_platform),
+    last_played_at = COALESCE(:last_played_at, last_played_at),
+    playtime_minutes = COALESCE(:playtime_minutes, playtime_minutes)
+WHERE platform = :platform AND external_id = :external_id;
+
 updateGameSummary:
-UPDATE game SET title = ?, cover_url = ?, icon_url = ?, sub_platform = ?,
-    last_played_at = ?, playtime_minutes = ?, last_activity_at = ?
+UPDATE game SET last_activity_at = ?, summary_earned = ?, summary_total = ?
 WHERE platform = ? AND external_id = ?;
 
 upsertRaAward:
 INSERT OR REPLACE INTO ra_award(platform, game_id, kind, at) VALUES (?, ?, ?, ?);
 
+deleteRaAward:
+DELETE FROM ra_award WHERE platform = ? AND game_id = ?;
+
 markDetailSynced:
-UPDATE game SET detail_synced_at = ?, detail_activity_at = ?
+UPDATE game SET detail_synced_at = ?, detail_activity_at = ?, detail_earned = ?, detail_total = ?
 WHERE platform = ? AND external_id = ?;
 
 deleteGroups:
@@ -123,10 +140,14 @@ SELECT detail_synced_at FROM game WHERE platform = ? AND external_id = ?;
 selectDetailActivityAt:
 SELECT detail_activity_at FROM game WHERE platform = ? AND external_id = ?;
 
+selectDetailCounts:
+SELECT detail_earned, detail_total FROM game WHERE platform = ? AND external_id = ?;
+
 selectGamesWithProgress:
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
     g.last_played_at, g.playtime_minutes, g.last_activity_at,
+    g.detail_synced_at, g.summary_earned, g.summary_total,
     r.kind AS award_kind, r.at AS award_at,
     (SELECT COUNT(*) FROM achievement a
         JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id

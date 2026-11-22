@@ -41,33 +41,34 @@ class SqlAchievementRepository(
         Unit
     }
 
-    override suspend fun saveGameSummary(game: Game, raAward: RaGameAward?, lastActivityAt: Instant?) =
+    override suspend fun saveGameSummary(game: Game, raAward: RaGameAward?, lastActivityAt: Instant?, counts: Progress?) =
         withContext(dispatcher) {
             db.transaction {
                 val p = game.key.platform.name
                 val id = game.key.externalId
-                q.insertGameIfAbsent(p, id, game.title)
-                q.updateGameSummary(
-                    game.title, game.coverUrl, game.iconUrl, game.subPlatform,
-                    game.lastPlayedAt?.ms(), game.playtimeMinutes?.toLong(), lastActivityAt?.ms(), p, id,
-                )
+                upsertGameMetadata(game)
+                q.updateGameSummary(lastActivityAt?.ms(), counts?.earned?.toLong(), counts?.total?.toLong(), p, id)
                 if (raAward != null) {
                     q.upsertRaAward(p, id, raAward.kind.name, raAward.at.ms())
+                } else {
+                    q.deleteRaAward(p, id)
                 }
             }
         }
 
     override suspend fun saveGameDetail(
-        game: GameKey,
+        game: Game,
         groups: List<AchievementGroup>,
         achievements: List<Achievement>,
         unlocks: List<Unlock>,
         syncedAt: Instant,
         activityAt: Instant?,
+        summaryCounts: Progress?,
     ) = withContext(dispatcher) {
-        val p = game.platform.name
-        val id = game.externalId
+        val p = game.key.platform.name
+        val id = game.key.externalId
         db.transaction {
+            upsertGameMetadata(game)
             q.deleteUnlocks(p, id)
             q.deleteAchievements(p, id)
             q.deleteGroups(p, id)
@@ -82,7 +83,9 @@ class SqlAchievementRepository(
             unlocks.forEach {
                 q.insertUnlock(p, id, it.achievement.externalId, it.unlockedAt.ms(), it.hardcoreAt?.ms())
             }
-            q.markDetailSynced(syncedAt.ms(), activityAt?.ms(), p, id)
+            q.markDetailSynced(
+                syncedAt.ms(), activityAt?.ms(), summaryCounts?.earned?.toLong(), summaryCounts?.total?.toLong(), p, id,
+            )
         }
     }
 
@@ -92,6 +95,30 @@ class SqlAchievementRepository(
 
     override suspend fun storedLastActivity(game: GameKey): Instant? = withContext(dispatcher) {
         q.selectDetailActivityAt(game.platform.name, game.externalId).executeAsOneOrNull()?.detail_activity_at?.instant()
+    }
+
+    override suspend fun storedDetailCounts(game: GameKey): Progress? = withContext(dispatcher) {
+        val row = q.selectDetailCounts(game.platform.name, game.externalId).executeAsOneOrNull()
+        val earned = row?.detail_earned
+        val total = row?.detail_total
+        if (earned != null && total != null) Progress(earned.toInt(), total.toInt()) else null
+    }
+
+    /** Crea la fila si no existe y actualiza los metadatos; se llama dentro de una transaccion. */
+    private fun upsertGameMetadata(game: Game) {
+        val p = game.key.platform.name
+        val id = game.key.externalId
+        q.insertGameIfAbsent(p, id, game.title)
+        q.updateGameMetadata(
+            title = game.title,
+            cover_url = game.coverUrl,
+            icon_url = game.iconUrl,
+            sub_platform = game.subPlatform,
+            last_played_at = game.lastPlayedAt?.ms(),
+            playtime_minutes = game.playtimeMinutes?.toLong(),
+            platform = p,
+            external_id = id,
+        )
     }
 
     override fun observeAccounts(): Flow<List<Account>> =
@@ -113,7 +140,12 @@ class SqlAchievementRepository(
                         key, r.title, r.cover_url, r.icon_url, r.sub_platform,
                         r.last_played_at?.instant(), r.playtime_minutes?.toInt(),
                     ),
-                    base = Progress(r.base_earned.toInt(), r.base_total.toInt()),
+                    // Sin detalle todavia se muestran los contadores del resumen.
+                    base = if (r.detail_synced_at == null) {
+                        Progress((r.summary_earned ?: 0L).toInt(), (r.summary_total ?: 0L).toInt())
+                    } else {
+                        Progress(r.base_earned.toInt(), r.base_total.toInt())
+                    },
                     platinumEarned = r.platinum_earned > 0,
                     raAward = if (r.award_kind != null && r.award_at != null) {
                         RaGameAward(RaAwardKind.valueOf(r.award_kind), r.award_at.instant())

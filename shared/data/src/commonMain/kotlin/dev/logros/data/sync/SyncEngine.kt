@@ -3,6 +3,7 @@ package dev.logros.data.sync
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.connector.GameSummary
 import dev.logros.core.connector.PlatformConnector
+import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import kotlinx.coroutines.CancellationException
@@ -77,9 +78,13 @@ class SyncEngine(
             val key = s.game.key
             val prev = repo.storedLastActivity(key)
             val synced = repo.detailSyncedAt(key)
+            val counts = Progress(s.earned, s.total)
             val act = s.lastActivityAt
-            val needsDetail = synced == null || (act != null && (prev == null || act > prev))
-            repo.saveGameSummary(s.game, s.raAward, s.lastActivityAt)
+            // Se compara con lo registrado en el ultimo guardado de DETALLE (R3), no con el ultimo resumen.
+            val needsDetail = synced == null ||
+                (act != null && (prev == null || act > prev)) ||
+                repo.storedDetailCounts(key) != counts
+            repo.saveGameSummary(s.game, s.raAward, s.lastActivityAt, counts)
             if (needsDetail) pending += s
         }
 
@@ -88,7 +93,9 @@ class SyncEngine(
         for (s in pending) {
             val key = s.game.key
             val d = withRetry { c.fetchGameDetail(key) }
-            repo.saveGameDetail(key, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt)
+            repo.saveGameDetail(
+                d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, Progress(s.earned, s.total),
+            )
             done++
             _progress.value = SyncProgress(platform, done, pending.size)
         }

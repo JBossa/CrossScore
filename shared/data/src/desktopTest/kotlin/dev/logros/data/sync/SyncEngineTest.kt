@@ -69,7 +69,8 @@ class SyncEngineTest {
             try { gate?.await() } finally { inFlight-- }
             detailFailure?.invoke(game.externalId)?.let { throw it }
             val g = games.first { it.game.key == game }.game
-            return GameDetail(g, emptyList(), emptyList(), emptyList())
+            // El detalle trae la caratula (box art) que el resumen no tiene.
+            return GameDetail(g.copy(coverUrl = "box/${game.externalId}"), emptyList(), emptyList(), emptyList())
         }
     }
 
@@ -131,6 +132,37 @@ class SyncEngineTest {
         c.games = c.games.map { if (it.game.key.externalId == "2") it.copy(lastActivityAt = Instant.fromEpochMilliseconds(6_000_000)) else it }
         engine(repo, c).syncAll()
         assertEquals(listOf("2"), c.detailCalls)
+    }
+
+    @Test
+    fun refetchesWhenSummaryCountsChangeWithoutNewActivity() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3))
+        engine(repo, c).syncAll()
+        c.detailCalls.clear()
+        // El set del juego 2 gana logros nuevos (total) y el 3 recupera uno (earned) sin cambiar la fecha.
+        c.games = c.games.map {
+            when (it.game.key.externalId) {
+                "2" -> it.copy(total = 12)
+                "3" -> it.copy(earned = 1)
+                else -> it
+            }
+        }
+        val second = engine(repo, c).syncAll()
+        assertEquals(listOf("2", "3"), c.detailCalls)
+        assertEquals(PlatformSyncResult.Ok(2), second[Platform.RETROACHIEVEMENTS])
+        c.detailCalls.clear()
+        engine(repo, c).syncAll()
+        assertEquals(emptyList(), c.detailCalls)
+    }
+
+    @Test
+    fun detailCoverIsPersistedAndSurvivesNextSummary() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1))
+        engine(repo, c).syncAll()
+        engine(repo, c).syncAll()
+        assertEquals("box/1", repo.observeGames(null).first().single().game.coverUrl)
     }
 
     @Test
