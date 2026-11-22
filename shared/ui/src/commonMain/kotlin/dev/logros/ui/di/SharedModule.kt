@@ -5,6 +5,9 @@ import dev.logros.connectors.psn.PsnTokenStore
 import dev.logros.connectors.psn.PsnTokens
 import dev.logros.connectors.ra.RetroAchievementsConnector
 import dev.logros.connectors.steam.SteamConnector
+import dev.logros.connectors.xbox.XboxConnector
+import dev.logros.connectors.xbox.XboxTokenStore
+import dev.logros.connectors.xbox.XboxTokens
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.data.db.DriverFactory
 import dev.logros.data.db.LogrosDatabase
@@ -30,6 +33,12 @@ class SecretStorePsnTokens(private val secrets: SecretStore) : PsnTokenStore {
     override suspend fun save(tokens: PsnTokens) = secrets.put(SecretKeys.PSN_TOKENS, tokens.toJson())
 }
 
+/** Guarda los tokens de Xbox como un único secreto JSON; load devuelve null si no existe o no se puede leer. */
+class SecretStoreXboxTokens(private val secrets: SecretStore) : XboxTokenStore {
+    override suspend fun load(): XboxTokens? = secrets.get(SecretKeys.XBOX_TOKENS)?.let(XboxTokens::fromJson)
+    override suspend fun save(tokens: XboxTokens) = secrets.put(SecretKeys.XBOX_TOKENS, tokens.toJson())
+}
+
 /** Conectores configurados según los secretos guardados; vacío si ninguna plataforma está vinculada. */
 suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<PlatformConnector> {
     suspend fun secret(key: String) = secrets.get(key)?.takeIf { it.isNotBlank() }
@@ -43,6 +52,8 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
     // PSN siempre que haya un secreto de tokens no vacío, aunque sea ilegible: PsnApi lanza
     // Unauthorized(sesión vencida) y la interfaz pide volver a vincular.
     if (secret(SecretKeys.PSN_TOKENS) != null) result += PsnConnector(http, SecretStorePsnTokens(secrets))
+    // Xbox, igual que PSN: siempre que haya un secreto de tokens no vacío, aunque sea ilegible.
+    if (secret(SecretKeys.XBOX_TOKENS) != null) result += XboxConnector(http, SecretStoreXboxTokens(secrets))
     return result
 }
 

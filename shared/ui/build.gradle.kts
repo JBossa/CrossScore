@@ -12,6 +12,7 @@ kotlin {
             api(project(":shared:connectors:retroachievements"))
             api(project(":shared:connectors:steam"))
             api(project(":shared:connectors:psn"))
+            api(project(":shared:connectors:xbox"))
             api(libs.koin.core)
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.coroutines.core)
