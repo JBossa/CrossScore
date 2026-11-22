@@ -7,14 +7,23 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Parameters
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 
 /** Respuesta ya leída. Nunca guarda la URL ni los encabezados de la petición. */
-data class ApiResponse(val status: Int, val body: String, val retryAfterSeconds: Long?)
+data class ApiResponse(
+    val status: Int,
+    val body: String,
+    val retryAfterSeconds: Long?,
+    /** Solo el encabezado Location (para flujos de redirección); ningún otro encabezado se expone. */
+    val location: String? = null,
+)
 
 /**
  * Hace la petición y traduce los fallos de transporte: IOException o timeout → Network;
@@ -25,9 +34,19 @@ suspend fun HttpClient.apiGet(
     service: String,
     url: String,
     block: HttpRequestBuilder.() -> Unit = {},
-): ApiResponse {
+): ApiResponse = execute(service) { get(url) { block() } }
+
+/** Igual que [apiGet] pero con POST de formulario (application/x-www-form-urlencoded). */
+suspend fun HttpClient.apiPostForm(
+    service: String,
+    url: String,
+    form: Parameters,
+    block: HttpRequestBuilder.() -> Unit = {},
+): ApiResponse = execute(service) { submitForm(url, form) { block() } }
+
+private suspend fun execute(service: String, call: suspend () -> HttpResponse): ApiResponse {
     val response = try {
-        get(url) { block() }
+        call()
     } catch (e: CancellationException) {
         throw e
     } catch (e: ConnectorError) {
@@ -44,7 +63,7 @@ suspend fun HttpClient.apiGet(
     } catch (e: Exception) {
         throw e.toConnectorError("Respuesta ilegible de $service")
     }
-    return ApiResponse(response.status.value, body, retryAfter)
+    return ApiResponse(response.status.value, body, retryAfter, response.headers[HttpHeaders.Location])
 }
 
 /** Fallos de transporte y timeouts son Network (la causa se sanea en ConnectorError); el resto, Unexpected sin detalle. */
