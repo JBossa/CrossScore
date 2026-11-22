@@ -21,6 +21,11 @@ kotlin {
             // Motor HttpURLConnection de Android (R9): sin OkHttp, que en Ktor 3.6 exige compileSdk 37.
             implementation(libs.ktor.client.android)
         }
+        val desktopTest by getting {
+            dependencies {
+                implementation(libs.sqldelight.sqlite.driver)
+            }
+        }
         val desktopMain by getting {
             dependencies {
                 implementation(libs.ktor.client.java)

@@ -26,6 +26,7 @@ internal const val RA_UNAUTHORIZED_MESSAGE = "Usuario o clave de RetroAchievemen
 @Serializable
 internal data class RaProfileDto(
     @SerialName("User") val user: String? = null,
+    @SerialName("ULID") val ulid: String? = null,
     @SerialName("UserPic") val userPic: String? = null,
     @SerialName("TotalPoints") val totalPoints: Long? = null,
     @SerialName("TotalSoftcorePoints") val totalSoftcorePoints: Long? = null,

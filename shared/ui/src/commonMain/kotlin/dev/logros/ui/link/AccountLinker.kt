@@ -1,0 +1,49 @@
+package dev.logros.ui.link
+
+import dev.logros.core.model.Account
+import dev.logros.core.model.Platform
+import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.secrets.SecretStore
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Pasos comunes de vinculación de cualquier plataforma, tras validar la cuenta con su conector. */
+class AccountLinker(
+    private val secrets: SecretStore,
+    private val repo: AchievementRepository,
+    private val onLinked: suspend () -> Unit,
+) {
+    /**
+     * Se llama con un perfil ya validado. Guarda los secretos (si algo falla, los quita todos y devuelve
+     * [SAVE_ERROR_MESSAGE] sin borrar datos ni llamar a `onLinked`). Si la cuenta guardada de esa plataforma
+     * tiene otro externalId, borra sus datos antes de llamar a `onLinked`.
+     */
+    suspend fun complete(account: Account, newSecrets: Map<String, String>): LinkResult {
+        try {
+            newSecrets.forEach { (key, value) -> secrets.put(key, value) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No dejar una cuenta a medio guardar; el error original no se muestra (podría traer datos).
+            for (key in newSecrets.keys) {
+                try {
+                    secrets.remove(key)
+                } catch (cleanup: CancellationException) {
+                    throw cleanup
+                } catch (cleanup: Exception) {
+                    // Si tampoco se puede limpiar, la cuenta sigue sin vincular: onLinked no se llama.
+                }
+            }
+            return LinkResult.Error(SAVE_ERROR_MESSAGE)
+        }
+        val stored = repo.accountOf(account.platform)
+        if (stored != null && stored.externalId != account.externalId) repo.clearPlatform(account.platform)
+        onLinked()
+        return LinkResult.Ok
+    }
+
+    /** Quita los secretos de la plataforma y borra sus datos. */
+    suspend fun unlink(platform: Platform, secretKeys: List<String>) {
+        secretKeys.forEach { secrets.remove(it) }
+        repo.clearPlatform(platform)
+    }
+}

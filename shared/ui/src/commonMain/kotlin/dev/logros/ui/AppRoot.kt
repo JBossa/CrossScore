@@ -17,6 +17,7 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.debug.DebugGamesScreen
 import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
+import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.onLinkedHandler
 import dev.logros.ui.link.RaLinkViewModel
@@ -37,9 +38,8 @@ fun AppRoot() {
     val viewModel = remember {
         val appScope = koin.get<AppScope>()
         RaLinkViewModel(
-            secrets,
             raConnectorFactory(koin.get<HttpClient>()),
-            onLinkedHandler(appScope, { engine.syncAll() }) { linked = true },
+            AccountLinker(secrets, repo, onLinkedHandler(appScope, { engine.syncAll() }) { linked = true }),
         )
     }
 

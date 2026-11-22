@@ -64,10 +64,22 @@ class RetroAchievementsConnectorTest {
         val a = fixtureConnector().fetchProfile()
         assertEquals(Platform.RETROACHIEVEMENTS, a.platform)
         assertEquals("Juanbo", a.username)
-        assertEquals("Juanbo", a.externalId)
+        assertEquals("00003EMFWR7XB8SDPEHB3K56ZQ", a.externalId)
         assertEquals("https://media.retroachievements.org/UserPic/Juanbo.png", a.avatarUrl)
         assertEquals("12345", a.nativeStats["TotalPoints"])
         assertEquals("678", a.nativeStats["TotalSoftcorePoints"])
+    }
+
+    @Test
+    fun raProfileUsesUlidAsExternalId() = runTest {
+        val a = fixtureConnector().fetchProfile()
+        assertEquals("00003EMFWR7XB8SDPEHB3K56ZQ", a.externalId)
+    }
+
+    @Test
+    fun profileWithoutUlidFallsBackToUsername() = runTest {
+        val a = connector { _, _ -> """{"User":"Juanbo","TotalPoints":1}""" }.fetchProfile()
+        assertEquals("Juanbo", a.externalId)
     }
 
     @Test

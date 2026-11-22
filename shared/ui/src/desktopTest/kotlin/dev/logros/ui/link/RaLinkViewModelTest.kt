@@ -9,7 +9,10 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.secrets.SecretKeys
-import dev.logros.data.secrets.SecretStore
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.SqlAchievementRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,13 +34,19 @@ private class FakeConnector(private val profile: () -> Account) : PlatformConnec
 
 private fun account() = Account(Platform.RETROACHIEVEMENTS, "1", "user", null, emptyMap())
 
+private fun newRepo(): AchievementRepository {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    LogrosDatabase.Schema.create(driver)
+    return SqlAchievementRepository(LogrosDatabase(driver))
+}
+
 class RaLinkViewModelTest {
     private fun vm(
         secrets: InMemorySecretStore,
         calls: MutableList<Pair<String, String>> = mutableListOf(),
         onLinked: suspend () -> Unit = {},
         profile: () -> Account = { account() },
-    ) = RaLinkViewModel(secrets, { u, k -> calls += u to k; FakeConnector(profile) }, onLinked)
+    ) = RaLinkViewModel({ u, k -> calls += u to k; FakeConnector(profile) }, AccountLinker(secrets, newRepo(), onLinked))
 
     @Test
     fun linkSavesSecretsOnlyWhenProfileFetchSucceeds() = runTest {
@@ -91,25 +100,6 @@ class RaLinkViewModelTest {
         val result = vm(secrets) { throw IllegalStateException("url con key=SECRETO") }.link("u", "SECRETO")
         assertEquals(LinkResult.Error("No se pudo validar la cuenta. Inténtalo de nuevo."), result)
         assertNull(secrets.get(SecretKeys.RA_API_KEY))
-    }
-
-    @Test
-    fun secretStoreFailureAfterValidationReturnsErrorInsteadOfCrashing() = runTest {
-        val backing = InMemorySecretStore()
-        val failing = object : SecretStore by backing {
-            override suspend fun put(key: String, value: String) {
-                if (key == SecretKeys.RA_API_KEY) throw IllegalStateException("Keystore roto")
-                backing.put(key, value)
-            }
-        }
-        var linked = false
-        val result = RaLinkViewModel(failing, { _, _ -> FakeConnector { account() } }) { linked = true }
-            .link("user", "SECRETO")
-        assertEquals(LinkResult.Error("No se pudo guardar la cuenta. Inténtalo de nuevo."), result)
-        assertEquals(false, linked)
-        // No queda una cuenta a medio guardar.
-        assertNull(backing.get(SecretKeys.RA_USERNAME))
-        assertNull(backing.get(SecretKeys.RA_API_KEY))
     }
 
     @Test

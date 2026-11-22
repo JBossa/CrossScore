@@ -48,7 +48,7 @@ internal fun RaProfileDto.toAccount(fallbackUser: String): Account {
         totalPoints?.let { put("TotalPoints", it.toString()) }
         totalSoftcorePoints?.let { put("TotalSoftcorePoints", it.toString()) }
     }
-    return Account(Platform.RETROACHIEVEMENTS, name, name, raMediaUrl(userPic), stats)
+    return Account(Platform.RETROACHIEVEMENTS, ulid?.takeIf { it.isNotBlank() } ?: name, name, raMediaUrl(userPic), stats)
 }
 
 internal fun RaCompletionEntryDto.toSummary(): GameSummary {
