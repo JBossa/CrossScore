@@ -225,13 +225,6 @@ class XboxProfileTest {
     }
 
     @Test
-    fun gamesAreNotImplementedYet() = runTest {
-        val c = connector(Store(valid, mutableListOf()))
-        val e = assertFailsWith<ConnectorError.Unexpected> { c.fetchGames() }
-        assertEquals("Xbox: no implementado", e.message)
-    }
-
-    @Test
     fun tokensNeverInUrlsOrMessages() = runTest {
         val urls = mutableListOf<String>()
         val store = Store(valid.copy(accessExpiresAt = 1_030_000, xstsExpiresAt = 1_030_000), mutableListOf())

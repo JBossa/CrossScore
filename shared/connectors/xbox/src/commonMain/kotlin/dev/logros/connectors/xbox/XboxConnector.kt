@@ -28,7 +28,24 @@ class XboxConnector(
         return buildXboxAccount(user, xuid)
     }
 
-    override suspend fun fetchGames(): List<GameSummary> = throw ConnectorError.Unexpected("Xbox: no implementado")
+    /** Juegos de la ultima [fetchGames] (por titleId): si son de 360 y su nombre, para el detalle. */
+    @Volatile
+    private var known: Map<String, XboxTitleInfo> = emptyMap()
 
-    override suspend fun fetchGameDetail(game: GameKey): GameDetail = throw ConnectorError.Unexpected("Xbox: no implementado")
+    override suspend fun fetchGames(): List<GameSummary> {
+        val mapped = mapXboxGames(api.titleHistory().titles)
+        known = mapped.associate { (s, info) -> s.game.key.externalId to info }
+        return mapped.map { it.first }
+    }
+
+    override suspend fun fetchGameDetail(game: GameKey): GameDetail {
+        val info = known[game.externalId] ?: throw ConnectorError.Unexpected("Xbox: juego sin datos")
+        return if (info.is360) {
+            val all = api.achievements360All(game.externalId)
+            val earned = api.achievements360Earned(game.externalId)
+            build360Detail(info, all, earned)
+        } else {
+            buildModernDetail(info, api.modernAchievements(game.externalId))
+        }
+    }
 }
