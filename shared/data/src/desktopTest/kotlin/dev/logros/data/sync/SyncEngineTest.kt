@@ -453,6 +453,24 @@ class SyncEngineTest {
     }
 
     @Test
+    fun failureWhileStopIsRequestedIsReportedAsStoppedWithoutSavingError() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        c.detailFailure = { ConnectorError.Unauthorized("clave vieja revocada") }
+        val gate = CompletableDeferred<Unit>()
+        c.gate = gate
+        val e = engine(repo, c)
+        val sync = async { e.syncAll() }
+        c.enteredDetail.await()
+        val exclusive = async { e.runExclusive { } }
+        repeat(10) { yield() }
+        gate.complete(Unit)
+        assertEquals(PlatformSyncResult.Stopped, sync.await()[Platform.RETROACHIEVEMENTS])
+        exclusive.await()
+        assertEquals(emptyMap(), repo.observeSyncErrors().first())
+    }
+
+    @Test
     fun networkErrorIsRetriedTwiceWithBackoff() = runTest {
         val repo = newRepo()
         val c = FakeConnector(

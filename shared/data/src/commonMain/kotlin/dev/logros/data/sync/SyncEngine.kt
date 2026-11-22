@@ -120,6 +120,11 @@ class SyncEngine(
                 } catch (e: Exception) {
                     PlatformSyncResult.Failed(ConnectorError.Unexpected(e::class.simpleName ?: "Exception"))
                 }
+                if (result is PlatformSyncResult.Failed && stopRequested()) {
+                    // Falló mientras se cambiaba la cuenta: no se guarda un error de la cuenta vieja.
+                    results[c.platform] = PlatformSyncResult.Stopped
+                    continue
+                }
                 results[c.platform] = result
                 try {
                     persistOutcome(c.platform, result)
