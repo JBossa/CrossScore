@@ -13,7 +13,13 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
-/** Usa el mismo [SyncEngine] singleton que la UI (vía Koin). `syncAll()` no lanza. */
+/**
+ * Usa el mismo [SyncEngine] singleton que la UI (vía Koin). `syncAll()` no lanza.
+ *
+ * WorkManager corta un worker a los ~10 minutos: una primera sincronización grande (Steam con cientos de
+ * juegos) puede quedar a medias. No se pierde nada: cada detalle se guarda al bajarlo y la siguiente
+ * ejecución sigue con los juegos que faltan.
+ */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val engine: SyncEngine by inject()
 
