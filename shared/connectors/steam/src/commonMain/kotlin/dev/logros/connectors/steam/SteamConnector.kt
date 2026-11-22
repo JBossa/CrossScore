@@ -46,6 +46,12 @@ class SteamConnector(
     override suspend fun fetchGameDetail(game: GameKey): GameDetail {
         val appId = game.externalId
         val schema = api.schema(appId)
+        if (schema.availableGameStats?.achievements.isNullOrEmpty()) {
+            // Sin logros no hay nada que pedir: ahorra 2 llamadas por juego. El perfil privado ya lo detecta
+            // GetOwnedGames al principio de cada sincronización.
+            val title = titles[appId] ?: schema.gameName?.takeIf { it.isNotBlank() } ?: appId
+            return buildSteamDetail(game, title, schema, null, emptyList())
+        }
         val stats = api.playerAchievements(steamId, appId)
         val percents = try {
             api.globalPercentages(appId)

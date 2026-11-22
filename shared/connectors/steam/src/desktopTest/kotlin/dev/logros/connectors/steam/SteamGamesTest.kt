@@ -232,4 +232,33 @@ class SteamGamesTest {
         // Solo se usan apiname/achieved/unlocktime: no se piden textos traducidos.
         assertFalse(seen.single { it.contains("GetPlayerAchievements") }.contains("l="))
     }
+
+    @Test
+    fun schemaWithoutAchievementsMakesOnlyOneRequest() = runTest {
+        val seen = mutableListOf<String>()
+        val http = client(seen) {
+            if (it.contains("GetSchemaForGame")) HttpStatusCode.OK to resource("schema_no_achievements.json") else null
+        }
+        val c = connector(http)
+        c.fetchGames()
+        seen.clear()
+        val detail = c.fetchGameDetail(portal)
+        assertEquals(1, seen.size)
+        assertTrue(seen.single().contains("GetSchemaForGame"))
+        assertEquals("Portal 2", detail.game.title)
+        assertEquals(1, detail.groups.size)
+        assertEquals(0, detail.achievements.size)
+        assertEquals(0, detail.unlocks.size)
+    }
+
+    @Test
+    fun noStatsJsonWithAchievementSchemaGivesNoUnlocks() = runTest {
+        // El esquema sin logros ya no llega a GetPlayerAchievements; se sigue cubriendo el 400 "no stats" en JSON.
+        val http = client {
+            if (it.contains("GetPlayerAchievements")) HttpStatusCode.BadRequest to resource("player_achievements_no_stats.json") else null
+        }
+        val detail = connector(http).fetchGameDetail(portal)
+        assertEquals(3, detail.achievements.size)
+        assertEquals(0, detail.unlocks.size)
+    }
 }
