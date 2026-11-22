@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
@@ -24,6 +25,13 @@ sealed interface PlatformSyncResult {
     /** [skipped]: juegos cuyo detalle fallo de forma aislada; se reintentan en la siguiente sincronizacion. */
     data class Ok(val gamesUpdated: Int, val skipped: Int = 0) : PlatformSyncResult
     data class Failed(val error: ConnectorError) : PlatformSyncResult
+
+    /**
+     * Detenida por [SyncEngine.runExclusive] (vincular o desvincular una cuenta): no es un fallo, no guarda
+     * estado ni error y se completa en la siguiente sincronización. También la reciben las plataformas que
+     * aún no habían empezado.
+     */
+    data object Stopped : PlatformSyncResult
 }
 
 data class SyncProgress(val platform: Platform?, val done: Int, val total: Int)
@@ -46,6 +54,34 @@ class SyncEngine(
     /** `true` desde que se toma el mutex hasta que termina [syncAll] (worker, ciclo de escritorio y manual). */
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
+    /** Peticiones de [runExclusive] pendientes o en curso; mientras haya alguna, la sincronización se detiene. */
+    private val exclusiveRequests = MutableStateFlow(0)
+
+    /**
+     * Ejecuta [block] sin ninguna sincronización en curso (mismo mutex que [syncAll]). Si hay una, le pide
+     * que se detenga: lo comprueba entre juegos, entre plataformas y antes y después de cada espera de
+     * reintento, así que la espera máxima es una petición en curso. La plataforma detenida no escribe nada
+     * más y se reporta como [PlatformSyncResult.Stopped]. Lo usan vincular y desvincular para que una
+     * sincronización con credenciales viejas no mezcle ni resucite datos tras borrar la plataforma.
+     */
+    suspend fun <T> runExclusive(block: suspend () -> T): T {
+        exclusiveRequests.update { it + 1 }
+        try {
+            return lock.withLock { block() }
+        } finally {
+            exclusiveRequests.update { it - 1 }
+        }
+    }
+
+    private fun stopRequested(): Boolean = exclusiveRequests.value > 0
+
+    private fun checkStop() {
+        if (stopRequested()) throw SyncStopped()
+    }
+
+    /** Interna: corta la plataforma en curso sin tratarse como fallo. */
+    private class SyncStopped : Exception()
+
     /** Nunca lanza (salvo cancelación): cada conector se aísla y reporta su resultado. */
     suspend fun syncAll(): Map<Platform, PlatformSyncResult> = lock.withLock {
         _isSyncing.value = true
@@ -67,10 +103,18 @@ class SyncEngine(
                 return results
             }
             for (c in list) {
+                if (stopRequested()) {
+                    results[c.platform] = PlatformSyncResult.Stopped
+                    continue
+                }
                 val result = try {
                     syncOne(c)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: SyncStopped) {
+                    // No se guarda nada más de esta plataforma (ni estado ni error).
+                    results[c.platform] = PlatformSyncResult.Stopped
+                    continue
                 } catch (e: ConnectorError) {
                     PlatformSyncResult.Failed(e)
                 } catch (e: Exception) {
@@ -94,6 +138,7 @@ class SyncEngine(
     private suspend fun persistOutcome(platform: Platform, result: PlatformSyncResult) {
         when (result) {
             is PlatformSyncResult.Ok -> repo.clearSyncError(platform)
+            PlatformSyncResult.Stopped -> Unit // nunca se persiste
             is PlatformSyncResult.Failed -> {
                 val e = result.error
                 val (kind, message) = when (e) {
@@ -109,8 +154,11 @@ class SyncEngine(
 
     private suspend fun syncOne(c: PlatformConnector): PlatformSyncResult.Ok {
         val platform = c.platform
-        repo.upsertAccount(withRetry { c.fetchProfile() })
+        val profile = withRetry { c.fetchProfile() }
+        checkStop()
+        repo.upsertAccount(profile)
         val summaries = withRetry { c.fetchGames() }
+        checkStop()
 
         val states = repo.detailStates(platform)
         val pending = ArrayList<GameSummary>()
@@ -134,7 +182,11 @@ class SyncEngine(
         var skipped = 0
         for ((index, s) in pending.withIndex()) {
             val key = s.game.key
-            if (index > 0 && c.detailPacing > Duration.ZERO) sleep(c.detailPacing)
+            checkStop()
+            if (index > 0 && c.detailPacing > Duration.ZERO) {
+                sleep(c.detailPacing)
+                checkStop()
+            }
             try {
                 val d = withRetry { c.fetchGameDetail(key) }
                 repo.saveGameDetail(
@@ -142,6 +194,8 @@ class SyncEngine(
                 )
                 updated++
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: SyncStopped) {
                 throw e
             } catch (e: ConnectorError.Unexpected) {
                 // Un juego "envenenado" no bloquea la plataforma: se omite y se reintenta la proxima vez
@@ -156,6 +210,7 @@ class SyncEngine(
             done++
             _progress.value = SyncProgress(platform, done, pending.size)
         }
+        checkStop()
         repo.setSyncState(platform, clock.now())
         return PlatformSyncResult.Ok(updated, skipped)
     }
@@ -174,7 +229,9 @@ class SyncEngine(
             } catch (e: ConnectorError.RateLimited) {
                 if (attempt > MAX_RETRIES) throw e
                 val wait = e.retryAfterSeconds?.seconds ?: (1L shl attempt).seconds
+                checkStop()
                 sleep(minOf(wait, MAX_WAIT))
+                checkStop()
                 attempt++
             }
         }

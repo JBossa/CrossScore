@@ -67,13 +67,17 @@ fun syncMessages(results: Map<Platform, PlatformSyncResult>): List<String> =
                 r.skipped > 1 -> "${r.skipped} juegos omitidos"
                 else -> null
             }
+            PlatformSyncResult.Stopped -> null
         }
     }
+
+const val SYNC_STOPPED_MESSAGE = "Sincronización detenida por un cambio de cuenta; se completará en la próxima."
 
 /** Confirmación tras sincronizar; `null` si alguna plataforma falló (los errores ya se muestran). */
 fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): String? = when {
     results.isEmpty() -> "No hay cuentas vinculadas para sincronizar."
     results.values.any { it is PlatformSyncResult.Failed } -> null
+    results.values.any { it == PlatformSyncResult.Stopped } -> SYNC_STOPPED_MESSAGE
     gameCount == 0 -> "Sincronizado. Aún no hay juegos en tu cuenta."
     gameCount == 1 -> "Sincronizado: 1 juego"
     else -> "Sincronizado: $gameCount juegos"

@@ -17,11 +17,14 @@ import dev.logros.data.repo.SyncErrorKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -55,6 +58,8 @@ class SyncEngineTest {
     ) : PlatformConnector {
         val detailCalls = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
+        /** Se completa al entrar en el primer detalle (el repositorio usa otro hilo: no basta con yield). */
+        val enteredDetail = CompletableDeferred<Unit>()
         var inFlight = 0
         var maxInFlight = 0
 
@@ -72,6 +77,7 @@ class SyncEngineTest {
             detailCalls += game.externalId
             inFlight++
             maxInFlight = maxOf(maxInFlight, inFlight)
+            enteredDetail.complete(Unit)
             try { gate?.await() } finally { inFlight-- }
             detailFailure?.invoke(game.externalId)?.let { throw it }
             val g = games.first { it.game.key == game }.game
@@ -349,6 +355,101 @@ class SyncEngineTest {
         gate.complete(Unit)
         call.await()
         assertEquals(false, e.isSyncing.value)
+    }
+
+    @Test
+    fun isSyncingResetsAfterConnectorThrowsAndAfterCancellation() = runTest {
+        val repo = newRepo()
+        val bad = FakeConnector(Platform.RETROACHIEVEMENTS, profileError = IllegalStateException("x"))
+        val e1 = engine(repo, bad)
+        e1.syncAll()
+        assertEquals(false, e1.isSyncing.value)
+
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1))
+        c.gate = CompletableDeferred()
+        val e2 = engine(repo, c)
+        val job = launch { e2.syncAll() }
+        repeat(10) { yield() }
+        assertEquals(true, e2.isSyncing.value)
+        job.cancelAndJoin()
+        assertEquals(false, e2.isSyncing.value)
+    }
+
+    @Test
+    fun runExclusiveStopsSyncBetweenGamesAndNothingIsWrittenAfterwards() = runTest {
+        val repo = newRepo()
+        val ra = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3))
+        val psn = FakeConnector(Platform.PSN, summaries(Platform.PSN, 1))
+        val gate = CompletableDeferred<Unit>()
+        ra.gate = gate
+        val e = engine(repo, ra, psn)
+        val sync = async { e.syncAll() }
+        ra.enteredDetail.await()
+        assertEquals(listOf("1"), ra.detailCalls) // detenido dentro del detalle del juego 1
+
+        var ranWhileSyncing: Boolean? = null
+        val exclusive = async {
+            e.runExclusive {
+                ranWhileSyncing = e.isSyncing.value
+                repo.clearPlatform(Platform.RETROACHIEVEMENTS)
+                "hecho"
+            }
+        }
+        repeat(10) { yield() }
+        assertNull(ranWhileSyncing) // espera a que termine el detalle en curso
+        gate.complete(Unit)
+
+        val results = sync.await()
+        assertEquals("hecho", exclusive.await())
+        assertEquals(false, ranWhileSyncing)
+        assertEquals(listOf("1"), ra.detailCalls) // no pide más detalles
+        assertEquals(PlatformSyncResult.Stopped, results[Platform.RETROACHIEVEMENTS])
+        assertEquals(PlatformSyncResult.Stopped, results[Platform.PSN]) // no empieza la siguiente plataforma
+        assertEquals(emptyList(), psn.detailCalls)
+        assertEquals(0, repo.observeGames(null).first().size)
+        assertNull(repo.accountOf(Platform.RETROACHIEVEMENTS))
+        assertNull(repo.accountOf(Platform.PSN))
+        assertNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+        assertEquals(emptyMap(), repo.observeSyncErrors().first())
+    }
+
+    @Test
+    fun runExclusiveWhenIdleRunsAndLaterSyncsAreNotStopped() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        val e = engine(repo, c)
+        assertEquals(7, e.runExclusive { 7 })
+        assertEquals(PlatformSyncResult.Ok(2), e.syncAll()[Platform.RETROACHIEVEMENTS])
+        // También se limpia la petición si el bloque falla.
+        assertFailsWith<IllegalStateException> { e.runExclusive { throw IllegalStateException("x") } }
+        c.games = c.games.map { it.copy(lastActivityAt = Instant.fromEpochMilliseconds(6_000_000)) }
+        assertEquals(PlatformSyncResult.Ok(2), e.syncAll()[Platform.RETROACHIEVEMENTS])
+    }
+
+    @Test
+    fun runExclusiveStopsDuringRetryBackoff() = runTest {
+        val repo = newRepo()
+        val e: SyncEngine
+        var exclusiveRan = false
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1),
+            gamesFailures = MutableList(3) { ConnectorError.RateLimited(60) },
+        )
+        val sleeps = mutableListOf<Duration>()
+        val gate = CompletableDeferred<Unit>()
+        val sleeping = CompletableDeferred<Unit>()
+        e = SyncEngine({ listOf(c) }, repo, FixedClock) { sleeps += it; sleeping.complete(Unit); gate.await() }
+        val sync = async { e.syncAll() }
+        sleeping.await()
+        val exclusive = async { e.runExclusive { exclusiveRan = true } }
+        repeat(10) { yield() }
+        gate.complete(Unit)
+        assertEquals(PlatformSyncResult.Stopped, sync.await()[Platform.RETROACHIEVEMENTS])
+        exclusive.await()
+        assertEquals(true, exclusiveRan)
+        assertEquals(listOf(60.seconds), sleeps) // no sigue esperando reintentos
+        assertNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+        assertEquals(emptyMap(), repo.observeSyncErrors().first()) // detenida no es fallida
     }
 
     @Test

@@ -36,4 +36,14 @@ class SyncMessagesTest {
         val failed = mapOf(Platform.RETROACHIEVEMENTS to PlatformSyncResult.Failed(ConnectorError.Unauthorized("x")))
         assertEquals(null, syncStatus(failed, gameCount = 0))
     }
+
+    @Test
+    fun stoppedSyncIsNotAnErrorAndHasItsOwnStatus() {
+        val stopped = linkedMapOf(
+            Platform.RETROACHIEVEMENTS to PlatformSyncResult.Ok(1),
+            Platform.STEAM to PlatformSyncResult.Stopped,
+        )
+        assertEquals(emptyList(), syncMessages(stopped))
+        assertEquals(SYNC_STOPPED_MESSAGE, syncStatus(stopped, gameCount = 3))
+    }
 }
