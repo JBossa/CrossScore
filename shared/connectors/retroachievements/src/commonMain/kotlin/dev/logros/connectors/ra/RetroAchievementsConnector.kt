@@ -21,7 +21,7 @@ class RetroAchievementsConnector(
 
     override suspend fun fetchProfile(): Account {
         val dto = api.profile()
-        // RA responde un JSON sin "User" cuando el usuario o la clave no son válidos.
+        // Sin "User" en el perfil = credenciales no válidas (404/`[]`/`{}` ya se mapean en RaApi.profile).
         if (dto.user.isNullOrBlank()) throw ConnectorError.Unauthorized(RA_UNAUTHORIZED_MESSAGE)
         return dto.toAccount(username)
     }

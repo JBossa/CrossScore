@@ -95,7 +95,22 @@ internal class RaApi(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun profile(): RaProfileDto = get("API_GetUserProfile.php") {}
+    /**
+     * Perfil del usuario. RA responde a un usuario inexistente con HTTP 404 y cuerpo `[]`, y a
+     * credenciales no válidas con un cuerpo vacío, `[]` o `{}`: todo eso es [ConnectorError.Unauthorized].
+     */
+    suspend fun profile(): RaProfileDto {
+        val text = fetchText("API_GetUserProfile.php", notFoundIsUnauthorized = true) { auth() }
+        val element = try {
+            if (text.isBlank()) null else json.parseToJsonElement(text)
+        } catch (e: Exception) {
+            throw ConnectorError.Unexpected("Respuesta inesperada de RetroAchievements")
+        }
+        if (element == null || element is JsonArray || (element is JsonObject && element.isEmpty())) {
+            throw ConnectorError.Unauthorized(RA_UNAUTHORIZED_MESSAGE)
+        }
+        return decode(text)
+    }
 
     suspend fun completionPage(offset: Int): RaCompletionPageDto =
         get("API_GetUserCompletionProgress.php") {
@@ -114,20 +129,28 @@ internal class RaApi(
         crossinline extra: io.ktor.client.request.HttpRequestBuilder.() -> Unit,
     ): T {
         val text = fetchText(endpoint) {
-            parameter("u", username)
-            parameter("y", apiKey)
+            auth()
             extra()
         }
-        return try {
+        return decode(text)
+    }
+
+    private fun io.ktor.client.request.HttpRequestBuilder.auth() {
+        parameter("u", username)
+        parameter("y", apiKey)
+    }
+
+    private inline fun <reified T> decode(text: String): T =
+        try {
             json.decodeFromString<T>(text)
         } catch (e: Exception) {
             // No se propaga e: su mensaje puede contener fragmentos de la respuesta.
             throw ConnectorError.Unexpected("Respuesta inesperada de RetroAchievements")
         }
-    }
 
     private suspend fun fetchText(
         endpoint: String,
+        notFoundIsUnauthorized: Boolean = false,
         block: io.ktor.client.request.HttpRequestBuilder.() -> Unit,
     ): String {
         val response = try {
@@ -145,7 +168,7 @@ internal class RaApi(
         }
         val status = response.status
         when {
-            status.value == 401 || status.value == 403 ->
+            status.value == 401 || status.value == 403 || (notFoundIsUnauthorized && status.value == 404) ->
                 throw ConnectorError.Unauthorized(RA_UNAUTHORIZED_MESSAGE)
             status.value == 429 ->
                 throw ConnectorError.RateLimited(response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull())

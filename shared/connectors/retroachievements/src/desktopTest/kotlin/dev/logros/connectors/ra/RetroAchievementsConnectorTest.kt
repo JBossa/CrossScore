@@ -74,6 +74,29 @@ class RetroAchievementsConnectorTest {
     }
 
     @Test
+    fun unknownUserIs404WithEmptyArrayAndMapsToUnauthorized() = runTest {
+        // Forma real de RA para un usuario inexistente: HTTP 404 con cuerpo `[]`.
+        val e = assertFailsWith<ConnectorError.Unauthorized> {
+            connector(HttpStatusCode.NotFound) { _, _ -> "[]" }.fetchProfile()
+        }
+        assertEquals("Usuario o clave de RetroAchievements inválidos", e.message)
+    }
+
+    @Test
+    fun emptyArrayOrBlankProfileBodyIsUnauthorized() = runTest {
+        assertFailsWith<ConnectorError.Unauthorized> { connector { _, _ -> "[]" }.fetchProfile() }
+        assertFailsWith<ConnectorError.Unauthorized> { connector { _, _ -> "" }.fetchProfile() }
+        assertFailsWith<ConnectorError.Unauthorized> { connector(HttpStatusCode.NotFound) { _, _ -> "" }.fetchProfile() }
+    }
+
+    @Test
+    fun notFoundOnOtherEndpointsStaysUnexpected() = runTest {
+        assertFailsWith<ConnectorError.Unexpected> {
+            connector(HttpStatusCode.NotFound) { _, _ -> "[]" }.fetchGames()
+        }
+    }
+
+    @Test
     fun paginatesCompletionProgress() = runTest {
         val requests = mutableListOf<String>()
         val games = fixtureConnector(requests).fetchGames()
