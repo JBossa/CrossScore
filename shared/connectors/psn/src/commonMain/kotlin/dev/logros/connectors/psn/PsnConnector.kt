@@ -45,8 +45,43 @@ class PsnConnector(
         return buildPsnAccount(summary, accountId, profile)
     }
 
-    override suspend fun fetchGames(): List<GameSummary> = throw ConnectorError.Unexpected("PSN: no implementado")
+    /** npServiceName y título del último fetchGames de esta instancia. */
+    private class Known(val service: String, val title: String)
 
-    override suspend fun fetchGameDetail(game: GameKey): GameDetail =
-        throw ConnectorError.Unexpected("PSN: no implementado")
+    private val known = mutableMapOf<String, Known>()
+
+    override suspend fun fetchGames(): List<GameSummary> {
+        val titles = api.trophyTitles()
+        val result = mutableListOf<GameSummary>()
+        known.clear()
+        for (t in titles) {
+            val summary = t.toSummary() ?: continue
+            result += summary
+            known[summary.game.key.externalId] =
+                Known(t.npServiceName?.takeIf { it.isNotBlank() } ?: "trophy", summary.game.title)
+        }
+        return result
+    }
+
+    override suspend fun fetchGameDetail(game: GameKey): GameDetail {
+        val info = known[game.externalId] ?: throw ConnectorError.Unexpected("PSN: juego sin datos de servicio")
+        val id = game.externalId
+        // Solo un fallo inesperado (o una lista vacía) cae a un único grupo base; el resto se propaga.
+        val groups = try {
+            api.trophyGroups(id, info.service).trophyGroups
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ConnectorError.Unauthorized) {
+            throw e
+        } catch (e: ConnectorError.RateLimited) {
+            throw e
+        } catch (e: ConnectorError.Network) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val definitions = api.titleTrophies(id, info.service)
+        val earned = api.earnedTrophies(id, info.service)
+        return buildPsnDetail(game, info.title, groups, definitions, earned)
+    }
 }

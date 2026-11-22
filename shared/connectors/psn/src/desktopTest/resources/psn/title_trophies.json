@@ -1,0 +1,7 @@
+{"trophySetVersion":"01.10","hasTrophyGroups":true,"trophies":[
+{"trophyId":0,"trophyHidden":false,"trophyType":"platinum","trophyName":"Platino total","trophyDetail":"Consíguelo todo","trophyIconUrl":"https://x/0.png","trophyGroupId":"default"},
+{"trophyId":1,"trophyHidden":false,"trophyType":"bronze","trophyName":"Primer paso","trophyDetail":"Empieza","trophyIconUrl":"https://x/1.png","trophyGroupId":"default"},
+{"trophyId":2,"trophyHidden":true,"trophyType":"silver","trophyName":"Secreto","trophyIconUrl":"https://x/2.png","trophyGroupId":"default"},
+{"trophyId":3,"trophyHidden":false,"trophyType":"bronze","trophyName":"Reto DLC","trophyDetail":"Supera el reto","trophyIconUrl":"https://x/3.png","trophyGroupId":"001"},
+{"trophyId":4,"trophyHidden":false,"trophyType":"gold","trophyName":"Nostalgia","trophyDetail":"Recuerda","trophyIconUrl":"https://x/4.png","trophyGroupId":"002"}
+],"totalItemCount":5}

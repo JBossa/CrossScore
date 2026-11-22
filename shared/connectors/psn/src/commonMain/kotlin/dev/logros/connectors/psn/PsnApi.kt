@@ -17,6 +17,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -68,6 +69,52 @@ internal data class PsnProfileDto(
 @Serializable
 internal data class PsnAvatarDto(val size: String? = null, val url: String? = null)
 
+@Serializable
+internal data class PsnTitleDto(
+    val npServiceName: String? = null,
+    val npCommunicationId: String? = null,
+    val trophyTitleName: String? = null,
+    val trophyTitleIconUrl: String? = null,
+    val trophyTitlePlatform: String? = null,
+    val definedTrophies: PsnEarnedDto? = null,
+    val earnedTrophies: PsnEarnedDto? = null,
+    val lastUpdatedDateTime: String? = null,
+)
+
+@Serializable
+internal data class PsnTitlesPageDto(
+    val trophyTitles: List<PsnTitleDto> = emptyList(),
+    @Serializable(with = LenientLongSerializer::class) val nextOffset: Long? = null,
+    @Serializable(with = LenientLongSerializer::class) val totalItemCount: Long? = null,
+)
+
+@Serializable
+internal data class PsnGroupDto(val trophyGroupId: String? = null, val trophyGroupName: String? = null)
+
+@Serializable
+internal data class PsnGroupsDto(val trophyGroups: List<PsnGroupDto> = emptyList())
+
+@Serializable
+internal data class PsnTrophyDto(
+    @Serializable(with = LenientLongSerializer::class) val trophyId: Long? = null,
+    val trophyHidden: Boolean? = null,
+    val trophyType: String? = null,
+    val trophyName: String? = null,
+    val trophyDetail: String? = null,
+    val trophyIconUrl: String? = null,
+    val trophyGroupId: String? = null,
+    val earned: Boolean? = null,
+    val earnedDateTime: String? = null,
+    val trophyEarnedRate: JsonElement? = null,
+)
+
+@Serializable
+internal data class PsnTrophiesPageDto(
+    val trophies: List<PsnTrophyDto> = emptyList(),
+    @Serializable(with = LenientLongSerializer::class) val nextOffset: Long? = null,
+    @Serializable(with = LenientLongSerializer::class) val totalItemCount: Long? = null,
+)
+
 /**
  * Llamadas HTTP a la API móvil de PSN. Antes de cada llamada garantiza un access token vigente
  * (renueva y guarda si le quedan menos de 60 s) y ante un 401 renueva una vez y reintenta.
@@ -85,6 +132,47 @@ internal class PsnApi(
 
     suspend fun trophySummary(): PsnTrophySummaryDto =
         decode(get("$PSN_API_BASE/trophy/v1/users/me/trophySummary", trophy = true))
+
+    /** Todas las páginas de títulos de trofeos del usuario. */
+    suspend fun trophyTitles(): List<PsnTitleDto> {
+        val all = mutableListOf<PsnTitleDto>()
+        var offset = 0L
+        while (true) {
+            val page: PsnTitlesPageDto =
+                decode(get("$PSN_API_BASE/trophy/v1/users/me/trophyTitles?limit=800&offset=$offset", trophy = true))
+            all += page.trophyTitles
+            val total = page.totalItemCount
+            val next = page.nextOffset ?: if (total != null) offset + page.trophyTitles.size else break
+            if (page.trophyTitles.isEmpty() || next <= offset || (total != null && next >= total)) break
+            offset = next
+        }
+        return all
+    }
+
+    suspend fun trophyGroups(id: String, service: String): PsnGroupsDto =
+        decode(get("$PSN_API_BASE/trophy/v1/npCommunicationIds/$id/trophyGroups?npServiceName=$service", trophy = true))
+
+    suspend fun titleTrophies(id: String, service: String): List<PsnTrophyDto> =
+        trophyPages("$PSN_API_BASE/trophy/v1/npCommunicationIds/$id/trophyGroups/all/trophies?npServiceName=$service")
+
+    suspend fun earnedTrophies(id: String, service: String): List<PsnTrophyDto> =
+        trophyPages("$PSN_API_BASE/trophy/v1/users/me/npCommunicationIds/$id/trophyGroups/all/trophies?npServiceName=$service")
+
+    /** Normalmente llega todo en una respuesta; si trae nextOffset se sigue con limit/offset. */
+    private suspend fun trophyPages(baseUrl: String): List<PsnTrophyDto> {
+        val all = mutableListOf<PsnTrophyDto>()
+        var url = baseUrl
+        var offset = 0L
+        while (true) {
+            val page: PsnTrophiesPageDto = decode(get(url, trophy = true))
+            all += page.trophies
+            val next = page.nextOffset ?: break
+            if (page.trophies.isEmpty() || next <= offset) break
+            offset = next
+            url = "$baseUrl&limit=800&offset=$offset"
+        }
+        return all
+    }
 
     suspend fun profile(accountId: String): PsnProfileDto =
         decode(get("$PSN_API_BASE/userProfile/v1/internal/users/$accountId/profiles", trophy = false))
