@@ -234,8 +234,8 @@ internal class SteamApi(
         ).game
 
     /**
-     * Decisión: un HTTP 400 es "juego sin estadísticas" (Steam responde "Requested app has no stats"), se lea
-     * o no el cuerpo, y devuelve null. Un 401/403 o un cuerpo con "not public" es perfil privado → Unauthorized.
+     * Decisión: un HTTP 400 cuyo `playerstats.error` contiene "no stats" es "juego sin estadísticas" y
+     * devuelve null; cualquier otro 400 es Unexpected (juego problemático, se reintenta). Un 401/403 o un cuerpo con "not public" es perfil privado → Unauthorized.
      */
     suspend fun playerAchievements(steamId: String, appId: String): SteamPlayerStatsDto? {
         val response = rawGet("ISteamUserStats/GetPlayerAchievements/v1/") {
@@ -247,10 +247,23 @@ internal class SteamApi(
         val notPublic = response.body.contains("not public", ignoreCase = true)
         when {
             status == 401 || status == 403 || notPublic -> throw ConnectorError.Unauthorized(STEAM_PRIVATE_MESSAGE)
-            status == 400 -> return null
+            status == 400 -> {
+                if (hasNoStatsError(response.body)) return null
+                throw ConnectorError.Unexpected("Steam respondió HTTP 400")
+            }
             status !in 200..299 -> throw ConnectorError.Unexpected("Steam respondió HTTP $status")
         }
         return decode<SteamPlayerStatsEnvelope>(response.body).playerstats
+    }
+
+    /** `playerstats.error` con "no stats"; si el cuerpo no se puede leer, busca el texto en bruto. */
+    private fun hasNoStatsError(body: String): Boolean {
+        val error = try {
+            json.decodeFromString<SteamPlayerStatsEnvelope>(body).playerstats.error
+        } catch (e: Exception) {
+            return body.contains("no stats", ignoreCase = true)
+        }
+        return error?.contains("no stats", ignoreCase = true) == true
     }
 
     suspend fun globalPercentages(appId: String): List<SteamPercentDto> =

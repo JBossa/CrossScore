@@ -47,7 +47,19 @@ class SteamConnector(
         val appId = game.externalId
         val schema = api.schema(appId)
         val stats = api.playerAchievements(steamId, appId)
-        val percents = optional { api.globalPercentages(appId) }.orEmpty()
+        val percents = try {
+            api.globalPercentages(appId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ConnectorError.Unauthorized) {
+            throw e
+        } catch (e: ConnectorError.RateLimited) {
+            throw e
+        } catch (e: ConnectorError.Network) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
         val title = titles[appId]
             ?: stats?.gameName?.takeIf { it.isNotBlank() }
             ?: schema.gameName?.takeIf { it.isNotBlank() }

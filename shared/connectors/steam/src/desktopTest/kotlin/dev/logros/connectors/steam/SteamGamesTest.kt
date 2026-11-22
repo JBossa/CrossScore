@@ -174,6 +174,43 @@ class SteamGamesTest {
     }
 
     @Test
+    fun globalPercentages429IsRateLimited() = runTest {
+        val http = client {
+            if (it.contains("GetGlobalAchievementPercentagesForApp")) HttpStatusCode.TooManyRequests to "slow" else null
+        }
+        assertFailsWith<ConnectorError.RateLimited> { connector(http).fetchGameDetail(portal) }
+    }
+
+    @Test
+    fun otherBadRequestIsUnexpected() = runTest {
+        val http = client {
+            if (it.contains("GetPlayerAchievements")) {
+                HttpStatusCode.BadRequest to """{"playerstats":{"error":"Invalid appid","success":false}}"""
+            } else {
+                null
+            }
+        }
+        val e = assertFailsWith<ConnectorError.Unexpected> { connector(http).fetchGameDetail(portal) }
+        assertEquals("Steam respondió HTTP 400", e.message)
+    }
+
+    @Test
+    fun unparseableNoStatsBodyStillCountsAsNoStats() = runTest {
+        val http = client {
+            if (it.contains("GetPlayerAchievements")) HttpStatusCode.BadRequest to "<html>Requested app has no stats</html>" else null
+        }
+        assertEquals(0, connector(http).fetchGameDetail(portal).unlocks.size)
+    }
+
+    @Test
+    fun serverErrorsOnSchemaOrPlayerAchievementsAreNotEmptyDetail() = runTest {
+        for (endpoint in listOf("GetSchemaForGame", "GetPlayerAchievements")) {
+            val http = client { if (it.contains(endpoint)) HttpStatusCode.InternalServerError to "boom" else null }
+            assertFailsWith<ConnectorError.Unexpected>(endpoint) { connector(http).fetchGameDetail(portal) }
+        }
+    }
+
+    @Test
     fun globalPercentagesFailureLeavesNullRarity() = runTest {
         val http = client {
             if (it.contains("GetGlobalAchievementPercentagesForApp")) HttpStatusCode.InternalServerError to "boom" else null
