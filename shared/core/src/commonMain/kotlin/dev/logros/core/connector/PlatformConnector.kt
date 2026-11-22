@@ -28,9 +28,10 @@ data class GameDetail(
 sealed class ConnectorError(msg: String) : Exception(msg) {
     class Unauthorized(msg: String) : ConnectorError(msg)
     class RateLimited(val retryAfterSeconds: Long?) : ConnectorError("rate limited")
+    /** La causa se reemplaza por una copia saneada (solo el nombre de la clase): los mensajes originales pueden contener la URL con la clave. */
     class Network(cause: Throwable) : ConnectorError("network") {
         init {
-            initCause(cause)
+            initCause(RuntimeException(cause::class.simpleName ?: "Throwable"))
         }
     }
     class Unexpected(msg: String) : ConnectorError(msg)

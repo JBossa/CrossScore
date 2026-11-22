@@ -194,4 +194,29 @@ class RetroAchievementsConnectorTest {
         val c = RetroAchievementsConnector(HttpClient(engine), "Juanbo", "secret-key")
         assertFailsWith<ConnectorError.Network> { c.fetchProfile() }
     }
+
+    @Test
+    fun networkErrorCauseChainContainsNoSecrets() = runTest {
+        val engine = MockEngine {
+            throw java.io.IOException("Request timeout has expired [url=https://retroachievements.org/API/x.php?u=Juanbo&y=secret-key]")
+        }
+        val c = RetroAchievementsConnector(HttpClient(engine), "Juanbo", "secret-key")
+        val e = assertFailsWith<ConnectorError.Network> { c.fetchProfile() }
+        var t: Throwable? = e
+        var depth = 0
+        while (t != null && depth++ < 10) {
+            assertFalse("secret-key" in t.message.orEmpty() || "secret-key" in t.toString(), t.toString())
+            assertFalse("Juanbo" in t.message.orEmpty() || "Juanbo" in t.toString(), t.toString())
+            t = t.cause
+        }
+    }
+
+    @Test
+    fun gameWithEmptyAchievementsArrayReturnsEmptyDetail() = runTest {
+        val c = connector { _, _ -> resource("game_progress_no_achievements.json") }
+        val d = c.fetchGameDetail(GameKey(Platform.RETROACHIEVEMENTS, "7"))
+        assertEquals(0, d.achievements.size)
+        assertEquals(0, d.unlocks.size)
+        assertEquals(listOf(BASE_GROUP_ID), d.groups.map { it.groupId })
+    }
 }

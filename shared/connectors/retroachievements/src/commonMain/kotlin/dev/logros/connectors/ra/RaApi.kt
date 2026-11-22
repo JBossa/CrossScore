@@ -12,7 +12,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 internal const val RA_API_BASE = "https://retroachievements.org/API/"
 internal const val RA_MEDIA_BASE = "https://media.retroachievements.org"
@@ -55,8 +62,17 @@ internal data class RaGameProgressDto(
     @SerialName("ImageIcon") val imageIcon: String? = null,
     @SerialName("ImageBoxArt") val imageBoxArt: String? = null,
     @SerialName("NumDistinctPlayers") val numDistinctPlayers: Int = 0,
+    @Serializable(with = RaAchievementMapSerializer::class)
     @SerialName("Achievements") val achievements: Map<String, RaAchievementDto> = emptyMap(),
 )
+
+/** PHP codifica un mapa vacío como `[]`; se acepta como mapa vacío. */
+internal object RaAchievementMapSerializer : JsonTransformingSerializer<Map<String, RaAchievementDto>>(
+    MapSerializer(String.serializer(), RaAchievementDto.serializer()),
+) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonArray && element.isEmpty()) JsonObject(emptyMap()) else element
+}
 
 @Serializable
 internal data class RaAchievementDto(
