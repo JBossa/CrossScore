@@ -1,15 +1,10 @@
 package dev.logros.connectors.ra
 
+import dev.logros.connectors.common.apiGet
+import dev.logros.connectors.common.decodeOrUnexpected
 import dev.logros.core.connector.ConnectorError
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.HttpHeaders
-import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
-import kotlinx.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.KSerializer
@@ -23,6 +18,7 @@ import kotlinx.serialization.json.JsonTransformingSerializer
 
 internal const val RA_API_BASE = "https://retroachievements.org/API/"
 internal const val RA_MEDIA_BASE = "https://media.retroachievements.org"
+internal const val RA_SERVICE = "RetroAchievements"
 internal const val RA_PAGE_SIZE = 500
 internal const val RA_RECENT_PAGE_SIZE = 50
 internal const val RA_UNAUTHORIZED_MESSAGE = "Usuario o clave de RetroAchievements invÃ¡lidos"
@@ -159,49 +155,22 @@ internal class RaApi(
         parameter("y", apiKey)
     }
 
-    private inline fun <reified T> decode(text: String): T =
-        try {
-            json.decodeFromString<T>(text)
-        } catch (e: Exception) {
-            // No se propaga e: su mensaje puede contener fragmentos de la respuesta.
-            throw ConnectorError.Unexpected("Respuesta inesperada de RetroAchievements")
-        }
+    private inline fun <reified T> decode(text: String): T = json.decodeOrUnexpected(RA_SERVICE, text)
 
+    /** Aplica las reglas de estado propias de RA sobre la respuesta común y devuelve el cuerpo. */
     private suspend fun fetchText(
         endpoint: String,
         notFoundIsUnauthorized: Boolean = false,
         block: io.ktor.client.request.HttpRequestBuilder.() -> Unit,
     ): String {
-        val response = try {
-            http.get(RA_API_BASE + endpoint) { block() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ConnectorError) {
-            throw e
-        } catch (e: IOException) {
-            throw ConnectorError.Network(e)
-        } catch (e: HttpRequestTimeoutException) {
-            throw ConnectorError.Network(e)
-        } catch (e: Exception) {
-            throw ConnectorError.Unexpected("Error inesperado al llamar a RetroAchievements")
-        }
+        val response = http.apiGet(RA_SERVICE, RA_API_BASE + endpoint, block)
         val status = response.status
         when {
-            status.value == 401 || status.value == 403 || (notFoundIsUnauthorized && status.value == 404) ->
+            status == 401 || status == 403 || (notFoundIsUnauthorized && status == 404) ->
                 throw ConnectorError.Unauthorized(RA_UNAUTHORIZED_MESSAGE)
-            status.value == 429 ->
-                throw ConnectorError.RateLimited(response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull())
-            !status.isSuccess() ->
-                throw ConnectorError.Unexpected("RetroAchievements respondiÃ³ HTTP ${status.value}")
+            status !in 200..299 ->
+                throw ConnectorError.Unexpected("RetroAchievements respondió HTTP $status")
         }
-        return try {
-            response.bodyAsText()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            throw ConnectorError.Network(e)
-        } catch (e: Exception) {
-            throw ConnectorError.Unexpected("Respuesta ilegible de RetroAchievements")
-        }
+        return response.body
     }
 }

@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -34,7 +35,9 @@ rootProject.name = "logros"
 
 include(":shared:core")
 include(":shared:data")
+include(":shared:connectors:common")
 include(":shared:connectors:retroachievements")
+include(":shared:connectors:steam")
 include(":shared:ui")
 include(":androidApp")
 include(":desktopApp")
