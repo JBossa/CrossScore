@@ -7,12 +7,27 @@ import dev.logros.connectors.xbox.XboxTokenStore
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.data.secrets.SecretKeys
+import io.ktor.http.encodeURLParameter
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface XboxLinkStep {
-    /** El código que el usuario escribe en [uri]. Es lo único que se muestra. */
-    data class ShowCode(val userCode: String, val uri: String) : XboxLinkStep
+    /**
+     * El código que el usuario escribe en [uri] (es lo único que se muestra). [prefilledUri] abre la misma
+     * página con el código ya escrito, para no tener que teclearlo.
+     */
+    data class ShowCode(val userCode: String, val uri: String, val prefilledUri: String) : XboxLinkStep
     data class Error(val message: String) : XboxLinkStep
+}
+
+/**
+ * Página de Microsoft con el código ya escrito: `microsoft.com/link?otc=CODIGO` (así lo hace prismarine-auth).
+ * Si Microsoft devolviera otra página, se usa tal cual, sin inventar el parámetro.
+ */
+fun xboxLinkUrl(verificationUri: String, userCode: String): String {
+    val isLinkPage = Regex("^https://(www\\.)?microsoft\\.com/link(\\?.*)?$", RegexOption.IGNORE_CASE).matches(verificationUri)
+    if (!isLinkPage) return verificationUri
+    val separator = if ('?' in verificationUri) '&' else '?'
+    return "$verificationUri${separator}otc=${userCode.encodeURLParameter()}"
 }
 
 private const val GENERIC_ERROR = "No se pudo validar la cuenta. Inténtalo de nuevo."
@@ -40,7 +55,7 @@ class XboxLinkViewModel(
         return try {
             val code = auth.startDeviceCode()
             pending = code
-            XboxLinkStep.ShowCode(code.userCode, code.verificationUri)
+            XboxLinkStep.ShowCode(code.userCode, code.verificationUri, xboxLinkUrl(code.verificationUri, code.userCode))
         } catch (e: CancellationException) {
             throw e
         } catch (e: ConnectorError.Unauthorized) {

@@ -83,7 +83,19 @@ class XboxLinkViewModelTest {
     @Test
     fun startShowsCode() = runTest {
         val step = vm(InMemorySecretStore()).start()
-        assertEquals(XboxLinkStep.ShowCode("ABCD1234", "https://www.microsoft.com/link"), step)
+        assertEquals(
+            XboxLinkStep.ShowCode("ABCD1234", "https://www.microsoft.com/link", "https://www.microsoft.com/link?otc=ABCD1234"),
+            step,
+        )
+    }
+
+    @Test
+    fun linkUrlPrefillsTheCode() {
+        // microsoft.com/link?otc=CODIGO deja el código ya escrito (así lo hace prismarine-auth), para no tener que teclearlo.
+        assertEquals("https://www.microsoft.com/link?otc=ABCD1234", xboxLinkUrl("https://www.microsoft.com/link", "ABCD1234"))
+        assertEquals("https://www.microsoft.com/link?a=1&otc=AB%2FC", xboxLinkUrl("https://www.microsoft.com/link?a=1", "AB/C"))
+        // Si Microsoft devuelve otra página, no se inventa el parámetro y se usa tal cual.
+        assertEquals("https://login.live.com/oauth20_remoteconnect.srf", xboxLinkUrl("https://login.live.com/oauth20_remoteconnect.srf", "X"))
     }
 
     @Test

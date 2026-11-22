@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -35,16 +38,21 @@ fun XboxLinkScreen(viewModel: XboxLinkViewModel, onBack: () -> Unit) {
     var job by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    @Suppress("DEPRECATION") // LocalClipboard (suspend, ClipEntry por plataforma) no aporta nada para copiar texto.
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
 
     fun reset() {
         job?.cancel()
         job = null
         code = null
         starting = false
+        copied = false
     }
 
     fun begin() {
         error = null
+        copied = false
         starting = true
         job = scope.launch {
             try {
@@ -80,9 +88,20 @@ fun XboxLinkScreen(viewModel: XboxLinkViewModel, onBack: () -> Unit) {
             Button(enabled = !starting, onClick = { begin() }) { Text("Iniciar sesión con Microsoft") }
             if (starting) Text("Pidiendo el código…", style = MaterialTheme.typography.bodySmall)
         } else {
-            Text(shown.userCode, style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace)
-            Text("Entra en microsoft.com/link desde tu móvil o tu PC y escribe este código")
-            OutlinedButton(onClick = { runCatching { uriHandler.openUri(shown.uri) } }) { Text("Abrir microsoft.com/link") }
+            // Seleccionable para poder copiarlo a mano; además hay botón de copiar.
+            SelectionContainer {
+                Text(shown.userCode, style = MaterialTheme.typography.displayLarge, fontFamily = FontFamily.Monospace)
+            }
+            Text("Abre la página de Microsoft con el código ya puesto, o entra en microsoft.com/link desde tu móvil y escribe este código")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { runCatching { uriHandler.openUri(shown.prefilledUri) } }) {
+                    Text("Abrir microsoft.com/link (con el código ya puesto)")
+                }
+                OutlinedButton(onClick = {
+                    runCatching { clipboard.setText(AnnotatedString(shown.userCode)) }
+                    copied = true
+                }) { Text(if (copied) "Código copiado" else "Copiar código") }
+            }
             Text("Esperando confirmación…", style = MaterialTheme.typography.bodySmall)
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
