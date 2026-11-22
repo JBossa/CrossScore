@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
  *
  * WorkManager corta un worker a los ~10 minutos: una primera sincronización grande (Steam con cientos de
  * juegos) puede quedar a medias. No se pierde nada: cada detalle se guarda al bajarlo y la siguiente
- * ejecución sigue con los juegos que faltan.
+ * ejecución sigue con los juegos que faltan. Lo mismo vale para PSN: la primera sincronización tarda
+ * ~3 s por juego (puede pasar de 20 minutos), el worker se corta a los ~10 y retoma en la siguiente
+ * ejecución con el progreso guardado.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val engine: SyncEngine by inject()

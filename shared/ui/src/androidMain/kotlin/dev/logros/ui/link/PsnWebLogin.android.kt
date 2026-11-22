@@ -15,7 +15,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.logros.connectors.psn.PSN_REDIRECT_URI
@@ -24,29 +26,31 @@ import dev.logros.connectors.psn.psnCodeFromRedirect
 
 actual val psnWebLoginAvailable: Boolean = true
 
-private fun clearWebData() {
-    CookieManager.getInstance().removeAllCookies(null)
-    CookieManager.getInstance().flush()
+/** Borra cookies y almacenamiento web; [then] corre cuando las cookies ya se borraron (y se persistió el cambio). */
+private fun clearWebData(then: () -> Unit = {}) {
+    CookieManager.getInstance().removeAllCookies {
+        CookieManager.getInstance().flush()
+        then()
+    }
     WebStorage.getInstance().deleteAllData()
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun PsnWebLogin(onCode: (String) -> Unit, onCancel: () -> Unit) {
-    val state = remember { object { var delivered = false; var webView: WebView? = null } }
-    // Sesión limpia al entrar (para que Sony muestre su login) y al salir.
+actual fun PsnWebLogin(onCode: (String) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit) {
+    val currentOnCode by rememberUpdatedState(onCode)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val currentOnError by rememberUpdatedState(onError)
+    val state = remember { object { var delivered = false } }
+    // Al salir se limpia la sesión; al entrar se limpia antes de cargar la URL (ver factory).
     DisposableEffect(Unit) {
-        clearWebData()
-        onDispose {
-            clearWebData()
-            state.webView?.destroy()
-            state.webView = null
-        }
+        onDispose { clearWebData() }
     }
     Column(Modifier.fillMaxSize()) {
-        TextButton(onClick = onCancel) { Text("Cancelar") }
+        TextButton(onClick = { currentOnCancel() }) { Text("Cancelar") }
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
+            onRelease = { it.destroy() },
             factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
@@ -57,7 +61,7 @@ actual fun PsnWebLogin(onCode: (String) -> Unit, onCancel: () -> Unit) {
                             if (!state.delivered) {
                                 state.delivered = true
                                 val code = psnCodeFromRedirect(url)
-                                if (code != null) onCode(code) else onCancel()
+                                if (code != null) currentOnCode(code) else currentOnError(PSN_WEB_LOGIN_INCOMPLETE_MESSAGE)
                             }
                             return true // el esquema propio nunca se carga
                         }
@@ -74,8 +78,8 @@ actual fun PsnWebLogin(onCode: (String) -> Unit, onCancel: () -> Unit) {
                             if (request.url.toString().startsWith(PSN_REDIRECT_URI)) handle(request.url.toString())
                         }
                     }
-                    state.webView = this
-                    loadUrl(psnAuthorizeUrl())
+                    // Sin cookies viejas de Sony: si no, podría saltarse el login.
+                    clearWebData { loadUrl(psnAuthorizeUrl()) }
                 }
             },
         )

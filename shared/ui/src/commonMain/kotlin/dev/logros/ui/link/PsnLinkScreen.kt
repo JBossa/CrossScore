@@ -60,6 +60,10 @@ fun PsnLinkScreen(viewModel: PsnLinkViewModel, onBack: () -> Unit) {
                 run { viewModel.linkWithCode(code) }
             },
             onCancel = { webLogin = false },
+            onError = { message ->
+                webLogin = false
+                error = message
+            },
         )
         return
     }
