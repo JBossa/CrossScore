@@ -51,6 +51,19 @@ class SqlAchievementRepositoryTest {
     }
 
     @Test
+    fun titleWhitespaceIsCleanedOnSave() = runTest {
+        // Caso real de PSN: "Overcooked! All You Can Eat" llega con un salto de línea al final.
+        val repo = newRepo()
+        val k = key("1", Platform.PSN)
+        repo.saveGameSummary(game(k).copy(title = "Overcooked! All You Can Eat\n"), null, t1)
+        assertEquals("Overcooked! All You Can Eat", repo.observeGames(null).first().single().game.title)
+        repo.saveGameDetail(
+            game(k).copy(title = "  Mafia:\r\n The\tOld   Country "), emptyList(), emptyList(), emptyList(), t2, t1,
+        )
+        assertEquals("Mafia: The Old Country", repo.observeGames(null).first().single().game.title)
+    }
+
+    @Test
     fun saveDetailTwiceDoesNotDuplicate() = runTest {
         val repo = newRepo()
         val g = key("1")

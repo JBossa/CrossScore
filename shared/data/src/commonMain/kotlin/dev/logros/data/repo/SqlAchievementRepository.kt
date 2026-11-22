@@ -169,9 +169,11 @@ class SqlAchievementRepository(
     private fun upsertGameMetadata(game: Game) {
         val p = game.key.platform.name
         val id = game.key.externalId
-        q.insertGameIfAbsent(p, id, game.title)
+        // Algunas plataformas mandan saltos de línea o espacios de más en el nombre (p. ej. PSN).
+        val title = game.title.trim().replace(WHITESPACE_RUN, " ")
+        q.insertGameIfAbsent(p, id, title)
         q.updateGameMetadata(
-            title = game.title,
+            title = title,
             cover_url = game.coverUrl,
             icon_url = game.iconUrl,
             sub_platform = game.subPlatform,
@@ -225,3 +227,5 @@ class SqlAchievementRepository(
         Unit
     }
 }
+
+private val WHITESPACE_RUN = Regex("\\s+")
