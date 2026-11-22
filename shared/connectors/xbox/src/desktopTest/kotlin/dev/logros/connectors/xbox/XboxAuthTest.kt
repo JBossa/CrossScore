@@ -268,6 +268,22 @@ class XboxAuthTest {
     }
 
     @Test
+    fun userTokenBadRequestIsSessionExpired() = runTest {
+        val e = assertFailsWith<ConnectorError.Unauthorized> {
+            auth { Reply(HttpStatusCode.BadRequest, "") }.authorizeXsts(tokens)
+        }
+        assertEquals(XBOX_SESSION_EXPIRED_MESSAGE, e.message)
+    }
+
+    @Test
+    fun deviceCodeIntervalIsAtLeastOneSecond() = runTest {
+        var polls = 0
+        val a = auth { _ -> if (++polls <= 2) pending() else ok(fixture("token.json")) }
+        a.awaitTokens(code.copy(intervalSeconds = 0))
+        assertEquals(listOf(1.seconds, 1.seconds), sleeps)
+    }
+
+    @Test
     fun tokensJsonRoundTrip() = runTest {
         val t = tokens.copy(userToken = "U", xsts = "X", xstsExpiresAt = 9, userHash = "h", xuid = "1")
         assertEquals(t, XboxTokens.fromJson(t.toJson()))

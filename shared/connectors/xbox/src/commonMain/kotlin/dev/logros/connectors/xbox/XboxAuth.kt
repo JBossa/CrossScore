@@ -107,7 +107,7 @@ class XboxAuth(
 
     suspend fun awaitTokens(code: XboxDeviceCode): XboxTokens {
         val deadline = clock.now().toEpochMilliseconds() + code.expiresInSeconds * 1000L
-        var interval = code.intervalSeconds.seconds
+        var interval = code.intervalSeconds.coerceAtLeast(1).seconds
         while (true) {
             if (clock.now().toEpochMilliseconds() >= deadline) throw ConnectorError.Unauthorized(XBOX_CODE_EXPIRED_MESSAGE)
             val r = http.apiPostForm(
@@ -161,7 +161,7 @@ class XboxAuth(
             header("x-xbl-contract-version", "1")
             header(HttpHeaders.Accept, "application/json")
         }
-        if (ur.status == 401 || ur.status == 403) throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
+        if (ur.status == 400 || ur.status == 401 || ur.status == 403) throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
         if (ur.status !in 200..299) throw ConnectorError.Unexpected("Respuesta inesperada de $XBOX_SERVICE (HTTP ${ur.status})")
         val userObj = parseObject(ur.body)
         val userToken = userObj.string("Token") ?: throw ConnectorError.Unexpected("Respuesta inesperada de $XBOX_SERVICE")
