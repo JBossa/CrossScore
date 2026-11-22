@@ -284,6 +284,26 @@ class SqlAchievementRepositoryTest {
     }
 
     @Test
+    fun detailEarnedIsStoredWhenSummaryTotalIsUnknown() = runTest {
+        // Xbox: titlehub da total 0 con logros ganados -> earned conocido, total desconocido (R7).
+        val repo = newRepo()
+        val g = key("1", Platform.XBOX)
+        repo.saveGameDetail(game(g), emptyList(), emptyList(), emptyList(), t2, t3, summaryCounts = null, summaryEarned = 4)
+        val state = repo.detailStates(Platform.XBOX).getValue(g)
+        assertEquals(4, state.earned)
+        assertNull(state.counts)
+        assertNull(repo.storedDetailCounts(g))
+        // Con ambos contadores conocidos, earned es el del Progress.
+        val k2 = key("2", Platform.XBOX)
+        repo.saveGameDetail(game(k2), emptyList(), emptyList(), emptyList(), t2, t3, Progress(2, 5))
+        assertEquals(2, repo.detailStates(Platform.XBOX).getValue(k2).earned)
+        // Sin contadores (Steam), earned queda nulo.
+        val k3 = key("3", Platform.XBOX)
+        repo.saveGameDetail(game(k3), emptyList(), emptyList(), emptyList(), t2, t3)
+        assertNull(repo.detailStates(Platform.XBOX).getValue(k3).earned)
+    }
+
+    @Test
     fun nullSummaryCountsDoNotEraseDetailCounts() = runTest {
         val repo = newRepo()
         val g = key("1")

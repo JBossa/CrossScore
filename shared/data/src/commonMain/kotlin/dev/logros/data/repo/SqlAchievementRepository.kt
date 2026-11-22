@@ -73,6 +73,7 @@ class SqlAchievementRepository(
                 syncedAt = r.detail_synced_at?.instant(),
                 activityAt = r.detail_activity_at?.instant(),
                 counts = if (earned != null && total != null) Progress(earned.toInt(), total.toInt()) else null,
+                earned = earned?.toInt(),
             )
         }
     }
@@ -125,6 +126,7 @@ class SqlAchievementRepository(
         syncedAt: Instant,
         activityAt: Instant?,
         summaryCounts: Progress?,
+        summaryEarned: Int?,
     ) = withContext(dispatcher) {
         val p = game.key.platform.name
         val id = game.key.externalId
@@ -145,7 +147,8 @@ class SqlAchievementRepository(
                 q.insertUnlock(p, id, it.achievement.externalId, it.unlockedAt.ms(), it.hardcoreAt?.ms())
             }
             q.markDetailSynced(
-                syncedAt.ms(), activityAt?.ms(), summaryCounts?.earned?.toLong(), summaryCounts?.total?.toLong(), p, id,
+                syncedAt.ms(), activityAt?.ms(), (summaryCounts?.earned ?: summaryEarned)?.toLong(),
+                summaryCounts?.total?.toLong(), p, id,
             )
         }
     }

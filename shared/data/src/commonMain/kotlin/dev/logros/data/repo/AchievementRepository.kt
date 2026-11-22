@@ -20,8 +20,16 @@ data class GameWithProgress(
     val lastActivityAt: Instant?,
 )
 
-/** Datos del ultimo guardado de detalle de un juego; [syncedAt] nulo = solo tiene resumen. */
-data class DetailState(val syncedAt: Instant?, val activityAt: Instant?, val counts: Progress?)
+/**
+ * Datos del ultimo guardado de detalle de un juego; [syncedAt] nulo = solo tiene resumen. [counts] solo
+ * si se conocian ambos contadores; [earned] tambien cuando el total era desconocido (Xbox, R7).
+ */
+data class DetailState(
+    val syncedAt: Instant?,
+    val activityAt: Instant?,
+    val counts: Progress?,
+    val earned: Int? = counts?.earned,
+)
 
 enum class SyncErrorKind { UNAUTHORIZED, NETWORK, RATE_LIMITED, UNEXPECTED }
 
@@ -44,7 +52,8 @@ interface AchievementRepository {
     /**
      * Reemplaza grupos, logros y desbloqueos del juego en una sola transaccion, actualiza sus
      * metadatos (sin borrar valores conocidos con nulos) y crea la fila del juego si no existe.
-     * [activityAt] y [summaryCounts] son los del resumen que motivo esta descarga.
+     * [activityAt] y [summaryCounts] son los del resumen que motivo esta descarga. [summaryEarned] es el
+     * earned del resumen aunque su total sea desconocido; si hay [summaryCounts] manda su earned.
      */
     suspend fun saveGameDetail(
         game: Game,
@@ -54,6 +63,7 @@ interface AchievementRepository {
         syncedAt: Instant,
         activityAt: Instant?,
         summaryCounts: Progress? = null,
+        summaryEarned: Int? = summaryCounts?.earned,
     )
 
     suspend fun detailSyncedAt(game: GameKey): Instant?

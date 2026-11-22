@@ -305,6 +305,25 @@ class SyncEngineTest {
     }
 
     @Test
+    fun earnedChangeWithUnknownTotalRefetchesDetail() = runTest {
+        // Xbox (R7): earned conocido y total desconocido; un logro nuevo sin cambiar la actividad pide detalle.
+        val repo = newRepo()
+        val c = FakeConnector(Platform.XBOX, summaries(Platform.XBOX, 2).map { it.copy(earned = 4, total = null) })
+        engine(repo, c).syncAll()
+        assertEquals(listOf("1", "2"), c.detailCalls)
+        c.detailCalls.clear()
+        engine(repo, c).syncAll()
+        assertEquals(emptyList(), c.detailCalls)
+        c.games = c.games.map { if (it.game.key.externalId == "2") it.copy(earned = 5) else it }
+        val third = engine(repo, c).syncAll()
+        assertEquals(listOf("2"), c.detailCalls)
+        assertEquals(PlatformSyncResult.Ok(1), third[Platform.XBOX])
+        c.detailCalls.clear()
+        engine(repo, c).syncAll()
+        assertEquals(emptyList(), c.detailCalls)
+    }
+
+    @Test
     fun pacesBetweenDetailsOnly() = runTest {
         val repo = newRepo()
         val c = FakeConnector(

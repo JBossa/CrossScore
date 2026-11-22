@@ -173,9 +173,11 @@ class SyncEngine(
             val counts = counts(s)
             val act = s.lastActivityAt
             // Se compara con lo registrado en el ultimo guardado de DETALLE (R3), no con el ultimo resumen.
+            // Con total desconocido (Xbox, R7) basta un cambio de earned para pedir el detalle.
             val needsDetail = state?.syncedAt == null ||
                 (act != null && (state.activityAt == null || act > state.activityAt)) ||
-                (counts != null && state.counts != counts)
+                (counts != null && state.counts != counts) ||
+                (s.earned != null && s.total == null && s.earned != state.earned)
             rows += GameSummaryRow(s.game, s.raAward, act, counts)
             if (needsDetail) pending += s
         }
@@ -195,7 +197,7 @@ class SyncEngine(
             try {
                 val d = withRetry { c.fetchGameDetail(key) }
                 repo.saveGameDetail(
-                    d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, counts(s),
+                    d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, counts(s), s.earned,
                 )
                 updated++
             } catch (e: CancellationException) {
