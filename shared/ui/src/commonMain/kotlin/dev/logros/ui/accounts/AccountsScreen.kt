@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +27,13 @@ import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.debug.syncMessages as syncResultMessages
+import dev.logros.ui.debug.syncStatus
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.LinkResult
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Texto del estado de una cuenta; el error guardado de la última sincronización tiene prioridad. */
@@ -59,6 +62,7 @@ fun AccountsScreen(
     engine: SyncEngine,
     secrets: SecretStore,
     linker: AccountLinker,
+    appScope: CoroutineScope,
     onLinkRa: () -> Unit,
     onLinkSteam: () -> Unit,
     onShowGames: () -> Unit,
@@ -71,7 +75,8 @@ fun AccountsScreen(
     var reload by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var syncMessages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var syncStatusText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(reload) {
         linked = rows.filter { row -> row.secretKeys.all { !secrets.get(it).isNullOrBlank() } }.map { it.platform }.toSet()
@@ -99,7 +104,7 @@ fun AccountsScreen(
                     onClick = {
                         busy = true
                         message = null
-                        scope.launch {
+                        appScope.launch { // AppScope: salir de la pantalla no interrumpe el desvinculado
                             try {
                                 val r = linker.unlink(row.platform, row.secretKeys)
                                 if (r is LinkResult.Error) message = r.message
@@ -113,9 +118,22 @@ fun AccountsScreen(
             }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        syncStatusText?.let { Text(it) }
+        syncMessages.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = onShowGames) { Text("Ver juegos") }
-            Button(enabled = !syncing, onClick = { scope.launch { engine.syncAll() } }) { Text("Sincronizar") }
+            Button(
+                enabled = !syncing,
+                onClick = {
+                    syncStatusText = null
+                    syncMessages = emptyList()
+                    appScope.launch { // AppScope: salir de la pantalla no cancela la sincronización
+                        val results = engine.syncAll()
+                        syncMessages = syncResultMessages(results)
+                        syncStatusText = syncStatus(results, repo.observeGames(null).first().size)
+                    }
+                },
+            ) { Text("Sincronizar") }
             if (syncing) Text("Sincronizando…")
         }
     }

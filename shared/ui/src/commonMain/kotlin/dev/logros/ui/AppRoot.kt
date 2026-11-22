@@ -37,8 +37,8 @@ fun AppRoot() {
     val repo = remember { koin.get<AchievementRepository>() }
     var screen by remember { mutableStateOf(Screen.ACCOUNTS) }
 
+    val appScope = remember { koin.get<AppScope>() }
     val linker = remember {
-        val appScope = koin.get<AppScope>()
         // Tras vincular se lanza la primera sincronización en AppScope y se vuelve a cuentas.
         AccountLinker(secrets, repo, onLinkedHandler(appScope, { engine.syncAll() }) { screen = Screen.ACCOUNTS })
     }
@@ -56,14 +56,14 @@ fun AppRoot() {
         Surface {
             when (screen) {
                 Screen.ACCOUNTS -> AccountsScreen(
-                    repo = repo, engine = engine, secrets = secrets, linker = linker,
+                    repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
                     onLinkRa = { screen = Screen.LINK_RA },
                     onLinkSteam = { screen = Screen.LINK_STEAM },
                     onShowGames = { screen = Screen.GAMES },
                 )
                 Screen.LINK_RA -> RaLinkScreen(raViewModel, onBack = { screen = Screen.ACCOUNTS })
                 Screen.LINK_STEAM -> SteamLinkScreen(steamViewModel, onBack = { screen = Screen.ACCOUNTS })
-                Screen.GAMES -> DebugGamesScreen(repo, engine, onBack = { screen = Screen.ACCOUNTS })
+                Screen.GAMES -> DebugGamesScreen(repo, engine, appScope, onBack = { screen = Screen.ACCOUNTS })
             }
         }
     }

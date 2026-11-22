@@ -30,6 +30,7 @@ import dev.logros.data.repo.GameWithProgress
 import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -79,13 +80,12 @@ fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): Stri
 }
 
 @Composable
-fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, onBack: () -> Unit = {}) {
+fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, appScope: CoroutineScope, onBack: () -> Unit = {}) {
     val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
     val progress by engine.progress.collectAsState()
-    var syncing by remember { mutableStateOf(false) }
+    val syncing by engine.isSyncing.collectAsState()
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var status by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,16 +93,11 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, onBack: ()
             Button(
                 enabled = !syncing,
                 onClick = {
-                    syncing = true
                     status = null
-                    scope.launch {
-                        try {
-                            val results = engine.syncAll()
-                            errors = syncMessages(results)
-                            status = syncStatus(results, repo.observeGames(null).first().size)
-                        } finally {
-                            syncing = false
-                        }
+                    appScope.launch { // AppScope: salir de la pantalla no cancela la sincronización
+                        val results = engine.syncAll()
+                        errors = syncMessages(results)
+                        status = syncStatus(results, repo.observeGames(null).first().size)
                     }
                 },
             ) { Text("Sincronizar") }
