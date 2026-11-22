@@ -1,0 +1,107 @@
+package dev.logros.data.sync
+
+import dev.logros.core.connector.ConnectorError
+import dev.logros.core.connector.GameSummary
+import dev.logros.core.connector.PlatformConnector
+import dev.logros.core.model.Platform
+import dev.logros.data.repo.AchievementRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+sealed interface PlatformSyncResult {
+    data class Ok(val gamesUpdated: Int) : PlatformSyncResult
+    data class Failed(val error: ConnectorError) : PlatformSyncResult
+}
+
+data class SyncProgress(val platform: Platform?, val done: Int, val total: Int)
+
+class SyncEngine(
+    private val connectors: suspend () -> List<PlatformConnector>,
+    private val repo: AchievementRepository,
+    private val clock: Clock = Clock.System,
+    private val sleep: suspend (Duration) -> Unit = { delay(it) },
+) {
+    private val _progress = MutableStateFlow(SyncProgress(null, 0, 0))
+    val progress: StateFlow<SyncProgress> = _progress.asStateFlow()
+
+    /** Nunca lanza (salvo cancelación): cada conector se aísla y reporta su resultado. */
+    suspend fun syncAll(): Map<Platform, PlatformSyncResult> {
+        val results = LinkedHashMap<Platform, PlatformSyncResult>()
+        try {
+            val list = try {
+                connectors()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return results
+            }
+            for (c in list) {
+                results[c.platform] = try {
+                    PlatformSyncResult.Ok(syncOne(c))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ConnectorError) {
+                    PlatformSyncResult.Failed(e)
+                } catch (e: Exception) {
+                    PlatformSyncResult.Failed(ConnectorError.Unexpected(e::class.simpleName ?: "Exception"))
+                }
+            }
+        } finally {
+            _progress.value = SyncProgress(null, 0, 0)
+        }
+        return results
+    }
+
+    private suspend fun syncOne(c: PlatformConnector): Int {
+        val platform = c.platform
+        repo.upsertAccount(withRetry { c.fetchProfile() })
+        val summaries = withRetry { c.fetchGames() }
+
+        val pending = ArrayList<GameSummary>()
+        for (s in summaries) {
+            val key = s.game.key
+            val prev = repo.storedLastActivity(key)
+            val synced = repo.detailSyncedAt(key)
+            val act = s.lastActivityAt
+            val needsDetail = synced == null || (act != null && (prev == null || act > prev))
+            repo.saveGameSummary(s.game, s.raAward, s.lastActivityAt)
+            if (needsDetail) pending += s
+        }
+
+        _progress.value = SyncProgress(platform, 0, pending.size)
+        var done = 0
+        for (s in pending) {
+            val key = s.game.key
+            val d = withRetry { c.fetchGameDetail(key) }
+            repo.saveGameDetail(key, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt)
+            done++
+            _progress.value = SyncProgress(platform, done, pending.size)
+        }
+        repo.setSyncState(platform, clock.now())
+        return done
+    }
+
+    private suspend fun <T> withRetry(block: suspend () -> T): T {
+        var attempt = 1
+        while (true) {
+            try {
+                return block()
+            } catch (e: ConnectorError.RateLimited) {
+                if (attempt > MAX_RETRIES) throw e
+                val wait = e.retryAfterSeconds?.seconds ?: (1L shl attempt).seconds
+                sleep(wait)
+                attempt++
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 3
+    }
+}

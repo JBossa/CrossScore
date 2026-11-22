@@ -1,0 +1,168 @@
+package dev.logros.data.sync
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.connector.ConnectorError
+import dev.logros.core.connector.GameDetail
+import dev.logros.core.connector.GameSummary
+import dev.logros.core.connector.PlatformConnector
+import dev.logros.core.model.Account
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.SqlAchievementRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+class SyncEngineTest {
+    private fun newRepo(): SqlAchievementRepository {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        LogrosDatabase.Schema.create(driver)
+        return SqlAchievementRepository(LogrosDatabase(driver))
+    }
+
+    private object FixedClock : Clock {
+        var current: Instant = Instant.fromEpochMilliseconds(10_000_000)
+        override fun now(): Instant = current
+    }
+
+    private fun game(p: Platform, id: String) = Game(GameKey(p, id), "Game $id", null, null, null, null, null)
+
+    private class FakeConnector(
+        override val platform: Platform,
+        var games: List<GameSummary> = emptyList(),
+        var profileError: Throwable? = null,
+        var detailFailure: ((String) -> Throwable?)? = null,
+        var gamesFailures: MutableList<Throwable> = mutableListOf(),
+    ) : PlatformConnector {
+        val detailCalls = mutableListOf<String>()
+
+        override suspend fun fetchProfile(): Account {
+            profileError?.let { throw it }
+            return Account(platform, "u", "user", null, emptyMap())
+        }
+
+        override suspend fun fetchGames(): List<GameSummary> {
+            if (gamesFailures.isNotEmpty()) throw gamesFailures.removeAt(0)
+            return games
+        }
+
+        override suspend fun fetchGameDetail(game: GameKey): GameDetail {
+            detailCalls += game.externalId
+            detailFailure?.invoke(game.externalId)?.let { throw it }
+            val g = games.first { it.game.key == game }.game
+            return GameDetail(g, emptyList(), emptyList(), emptyList())
+        }
+    }
+
+    private fun summaries(p: Platform, n: Int, activity: Instant? = Instant.fromEpochMilliseconds(5_000_000)) =
+        (1..n).map { GameSummary(game(p, it.toString()), 0, 0, activity, null) }
+
+    private fun engine(
+        repo: SqlAchievementRepository,
+        vararg c: PlatformConnector,
+        sleeps: MutableList<Duration> = mutableListOf(),
+    ) = SyncEngine({ c.toList() }, repo, FixedClock) { sleeps += it }
+
+    @Test
+    fun oneFailingConnectorDoesNotStopOthers() = runTest {
+        val repo = newRepo()
+        val bad = FakeConnector(Platform.PSN, profileError = ConnectorError.Network(RuntimeException("x")))
+        val good = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        val result = engine(repo, bad, good).syncAll()
+        assertIs<PlatformSyncResult.Failed>(result[Platform.PSN])
+        assertIs<ConnectorError.Network>((result[Platform.PSN] as PlatformSyncResult.Failed).error)
+        assertEquals(PlatformSyncResult.Ok(2), result[Platform.RETROACHIEVEMENTS])
+        assertEquals(2, repo.observeGames(Platform.RETROACHIEVEMENTS).first().size)
+        assertEquals(null, repo.syncState(Platform.PSN))
+        assertNotNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+    }
+
+    @Test
+    fun resumesAfterInterruption() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 5))
+        c.detailFailure = { if (it == "3") IllegalStateException("boom") else null }
+        val first = engine(repo, c).syncAll()
+        assertIs<PlatformSyncResult.Failed>(first[Platform.RETROACHIEVEMENTS])
+        c.detailCalls.clear()
+        c.detailFailure = null
+        val second = engine(repo, c).syncAll()
+        assertEquals(PlatformSyncResult.Ok(3), second[Platform.RETROACHIEVEMENTS])
+        assertEquals(listOf("3", "4", "5"), c.detailCalls)
+        assertEquals(5, repo.observeGames(null).first().size)
+    }
+
+    @Test
+    fun skipsUnchangedGames() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3))
+        engine(repo, c).syncAll()
+        c.detailCalls.clear()
+        val second = engine(repo, c).syncAll()
+        assertEquals(emptyList(), c.detailCalls)
+        assertEquals(PlatformSyncResult.Ok(0), second[Platform.RETROACHIEVEMENTS])
+    }
+
+    @Test
+    fun refetchesWhenActivityAdvances() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        engine(repo, c).syncAll()
+        c.detailCalls.clear()
+        c.games = c.games.map { if (it.game.key.externalId == "2") it.copy(lastActivityAt = Instant.fromEpochMilliseconds(6_000_000)) else it }
+        engine(repo, c).syncAll()
+        assertEquals(listOf("2"), c.detailCalls)
+    }
+
+    @Test
+    fun retriesOnRateLimit() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1),
+            gamesFailures = mutableListOf(ConnectorError.RateLimited(1), ConnectorError.RateLimited(1)),
+        )
+        val sleeps = mutableListOf<Duration>()
+        val result = engine(repo, c, sleeps = sleeps).syncAll()
+        assertEquals(PlatformSyncResult.Ok(1), result[Platform.RETROACHIEVEMENTS])
+        assertEquals(listOf(1.seconds, 1.seconds), sleeps)
+    }
+
+    @Test
+    fun rateLimitWithoutHeaderBacksOffExponentiallyThenFails() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS,
+            gamesFailures = MutableList(4) { ConnectorError.RateLimited(null) },
+        )
+        val sleeps = mutableListOf<Duration>()
+        val result = engine(repo, c, sleeps = sleeps).syncAll()
+        assertIs<ConnectorError.RateLimited>((result[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error)
+        assertEquals(listOf(2.seconds, 4.seconds, 8.seconds), sleeps)
+    }
+
+    @Test
+    fun unauthorizedIsReportedNotThrown() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, profileError = ConnectorError.Unauthorized("bad"))
+        val result = engine(repo, c).syncAll()
+        assertIs<ConnectorError.Unauthorized>((result[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error)
+    }
+
+    @Test
+    fun unexpectedExceptionMessageIsNotLeaked() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, profileError = IllegalStateException("key=SECRET"))
+        val err = (engine(repo, c).syncAll()[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error
+        assertIs<ConnectorError.Unexpected>(err)
+        assertEquals("IllegalStateException", err.message)
+    }
+}
