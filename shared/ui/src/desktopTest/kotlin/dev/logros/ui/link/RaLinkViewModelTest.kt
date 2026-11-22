@@ -9,7 +9,14 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.secrets.SecretKeys
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -83,5 +90,21 @@ class RaLinkViewModelTest {
         val result = vm(secrets) { throw IllegalStateException("url con key=SECRETO") }.link("u", "SECRETO")
         assertEquals(LinkResult.Error("No se pudo validar la cuenta. IntÃ©ntalo de nuevo."), result)
         assertNull(secrets.get(SecretKeys.RA_API_KEY))
+    }
+
+    @Test
+    fun onLinkedSyncSurvivesCallerCancellation() = runTest {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val gate = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<Unit>()
+        var marked = false
+        val handler = onLinkedHandler(appScope, { gate.await(); done.complete(Unit) }) { marked = true }
+        val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        callerScope.launch { handler() }.join()
+        callerScope.cancel() // la pantalla de vincular sale de composición
+        gate.complete(Unit)
+        withTimeout(5000) { done.await() }
+        assertEquals(true, marked)
+        appScope.cancel()
     }
 }

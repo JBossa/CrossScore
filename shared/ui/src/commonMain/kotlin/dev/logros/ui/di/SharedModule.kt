@@ -27,6 +27,7 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
  * (sin plugin de logging: la clave de RA viaja en la query string).
  */
 val sharedModule = module {
+    single { AppScope() }
     single<AchievementRepository> { SqlAchievementRepository(LogrosDatabase(get<DriverFactory>().createDriver())) }
     single {
         val secrets = get<SecretStore>()

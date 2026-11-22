@@ -15,8 +15,10 @@ import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.debug.DebugGamesScreen
+import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
 import dev.logros.ui.link.RaLinkScreen
+import dev.logros.ui.link.onLinkedHandler
 import dev.logros.ui.link.RaLinkViewModel
 import io.ktor.client.HttpClient
 import org.koin.mp.KoinPlatform
@@ -33,11 +35,12 @@ fun AppRoot() {
     LaunchedEffect(Unit) { linked = secrets.get(SecretKeys.RA_API_KEY) != null }
 
     val viewModel = remember {
-        RaLinkViewModel(secrets, raConnectorFactory(koin.get<HttpClient>())) {
-            // Cambia de pantalla ya; la sincronización corre en el motor compartido.
-            linked = true
-            engine.syncAll()
-        }
+        val appScope = koin.get<AppScope>()
+        RaLinkViewModel(
+            secrets,
+            raConnectorFactory(koin.get<HttpClient>()),
+            onLinkedHandler(appScope, { engine.syncAll() }) { linked = true },
+        )
     }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
