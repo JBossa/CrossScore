@@ -11,6 +11,7 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.repo.SyncErrorKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -24,6 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -47,6 +49,7 @@ class SyncEngineTest {
         var profileError: Throwable? = null,
         var detailFailure: ((String) -> Throwable?)? = null,
         var gamesFailures: MutableList<Throwable> = mutableListOf(),
+        override val detailPacing: Duration = Duration.ZERO,
     ) : PlatformConnector {
         val detailCalls = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
@@ -275,5 +278,74 @@ class SyncEngineTest {
         assertEquals(PlatformSyncResult.Ok(2), results[0][Platform.RETROACHIEVEMENTS])
         assertEquals(PlatformSyncResult.Ok(0), results[1][Platform.RETROACHIEVEMENTS])
         assertEquals(listOf("1", "2"), c.detailCalls)
+    }
+
+    @Test
+    fun nullCountsUseActivityOnly() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS,
+            summaries(Platform.RETROACHIEVEMENTS, 1).map { it.copy(earned = null, total = null) },
+        )
+        engine(repo, c).syncAll()
+        c.detailCalls.clear()
+        engine(repo, c).syncAll()
+        assertEquals(emptyList(), c.detailCalls)
+        c.games = c.games.map { it.copy(lastActivityAt = Instant.fromEpochMilliseconds(6_000_000)) }
+        engine(repo, c).syncAll()
+        assertEquals(listOf("1"), c.detailCalls)
+    }
+
+    @Test
+    fun pacesBetweenDetailsOnly() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3), detailPacing = 200.milliseconds,
+        )
+        val sleeps = mutableListOf<Duration>()
+        engine(repo, c, sleeps = sleeps).syncAll()
+        assertEquals(listOf(200.milliseconds, 200.milliseconds), sleeps)
+    }
+
+    @Test
+    fun retryAfterIsCappedAt60s() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1),
+            gamesFailures = mutableListOf(ConnectorError.RateLimited(3600)),
+        )
+        val sleeps = mutableListOf<Duration>()
+        engine(repo, c, sleeps = sleeps).syncAll()
+        assertEquals(listOf(60.seconds), sleeps)
+    }
+
+    @Test
+    fun failurePersistsSyncErrorAndSuccessClearsIt() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, profileError = ConnectorError.Unauthorized("Perfil privado"))
+        engine(repo, c).syncAll()
+        val err = repo.observeSyncErrors().first()[Platform.RETROACHIEVEMENTS]
+        assertNotNull(err)
+        assertEquals(SyncErrorKind.UNAUTHORIZED, err.kind)
+        assertEquals("Perfil privado", err.message)
+        c.profileError = null
+        engine(repo, c).syncAll()
+        assertEquals(emptyMap(), repo.observeSyncErrors().first())
+    }
+
+    @Test
+    fun isSyncingTrueOnlyDuringSync() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1))
+        val gate = CompletableDeferred<Unit>()
+        c.gate = gate
+        val e = engine(repo, c)
+        assertEquals(false, e.isSyncing.value)
+        val call = async { e.syncAll() }
+        repeat(10) { yield() }
+        assertEquals(true, e.isSyncing.value)
+        gate.complete(Unit)
+        call.await()
+        assertEquals(false, e.isSyncing.value)
     }
 }
