@@ -10,6 +10,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -21,17 +23,24 @@ sealed interface PlatformSyncResult {
 
 data class SyncProgress(val platform: Platform?, val done: Int, val total: Int)
 
+/**
+ * Debe existir una sola instancia compartida por proceso (singleton en la DI): las llamadas
+ * concurrentes a [syncAll] se serializan con un mutex y comparten [progress].
+ */
 class SyncEngine(
     private val connectors: suspend () -> List<PlatformConnector>,
     private val repo: AchievementRepository,
     private val clock: Clock = Clock.System,
     private val sleep: suspend (Duration) -> Unit = { delay(it) },
 ) {
+    private val lock = Mutex()
     private val _progress = MutableStateFlow(SyncProgress(null, 0, 0))
     val progress: StateFlow<SyncProgress> = _progress.asStateFlow()
 
     /** Nunca lanza (salvo cancelación): cada conector se aísla y reporta su resultado. */
-    suspend fun syncAll(): Map<Platform, PlatformSyncResult> {
+    suspend fun syncAll(): Map<Platform, PlatformSyncResult> = lock.withLock { syncAllLocked() }
+
+    private suspend fun syncAllLocked(): Map<Platform, PlatformSyncResult> {
         val results = LinkedHashMap<Platform, PlatformSyncResult>()
         try {
             val list = try {

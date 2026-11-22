@@ -11,7 +11,11 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,6 +48,9 @@ class SyncEngineTest {
         var gamesFailures: MutableList<Throwable> = mutableListOf(),
     ) : PlatformConnector {
         val detailCalls = mutableListOf<String>()
+        var gate: CompletableDeferred<Unit>? = null
+        var inFlight = 0
+        var maxInFlight = 0
 
         override suspend fun fetchProfile(): Account {
             profileError?.let { throw it }
@@ -57,6 +64,9 @@ class SyncEngineTest {
 
         override suspend fun fetchGameDetail(game: GameKey): GameDetail {
             detailCalls += game.externalId
+            inFlight++
+            maxInFlight = maxOf(maxInFlight, inFlight)
+            try { gate?.await() } finally { inFlight-- }
             detailFailure?.invoke(game.externalId)?.let { throw it }
             val g = games.first { it.game.key == game }.game
             return GameDetail(g, emptyList(), emptyList(), emptyList())
@@ -164,5 +174,22 @@ class SyncEngineTest {
         val err = (engine(repo, c).syncAll()[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error
         assertIs<ConnectorError.Unexpected>(err)
         assertEquals("IllegalStateException", err.message)
+    }
+
+    @Test
+    fun concurrentSyncAllCallsDoNotOverlap() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        val gate = CompletableDeferred<Unit>()
+        c.gate = gate
+        val e = engine(repo, c)
+        val calls = listOf(async { e.syncAll() }, async { e.syncAll() })
+        repeat(10) { yield() }
+        gate.complete(Unit)
+        val results = calls.awaitAll()
+        assertEquals(1, c.maxInFlight)
+        assertEquals(PlatformSyncResult.Ok(2), results[0][Platform.RETROACHIEVEMENTS])
+        assertEquals(PlatformSyncResult.Ok(0), results[1][Platform.RETROACHIEVEMENTS])
+        assertEquals(listOf("1", "2"), c.detailCalls)
     }
 }
