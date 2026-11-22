@@ -167,7 +167,57 @@ class XboxGamesTest {
         c.fetchGames()
         val d = c.fetchGameDetail(GameKey(Platform.XBOX, "2030093255"))
         assertEquals(2, calls)
-        assertEquals(6, d.achievements.size)
+        // la pagina repetida no duplica logros
+        assertEquals(listOf("1", "2", "3"), d.achievements.map { it.key.externalId })
+    }
+
+    private fun page360(ids: List<Int>, token: String?): String {
+        val items = ids.joinToString(",") {
+            """{"id":$it,"name":"Logro $it","gamerscore":5,"isSecret":false,"timeUnlocked":"2023-07-29T02:10:55.5700000Z"}"""
+        }
+        val t = if (token == null) "null" else "\"$token\""
+        return """{"achievements":[$items],"pagingInfo":{"continuationToken":$t,"totalRecords":4}}"""
+    }
+
+    @Test
+    fun xbox360ListsFollowPagingWithMaxItems() = runTest {
+        val urls = mutableListOf<String>()
+        val c = connector { req ->
+            val url = req.url.toString()
+            if ("titlehistory" in url) return@connector routes(req)
+            urls += url
+            val next = "continuationToken" in url
+            when {
+                "titleachievements" in url && !next -> ok to page360(listOf(1, 2), "a+b/=")
+                "titleachievements" in url -> ok to page360(listOf(8, 9), null)
+                !next -> ok to page360(listOf(1), "E2")
+                else -> ok to page360(listOf(8), null)
+            }
+        }
+        c.fetchGames()
+        val d = c.fetchGameDetail(GameKey(Platform.XBOX, "1161889999"))
+        assertEquals(listOf("1", "2", "8", "9"), d.achievements.map { it.key.externalId })
+        assertEquals(setOf("1", "8"), d.unlocks.map { it.achievement.externalId }.toSet())
+        assertEquals(4, urls.size)
+        assertTrue(urls.all { "maxItems=1000" in it }, urls.toString())
+        assertTrue(urls[1].contains("continuationToken=a%2Bb%2F%3D"), urls[1])
+        assertTrue(urls[3].contains("continuationToken=E2"), urls[3])
+    }
+
+    @Test
+    fun xbox360RepeatedTokenStopsWithoutDuplicates() = runTest {
+        var calls = 0
+        val c = connector { req ->
+            if ("titlehistory" in req.url.toString()) routes(req) else {
+                calls++
+                ok to page360(listOf(1, 2), "siempre")
+            }
+        }
+        c.fetchGames()
+        val d = c.fetchGameDetail(GameKey(Platform.XBOX, "1161889999"))
+        assertEquals(4, calls)
+        assertEquals(listOf("1", "2"), d.achievements.map { it.key.externalId })
+        assertEquals(2, d.unlocks.size)
     }
 
     @Test

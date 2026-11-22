@@ -106,7 +106,10 @@ internal data class XboxRewardDto(val type: String? = null, val value: String? =
 internal data class XboxRarityDto(val currentPercentage: Double? = null)
 
 @Serializable
-internal data class Xbox360AchievementsDto(val achievements: List<Xbox360AchievementDto> = emptyList())
+internal data class Xbox360AchievementsDto(
+    val achievements: List<Xbox360AchievementDto> = emptyList(),
+    val pagingInfo: XboxPagingDto? = null,
+)
 
 @Serializable
 internal data class Xbox360AchievementDto(
@@ -159,26 +162,12 @@ internal class XboxApi(
         return json.decodeOrUnexpected(XBOX_SERVICE, ok(response))
     }
 
-    /** Logros modernos de un titulo; sigue `continuationToken` hasta que no venga o se repita. */
-    suspend fun modernAchievements(titleId: String): List<XboxModernAchievementDto> {
-        val all = mutableListOf<XboxModernAchievementDto>()
-        val seen = mutableSetOf<String>()
-        var token: String? = null
-        while (true) {
-            val t = token
-            val response = request(contract = "2") { c ->
-                val id = c.xuid ?: throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
-                val base = "$XBOX_ACHIEVEMENTS_BASE/users/xuid($id)/achievements?titleId=$titleId&maxItems=1000"
-                if (t == null) base else "$base&continuationToken=${t.encodeURLParameter()}"
-            }
-            val page: XboxModernAchievementsDto = json.decodeOrUnexpected(XBOX_SERVICE, ok(response))
-            all += page.achievements
-            val next = page.pagingInfo?.continuationToken?.takeIf { it.isNotBlank() } ?: break
-            if (!seen.add(next)) break
-            token = next
-        }
-        return all
-    }
+    /** Logros modernos de un titulo (contrato 2), todas las paginas. */
+    suspend fun modernAchievements(titleId: String): List<XboxModernAchievementDto> =
+        pages("2", { id -> "$XBOX_ACHIEVEMENTS_BASE/users/xuid($id)/achievements?titleId=$titleId&maxItems=1000" }) { body ->
+            val page: XboxModernAchievementsDto = json.decodeOrUnexpected(XBOX_SERVICE, body)
+            page.achievements to page.pagingInfo?.continuationToken
+        }.distinctBy { it.id }
 
     /** Xbox 360 (contrato 1): todos los logros del titulo. */
     suspend fun achievements360All(titleId: String): List<Xbox360AchievementDto> = legacy360(titleId, "titleachievements")
@@ -186,13 +175,38 @@ internal class XboxApi(
     /** Xbox 360 (contrato 1): solo los logros ganados. */
     suspend fun achievements360Earned(titleId: String): List<Xbox360AchievementDto> = legacy360(titleId, "achievements")
 
-    private suspend fun legacy360(titleId: String, path: String): List<Xbox360AchievementDto> {
-        val response = request(contract = "1") { c ->
-            val id = c.xuid ?: throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
-            "$XBOX_ACHIEVEMENTS_BASE/users/xuid($id)/$path?titleId=$titleId"
+    private suspend fun legacy360(titleId: String, path: String): List<Xbox360AchievementDto> =
+        pages("1", { id -> "$XBOX_ACHIEVEMENTS_BASE/users/xuid($id)/$path?titleId=$titleId&maxItems=1000" }) { body ->
+            val page: Xbox360AchievementsDto = json.decodeOrUnexpected(XBOX_SERVICE, body)
+            page.achievements to page.pagingInfo?.continuationToken
+        }.distinctBy { it.id }
+
+    /**
+     * Sigue `continuationToken` (codificado en la URL) hasta que no venga o se repita. Una pagina con
+     * token repetido ya se agrego: quien llama descarta duplicados por id.
+     */
+    private suspend fun <T> pages(
+        contract: String,
+        baseUrl: (xuid: String) -> String,
+        decode: (body: String) -> Pair<List<T>, String?>,
+    ): List<T> {
+        val all = mutableListOf<T>()
+        val seen = mutableSetOf<String>()
+        var token: String? = null
+        while (true) {
+            val t = token
+            val response = request(contract) { c ->
+                val id = c.xuid ?: throw ConnectorError.Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE)
+                val base = baseUrl(id)
+                if (t == null) base else "$base&continuationToken=${t.encodeURLParameter()}"
+            }
+            val (items, nextToken) = decode(ok(response))
+            all += items
+            val next = nextToken?.takeIf { it.isNotBlank() } ?: break
+            if (!seen.add(next)) break
+            token = next
         }
-        val dto: Xbox360AchievementsDto = json.decodeOrUnexpected(XBOX_SERVICE, ok(response))
-        return dto.achievements
+        return all
     }
 
     private fun ok(response: ApiResponse): String {
