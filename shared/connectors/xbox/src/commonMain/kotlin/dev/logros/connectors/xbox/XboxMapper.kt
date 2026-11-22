@@ -84,12 +84,12 @@ internal fun mapXboxGames(titles: List<XboxTitleDto>): List<Pair<GameSummary, Xb
             playtimeMinutes = null,
         )
         val total = t.achievement?.totalAchievements ?: 0
-        // total 0 con logros ganados: contadores desconocidos (ambos nulos), el motor decide por lastTimePlayed.
-        val known = total > 0
+        // R7: titlehub da total 0 si ya hay logros ganados: earned (currentAchievements, fiable) con total
+        // desconocido; el motor pide el detalle si earned cambia aunque lastTimePlayed no avance.
         val summary = GameSummary(
             game = game,
-            earned = if (known) t.achievement?.currentAchievements ?: 0 else null,
-            total = if (known) total else null,
+            earned = t.achievement?.currentAchievements ?: if (total > 0) 0 else null,
+            total = total.takeIf { it > 0 },
             lastActivityAt = last,
             raAward = null,
         )

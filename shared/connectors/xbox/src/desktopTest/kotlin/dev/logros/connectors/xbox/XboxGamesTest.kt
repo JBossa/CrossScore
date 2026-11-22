@@ -86,9 +86,9 @@ class XboxGamesTest {
         assertEquals(forza.lastActivityAt, forza.game.lastPlayedAt)
         assertEquals(forza.game.coverUrl, forza.game.iconUrl)
         assertTrue(forza.game.coverUrl!!.startsWith("http"))
-        // R2: titlehub da total 0 aunque haya logros ganados: contadores desconocidos.
+        // R7: titlehub da total 0 aunque haya logros ganados: earned conocido, total desconocido.
         val re5 = games.getValue("568218779")
-        assertNull(re5.earned)
+        assertEquals(4, re5.earned)
         assertNull(re5.total)
         val dante = games.getValue("1161889999")
         assertEquals(20, dante.earned)
