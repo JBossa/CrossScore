@@ -10,6 +10,8 @@ interface SecretStore {
 object SecretKeys {
     const val RA_USERNAME = "ra.username"
     const val RA_API_KEY = "ra.apiKey"
+    const val STEAM_ID = "steam.id"
+    const val STEAM_API_KEY = "steam.apiKey"
 }
 
 /** Implementación en memoria, para pruebas. */

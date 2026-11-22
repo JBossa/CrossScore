@@ -1,6 +1,7 @@
 package dev.logros.ui.di
 
 import dev.logros.connectors.ra.RetroAchievementsConnector
+import dev.logros.connectors.steam.SteamConnector
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.data.db.DriverFactory
 import dev.logros.data.db.LogrosDatabase
@@ -17,11 +18,20 @@ import org.koin.dsl.module
 fun raConnectorFactory(http: HttpClient): (String, String) -> PlatformConnector =
     { user, key -> RetroAchievementsConnector(http, user, key) }
 
-/** Conectores configurados según los secretos guardados; vacío si RA no está vinculada. */
+fun steamConnectorFactory(http: HttpClient): (String, String) -> PlatformConnector =
+    { steamId, key -> SteamConnector(http, steamId, key) }
+
+/** Conectores configurados según los secretos guardados; vacío si ninguna plataforma está vinculada. */
 suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<PlatformConnector> {
-    val user = secrets.get(SecretKeys.RA_USERNAME)?.takeIf { it.isNotBlank() }
-    val key = secrets.get(SecretKeys.RA_API_KEY)?.takeIf { it.isNotBlank() }
-    return if (user != null && key != null) listOf(RetroAchievementsConnector(http, user, key)) else emptyList()
+    suspend fun secret(key: String) = secrets.get(key)?.takeIf { it.isNotBlank() }
+    val result = mutableListOf<PlatformConnector>()
+    val raUser = secret(SecretKeys.RA_USERNAME)
+    val raKey = secret(SecretKeys.RA_API_KEY)
+    if (raUser != null && raKey != null) result += RetroAchievementsConnector(http, raUser, raKey)
+    val steamId = secret(SecretKeys.STEAM_ID)
+    val steamKey = secret(SecretKeys.STEAM_API_KEY)
+    if (steamId != null && steamKey != null) result += SteamConnector(http, steamId, steamKey)
+    return result
 }
 
 /**

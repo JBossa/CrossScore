@@ -6,6 +6,7 @@
     <application
         android:name=".LogrosApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="logros"
         android:supportsRtl="true">
         <activity

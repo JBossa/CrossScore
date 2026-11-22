@@ -1,0 +1,122 @@
+package dev.logros.ui.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.logros.core.model.Account
+import dev.logros.core.model.Platform
+import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.SyncError
+import dev.logros.data.repo.SyncErrorKind
+import dev.logros.data.secrets.SecretKeys
+import dev.logros.data.secrets.SecretStore
+import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.link.AccountLinker
+import dev.logros.ui.link.LinkResult
+import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
+import kotlinx.coroutines.launch
+
+/** Texto del estado de una cuenta; el error guardado de la última sincronización tiene prioridad. */
+fun accountStatusText(linked: Boolean, username: String?, error: SyncError?): String = when {
+    !linked -> "No vinculada"
+    error != null -> error.message ?: when (error.kind) {
+        SyncErrorKind.NETWORK -> NETWORK_ERROR_MESSAGE
+        SyncErrorKind.RATE_LIMITED -> "Demasiadas peticiones; se reintentará en la próxima sincronización."
+        SyncErrorKind.UNEXPECTED -> "Error al sincronizar"
+        SyncErrorKind.UNAUTHORIZED -> "Vuelve a vincular la cuenta"
+    }
+    username != null -> "Vinculada como $username"
+    else -> "Vinculada"
+}
+
+private class PlatformRow(val platform: Platform, val label: String, val secretKeys: List<String>)
+
+private val rows = listOf(
+    PlatformRow(Platform.RETROACHIEVEMENTS, "RetroAchievements", listOf(SecretKeys.RA_USERNAME, SecretKeys.RA_API_KEY)),
+    PlatformRow(Platform.STEAM, "Steam", listOf(SecretKeys.STEAM_ID, SecretKeys.STEAM_API_KEY)),
+)
+
+@Composable
+fun AccountsScreen(
+    repo: AchievementRepository,
+    engine: SyncEngine,
+    secrets: SecretStore,
+    linker: AccountLinker,
+    onLinkRa: () -> Unit,
+    onLinkSteam: () -> Unit,
+    onShowGames: () -> Unit,
+) {
+    val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
+    val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
+    val syncing by engine.isSyncing.collectAsState()
+    // Plataformas vinculadas (secretos presentes); se relee tras desvincular.
+    var linked by remember { mutableStateOf<Set<Platform>>(emptySet()) }
+    var reload by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(reload) {
+        linked = rows.filter { row -> row.secretKeys.all { !secrets.get(it).isNullOrBlank() } }.map { it.platform }.toSet()
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Cuentas", style = MaterialTheme.typography.headlineSmall)
+        rows.forEach { row ->
+            val isLinked = row.platform in linked
+            val username = accounts.firstOrNull { it.platform == row.platform }?.username
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(row.label, style = MaterialTheme.typography.titleMedium)
+                    val error = errors[row.platform]
+                    Text(
+                        accountStatusText(isLinked, username, error),
+                        color = if (isLinked && error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Button(onClick = if (row.platform == Platform.STEAM) onLinkSteam else onLinkRa) {
+                    Text(if (isLinked) "Volver a vincular" else "Vincular")
+                }
+                OutlinedButton(
+                    enabled = isLinked && !busy,
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                val r = linker.unlink(row.platform, row.secretKeys)
+                                if (r is LinkResult.Error) message = r.message
+                            } finally {
+                                reload++
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Desvincular") }
+            }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = onShowGames) { Text("Ver juegos") }
+            Button(enabled = !syncing, onClick = { scope.launch { engine.syncAll() } }) { Text("Sincronizar") }
+            if (syncing) Text("Sincronizando…")
+        }
+    }
+}

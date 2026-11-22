@@ -1,0 +1,39 @@
+package dev.logros.ui.di
+
+import dev.logros.core.model.Platform
+import dev.logros.data.secrets.InMemorySecretStore
+import dev.logros.data.secrets.SecretKeys
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ConnectorsFromSecretsTest {
+    private suspend fun InMemorySecretStore.withRa() {
+        put(SecretKeys.RA_USERNAME, "user")
+        put(SecretKeys.RA_API_KEY, "key")
+    }
+
+    private suspend fun InMemorySecretStore.withSteam(id: String = "76561198000000000", key: String = "skey") {
+        put(SecretKeys.STEAM_ID, id)
+        put(SecretKeys.STEAM_API_KEY, key)
+    }
+
+    @Test
+    fun connectorsFromSecretsBuildsBothWhenLinked() = runTest {
+        HttpClient().use { http ->
+            val onlyRa = InMemorySecretStore().also { it.withRa() }
+            assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(onlyRa, http).map { it.platform })
+
+            val both = InMemorySecretStore().also { it.withRa(); it.withSteam() }
+            assertEquals(
+                setOf(Platform.RETROACHIEVEMENTS, Platform.STEAM),
+                connectorsFromSecrets(both, http).map { it.platform }.toSet(),
+            )
+            assertEquals(2, connectorsFromSecrets(both, http).size)
+
+            val blankSteam = InMemorySecretStore().also { it.withRa(); it.withSteam(key = "") }
+            assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(blankSteam, http).map { it.platform })
+        }
+    }
+}

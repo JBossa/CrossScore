@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 const val RA_SETTINGS_URL = "https://retroachievements.org/settings"
 
 @Composable
-fun RaLinkScreen(viewModel: RaLinkViewModel) {
+fun RaLinkScreen(viewModel: RaLinkViewModel, onBack: () -> Unit = {}) {
     var username by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -57,6 +57,7 @@ fun RaLinkScreen(viewModel: RaLinkViewModel) {
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        TextButton(enabled = !busy, onClick = onBack) { Text("Volver") }
         Button(
             enabled = !busy,
             onClick = {

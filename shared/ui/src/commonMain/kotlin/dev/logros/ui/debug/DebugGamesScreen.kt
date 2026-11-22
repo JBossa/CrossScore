@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,13 @@ fun awardLabel(kind: RaAwardKind): String = when (kind) {
     RaAwardKind.COMPLETED -> "Completado"
     RaAwardKind.BEATEN_HARDCORE -> "Terminado (hardcore)"
     RaAwardKind.BEATEN_SOFTCORE -> "Terminado (softcore)"
+}
+
+fun platformLabel(platform: Platform): String = when (platform) {
+    Platform.RETROACHIEVEMENTS -> "RA"
+    Platform.STEAM -> "Steam"
+    Platform.PSN -> "PSN"
+    Platform.XBOX -> "Xbox"
 }
 
 fun percentLabel(percent: Double?): String = percent?.let { "${it.roundToInt()}%" } ?: "—"
@@ -71,7 +79,7 @@ fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): Stri
 }
 
 @Composable
-fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
+fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, onBack: () -> Unit = {}) {
     val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
     val progress by engine.progress.collectAsState()
     var syncing by remember { mutableStateOf(false) }
@@ -81,6 +89,7 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onBack) { Text("Cuentas") }
             Button(
                 enabled = !syncing,
                 onClick = {
@@ -116,7 +125,10 @@ private fun GameRow(g: GameWithProgress) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             Text(g.game.title, style = MaterialTheme.typography.bodyLarge)
-            g.game.subPlatform?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text(
+                listOfNotNull(platformLabel(g.game.key.platform), g.game.subPlatform).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Text("${g.base.earned}/${g.base.total}")
         Text(percentLabel(g.base.percent))
