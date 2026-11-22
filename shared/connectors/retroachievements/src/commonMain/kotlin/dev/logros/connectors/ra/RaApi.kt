@@ -157,7 +157,7 @@ internal class RaApi(
 
     private inline fun <reified T> decode(text: String): T = json.decodeOrUnexpected(RA_SERVICE, text)
 
-    /** Aplica las reglas de estado propias de RA sobre la respuesta común y devuelve el cuerpo. */
+    /** Aplica las reglas de estado propias de RA sobre la respuesta comÃºn y devuelve el cuerpo. */
     private suspend fun fetchText(
         endpoint: String,
         notFoundIsUnauthorized: Boolean = false,
@@ -169,7 +169,7 @@ internal class RaApi(
             status == 401 || status == 403 || (notFoundIsUnauthorized && status == 404) ->
                 throw ConnectorError.Unauthorized(RA_UNAUTHORIZED_MESSAGE)
             status !in 200..299 ->
-                throw ConnectorError.Unexpected("RetroAchievements respondió HTTP $status")
+                throw ConnectorError.Unexpected("RetroAchievements respondiÃ³ HTTP $status")
         }
         return response.body
     }
