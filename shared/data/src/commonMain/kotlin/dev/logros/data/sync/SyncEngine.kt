@@ -77,7 +77,13 @@ class SyncEngine(
                     PlatformSyncResult.Failed(ConnectorError.Unexpected(e::class.simpleName ?: "Exception"))
                 }
                 results[c.platform] = result
-                persistOutcome(c.platform, result)
+                try {
+                    persistOutcome(c.platform, result)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Un fallo al persistir el estado no debe detener a las demas plataformas.
+                }
             }
         } finally {
             _progress.value = SyncProgress(null, 0, 0)

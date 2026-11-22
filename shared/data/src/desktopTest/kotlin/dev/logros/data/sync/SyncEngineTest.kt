@@ -10,7 +10,9 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -347,5 +349,18 @@ class SyncEngineTest {
         gate.complete(Unit)
         call.await()
         assertEquals(false, e.isSyncing.value)
+    }
+
+    @Test
+    fun syncErrorPersistenceFailureDoesNotStopOtherPlatforms() = runTest {
+        val real = newRepo()
+        val repo = object : AchievementRepository by real {
+            override suspend fun setSyncError(p: Platform, error: SyncError) = throw IllegalStateException("db")
+        }
+        val bad = FakeConnector(Platform.PSN, profileError = ConnectorError.Network(RuntimeException("x")))
+        val good = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        val result = SyncEngine({ listOf(bad, good) }, repo, FixedClock) { }.syncAll()
+        assertIs<PlatformSyncResult.Failed>(result[Platform.PSN])
+        assertEquals(PlatformSyncResult.Ok(2), result[Platform.RETROACHIEVEMENTS])
     }
 }
