@@ -453,6 +453,32 @@ class SyncEngineTest {
     }
 
     @Test
+    fun networkErrorIsRetriedTwiceWithBackoff() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1),
+            gamesFailures = MutableList(2) { ConnectorError.Network(RuntimeException("timeout")) },
+        )
+        val sleeps = mutableListOf<Duration>()
+        val result = engine(repo, c, sleeps = sleeps).syncAll()
+        assertEquals(PlatformSyncResult.Ok(1), result[Platform.RETROACHIEVEMENTS])
+        assertEquals(listOf(2.seconds, 4.seconds), sleeps)
+    }
+
+    @Test
+    fun networkErrorThreeTimesFails() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(
+            Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1),
+            gamesFailures = MutableList(3) { ConnectorError.Network(RuntimeException("timeout")) },
+        )
+        val sleeps = mutableListOf<Duration>()
+        val result = engine(repo, c, sleeps = sleeps).syncAll()
+        assertIs<ConnectorError.Network>((result[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error)
+        assertEquals(listOf(2.seconds, 4.seconds), sleeps)
+    }
+
+    @Test
     fun syncErrorPersistenceFailureDoesNotStopOtherPlatforms() = runTest {
         val real = newRepo()
         val repo = object : AchievementRepository by real {

@@ -221,8 +221,14 @@ class SyncEngine(
         return if (earned != null && total != null) Progress(earned, total) else null
     }
 
+    /**
+     * RateLimited: hasta [MAX_RETRIES] reintentos respetando Retry-After (tope [MAX_WAIT]) o 2 s, 4 s, 8 s.
+     * Network: hasta [NETWORK_RETRIES] reintentos tras 2 s y 4 s, para que un timeout suelto no corte una
+     * sincronización larga. Cada tipo lleva su propia cuenta.
+     */
     private suspend fun <T> withRetry(block: suspend () -> T): T {
         var attempt = 1
+        var networkAttempt = 1
         while (true) {
             try {
                 return block()
@@ -233,12 +239,19 @@ class SyncEngine(
                 sleep(minOf(wait, MAX_WAIT))
                 checkStop()
                 attempt++
+            } catch (e: ConnectorError.Network) {
+                if (networkAttempt > NETWORK_RETRIES) throw e
+                checkStop()
+                sleep((1L shl networkAttempt).seconds)
+                checkStop()
+                networkAttempt++
             }
         }
     }
 
     private companion object {
         const val MAX_RETRIES = 3
+        const val NETWORK_RETRIES = 2
         val MAX_WAIT = 60.seconds
     }
 }
