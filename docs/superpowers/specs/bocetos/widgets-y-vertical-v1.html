@@ -1,0 +1,165 @@
+<style>
+  .phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin:18px 0 8px}
+  .phone{width:300px;background:#0e0f13;border-radius:34px;padding:12px;border:1px solid #2a2c33;box-shadow:0 20px 50px rgba(0,0,0,.45);color:#e9eaee;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+  .scr{background:#15161b;border-radius:24px;overflow:hidden;height:600px;overflow-y:auto;position:relative}
+  .cap{text-align:center;font-size:13px;color:#9aa0ad;margin-top:10px}
+  .banner{height:120px;background:radial-gradient(circle at 70% 30%,#b3122e 0,#4a0a16 45%,#15161b 100%);position:relative}
+  .banner .gif{position:absolute;right:10px;top:8px;font-size:10px;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:10px;color:#ffb3c0}
+  .ava{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#ddd,#666);border:3px solid #15161b;position:absolute;left:16px;bottom:-36px}
+  .who{padding:42px 16px 6px}
+  .who b{font-size:19px}.who small{display:block;color:#9aa0ad;font-size:12px}
+  .lvl{display:flex;align-items:center;gap:14px;padding:10px 16px}
+  .ring{width:64px;height:64px;border-radius:50%;background:conic-gradient(#4da3ff 0 54%,#2a2c33 54% 100%);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .ring span{width:50px;height:50px;border-radius:50%;background:#15161b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 16px}
+  .kpi{background:#1e2027;border-radius:12px;padding:9px 6px;text-align:center}
+  .kpi b{display:block;font-size:17px}.kpi small{font-size:10px;color:#9aa0ad}
+  .sec{padding:12px 16px 4px;font-size:13px;color:#c9ccd4;font-weight:600}
+  .plat{margin:6px 16px;background:#1e2027;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+  .pb{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0}
+  .psn{background:#0b3b8c}.stm{background:#1b2838;border:1px solid #66c0f4;color:#66c0f4}.ra{background:#4a2a00;color:#ffb347}.xb{background:#107c10}
+  .plat .t{flex:1;font-size:12px}.plat .t b{font-size:13px}
+  .tiers{display:flex;gap:7px;font-size:11px;color:#c9ccd4}
+  .p{color:#9fd3ff}.g{color:#e8b84a}.s{color:#c0c4cc}.br{color:#d08a5a}
+  .game{margin:6px 16px;background:#1e2027;border-radius:14px;padding:9px;display:flex;gap:10px;align-items:center}
+  .art{width:46px;height:46px;border-radius:9px;flex-shrink:0}
+  .bar{height:5px;background:#2a2c33;border-radius:3px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:#4da3ff}
+  .hero{height:150px;background:linear-gradient(180deg,#3a2a1a,#15161b);display:flex;align-items:flex-end;padding:12px 16px;font-weight:700;font-size:17px}
+  .hero small{display:block;font-weight:400;font-size:11px;color:#9aa0ad}
+  .stat3{display:flex;align-items:center;justify-content:space-around;margin:8px 16px;background:#1e2027;border-radius:16px;padding:14px 4px}
+  .stat3 b{font-size:22px;display:block;text-align:center}.stat3 small{font-size:11px;color:#9aa0ad}
+  .chk{width:58px;height:58px;border-radius:50%;border:3px solid #4da3ff;display:flex;align-items:center;justify-content:center;font-size:22px}
+  .pill{display:inline-block;font-size:11px;padding:4px 9px;border-radius:20px;background:#1d3557;color:#9fd3ff;margin:4px 16px 0}
+  .tabs{display:flex;gap:6px;padding:10px 16px 0}.tabs span{font-size:11px;padding:5px 10px;border-radius:20px;background:#1e2027;color:#9aa0ad}.tabs span.on{background:#e9eaee;color:#111}
+  .tr{margin:6px 16px;background:#1e2027;border-radius:12px;padding:9px;display:flex;gap:10px}
+  .tr .ic{width:40px;height:40px;border-radius:8px;background:#2f2218;flex-shrink:0}
+  .tr .t{flex:1;font-size:12px}.tr .t small{display:block;color:#9aa0ad;font-size:10px;margin-top:2px}
+  .tr .r{font-size:10px;text-align:right;color:#9aa0ad}
+  .rank{font-weight:800;font-size:16px;width:22px;text-align:center}
+  .widgets{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .wall{background:linear-gradient(160deg,#2b3a55,#141824);border-radius:20px;padding:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .w{background:rgba(20,22,28,.82);backdrop-filter:blur(8px);border-radius:22px;color:#e9eaee;padding:12px;font-family:system-ui,Segoe UI,sans-serif}
+  .w2{width:130px;height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+  .w4{width:290px;height:130px;display:flex;gap:12px;align-items:center}
+  .w4b{width:290px;height:130px}
+  .dsk{width:250px;border-radius:14px;padding:12px;background:rgba(30,10,14,.9);border:1px solid #5a1424;color:#eee;font-family:system-ui,Segoe UI,sans-serif}
+</style>
+
+<h2>Bocetos: perfil, lista de juegos, detalle de juego y widgets</h2>
+<p class="subtitle">Inspirado en la app de PS (pantallas oscuras con tarjetas), la info de PSNProfiles (completado, tiempo al platino) y la personalización del perfil de Steam. Los datos son de ejemplo, tomados de tus capturas.</p>
+
+<div class="phones">
+  <!-- PERFIL -->
+  <div>
+  <div class="phone"><div class="scr">
+    <div class="banner"><span class="gif">▶ fondo animado (tema propio)</span><div class="ava"></div></div>
+    <div class="who"><b>JBøss</b><small>4 plataformas vinculadas · sincronizado hace 5 min</small></div>
+    <div class="lvl">
+      <div class="ring"><span>54%</span></div>
+      <div style="font-size:12px;color:#c9ccd4">Completado medio <b style="color:#fff">en todo</b><br><span style="color:#9aa0ad">5.213 logros/trofeos · 197 juegos</span></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b>101</b><small>Platinos / 100%</small></div>
+      <div class="kpi"><b>56</b><small>Completados</small></div>
+      <div class="kpi"><b>1.4</b><small>Trofeos / día</small></div>
+    </div>
+    <div class="sec">Plataformas</div>
+    <div class="plat"><div class="pb psn">PS</div><div class="t"><b>Nivel 393</b> · 25%<div class="tiers"><span class="p">◆90</span><span class="g">●394</span><span class="s">●1054</span><span class="br">●3319</span></div></div></div>
+    <div class="plat"><div class="pb stm">ST</div><div class="t"><b>Nivel 18</b> · 11 juegos completos<div class="tiers">54% media · 13 insignias</div></div></div>
+    <div class="plat"><div class="pb ra">RA</div><div class="t"><b>Puntos 2.140</b> · 4 masterizados<div class="tiers">Retro + Hardcore</div></div></div>
+    <div class="plat"><div class="pb xb">XB</div><div class="t"><b>12.450 G</b> · 9 completos</div></div>
+    <div class="sec">Jugado recientemente</div>
+    <div class="game"><div class="art" style="background:#5a3b22"></div><div style="flex:1;font-size:12px"><b>Mafia: The Old Country</b> <span class="pb psn" style="display:inline;padding:1px 4px;font-size:9px">PS5</span><div class="bar"><i style="width:14%"></i></div></div><span style="font-size:11px">14%</span></div>
+  </div></div>
+  <div class="cap">① Perfil unificado</div>
+  </div>
+
+  <!-- LISTA -->
+  <div>
+  <div class="phone"><div class="scr">
+    <div style="padding:16px 16px 4px;font-weight:700;font-size:17px">Mis juegos</div>
+    <div class="tabs"><span class="on">Todos</span><span>PS</span><span>Steam</span><span>RA</span><span>Xbox</span></div>
+    <div class="tabs"><span>Orden: reciente ▾</span><span>Solo en progreso</span></div>
+    <div class="game"><div class="art" style="background:#26303d"></div><div style="flex:1;font-size:12px"><b>CoD: Black Ops 6</b><br><span style="color:#9fd3ff;font-size:11px">◆ Platino en 1 mes, 3 semanas</span><div class="bar"><i style="width:100%"></i></div><div class="tiers" style="margin-top:3px"><span class="g">●3</span><span class="s">●10</span><span class="br">●31</span><span style="margin-left:auto">7.9% raro</span></div></div><div class="rank" style="color:#7da0ff">S</div></div>
+    <div class="game"><div class="art" style="background:#3a1e14"></div><div style="flex:1;font-size:12px"><b>DOOM: The Dark Ages</b><br><span style="color:#9aa0ad;font-size:11px">29 de 39 · 28 jun 2025</span><div class="bar"><i style="width:83%"></i></div><div class="tiers" style="margin-top:3px"><span class="g">●5</span><span class="s">●12</span><span class="br">●11</span></div></div><div class="rank" style="color:#3fb950">A</div></div>
+    <div class="game"><div class="art" style="background:#2b1020"></div><div style="flex:1;font-size:12px"><b>Bayonetta</b> <span class="pb stm" style="display:inline;padding:1px 4px;font-size:9px">STEAM</span><br><span style="color:#66c0f4;font-size:11px">✓ 100% en 2 semanas · 23 raros</span><div class="bar"><i style="width:100%;background:#66c0f4"></i></div></div><div class="rank" style="color:#7da0ff">S</div></div>
+    <div class="game"><div class="art" style="background:#14233a"></div><div style="flex:1;font-size:12px"><b>Mega Man X</b> <span class="pb ra" style="display:inline;padding:1px 4px;font-size:9px">RA · SNES</span><br><span style="color:#9aa0ad;font-size:11px">18 de 47 · Hardcore</span><div class="bar"><i style="width:38%;background:#ffb347"></i></div></div><div class="rank" style="color:#d29922">C</div></div>
+    <div class="game"><div class="art" style="background:#3a2a1a"></div><div style="flex:1;font-size:12px"><b>Dark Souls Remastered</b><br><span style="color:#9fd3ff;font-size:11px">◆ Platino en 3 semanas, 2 días</span><div class="bar"><i style="width:100%"></i></div><div style="font-size:10px;color:#e8b84a;margin-top:3px">DLC: Artorias 0/0 · base ✓</div></div><div class="rank" style="color:#7da0ff">S</div></div>
+  </div></div>
+  <div class="cap">② Lista de juegos (mezcla todas las plataformas)</div>
+  </div>
+
+  <!-- DETALLE -->
+  <div>
+  <div class="phone"><div class="scr">
+    <div class="hero"><div>DARK SOULS: REMASTERED<small>PS4 · JBøss</small></div></div>
+    <div class="stat3"><div><b>41</b><small>Ganados</small></div><div class="chk">✓</div><div><b>41</b><small>Disponibles</small></div></div>
+    <div style="display:flex;justify-content:space-around;margin:0 16px;font-size:13px"><span class="p">◆ 1</span><span class="g">● 2</span><span class="s">● 20</span><span class="br">● 18</span></div>
+    <div class="pill">◆ Platino en 3 semanas, 2 días · 17/8/2026</div>
+    <div class="tabs"><span class="on">Juego base 41/41</span><span>DLC Artorias 4/4</span></div>
+    <div class="sec">Trofeo más raro</div>
+    <div class="tr"><div class="ic"></div><div class="t"><b>El Alma Oscura</b><small>Obtuviste todos los trofeos.</small></div><div class="r"><span class="p">◆</span><br>17/8/2026<br>12:38 p. m.<br><b style="color:#9fd3ff">4.1%</b></div></div>
+    <div class="sec">Todos · por fecha ▾</div>
+    <div class="tr"><div class="ic" style="background:#4a2410"></div><div class="t"><b>Enlazar el Fuego</b><small>Llega al final "Enlazar el Fuego".</small></div><div class="r"><span class="g">●</span><br>17/8/2026<br>4:48 a. m.<br>18.3%</div></div>
+    <div class="tr"><div class="ic" style="background:#22303a"></div><div class="t"><b>Cuarto de Lordvessel</b><small>Coloca el Lordvessel.</small></div><div class="r"><span class="s">●</span><br>9/8/2026<br>11:02 p. m.<br>39.0%</div></div>
+    <div class="sec">Línea de tiempo</div>
+    <div style="margin:4px 16px 16px;height:50px;background:linear-gradient(90deg,#1e2027,#1e2027);border-radius:10px;position:relative;overflow:hidden">
+      <svg viewBox="0 0 260 50" width="100%" height="50"><polyline fill="none" stroke="#4da3ff" stroke-width="2" points="0,46 30,44 60,38 90,36 120,28 150,24 180,18 210,12 240,6 260,4"/></svg>
+    </div>
+  </div></div>
+  <div class="cap">③ Detalle de juego (estilo app PS)</div>
+  </div>
+</div>
+
+<h3 style="margin-top:30px">Widgets — marca los que usarías</h3>
+<p class="subtitle">Android (pantalla de inicio) y PC (mini ventana flotante en el escritorio, con tu tema)</p>
+
+<div class="wall">
+  <div class="cards" data-multiselect style="display:flex;gap:14px;flex-wrap:wrap">
+    <div class="card" data-choice="w-ring" onclick="toggleSelect(this)" style="background:none;border:none">
+      <div class="w w2"><div class="ring" style="width:70px;height:70px"><span style="width:56px;height:56px">54%</span></div><div style="font-size:11px;color:#9aa0ad">Completado total</div></div>
+      <div class="card-body"><h3>Anillo de completado</h3><p>2×2</p></div>
+    </div>
+    <div class="card" data-choice="w-current" onclick="toggleSelect(this)" style="background:none;border:none">
+      <div class="w w4"><div class="art" style="width:90px;height:100px;background:#5a3b22;border-radius:14px"></div><div style="flex:1;font-size:12px"><b>Mafia: The Old Country</b><div style="color:#9aa0ad;font-size:11px">13 de 46 · faltan 33</div><div class="bar"><i style="width:28%"></i></div><div style="font-size:11px;margin-top:6px;color:#e8b84a">Siguiente más fácil: "Familia" (61%)</div></div></div>
+      <div class="card-body"><h3>Juego actual</h3><p>4×2 · progreso del juego que estás jugando</p></div>
+    </div>
+    <div class="card" data-choice="w-last" onclick="toggleSelect(this)" style="background:none;border:none">
+      <div class="w w4b"><div style="font-size:11px;color:#9aa0ad;margin-bottom:6px">Últimos desbloqueos</div>
+        <div style="font-size:12px;display:flex;justify-content:space-between"><span><span class="p">◆</span> El Alma Oscura</span><span style="color:#9aa0ad">PS · hace 2h</span></div>
+        <div style="font-size:12px;display:flex;justify-content:space-between;margin-top:5px"><span style="color:#66c0f4">★</span><span style="flex:1;margin-left:4px">Metro: Ranger</span><span style="color:#9aa0ad">Steam · ayer</span></div>
+        <div style="font-size:12px;display:flex;justify-content:space-between;margin-top:5px"><span style="color:#ffb347">★</span><span style="flex:1;margin-left:4px">Sigma Down</span><span style="color:#9aa0ad">RA · ayer</span></div>
+      </div>
+      <div class="card-body"><h3>Últimos desbloqueos</h3><p>4×2 · feed de todas las plataformas</p></div>
+    </div>
+    <div class="card" data-choice="w-stats" onclick="toggleSelect(this)" style="background:none;border:none">
+      <div class="w w4b" style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;align-items:center">
+        <div><span class="p" style="font-size:18px">◆90</span><div style="font-size:10px;color:#9aa0ad">Platinos</div></div>
+        <div><b style="font-size:18px">56</b><div style="font-size:10px;color:#9aa0ad">Completos</div></div>
+        <div><b style="font-size:18px">54%</b><div style="font-size:10px;color:#9aa0ad">Media</div></div>
+        <div><b style="font-size:18px">393</b><div style="font-size:10px;color:#9aa0ad">Nivel PS</div></div>
+      </div>
+      <div class="card-body"><h3>Tarjeta de stats</h3><p>4×2 · tus números clave</p></div>
+    </div>
+    <div class="card" data-choice="w-desk" onclick="toggleSelect(this)" style="background:none;border:none">
+      <div class="dsk"><div style="display:flex;justify-content:space-between;font-size:11px;color:#ffb3c0"><span>JBøss</span><span>📌</span></div><div style="display:flex;gap:10px;align-items:center;margin-top:8px"><div class="ring" style="width:54px;height:54px"><span style="width:42px;height:42px;background:#1e0a0e;font-size:12px">54%</span></div><div style="font-size:12px">Metro 2033 Redux<br><span style="color:#9aa0ad">49/49 · 31,9 h en 2 sem</span></div></div></div>
+      <div class="card-body"><h3>Mini ventana PC</h3><p>flotante en el escritorio, con tu tema</p></div>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top:30px">Pregunta: ¿cómo se organiza el perfil?</h3>
+<div class="options">
+  <div class="option" data-choice="unificado" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>Unificado (como el boceto ①)</h3><p>Una portada con tus números sumados de todo y debajo una tarjeta por plataforma. Lista de juegos mezclada con filtros.</p></div>
+  </div>
+  <div class="option" data-choice="pestanas" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content"><h3>Por plataforma</h3><p>Pestañas arriba (PS · Steam · RA · Xbox), cada una con su propio estilo nativo: trofeos por tipo en PS, insignias y nivel en Steam, puntos en RA, Gamerscore en Xbox. Sin números mezclados.</p></div>
+  </div>
+  <div class="option" data-choice="hibrido" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content"><h3>Híbrido</h3><p>Portada unificada, pero al tocar una plataforma entras a su perfil con estilo nativo.</p></div>
+  </div>
+</div>
