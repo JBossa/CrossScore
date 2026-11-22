@@ -1,0 +1,21 @@
+package dev.logros.data.secrets
+
+/** Almacén de secretos del usuario (claves de API, tokens). Nunca registrar los valores. */
+interface SecretStore {
+    suspend fun get(key: String): String?
+    suspend fun put(key: String, value: String)
+    suspend fun remove(key: String)
+}
+
+object SecretKeys {
+    const val RA_USERNAME = "ra.username"
+    const val RA_API_KEY = "ra.apiKey"
+}
+
+/** Implementación en memoria, para pruebas. */
+class InMemorySecretStore : SecretStore {
+    private val map = mutableMapOf<String, String>()
+    override suspend fun get(key: String): String? = map[key]
+    override suspend fun put(key: String, value: String) { map[key] = value }
+    override suspend fun remove(key: String) { map.remove(key) }
+}

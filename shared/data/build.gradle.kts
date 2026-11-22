@@ -19,10 +19,13 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)
+            implementation(libs.tink.android)
+            implementation(libs.androidx.datastore.preferences)
         }
         val desktopMain by getting {
             dependencies {
                 implementation(libs.sqldelight.sqlite.driver)
+                implementation(libs.jna.platform)
             }
         }
         commonTest.dependencies {
