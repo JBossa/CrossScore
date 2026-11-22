@@ -9,6 +9,7 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.secrets.SecretKeys
+import dev.logros.data.secrets.SecretStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,25 @@ class RaLinkViewModelTest {
     }
 
     @Test
+    fun secretStoreFailureAfterValidationReturnsErrorInsteadOfCrashing() = runTest {
+        val backing = InMemorySecretStore()
+        val failing = object : SecretStore by backing {
+            override suspend fun put(key: String, value: String) {
+                if (key == SecretKeys.RA_API_KEY) throw IllegalStateException("Keystore roto")
+                backing.put(key, value)
+            }
+        }
+        var linked = false
+        val result = RaLinkViewModel(failing, { _, _ -> FakeConnector { account() } }) { linked = true }
+            .link("user", "SECRETO")
+        assertEquals(LinkResult.Error("No se pudo guardar la cuenta. Inténtalo de nuevo."), result)
+        assertEquals(false, linked)
+        // No queda una cuenta a medio guardar.
+        assertNull(backing.get(SecretKeys.RA_USERNAME))
+        assertNull(backing.get(SecretKeys.RA_API_KEY))
+    }
+
+    @Test
     fun onLinkedSyncSurvivesCallerCancellation() = runTest {
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val gate = CompletableDeferred<Unit>()
@@ -101,7 +121,7 @@ class RaLinkViewModelTest {
         val handler = onLinkedHandler(appScope, { gate.await(); done.complete(Unit) }) { marked = true }
         val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         callerScope.launch { handler() }.join()
-        callerScope.cancel() // la pantalla de vincular sale de composici�n
+        callerScope.cancel() // la pantalla de vincular sale de composición
         gate.complete(Unit)
         withTimeout(5000) { done.await() }
         assertEquals(true, marked)

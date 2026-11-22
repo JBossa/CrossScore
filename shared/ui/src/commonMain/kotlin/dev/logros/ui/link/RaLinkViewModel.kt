@@ -12,6 +12,7 @@ sealed interface LinkResult {
 }
 
 const val NETWORK_ERROR_MESSAGE = "Sin conexión. Revisa tu internet e inténtalo de nuevo."
+const val SAVE_ERROR_MESSAGE = "No se pudo guardar la cuenta. Inténtalo de nuevo."
 
 /** Valida las credenciales con `fetchProfile()` antes de guardarlas. Nunca incluye la clave en mensajes. */
 class RaLinkViewModel(
@@ -36,8 +37,23 @@ class RaLinkViewModel(
         } catch (e: Exception) {
             return LinkResult.Error("No se pudo validar la cuenta. Inténtalo de nuevo.")
         }
-        secrets.put(SecretKeys.RA_USERNAME, user)
-        secrets.put(SecretKeys.RA_API_KEY, key)
+        try {
+            secrets.put(SecretKeys.RA_USERNAME, user)
+            secrets.put(SecretKeys.RA_API_KEY, key)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No dejar una cuenta a medio guardar; el error original no se muestra (podría traer datos).
+            try {
+                secrets.remove(SecretKeys.RA_USERNAME)
+                secrets.remove(SecretKeys.RA_API_KEY)
+            } catch (cleanup: CancellationException) {
+                throw cleanup
+            } catch (cleanup: Exception) {
+                // Si tampoco se puede limpiar, la cuenta sigue sin vincular: onLinked no se llama.
+            }
+            return LinkResult.Error(SAVE_ERROR_MESSAGE)
+        }
         onLinked()
         return LinkResult.Ok
     }
