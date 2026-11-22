@@ -44,6 +44,11 @@ sqldelight {
     databases {
         create("LogrosDatabase") {
             packageName.set("dev.logros.data.db")
+            // Esquema versionado: cada cambio futuro va en una migracion N.sqm junto a Logros.sq,
+            // y verifyMigrations la comprueba contra el N.db generado aqui. Regenerar con
+            // :shared:data:generateCommonMainLogrosDatabaseSchema en una invocacion aparte de verify.
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+            verifyMigrations.set(true)
         }
     }
 }
