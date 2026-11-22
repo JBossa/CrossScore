@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.logros.core.connector.ConnectorError
+import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameWithProgress
@@ -46,6 +47,19 @@ fun syncErrorMessage(error: ConnectorError): String = when (error) {
     else -> "Error al sincronizar"
 }
 
+/** Mensajes tras sincronizar: errores por plataforma y juegos omitidos (se reintentan la próxima vez). */
+fun syncMessages(results: Map<Platform, PlatformSyncResult>): List<String> =
+    results.values.mapNotNull { r ->
+        when (r) {
+            is PlatformSyncResult.Failed -> syncErrorMessage(r.error)
+            is PlatformSyncResult.Ok -> when {
+                r.skipped == 1 -> "1 juego omitido"
+                r.skipped > 1 -> "${r.skipped} juegos omitidos"
+                else -> null
+            }
+        }
+    }
+
 @Composable
 fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
     val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
@@ -63,8 +77,7 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
                     scope.launch {
                         try {
                             val results = engine.syncAll()
-                            errors = results.values.filterIsInstance<PlatformSyncResult.Failed>()
-                                .map { syncErrorMessage(it.error) }
+                            errors = syncMessages(results)
                         } finally {
                             syncing = false
                         }

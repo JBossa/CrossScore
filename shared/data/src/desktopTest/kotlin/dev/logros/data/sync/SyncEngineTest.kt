@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -101,15 +102,66 @@ class SyncEngineTest {
     fun resumesAfterInterruption() = runTest {
         val repo = newRepo()
         val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 5))
-        c.detailFailure = { if (it == "3") IllegalStateException("boom") else null }
+        // Un error de red a mitad de la descarga corta la plataforma (como cerrar la app).
+        c.detailFailure = { if (it == "3") ConnectorError.Network(RuntimeException("boom")) else null }
         val first = engine(repo, c).syncAll()
-        assertIs<PlatformSyncResult.Failed>(first[Platform.RETROACHIEVEMENTS])
+        assertIs<ConnectorError.Network>((first[Platform.RETROACHIEVEMENTS] as PlatformSyncResult.Failed).error)
         c.detailCalls.clear()
         c.detailFailure = null
         val second = engine(repo, c).syncAll()
         assertEquals(PlatformSyncResult.Ok(3), second[Platform.RETROACHIEVEMENTS])
         assertEquals(listOf("3", "4", "5"), c.detailCalls)
         assertEquals(5, repo.observeGames(null).first().size)
+    }
+
+    @Test
+    fun poisonGameIsSkippedCountedAndRetriedNextRun() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 5))
+        c.detailFailure = { if (it == "3") ConnectorError.Unexpected("Respuesta inesperada") else null }
+        val first = engine(repo, c).syncAll()
+        assertEquals(PlatformSyncResult.Ok(4, skipped = 1), first[Platform.RETROACHIEVEMENTS])
+        assertEquals(listOf("1", "2", "3", "4", "5"), c.detailCalls)
+        for (id in listOf("1", "2", "4", "5")) {
+            assertNotNull(repo.detailSyncedAt(GameKey(Platform.RETROACHIEVEMENTS, id)), id)
+        }
+        assertNull(repo.detailSyncedAt(GameKey(Platform.RETROACHIEVEMENTS, "3")))
+        assertNotNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+
+        c.detailCalls.clear()
+        c.detailFailure = null
+        val second = engine(repo, c).syncAll()
+        assertEquals(listOf("3"), c.detailCalls)
+        assertEquals(PlatformSyncResult.Ok(1), second[Platform.RETROACHIEVEMENTS])
+    }
+
+    @Test
+    fun nonConnectorExceptionInOneGameIsSkipped() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 1))
+        c.detailFailure = { IllegalStateException("key=SECRET") }
+        val result = engine(repo, c).syncAll()
+        assertEquals(PlatformSyncResult.Ok(0, skipped = 1), result[Platform.RETROACHIEVEMENTS])
+        // Aunque solo haya omitidos, la sincronizacion de la plataforma termino.
+        assertNotNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+    }
+
+    @Test
+    fun unauthorizedOrExhaustedRateLimitDuringDetailStillAbortsPlatform() = runTest {
+        val repo = newRepo()
+        val c = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3))
+        c.detailFailure = { if (it == "2") ConnectorError.Unauthorized("bad") else null }
+        val unauthorized = engine(repo, c).syncAll()[Platform.RETROACHIEVEMENTS]
+        assertIs<ConnectorError.Unauthorized>((unauthorized as PlatformSyncResult.Failed).error)
+        assertEquals(listOf("1", "2"), c.detailCalls)
+        assertNull(repo.syncState(Platform.RETROACHIEVEMENTS))
+
+        c.detailCalls.clear()
+        c.detailFailure = { if (it == "2") ConnectorError.RateLimited(1) else null }
+        val limited = engine(repo, c).syncAll()[Platform.RETROACHIEVEMENTS]
+        assertIs<ConnectorError.RateLimited>((limited as PlatformSyncResult.Failed).error)
+        assertEquals(listOf("2", "2", "2", "2"), c.detailCalls)
+        assertNull(repo.syncState(Platform.RETROACHIEVEMENTS))
     }
 
     @Test

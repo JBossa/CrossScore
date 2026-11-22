@@ -18,7 +18,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface PlatformSyncResult {
-    data class Ok(val gamesUpdated: Int) : PlatformSyncResult
+    /** [skipped]: juegos cuyo detalle fallo de forma aislada; se reintentan en la siguiente sincronizacion. */
+    data class Ok(val gamesUpdated: Int, val skipped: Int = 0) : PlatformSyncResult
     data class Failed(val error: ConnectorError) : PlatformSyncResult
 }
 
@@ -53,7 +54,7 @@ class SyncEngine(
             }
             for (c in list) {
                 results[c.platform] = try {
-                    PlatformSyncResult.Ok(syncOne(c))
+                    syncOne(c)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ConnectorError) {
@@ -68,7 +69,7 @@ class SyncEngine(
         return results
     }
 
-    private suspend fun syncOne(c: PlatformConnector): Int {
+    private suspend fun syncOne(c: PlatformConnector): PlatformSyncResult.Ok {
         val platform = c.platform
         repo.upsertAccount(withRetry { c.fetchProfile() })
         val summaries = withRetry { c.fetchGames() }
@@ -90,17 +91,33 @@ class SyncEngine(
 
         _progress.value = SyncProgress(platform, 0, pending.size)
         var done = 0
+        var updated = 0
+        var skipped = 0
         for (s in pending) {
             val key = s.game.key
-            val d = withRetry { c.fetchGameDetail(key) }
-            repo.saveGameDetail(
-                d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, Progress(s.earned, s.total),
-            )
+            try {
+                val d = withRetry { c.fetchGameDetail(key) }
+                repo.saveGameDetail(
+                    d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, Progress(s.earned, s.total),
+                )
+                updated++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ConnectorError.Unexpected) {
+                // Un juego "envenenado" no bloquea la plataforma: se omite y se reintenta la proxima vez
+                // (queda sin detail_synced_at o con contadores/actividad viejos).
+                skipped++
+            } catch (e: ConnectorError) {
+                // Unauthorized, Network o RateLimited agotado: el problema no es de este juego.
+                throw e
+            } catch (e: Exception) {
+                skipped++
+            }
             done++
             _progress.value = SyncProgress(platform, done, pending.size)
         }
         repo.setSyncState(platform, clock.now())
-        return done
+        return PlatformSyncResult.Ok(updated, skipped)
     }
 
     private suspend fun <T> withRetry(block: suspend () -> T): T {
