@@ -28,6 +28,7 @@ import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.debug.syncMessages as syncResultMessages
+import dev.logros.ui.debug.syncProgressText
 import dev.logros.ui.debug.syncStatus
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.LinkResult
@@ -48,6 +49,8 @@ fun accountStatusText(linked: Boolean, username: String?, error: SyncError?): St
     username != null -> "Vinculada como $username"
     else -> "Vinculada"
 }
+
+const val WAITING_FOR_SYNC_MESSAGE = "Esperando a que termine la sincronización…"
 
 private class PlatformRow(val platform: Platform, val label: String, val secretKeys: List<String>)
 
@@ -70,6 +73,7 @@ fun AccountsScreen(
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
     val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val syncing by engine.isSyncing.collectAsState()
+    val progress by engine.progress.collectAsState()
     // Plataformas vinculadas (secretos presentes); se relee tras desvincular.
     var linked by remember { mutableStateOf<Set<Platform>>(emptySet()) }
     var reload by remember { mutableStateOf(0) }
@@ -96,11 +100,12 @@ fun AccountsScreen(
                         color = if (isLinked && error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                Button(onClick = if (row.platform == Platform.STEAM) onLinkSteam else onLinkRa) {
+                // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).
+                Button(enabled = !syncing, onClick = if (row.platform == Platform.STEAM) onLinkSteam else onLinkRa) {
                     Text(if (isLinked) "Volver a vincular" else "Vincular")
                 }
                 OutlinedButton(
-                    enabled = isLinked && !busy,
+                    enabled = isLinked && !busy && !syncing,
                     onClick = {
                         busy = true
                         message = null
@@ -117,6 +122,7 @@ fun AccountsScreen(
                 ) { Text("Desvincular") }
             }
         }
+        if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = MaterialTheme.typography.bodySmall)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         syncStatusText?.let { Text(it) }
         syncMessages.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -134,7 +140,7 @@ fun AccountsScreen(
                     }
                 },
             ) { Text("Sincronizar") }
-            if (syncing) Text("Sincronizando…")
+            if (syncing) Text(syncProgressText(progress))
         }
     }
 }

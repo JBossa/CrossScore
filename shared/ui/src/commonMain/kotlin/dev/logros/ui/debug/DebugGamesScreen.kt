@@ -29,6 +29,7 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameWithProgress
 import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
+import dev.logros.data.sync.SyncProgress
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -83,6 +84,10 @@ fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): Stri
     else -> "Sincronizado: $gameCount juegos"
 }
 
+/** Texto mientras se sincroniza; muestra cuántos detalles van si se conoce el total. */
+fun syncProgressText(progress: SyncProgress): String =
+    if (progress.total > 0) "Sincronizando ${progress.done}/${progress.total}" else "Sincronizando…"
+
 @Composable
 fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, appScope: CoroutineScope, onBack: () -> Unit = {}) {
     val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
@@ -105,11 +110,7 @@ fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine, appScope: 
                     }
                 },
             ) { Text("Sincronizar") }
-            if (syncing) {
-                Text(
-                    if (progress.total > 0) "Sincronizando ${progress.done}/${progress.total}" else "Sincronizando…",
-                )
-            }
+            if (syncing) Text(syncProgressText(progress))
         }
         status?.let { Text(it) }
         errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }

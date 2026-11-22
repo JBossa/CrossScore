@@ -3,6 +3,7 @@ package dev.logros.ui.debug
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.model.Platform
 import dev.logros.data.sync.PlatformSyncResult
+import dev.logros.data.sync.SyncProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -45,5 +46,11 @@ class SyncMessagesTest {
         )
         assertEquals(emptyList(), syncMessages(stopped))
         assertEquals(SYNC_STOPPED_MESSAGE, syncStatus(stopped, gameCount = 3))
+    }
+
+    @Test
+    fun progressTextShowsCountWhenKnown() {
+        assertEquals("Sincronizando…", syncProgressText(SyncProgress(null, 0, 0)))
+        assertEquals("Sincronizando 3/10", syncProgressText(SyncProgress(Platform.STEAM, 3, 10)))
     }
 }
