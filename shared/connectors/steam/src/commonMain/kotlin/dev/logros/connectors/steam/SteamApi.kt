@@ -235,16 +235,17 @@ internal class SteamApi(
 
     /**
      * Decisión: un HTTP 400 cuyo `playerstats.error` contiene "no stats" es "juego sin estadísticas" y
-     * devuelve null; cualquier otro 400 es Unexpected (juego problemático, se reintenta). Un 401/403 o un cuerpo con "not public" es perfil privado → Unauthorized.
+     * devuelve null; cualquier otro 400 es Unexpected (juego problemático, se reintenta). Un 401/403, o una
+     * respuesta de error con "not public", es perfil privado → Unauthorized. En una respuesta 2xx no se busca
+     * ese texto (podría estar en el nombre de un logro). Sin `l`: solo se usan apiname, achieved y unlocktime.
      */
     suspend fun playerAchievements(steamId: String, appId: String): SteamPlayerStatsDto? {
         val response = rawGet("ISteamUserStats/GetPlayerAchievements/v1/") {
             parameter("steamid", steamId)
             parameter("appid", appId)
-            parameter("l", "spanish")
         }
         val status = response.status
-        val notPublic = response.body.contains("not public", ignoreCase = true)
+        val notPublic = status !in 200..299 && response.body.contains("not public", ignoreCase = true)
         when {
             status == 401 || status == 403 || notPublic -> throw ConnectorError.Unauthorized(STEAM_PRIVATE_MESSAGE)
             status == 400 -> {

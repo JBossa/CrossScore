@@ -219,4 +219,17 @@ class SteamGamesTest {
         assertEquals(3, detail.achievements.size)
         assertTrue(detail.achievements.all { it.globalRarityPercent == null })
     }
+
+    @Test
+    fun notPublicTextInSuccessfulBodyIsNormalDetail() = runTest {
+        val seen = mutableListOf<String>()
+        val http = client(seen) {
+            if (it.contains("GetPlayerAchievements")) HttpStatusCode.OK to resource("player_achievements_text_not_public.json") else null
+        }
+        val detail = connector(http).fetchGameDetail(portal)
+        assertEquals(3, detail.achievements.size)
+        assertEquals(2, detail.unlocks.size)
+        // Solo se usan apiname/achieved/unlocktime: no se piden textos traducidos.
+        assertFalse(seen.single { it.contains("GetPlayerAchievements") }.contains("l="))
+    }
 }
