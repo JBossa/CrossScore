@@ -6,6 +6,8 @@ import dev.logros.data.db.DriverFactory
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SqlAchievementRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
@@ -28,7 +30,7 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
  */
 val sharedModule = module {
     single { AppScope() }
-    single<AchievementRepository> { SqlAchievementRepository(LogrosDatabase(get<DriverFactory>().createDriver())) }
+    single<AchievementRepository> { SqlAchievementRepository(LogrosDatabase(get<DriverFactory>().createDriver()), Dispatchers.IO) }
     single {
         val secrets = get<SecretStore>()
         val http = get<HttpClient>()

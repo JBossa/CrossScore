@@ -79,12 +79,12 @@ class SyncEngine(
             val key = s.game.key
             val prev = repo.storedLastActivity(key)
             val synced = repo.detailSyncedAt(key)
-            val counts = Progress(s.earned, s.total)
+            val counts = counts(s)
             val act = s.lastActivityAt
             // Se compara con lo registrado en el ultimo guardado de DETALLE (R3), no con el ultimo resumen.
             val needsDetail = synced == null ||
                 (act != null && (prev == null || act > prev)) ||
-                repo.storedDetailCounts(key) != counts
+                (counts != null && repo.storedDetailCounts(key) != counts)
             repo.saveGameSummary(s.game, s.raAward, s.lastActivityAt, counts)
             if (needsDetail) pending += s
         }
@@ -98,7 +98,7 @@ class SyncEngine(
             try {
                 val d = withRetry { c.fetchGameDetail(key) }
                 repo.saveGameDetail(
-                    d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, Progress(s.earned, s.total),
+                    d.game, d.groups, d.achievements, d.unlocks, clock.now(), s.lastActivityAt, counts(s),
                 )
                 updated++
             } catch (e: CancellationException) {
@@ -118,6 +118,12 @@ class SyncEngine(
         }
         repo.setSyncState(platform, clock.now())
         return PlatformSyncResult.Ok(updated, skipped)
+    }
+
+    private fun counts(s: GameSummary): Progress? {
+        val earned = s.earned
+        val total = s.total
+        return if (earned != null && total != null) Progress(earned, total) else null
     }
 
     private suspend fun <T> withRetry(block: suspend () -> T): T {

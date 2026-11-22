@@ -54,4 +54,25 @@ class DesktopDriverTest {
         LogrosDatabase(driver).logrosQueries.selectDetailCounts("RETROACHIEVEMENTS", "1").executeAsOneOrNull()
         driver.close()
     }
+
+    @Test
+    fun migratesV1FileToV2() {
+        // Fixture v1: copia del snapshot confirmado de la version 1 del esquema.
+        val snapshot = java.io.File("src/commonMain/sqldelight/databases/1.db")
+        snapshot.copyTo(file, overwrite = true)
+        JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").apply {
+            execute(null, "PRAGMA user_version = 1", 0)
+            execute(null, "INSERT INTO game(platform, external_id, title) VALUES ('RETROACHIEVEMENTS', '1', 'Sonic')", 0)
+            close()
+        }
+        val driver = createVersionedDriver(file)
+        assertEquals(2L, driver.userVersion())
+        assertEquals(1L, driver.gameCount())
+        val tables = driver.executeQuery(
+            null, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sync_error'",
+            { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
+        ).value
+        assertEquals(1L, tables)
+        driver.close()
+    }
 }

@@ -8,12 +8,14 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Unlock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 data class GameSummary(
     val game: Game,
-    val earned: Int,
-    val total: Int,
+    /** Nulos: la plataforma no da los contadores en el resumen (Steam). */
+    val earned: Int?,
+    val total: Int?,
     val lastActivityAt: Instant?,
     val raAward: RaGameAward?,
 )
@@ -35,6 +37,9 @@ sealed class ConnectorError(msg: String, cause: Throwable? = null) : Exception(m
 
 interface PlatformConnector {
     val platform: Platform
+
+    /** Pausa entre descargas de detalle (para plataformas con limite de peticiones). */
+    val detailPacing: Duration get() = Duration.ZERO
     suspend fun fetchProfile(): Account
 
     /** Todos los juegos con actividad del usuario. */

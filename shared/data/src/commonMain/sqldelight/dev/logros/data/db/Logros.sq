@@ -76,9 +76,22 @@ CREATE TABLE sync_state (
     last_success_at INTEGER NOT NULL
 );
 
+CREATE TABLE sync_error (
+    platform TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    message TEXT,
+    at INTEGER NOT NULL
+);
+
 upsertAccount:
 INSERT OR REPLACE INTO account(platform, external_id, username, avatar_url, native_stats)
 VALUES (?, ?, ?, ?, ?);
+
+deleteOtherAccounts:
+DELETE FROM account WHERE platform = ? AND external_id <> ?;
+
+selectAccountOf:
+SELECT * FROM account WHERE platform = ? ORDER BY external_id LIMIT 1;
 
 selectAccounts:
 SELECT * FROM account ORDER BY platform, external_id;
@@ -99,8 +112,11 @@ UPDATE game SET title = :title,
     playtime_minutes = COALESCE(:playtime_minutes, playtime_minutes)
 WHERE platform = :platform AND external_id = :external_id;
 
+-- Los contadores nulos no borran los conocidos.
 updateGameSummary:
-UPDATE game SET last_activity_at = ?, summary_earned = ?, summary_total = ?
+UPDATE game SET last_activity_at = ?,
+    summary_earned = COALESCE(?, summary_earned),
+    summary_total = COALESCE(?, summary_total)
 WHERE platform = ? AND external_id = ?;
 
 upsertRaAward:
@@ -170,3 +186,37 @@ SELECT last_success_at FROM sync_state WHERE platform = ?;
 
 upsertSyncState:
 INSERT OR REPLACE INTO sync_state(platform, last_success_at) VALUES (?, ?);
+
+selectDetailStates:
+SELECT external_id, detail_synced_at, detail_activity_at, detail_earned, detail_total
+FROM game WHERE platform = ?;
+
+selectSyncErrors:
+SELECT platform, kind, message, at FROM sync_error;
+
+upsertSyncError:
+INSERT OR REPLACE INTO sync_error(platform, kind, message, at) VALUES (?, ?, ?, ?);
+
+deleteSyncError:
+DELETE FROM sync_error WHERE platform = ?;
+
+deleteAccountsOf:
+DELETE FROM account WHERE platform = ?;
+
+deleteGamesOf:
+DELETE FROM game WHERE platform = ?;
+
+deleteGroupsOf:
+DELETE FROM achievement_group WHERE platform = ?;
+
+deleteAchievementsOf:
+DELETE FROM achievement WHERE platform = ?;
+
+deleteUnlocksOf:
+DELETE FROM unlock WHERE platform = ?;
+
+deleteRaAwardsOf:
+DELETE FROM ra_award WHERE platform = ?;
+
+deleteSyncState:
+DELETE FROM sync_state WHERE platform = ?;

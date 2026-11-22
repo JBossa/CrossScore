@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -232,5 +233,92 @@ class SqlAchievementRepositoryTest {
         repo.setSyncState(Platform.STEAM, t1)
         repo.setSyncState(Platform.STEAM, t2)
         assertEquals(t2, repo.syncState(Platform.STEAM))
+    }
+
+    private fun account(p: Platform, id: String) = Account(p, id, "user-$id", null, emptyMap())
+
+    @Test
+    fun summariesBatchSavesAllInOneCall() = runTest {
+        val repo = newRepo()
+        val rows = (1..500).map { GameSummaryRow(game(it.toString()), null, t1, Progress(1, 2)) }
+        repo.saveGameSummaries(rows)
+        assertEquals(500, repo.observeGames(null).first().size)
+    }
+
+    @Test
+    fun detailStatesReturnsStoredDetailInfo() = runTest {
+        val repo = newRepo()
+        val g = key("1")
+        repo.saveGameSummary(game("1"), null, t1, Progress(2, 3))
+        repo.saveGameSummary(game("2"), null, t1, Progress(0, 5))
+        repo.saveGameDetail(
+            game(g), listOf(AchievementGroup(g, BASE_GROUP_ID, "Base", true)), emptyList(), emptyList(),
+            t2, t3, Progress(2, 3),
+        )
+        val states = repo.detailStates(Platform.RETROACHIEVEMENTS)
+        assertEquals(DetailState(t2, t3, Progress(2, 3)), states[g])
+        assertNull(states[key("2")]?.syncedAt)
+        assertEquals(2, states.size)
+    }
+
+    @Test
+    fun nullSummaryCountsDoNotEraseDetailCounts() = runTest {
+        val repo = newRepo()
+        val g = key("1")
+        repo.saveGameDetail(
+            game(g), listOf(AchievementGroup(g, BASE_GROUP_ID, "Base", true)), emptyList(), emptyList(),
+            t2, t3, Progress(2, 3),
+        )
+        repo.saveGameSummaries(listOf(GameSummaryRow(game("1"), null, t3, null)))
+        assertEquals(Progress(2, 3), repo.storedDetailCounts(g))
+        assertEquals(Progress(2, 3), repo.detailStates(Platform.RETROACHIEVEMENTS)[g]?.counts)
+    }
+
+    @Test
+    fun syncErrorsRoundTrip() = runTest {
+        val repo = newRepo()
+        val err = SyncError(SyncErrorKind.UNAUTHORIZED, "clave invalida", t1)
+        repo.setSyncError(Platform.STEAM, err)
+        assertEquals(mapOf(Platform.STEAM to err), repo.observeSyncErrors().first())
+        repo.clearSyncError(Platform.STEAM)
+        assertTrue(repo.observeSyncErrors().first().isEmpty())
+    }
+
+    @Test
+    fun onlyOneAccountPerPlatform() = runTest {
+        val repo = newRepo()
+        repo.upsertAccount(account(Platform.STEAM, "JBoss"))
+        repo.upsertAccount(account(Platform.STEAM, "01HZZZZZZZZZZZZZZZZZZZZZZZ"))
+        repo.upsertAccount(account(Platform.RETROACHIEVEMENTS, "ra"))
+        val accounts = repo.observeAccounts().first()
+        assertEquals(2, accounts.size)
+        assertEquals("01HZZZZZZZZZZZZZZZZZZZZZZZ", repo.accountOf(Platform.STEAM)?.externalId)
+        assertNull(repo.accountOf(Platform.PSN))
+    }
+
+    @Test
+    fun clearPlatformRemovesOnlyThatPlatform() = runTest {
+        val repo = newRepo()
+        for (p in listOf(Platform.RETROACHIEVEMENTS, Platform.STEAM)) {
+            val g = key("1", p)
+            repo.upsertAccount(account(p, "u"))
+            repo.saveGameSummary(game("1", p), RaGameAward(RaAwardKind.MASTERED, t1), t1, Progress(1, 1))
+            repo.saveGameDetail(
+                game(g), listOf(AchievementGroup(g, BASE_GROUP_ID, "Base", true)), listOf(ach(g, "a")),
+                listOf(Unlock(ach(g, "a").key, t1, null)), t2, t1, Progress(1, 1),
+            )
+            repo.setSyncState(p, t1)
+            repo.setSyncError(p, SyncError(SyncErrorKind.NETWORK, null, t1))
+        }
+        repo.clearPlatform(Platform.STEAM)
+        assertTrue(repo.observeGames(Platform.STEAM).first().isEmpty())
+        assertNull(repo.accountOf(Platform.STEAM))
+        assertNull(repo.syncState(Platform.STEAM))
+        assertEquals(setOf(Platform.RETROACHIEVEMENTS), repo.observeSyncErrors().first().keys)
+        val ra = repo.observeGames(Platform.RETROACHIEVEMENTS).first().single()
+        assertEquals(Progress(1, 1), ra.base)
+        assertNotNull(ra.raAward)
+        assertNotNull(repo.accountOf(Platform.RETROACHIEVEMENTS))
+        assertEquals(t1, repo.syncState(Platform.RETROACHIEVEMENTS))
     }
 }

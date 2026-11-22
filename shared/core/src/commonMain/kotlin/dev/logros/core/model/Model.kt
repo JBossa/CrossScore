@@ -5,6 +5,9 @@ import kotlin.time.Instant
 /** Identificador del grupo base de logros de un juego (el conjunto principal). */
 const val BASE_GROUP_ID = "base"
 
+/** Desbloqueo cuya fecha la plataforma no conoce. La UI y las estadisticas no lo ubican en el tiempo. */
+val UNKNOWN_UNLOCK_TIME: Instant = Instant.fromEpochSeconds(0)
+
 enum class Platform { PSN, STEAM, RETROACHIEVEMENTS, XBOX }
 
 enum class Tier { PLATINUM, GOLD, SILVER, BRONZE }

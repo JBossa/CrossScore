@@ -34,27 +34,88 @@ class SqlAchievementRepository(
     private fun Long.instant() = Instant.fromEpochMilliseconds(this)
 
     override suspend fun upsertAccount(a: Account): Unit = withContext(dispatcher) {
-        q.upsertAccount(
-            a.platform.name, a.externalId, a.username, a.avatarUrl,
-            Json.encodeToString(statsSerializer, a.nativeStats),
-        )
-        Unit
+        db.transaction {
+            q.deleteOtherAccounts(a.platform.name, a.externalId)
+            q.upsertAccount(
+                a.platform.name, a.externalId, a.username, a.avatarUrl,
+                Json.encodeToString(statsSerializer, a.nativeStats),
+            )
+        }
     }
 
     override suspend fun saveGameSummary(game: Game, raAward: RaGameAward?, lastActivityAt: Instant?, counts: Progress?) =
         withContext(dispatcher) {
-            db.transaction {
-                val p = game.key.platform.name
-                val id = game.key.externalId
-                upsertGameMetadata(game)
-                q.updateGameSummary(lastActivityAt?.ms(), counts?.earned?.toLong(), counts?.total?.toLong(), p, id)
-                if (raAward != null) {
-                    q.upsertRaAward(p, id, raAward.kind.name, raAward.at.ms())
-                } else {
-                    q.deleteRaAward(p, id)
-                }
+            db.transaction { writeSummary(game, raAward, lastActivityAt, counts) }
+        }
+
+    override suspend fun saveGameSummaries(items: List<GameSummaryRow>) = withContext(dispatcher) {
+        db.transaction { items.forEach { writeSummary(it.game, it.raAward, it.lastActivityAt, it.counts) } }
+    }
+
+    /** Se llama dentro de una transaccion. */
+    private fun writeSummary(game: Game, raAward: RaGameAward?, lastActivityAt: Instant?, counts: Progress?) {
+        val p = game.key.platform.name
+        val id = game.key.externalId
+        upsertGameMetadata(game)
+        q.updateGameSummary(lastActivityAt?.ms(), counts?.earned?.toLong(), counts?.total?.toLong(), p, id)
+        if (raAward != null) {
+            q.upsertRaAward(p, id, raAward.kind.name, raAward.at.ms())
+        } else {
+            q.deleteRaAward(p, id)
+        }
+    }
+
+    override suspend fun detailStates(p: Platform): Map<GameKey, DetailState> = withContext(dispatcher) {
+        q.selectDetailStates(p.name).executeAsList().associate { r ->
+            val earned = r.detail_earned
+            val total = r.detail_total
+            GameKey(p, r.external_id) to DetailState(
+                syncedAt = r.detail_synced_at?.instant(),
+                activityAt = r.detail_activity_at?.instant(),
+                counts = if (earned != null && total != null) Progress(earned.toInt(), total.toInt()) else null,
+            )
+        }
+    }
+
+    override suspend fun setSyncError(p: Platform, error: SyncError): Unit = withContext(dispatcher) {
+        q.upsertSyncError(p.name, error.kind.name, error.message, error.at.ms())
+        Unit
+    }
+
+    override suspend fun clearSyncError(p: Platform): Unit = withContext(dispatcher) {
+        q.deleteSyncError(p.name)
+        Unit
+    }
+
+    override fun observeSyncErrors(): Flow<Map<Platform, SyncError>> =
+        q.selectSyncErrors().asFlow().mapToList(dispatcher).map { rows ->
+            rows.associate {
+                Platform.valueOf(it.platform) to SyncError(SyncErrorKind.valueOf(it.kind), it.message, it.at.instant())
             }
         }
+
+    override suspend fun accountOf(p: Platform): Account? = withContext(dispatcher) {
+        q.selectAccountOf(p.name).executeAsOneOrNull()?.let {
+            Account(
+                p, it.external_id, it.username, it.avatar_url,
+                Json.decodeFromString(statsSerializer, it.native_stats),
+            )
+        }
+    }
+
+    override suspend fun clearPlatform(p: Platform): Unit = withContext(dispatcher) {
+        val n = p.name
+        db.transaction {
+            q.deleteUnlocksOf(n)
+            q.deleteAchievementsOf(n)
+            q.deleteGroupsOf(n)
+            q.deleteRaAwardsOf(n)
+            q.deleteGamesOf(n)
+            q.deleteAccountsOf(n)
+            q.deleteSyncState(n)
+            q.deleteSyncError(n)
+        }
+    }
 
     override suspend fun saveGameDetail(
         game: Game,

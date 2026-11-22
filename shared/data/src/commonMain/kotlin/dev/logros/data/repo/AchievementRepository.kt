@@ -20,7 +20,18 @@ data class GameWithProgress(
     val lastActivityAt: Instant?,
 )
 
+/** Datos del ultimo guardado de detalle de un juego; [syncedAt] nulo = solo tiene resumen. */
+data class DetailState(val syncedAt: Instant?, val activityAt: Instant?, val counts: Progress?)
+
+enum class SyncErrorKind { UNAUTHORIZED, NETWORK, RATE_LIMITED, UNEXPECTED }
+
+/** [message] solo para UNAUTHORIZED (texto propio, sin datos de la API). */
+data class SyncError(val kind: SyncErrorKind, val message: String?, val at: Instant)
+
+data class GameSummaryRow(val game: Game, val raAward: RaGameAward?, val lastActivityAt: Instant?, val counts: Progress?)
+
 interface AchievementRepository {
+    /** Deja una sola cuenta por plataforma: borra las otras filas de esa plataforma. */
     suspend fun upsertAccount(a: Account)
 
     /**
@@ -60,4 +71,18 @@ interface AchievementRepository {
 
     suspend fun syncState(p: Platform): Instant?
     suspend fun setSyncState(p: Platform, lastSuccessAt: Instant)
+
+    /** Como [saveGameSummary] para muchas filas, en una sola transaccion. */
+    suspend fun saveGameSummaries(items: List<GameSummaryRow>)
+
+    /** Estado de detalle de todos los juegos de la plataforma, en una sola consulta. */
+    suspend fun detailStates(p: Platform): Map<GameKey, DetailState>
+
+    suspend fun setSyncError(p: Platform, error: SyncError)
+    suspend fun clearSyncError(p: Platform)
+    fun observeSyncErrors(): Flow<Map<Platform, SyncError>>
+    suspend fun accountOf(p: Platform): Account?
+
+    /** Borra cuenta, juegos, logros, desbloqueos, premios, sync_state y sync_error de la plataforma. */
+    suspend fun clearPlatform(p: Platform)
 }
