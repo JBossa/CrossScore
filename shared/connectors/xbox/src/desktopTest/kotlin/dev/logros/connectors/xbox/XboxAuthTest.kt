@@ -146,6 +146,32 @@ class XboxAuthTest {
     }
 
     @Test
+    fun pollToleratesTransientNetworkAndRateLimit() = runTest {
+        var polls = 0
+        val a = auth { _ ->
+            when (++polls) {
+                1 -> throw java.io.IOException("red caida")
+                2 -> Reply(HttpStatusCode.TooManyRequests, "", mapOf(HttpHeaders.RetryAfter to listOf("30")))
+                3 -> Reply(HttpStatusCode.TooManyRequests, "")
+                4 -> pending()
+                else -> ok(fixture("token.json"))
+            }
+        }
+        val t = a.awaitTokens(code)
+        assertEquals(5, polls)
+        assertEquals("ACCESS-SECRETO", t.accessToken)
+        // red: el intervalo actual; 429: Retry-After si es mayor que el intervalo
+        assertEquals(listOf(5.seconds, 30.seconds, 5.seconds, 5.seconds), sleeps)
+    }
+
+    @Test
+    fun persistentNetworkFailureUntilDeadlineIsNetwork() = runTest {
+        val a = auth { _ -> throw java.io.IOException("red caida") }
+        assertFailsWith<ConnectorError.Network> { a.awaitTokens(code.copy(expiresInSeconds = 12)) }
+        assertEquals(listOf(5.seconds, 5.seconds, 5.seconds), sleeps)
+    }
+
+    @Test
     fun unknownPollErrorIsUnexpectedWithoutBodyEcho() = runTest {
         val e = assertFailsWith<ConnectorError.Unexpected> {
             auth { bad("""{"error":"weird","error_description":"SECRETO-DEL-CUERPO"}""") }.awaitTokens(code)

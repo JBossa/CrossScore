@@ -42,6 +42,7 @@ const val XBOX_CODE_EXPIRED_MESSAGE = "El código venció. Vuelve a empezar."
 const val XBOX_CODE_DECLINED_MESSAGE = "Se canceló el inicio de sesión en Microsoft."
 const val XBOX_SESSION_EXPIRED_MESSAGE = "Tu sesión de Xbox venció. Vuelve a vincular Xbox."
 
+private const val MAX_POLL_RETRY_AFTER_SECONDS = 60L
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val lenientJson = Json { ignoreUnknownKeys = true }
 
@@ -105,20 +106,40 @@ class XboxAuth(
         return XboxDeviceCode(d.userCode, d.verificationUri, d.deviceCode, d.expiresIn, d.interval)
     }
 
+    /**
+     * Sondea hasta obtener los tokens o hasta que venza el codigo. Un fallo de red o un 429 sueltos no
+     * cortan el sondeo: espera (el intervalo actual, o Retry-After si es mayor, tope 60 s) y sigue. Si al
+     * vencer el plazo la ultima respuesta fue uno de esos fallos, se lanza ese fallo y no "codigo vencido".
+     */
     suspend fun awaitTokens(code: XboxDeviceCode): XboxTokens {
         val deadline = clock.now().toEpochMilliseconds() + code.expiresInSeconds * 1000L
         var interval = code.intervalSeconds.coerceAtLeast(1).seconds
+        var transient: ConnectorError? = null
         while (true) {
-            if (clock.now().toEpochMilliseconds() >= deadline) throw ConnectorError.Unauthorized(XBOX_CODE_EXPIRED_MESSAGE)
-            val r = http.apiPostForm(
-                XBOX_SERVICE,
-                "$XBOX_TOKEN_URL?client_id=${XBOX_CLIENT_ID.encodeURLParameter()}",
-                Parameters.build {
-                    append("client_id", XBOX_CLIENT_ID)
-                    append("device_code", code.deviceCode)
-                    append("grant_type", DEVICE_GRANT)
-                },
-            ) { cookie?.let { header(HttpHeaders.Cookie, it) } }
+            if (clock.now().toEpochMilliseconds() >= deadline) {
+                throw transient ?: ConnectorError.Unauthorized(XBOX_CODE_EXPIRED_MESSAGE)
+            }
+            val r = try {
+                http.apiPostForm(
+                    XBOX_SERVICE,
+                    "$XBOX_TOKEN_URL?client_id=${XBOX_CLIENT_ID.encodeURLParameter()}",
+                    Parameters.build {
+                        append("client_id", XBOX_CLIENT_ID)
+                        append("device_code", code.deviceCode)
+                        append("grant_type", DEVICE_GRANT)
+                    },
+                ) { cookie?.let { header(HttpHeaders.Cookie, it) } }
+            } catch (e: ConnectorError.Network) {
+                transient = e
+                sleep(interval)
+                continue
+            } catch (e: ConnectorError.RateLimited) {
+                transient = e
+                val retryAfter = e.retryAfterSeconds?.coerceIn(0, MAX_POLL_RETRY_AFTER_SECONDS)?.seconds ?: Duration.ZERO
+                sleep(maxOf(interval, retryAfter))
+                continue
+            }
+            transient = null
             if (r.status in 200..299) return tokensFrom(r, previousRefresh = null, base = null)
             when (val err = errorOf(r)) {
                 "authorization_pending" -> Unit
