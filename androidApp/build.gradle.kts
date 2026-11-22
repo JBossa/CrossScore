@@ -28,4 +28,13 @@ kotlin {
 dependencies {
     implementation(project(":shared:ui"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.koin.android)
+}
+
+// ktor-client-okhttp arrastra OkHttp 5.5.x, que exige compileSdk 37.
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.squareup.okhttp3") useVersion(libs.versions.okhttp.get())
+    }
 }

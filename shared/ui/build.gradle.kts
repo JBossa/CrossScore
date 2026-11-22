@@ -12,9 +12,27 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(project(":shared:core"))
+            api(project(":shared:data"))
+            api(project(":shared:connectors:retroachievements"))
+            api(libs.koin.core)
+            api(libs.ktor.client.core)
+            implementation(libs.kotlinx.coroutines.core)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+        }
+        val desktopMain by getting {
+            dependencies {
+                implementation(libs.ktor.client.java)
+            }
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

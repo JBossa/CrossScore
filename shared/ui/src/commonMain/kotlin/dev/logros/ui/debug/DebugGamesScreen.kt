@@ -1,0 +1,98 @@
+package dev.logros.ui.debug
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.logros.core.connector.ConnectorError
+import dev.logros.core.model.RaAwardKind
+import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.GameWithProgress
+import dev.logros.data.sync.PlatformSyncResult
+import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+fun awardLabel(kind: RaAwardKind): String = when (kind) {
+    RaAwardKind.MASTERED -> "Masterizado"
+    RaAwardKind.COMPLETED -> "Completado"
+    RaAwardKind.BEATEN_HARDCORE -> "Terminado (hardcore)"
+    RaAwardKind.BEATEN_SOFTCORE -> "Terminado (softcore)"
+}
+
+fun percentLabel(percent: Double?): String = percent?.let { "${it.roundToInt()}%" } ?: "—"
+
+fun syncErrorMessage(error: ConnectorError): String = when (error) {
+    is ConnectorError.Unauthorized -> error.message ?: "Error al sincronizar"
+    is ConnectorError.Network -> NETWORK_ERROR_MESSAGE
+    else -> "Error al sincronizar"
+}
+
+@Composable
+fun DebugGamesScreen(repo: AchievementRepository, engine: SyncEngine) {
+    val games by remember(repo) { repo.observeGames(null) }.collectAsState(emptyList())
+    val progress by engine.progress.collectAsState()
+    var syncing by remember { mutableStateOf(false) }
+    var errors by remember { mutableStateOf<List<String>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                enabled = !syncing,
+                onClick = {
+                    syncing = true
+                    scope.launch {
+                        try {
+                            val results = engine.syncAll()
+                            errors = results.values.filterIsInstance<PlatformSyncResult.Failed>()
+                                .map { syncErrorMessage(it.error) }
+                        } finally {
+                            syncing = false
+                        }
+                    }
+                },
+            ) { Text("Sincronizar") }
+            if (syncing) {
+                Text(
+                    if (progress.total > 0) "Sincronizando ${progress.done}/${progress.total}" else "Sincronizando…",
+                )
+            }
+        }
+        errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(games, key = { it.game.key.toString() }) { GameRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun GameRow(g: GameWithProgress) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(g.game.title, style = MaterialTheme.typography.bodyLarge)
+            g.game.subPlatform?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+        Text("${g.base.earned}/${g.base.total}")
+        Text(percentLabel(g.base.percent))
+        g.raAward?.let { Text(awardLabel(it.kind)) }
+    }
+}
