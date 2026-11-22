@@ -7,6 +7,12 @@ kotlin {
     androidTarget()
     jvm("desktop")
     jvmToolchain(21)
+
+    sourceSets {
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+    }
 }
 
 android {
