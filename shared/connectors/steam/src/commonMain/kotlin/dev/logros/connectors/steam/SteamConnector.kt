@@ -31,10 +31,29 @@ class SteamConnector(
         return player.toAccount(steamId, badges, items)
     }
 
-    override suspend fun fetchGames(): List<GameSummary> = throw ConnectorError.Unexpected("Steam: no implementado")
+    /** Nombres del último fetchGames de esta instancia, para titular el detalle. */
+    private val titles = mutableMapOf<String, String>()
 
-    override suspend fun fetchGameDetail(game: GameKey): GameDetail =
-        throw ConnectorError.Unexpected("Steam: no implementado")
+    override suspend fun fetchGames(): List<GameSummary> {
+        val summaries = api.ownedGames(steamId)
+            .filter { (it.playtimeForever ?: 0L) > 0L || (it.rtimeLastPlayed ?: 0L) > 0L }
+            .mapNotNull { it.toSummary() }
+        titles.clear()
+        summaries.forEach { titles[it.game.key.externalId] = it.game.title }
+        return summaries
+    }
+
+    override suspend fun fetchGameDetail(game: GameKey): GameDetail {
+        val appId = game.externalId
+        val schema = api.schema(appId)
+        val stats = api.playerAchievements(steamId, appId)
+        val percents = optional { api.globalPercentages(appId) }.orEmpty()
+        val title = titles[appId]
+            ?: stats?.gameName?.takeIf { it.isNotBlank() }
+            ?: schema.gameName?.takeIf { it.isNotBlank() }
+            ?: appId
+        return buildSteamDetail(game, title, schema, stats, percents)
+    }
 
     /** Datos accesorios: cualquier fallo salvo Unauthorized (y la cancelación) deja el perfil sin ellos. */
     private suspend fun <T> optional(block: suspend () -> T): T? = try {

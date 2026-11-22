@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 internal const val STEAM_API_BASE = "https://api.steampowered.com/"
@@ -41,6 +42,21 @@ internal object LenientLongSerializer : KSerializer<Long?> {
 
     override fun serialize(encoder: Encoder, value: Long?) {
         if (value == null) encoder.encodeNull() else encoder.encodeLong(value)
+    }
+}
+
+/** Acepta un número o un texto con número (los porcentajes llegan de ambas formas); lo demás es nulo. */
+internal object LenientDoubleSerializer : KSerializer<Double?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientDouble", PrimitiveKind.DOUBLE)
+
+    override fun deserialize(decoder: Decoder): Double? {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
+        if (element is JsonNull || element !is JsonPrimitive) return null
+        return element.doubleOrNull ?: element.content.trim().toDoubleOrNull()
+    }
+
+    override fun serialize(encoder: Encoder, value: Double?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeDouble(value)
     }
 }
 
@@ -99,6 +115,76 @@ internal data class SteamBackgroundDto(
     @SerialName("movie_mp4") val movieMp4: String? = null,
 )
 
+@Serializable
+internal data class SteamOwnedEnvelope(val response: SteamOwnedDto = SteamOwnedDto())
+
+@Serializable
+internal data class SteamOwnedDto(
+    @SerialName("game_count") @Serializable(with = LenientLongSerializer::class) val gameCount: Long? = null,
+    val games: List<SteamOwnedGameDto>? = null,
+)
+
+@Serializable
+internal data class SteamOwnedGameDto(
+    @Serializable(with = LenientLongSerializer::class) val appid: Long? = null,
+    val name: String? = null,
+    @SerialName("playtime_forever") @Serializable(with = LenientLongSerializer::class) val playtimeForever: Long? = null,
+    @SerialName("rtime_last_played") @Serializable(with = LenientLongSerializer::class) val rtimeLastPlayed: Long? = null,
+    @SerialName("img_icon_url") val imgIconUrl: String? = null,
+)
+
+@Serializable
+internal data class SteamSchemaEnvelope(val game: SteamSchemaGameDto = SteamSchemaGameDto())
+
+@Serializable
+internal data class SteamSchemaGameDto(
+    val gameName: String? = null,
+    val availableGameStats: SteamSchemaStatsDto? = null,
+)
+
+@Serializable
+internal data class SteamSchemaStatsDto(val achievements: List<SteamSchemaAchievementDto> = emptyList())
+
+@Serializable
+internal data class SteamSchemaAchievementDto(
+    val name: String? = null,
+    val displayName: String? = null,
+    val description: String? = null,
+    @Serializable(with = LenientLongSerializer::class) val hidden: Long? = null,
+    val icon: String? = null,
+)
+
+@Serializable
+internal data class SteamPlayerStatsEnvelope(val playerstats: SteamPlayerStatsDto = SteamPlayerStatsDto())
+
+@Serializable
+internal data class SteamPlayerStatsDto(
+    val gameName: String? = null,
+    val error: String? = null,
+    val achievements: List<SteamPlayerAchievementDto> = emptyList(),
+)
+
+@Serializable
+internal data class SteamPlayerAchievementDto(
+    val apiname: String? = null,
+    @Serializable(with = LenientLongSerializer::class) val achieved: Long? = null,
+    @Serializable(with = LenientLongSerializer::class) val unlocktime: Long? = null,
+)
+
+@Serializable
+internal data class SteamPercentagesEnvelope(
+    val achievementpercentages: SteamPercentagesDto = SteamPercentagesDto(),
+)
+
+@Serializable
+internal data class SteamPercentagesDto(val achievements: List<SteamPercentDto> = emptyList())
+
+@Serializable
+internal data class SteamPercentDto(
+    val name: String? = null,
+    @Serializable(with = LenientDoubleSerializer::class) val percent: Double? = null,
+)
+
 /** Llamadas HTTP a la Steam Web API. La clave viaja solo en el encabezado y nunca en mensajes de error. */
 internal class SteamApi(
     private val http: HttpClient,
@@ -126,6 +212,60 @@ internal class SteamApi(
             fetchText("IPlayerService/GetProfileItemsEquipped/v1/") { parameter("steamid", steamId) },
         ).response
 
+    /** Sin `games` ni `game_count` los detalles de juego son privados → Unauthorized. */
+    suspend fun ownedGames(steamId: String): List<SteamOwnedGameDto> {
+        val dto = decode<SteamOwnedEnvelope>(
+            fetchText("IPlayerService/GetOwnedGames/v1/") {
+                parameter("steamid", steamId)
+                parameter("include_appinfo", 1)
+                parameter("include_played_free_games", 1)
+            },
+        ).response
+        if (dto.games == null && dto.gameCount == null) throw ConnectorError.Unauthorized(STEAM_PRIVATE_MESSAGE)
+        return dto.games.orEmpty()
+    }
+
+    suspend fun schema(appId: String): SteamSchemaGameDto =
+        decode<SteamSchemaEnvelope>(
+            fetchText("ISteamUserStats/GetSchemaForGame/v2/") {
+                parameter("appid", appId)
+                parameter("l", "spanish")
+            },
+        ).game
+
+    /**
+     * Decisión: un HTTP 400 es "juego sin estadísticas" (Steam responde "Requested app has no stats"), se lea
+     * o no el cuerpo, y devuelve null. Un 401/403 o un cuerpo con "not public" es perfil privado → Unauthorized.
+     */
+    suspend fun playerAchievements(steamId: String, appId: String): SteamPlayerStatsDto? {
+        val response = rawGet("ISteamUserStats/GetPlayerAchievements/v1/") {
+            parameter("steamid", steamId)
+            parameter("appid", appId)
+            parameter("l", "spanish")
+        }
+        val status = response.status
+        val notPublic = response.body.contains("not public", ignoreCase = true)
+        when {
+            status == 401 || status == 403 || notPublic -> throw ConnectorError.Unauthorized(STEAM_PRIVATE_MESSAGE)
+            status == 400 -> return null
+            status !in 200..299 -> throw ConnectorError.Unexpected("Steam respondió HTTP $status")
+        }
+        return decode<SteamPlayerStatsEnvelope>(response.body).playerstats
+    }
+
+    suspend fun globalPercentages(appId: String): List<SteamPercentDto> =
+        decode<SteamPercentagesEnvelope>(
+            fetchText("ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/") { parameter("gameid", appId) },
+        ).achievementpercentages.achievements
+
+    private suspend fun rawGet(
+        endpoint: String,
+        block: io.ktor.client.request.HttpRequestBuilder.() -> Unit,
+    ) = http.apiGet(STEAM_SERVICE, STEAM_API_BASE + endpoint) {
+        header("x-webapi-key", apiKey)
+        block()
+    }
+
     private inline fun <reified T> decode(text: String): T = json.decodeOrUnexpected(STEAM_SERVICE, text)
 
     /**
@@ -137,10 +277,7 @@ internal class SteamApi(
         authIsKey: Boolean = false,
         block: io.ktor.client.request.HttpRequestBuilder.() -> Unit,
     ): String {
-        val response = http.apiGet(STEAM_SERVICE, STEAM_API_BASE + endpoint) {
-            header("x-webapi-key", apiKey)
-            block()
-        }
+        val response = rawGet(endpoint, block)
         val status = response.status
         when {
             (status == 401 || status == 403) && authIsKey -> throw ConnectorError.Unauthorized(STEAM_INVALID_KEY_MESSAGE)
