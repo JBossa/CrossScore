@@ -30,3 +30,10 @@ interface PsnTokenStore {
     suspend fun load(): PsnTokens?
     suspend fun save(tokens: PsnTokens)
 }
+
+/** Almacén en memoria: guarda los tokens que el conector renueva durante la validación al vincular. */
+class MemoryPsnTokenStore(initial: PsnTokens? = null) : PsnTokenStore {
+    private var current: PsnTokens? = initial
+    override suspend fun load(): PsnTokens? = current
+    override suspend fun save(tokens: PsnTokens) { current = tokens }
+}

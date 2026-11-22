@@ -36,4 +36,18 @@ class ConnectorsFromSecretsTest {
             assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(blankSteam, http).map { it.platform })
         }
     }
+
+    @Test
+    fun connectorsFromSecretsAddsPsnWhenTokensReadable() = runTest {
+        HttpClient().use { http ->
+            val tokens = dev.logros.connectors.psn.PsnTokens("a", 1, "r", 2).toJson()
+            val ok = InMemorySecretStore().also { it.withRa(); it.put(SecretKeys.PSN_TOKENS, tokens) }
+            assertEquals(
+                setOf(Platform.RETROACHIEVEMENTS, Platform.PSN),
+                connectorsFromSecrets(ok, http).map { it.platform }.toSet(),
+            )
+            val bad = InMemorySecretStore().also { it.withRa(); it.put(SecretKeys.PSN_TOKENS, "{no json") }
+            assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(bad, http).map { it.platform })
+        }
+    }
 }

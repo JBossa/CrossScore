@@ -57,6 +57,7 @@ private class PlatformRow(val platform: Platform, val label: String, val secretK
 private val rows = listOf(
     PlatformRow(Platform.RETROACHIEVEMENTS, "RetroAchievements", listOf(SecretKeys.RA_USERNAME, SecretKeys.RA_API_KEY)),
     PlatformRow(Platform.STEAM, "Steam", listOf(SecretKeys.STEAM_ID, SecretKeys.STEAM_API_KEY)),
+    PlatformRow(Platform.PSN, "PlayStation", listOf(SecretKeys.PSN_TOKENS)),
 )
 
 @Composable
@@ -68,6 +69,7 @@ fun AccountsScreen(
     appScope: CoroutineScope,
     onLinkRa: () -> Unit,
     onLinkSteam: () -> Unit,
+    onLinkPsn: () -> Unit,
     onShowGames: () -> Unit,
 ) {
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
@@ -101,7 +103,11 @@ fun AccountsScreen(
                     )
                 }
                 // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).
-                Button(enabled = !syncing, onClick = if (row.platform == Platform.STEAM) onLinkSteam else onLinkRa) {
+                Button(enabled = !syncing, onClick = when (row.platform) {
+                    Platform.STEAM -> onLinkSteam
+                    Platform.PSN -> onLinkPsn
+                    else -> onLinkRa
+                }) {
                     Text(if (isLinked) "Volver a vincular" else "Vincular")
                 }
                 OutlinedButton(

@@ -12,6 +12,7 @@ object SecretKeys {
     const val RA_API_KEY = "ra.apiKey"
     const val STEAM_ID = "steam.id"
     const val STEAM_API_KEY = "steam.apiKey"
+    const val PSN_TOKENS = "psn.tokens"
 }
 
 /** Implementación en memoria, para pruebas. */

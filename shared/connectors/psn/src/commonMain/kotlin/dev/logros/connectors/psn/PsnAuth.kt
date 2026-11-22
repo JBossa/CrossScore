@@ -64,14 +64,18 @@ private data class TokenResponse(
     @SerialName("refresh_token_expires_in") val refreshExpiresIn: Long,
 )
 
+/** URL `authorize` de Sony; la usan `codeFromNpsso` (con cookie) y el WebView de Android (sin cookie). */
+fun psnAuthorizeUrl(): String =
+    "$PSN_AUTH_BASE/authorize?access_type=offline&client_id=$PSN_CLIENT_ID" +
+        "&redirect_uri=${PSN_REDIRECT_URI.encodeURLParameter()}&response_type=code&scope=${PSN_SCOPE.encodeURLParameter()}"
+
 class PsnAuth(private val http: HttpClient, private val clock: Clock = Clock.System) {
     private val noRedirects = http.config { followRedirects = false }
 
     suspend fun codeFromNpsso(npsso: String): String {
         val response = noRedirects.apiGet(
             PSN_SERVICE,
-            "$PSN_AUTH_BASE/authorize?access_type=offline&client_id=$PSN_CLIENT_ID" +
-                "&redirect_uri=${enc(PSN_REDIRECT_URI)}&response_type=code&scope=${enc(PSN_SCOPE)}",
+            psnAuthorizeUrl(),
         ) { header(HttpHeaders.Cookie, "npsso=$npsso") }
         val code = response.location?.let(::psnCodeFromRedirect)
         return code ?: throw ConnectorError.Unauthorized(PSN_INVALID_NPSSO_MESSAGE)

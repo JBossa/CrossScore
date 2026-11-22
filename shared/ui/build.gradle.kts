@@ -11,6 +11,7 @@ kotlin {
             api(project(":shared:data"))
             api(project(":shared:connectors:retroachievements"))
             api(project(":shared:connectors:steam"))
+            api(project(":shared:connectors:psn"))
             api(libs.koin.core)
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.coroutines.core)
@@ -34,6 +35,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.ktor.client.mock)
             implementation(libs.kotlinx.coroutines.test)
         }
     }

@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.logros.connectors.psn.PsnAuth
+import dev.logros.connectors.psn.PsnConnector
 import dev.logros.connectors.steam.resolveSteamId
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
@@ -18,6 +20,8 @@ import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
 import dev.logros.ui.di.steamConnectorFactory
 import dev.logros.ui.link.AccountLinker
+import dev.logros.ui.link.PsnLinkScreen
+import dev.logros.ui.link.PsnLinkViewModel
 import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
 import dev.logros.ui.link.SteamLinkScreen
@@ -26,7 +30,7 @@ import dev.logros.ui.link.onLinkedHandler
 import io.ktor.client.HttpClient
 import org.koin.mp.KoinPlatform
 
-private enum class Screen { ACCOUNTS, LINK_RA, LINK_STEAM, GAMES }
+private enum class Screen { ACCOUNTS, LINK_RA, LINK_STEAM, LINK_PSN, GAMES }
 
 /** Requiere que Koin ya esté iniciado por la app anfitriona. Navegación simple por estado. */
 @Composable
@@ -57,6 +61,15 @@ fun AppRoot() {
         )
     }
 
+    val psnViewModel = remember {
+        val http = koin.get<HttpClient>()
+        PsnLinkViewModel(
+            auth = PsnAuth(http),
+            connectorFactory = { store -> PsnConnector(http, store) },
+            linker = linker,
+        )
+    }
+
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface {
             when (screen) {
@@ -64,10 +77,12 @@ fun AppRoot() {
                     repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
                     onLinkRa = { screen = Screen.LINK_RA },
                     onLinkSteam = { screen = Screen.LINK_STEAM },
+                    onLinkPsn = { screen = Screen.LINK_PSN },
                     onShowGames = { screen = Screen.GAMES },
                 )
                 Screen.LINK_RA -> RaLinkScreen(raViewModel, onBack = { screen = Screen.ACCOUNTS })
                 Screen.LINK_STEAM -> SteamLinkScreen(steamViewModel, onBack = { screen = Screen.ACCOUNTS })
+                Screen.LINK_PSN -> PsnLinkScreen(psnViewModel, onBack = { screen = Screen.ACCOUNTS })
                 Screen.GAMES -> DebugGamesScreen(repo, engine, appScope, onBack = { screen = Screen.ACCOUNTS })
             }
         }
