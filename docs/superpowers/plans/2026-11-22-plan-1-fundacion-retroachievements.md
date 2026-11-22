@@ -23,7 +23,7 @@
 - Nombre en clave del proyecto: `logros`, con paquete raíz `dev.logros`. Es provisional y se puede renombrar después.
 - Módulos: `:shared:core`, `:shared:data`, `:shared:connectors:retroachievements`, `:shared:ui`, `:androidApp`, `:desktopApp`. iOS todavía no existe, pero ningún módulo `shared` debe usar APIs exclusivas de JVM en `commonMain`.
 - Targets KMP de cada módulo `shared`: `androidTarget()` y `jvm("desktop")`. Las pruebas de `commonTest` se corren con `:<modulo>:desktopTest`.
-- Herramientas de esta máquina: Gradle corre con el JDK 21 de Android Studio (`C:\Program Files\Android\Android Studio\jbr`). Hay que fijarlo en `gradle.properties` con `org.gradle.java.home=C\:/Program Files/Android/Android Studio/jbr`, porque el JDK del sistema es el 25. El SDK está en `%LOCALAPPDATA%\Android\Sdk` (`local.properties`, que no se versiona).
+- Herramientas: Gradle corre con un JDK 21 fijado de forma portable en `gradle/gradle-daemon-jvm.properties` (con foojay para descargarlo si falta). **Nunca** se versiona `org.gradle.java.home`. En una máquina local se puede apuntar al JDK 21 de Android Studio con `org.gradle.java.installations.paths` en `~/.gradle/gradle.properties` (ver README). El SDK de Android va en `local.properties`, que no se versiona. *(Actualizado tras la revisión final: la versión original de esta línea fijaba la ruta de la máquina y rompía otros clones.)*
 - Versiones Android: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 29`.
 - Versiones de librerías: la última estable de cada una al momento de ejecutar, todas en `gradle/libs.versions.toml`.
 - Licencia MIT. **No se permiten dependencias GPL.**
