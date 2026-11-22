@@ -7,6 +7,10 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -23,6 +27,10 @@ data class ApiResponse(
     val retryAfterSeconds: Long?,
     /** Solo el encabezado Location (para flujos de redirección); ningún otro encabezado se expone. */
     val location: String? = null,
+    /** Valores crudos de Set-Cookie (puede haber varios). Pueden ser secretos: no se imprimen. */
+    val setCookies: List<String> = emptyList(),
+    /** Encabezado `x-err` (errores de Xbox Live), si viene. */
+    val xErr: String? = null,
 ) {
     /** El cuerpo y Location pueden llevar tokens o códigos de autorización: no se imprimen. */
     override fun toString(): String =
@@ -48,6 +56,19 @@ suspend fun HttpClient.apiPostForm(
     block: HttpRequestBuilder.() -> Unit = {},
 ): ApiResponse = execute(service) { submitForm(url, form) { block() } }
 
+/** Igual que [apiGet] pero con POST de un cuerpo JSON ya serializado. */
+suspend fun HttpClient.apiPostJson(
+    service: String,
+    url: String,
+    jsonBody: String,
+    block: HttpRequestBuilder.() -> Unit = {},
+): ApiResponse = execute(service) {
+    post(url) {
+        setBody(TextContent(jsonBody, ContentType.Application.Json))
+        block()
+    }
+}
+
 private suspend fun execute(service: String, call: suspend () -> HttpResponse): ApiResponse {
     val response = try {
         call()
@@ -67,7 +88,14 @@ private suspend fun execute(service: String, call: suspend () -> HttpResponse): 
     } catch (e: Exception) {
         throw e.toConnectorError("Respuesta ilegible de $service")
     }
-    return ApiResponse(response.status.value, body, retryAfter, response.headers[HttpHeaders.Location])
+    return ApiResponse(
+        response.status.value,
+        body,
+        retryAfter,
+        response.headers[HttpHeaders.Location],
+        response.headers.getAll(HttpHeaders.SetCookie).orEmpty(),
+        response.headers["x-err"],
+    )
 }
 
 /** Fallos de transporte y timeouts son Network (la causa se sanea en ConnectorError); el resto, Unexpected sin detalle. */
