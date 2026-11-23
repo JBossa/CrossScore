@@ -20,14 +20,19 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.coil.compose)
+            implementation(libs.coil.network.ktor3)
         }
         androidMain.dependencies {
             // Motor HttpURLConnection de Android (R9): sin OkHttp, que en Ktor 3.6 exige compileSdk 37.
             implementation(libs.ktor.client.android)
+            implementation(libs.androidx.activity.compose)
         }
         val desktopTest by getting {
             dependencies {
                 implementation(libs.sqldelight.sqlite.driver)
+                implementation(libs.compose.ui.test)
+                implementation(compose.desktop.currentOs)
             }
         }
         val desktopMain by getting {
