@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -31,6 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
@@ -161,6 +164,37 @@ class GameListScreenTest {
         withScreen(newRepo()) {
             onNodeWithText("Aún no hay juegos. Vincula una cuenta en Cuentas.").assertExists()
             waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Todas").assertIsFocused() }.isSuccess }
+        }
+    }
+
+    /**
+     * Ancho de contenido de 576 dp (Thor a densidad alta): ningún chip se aplasta y el chip enfocado entra entero
+     * a la vista (la fila de chips se desplaza).
+     */
+    @Test fun chipRowScrollsAtNarrowWidthAndShowsFocusedChip() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = GameListViewModel(seeded(), scope)
+            setContent {
+                LogrosTheme { Box(Modifier.size(width = 576.dp, height = 400.dp)) { GameListScreen(vm, null, {}) } }
+            }
+            waitForText("Alfa")
+            for (chip in listOf("Todas", "Steam", "RA", "Xbox", "Todos", "En progreso", "Completados", "Sin empezar", "Orden: Reciente ▾")) {
+                val b = onNodeWithText(chip).getUnclippedBoundsInRoot()
+                assertTrue(b.right - b.left >= 30.dp, "chip aplastado: $chip $b")
+            }
+            for (chip in listOf("Sin empezar", "Completados", "Orden: Reciente ▾", "Todas")) {
+                onNodeWithText(chip).requestFocus()
+                waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(chip).assertIsFocused() }.isSuccess }
+                waitForIdle()
+                val node = onNodeWithText(chip).fetchSemanticsNode()
+                val unclipped = onNodeWithText(chip).getUnclippedBoundsInRoot()
+                val visibleWidth = node.boundsInRoot.width / node.layoutInfo.density.density
+                assertEquals((unclipped.right - unclipped.left).value, visibleWidth, 1f, "chip enfocado no entra entero: $chip")
+                assertTrue(unclipped.left >= 0.dp && unclipped.right <= 576.dp, "chip enfocado fuera de la vista: $chip $unclipped")
+            }
+        } finally {
+            scope.cancel()
         }
     }
 }

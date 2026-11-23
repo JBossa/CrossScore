@@ -297,4 +297,19 @@ class GameDetailScreenTest {
             waitRowFocused("base-0")
         }
     }
+
+    /** Columna izquierda de 330×485 dp (Thor a densidad 2): la gráfica entra entera, sin desplazarse. */
+    @Test fun leftColumnFitsWithChartFullyVisible() {
+        val all = listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(silver, goldAt), unlock(bronze, goldAt))
+        withScreen(seeded(unlocks = all), size = DpSize(896.dp, 509.dp)) {
+            waitForText("Avance en el tiempo")
+            val column = onNodeWithTag("detail-left").getUnclippedBoundsInRoot()
+            val chart = onNodeWithTag("detail-chart").getUnclippedBoundsInRoot()
+            assertEquals(485f, (column.bottom - column.top).value, 1f)
+            assertTrue(chart.top >= column.top, "gráfica arriba de la columna: $chart en $column")
+            assertTrue(chart.bottom <= column.bottom + 0.5.dp, "gráfica fuera de la columna: $chart en $column")
+            assertTrue(chart.bottom - chart.top >= 100.dp, "gráfica muy baja: $chart")
+            onNodeWithTag("detail-chart").assertIsDisplayed()
+        }
+    }
 }

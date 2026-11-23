@@ -2,6 +2,7 @@ package dev.logros.ui.games
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -123,24 +125,32 @@ fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) 
             }
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        // Plataformas y filtros se desplazan en horizontal cuando no caben (Thor a densidad alta: ~576 dp); el chip
+        // enfocado se trae a la vista solo (clickable lo hace al recibir el foco). El orden queda fijo a la derecha.
         Row(
             Modifier.fillMaxWidth().onFocusChanged { chipsFocused = it.hasFocus },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PLATFORM_OPTIONS.forEachIndexed { i, p ->
-                Chip(
-                    text = platformChipText(p),
-                    selected = query.platform == p,
-                    onClick = { vm.setPlatform(p) },
-                    modifier = if (i == 0) Modifier.focusRequester(firstChip) else Modifier,
-                )
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PLATFORM_OPTIONS.forEachIndexed { i, p ->
+                    Chip(
+                        text = platformChipText(p),
+                        selected = query.platform == p,
+                        onClick = { vm.setPlatform(p) },
+                        modifier = if (i == 0) Modifier.focusRequester(firstChip) else Modifier,
+                    )
+                }
+                Box(Modifier.width(10.dp))
+                GameFilter.entries.forEach { f ->
+                    Chip(filterChipText(f), query.filter == f, { vm.setFilter(f) })
+                }
             }
             Box(Modifier.width(10.dp))
-            GameFilter.entries.forEach { f ->
-                Chip(filterChipText(f), query.filter == f, { vm.setFilter(f) })
-            }
-            Box(Modifier.weight(1f))
             Chip(sortChipText(query.sort), selected = false, onClick = { vm.cycleSort() })
         }
         Box(Modifier.size(10.dp))
@@ -167,6 +177,8 @@ fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) 
                                 }
                                 delay(50)
                             }
+                            // Sin éxito tampoco se reintenta después (al volver a componerse la fila robaría el foco).
+                            initial.pending = null
                         }
                     }
                 }

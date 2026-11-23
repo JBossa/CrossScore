@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -297,11 +296,13 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 @Composable
 private fun LeftColumn(ui: DetailUi) {
     val h = ui.header
+    // Sin desplazamiento (no hay nada enfocable para moverlo con el mando): todo entra en ~485 dp de alto y la gráfica
+    // ocupa lo que queda. Carátula de 92 dp como en el boceto.
     Column(
-        Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+        Modifier.width(330.dp).fillMaxHeight().testTag("detail-left"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(150.dp)) {
+        Box(Modifier.fillMaxWidth().height(92.dp)) {
             Cover(h.coverUrl, null, Modifier.fillMaxSize())
             Box(
                 Modifier.fillMaxSize().background(
@@ -360,10 +361,10 @@ private fun LeftColumn(ui: DetailUi) {
                 }
             }
         }
-        Card {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Card(Modifier.weight(1f).testTag("detail-chart")) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Avance en el tiempo", color = LogrosColors.TextMuted, fontSize = 11.sp)
-                ProgressChart(ui.chart, Modifier.fillMaxWidth().height(90.dp))
+                ProgressChart(ui.chart, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
