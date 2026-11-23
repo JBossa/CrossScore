@@ -6,7 +6,9 @@ import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.Tier
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Unlock
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +20,41 @@ data class GameWithProgress(
     val platinumEarned: Boolean,
     val raAward: RaGameAward?,
     val lastActivityAt: Instant?,
+)
+
+/** Fila de la lista de juegos. */
+data class GameListEntry(
+    val game: Game,
+    val hasDetail: Boolean,
+    /** Como [GameWithProgress]: el resumen si no hay detalle. */
+    val base: Progress,
+    /** Suma de los grupos no base; Progress(0, 0) si no hay. */
+    val dlc: Progress,
+    val dlcGroups: Int,
+    /** Ganados por tipo en el grupo base; solo tipos con más de 0. */
+    val earnedByTier: Map<Tier, Int>,
+    /** Puntos ganados / totales del grupo base; null si ningún logro base tiene points. */
+    val points: Progress?,
+    val platinumAt: Instant?,
+    /** Desbloqueo más antiguo con fecha conocida, de cualquier grupo. */
+    val firstUnlockAt: Instant?,
+    /** Desbloqueo más reciente con fecha conocida del grupo base. */
+    val lastBaseUnlockAt: Instant?,
+    val raAward: RaGameAward?,
+    val lastActivityAt: Instant?,
+)
+
+data class GameDetailData(
+    val game: Game,
+    /** Username de la cuenta de esa plataforma. */
+    val accountName: String?,
+    val raAward: RaGameAward?,
+    val hasDetail: Boolean,
+    /** Base primero, luego por group_id. */
+    val groups: List<AchievementGroup>,
+    /** Por display_order. */
+    val achievements: List<Achievement>,
+    val unlocks: Map<AchievementKey, Unlock>,
 )
 
 /**
@@ -78,6 +115,12 @@ interface AchievementRepository {
 
     /** Orden: lastActivityAt descendente. */
     fun observeGames(platform: Platform?, limit: Int? = null): Flow<List<GameWithProgress>>
+
+    /** Orden: lastActivityAt descendente (sin actividad al final), luego título. */
+    fun observeGameList(): Flow<List<GameListEntry>>
+
+    /** null si el juego no existe. Se vuelve a emitir cuando cambian el juego, su premio de RA o la cuenta. */
+    fun observeGameDetail(key: GameKey): Flow<GameDetailData?>
 
     suspend fun syncState(p: Platform): Instant?
     suspend fun setSyncState(p: Platform, lastSuccessAt: Instant)

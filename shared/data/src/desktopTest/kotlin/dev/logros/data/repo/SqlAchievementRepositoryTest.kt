@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.*
 import dev.logros.data.db.LogrosDatabase
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -377,5 +378,103 @@ class SqlAchievementRepositoryTest {
         assertNotNull(ra.raAward)
         assertNotNull(repo.accountOf(Platform.RETROACHIEVEMENTS))
         assertEquals(t1, repo.syncState(Platform.RETROACHIEVEMENTS))
+    }
+
+    @Test
+    fun gameListCountsBaseDlcTiersAndDates() = runTest {
+        val repo = newRepo()
+        val k = key("1", Platform.PSN)
+        val groups = listOf(
+            AchievementGroup(k, "001", "DLC", false),
+            AchievementGroup(k, BASE_GROUP_ID, "Base", true),
+        )
+        val achs = listOf(
+            ach(k, "1", Tier.PLATINUM), ach(k, "2", Tier.GOLD), ach(k, "3", Tier.BRONZE), ach(k, "4"),
+            ach(k, "d1", Tier.BRONZE, "001"), ach(k, "d2", Tier.SILVER, "001"),
+        )
+        val unlocks = listOf(
+            Unlock(achs[0].key, t3, null), Unlock(achs[1].key, t2, null),
+            Unlock(achs[3].key, UNKNOWN_UNLOCK_TIME, null), Unlock(achs[4].key, t1, null),
+        )
+        repo.saveGameDetail(game(k), groups, achs, unlocks, t2, t3)
+        val e = repo.observeGameList().first().single()
+        assertTrue(e.hasDetail)
+        assertEquals(Progress(3, 4), e.base)
+        assertEquals(Progress(1, 2), e.dlc)
+        assertEquals(1, e.dlcGroups)
+        assertEquals(mapOf(Tier.PLATINUM to 1, Tier.GOLD to 1), e.earnedByTier)
+        assertEquals(t3, e.platinumAt)
+        assertEquals(t1, e.firstUnlockAt)
+        assertEquals(t3, e.lastBaseUnlockAt)
+    }
+
+    @Test
+    fun gameListPointsOnlyWhenAchievementsHavePoints() = runTest {
+        val repo = newRepo()
+        val x = key("x", Platform.XBOX)
+        val s = key("s", Platform.STEAM)
+        val groups = { g: GameKey -> listOf(AchievementGroup(g, BASE_GROUP_ID, "Base", true)) }
+        val xa = listOf(ach(x, "1").copy(points = 10), ach(x, "2").copy(points = 20))
+        repo.saveGameDetail(game(x), groups(x), xa, listOf(Unlock(xa[0].key, t1, null)), t2, t1)
+        val sa = listOf(ach(s, "1"), ach(s, "2"))
+        repo.saveGameDetail(game(s), groups(s), sa, listOf(Unlock(sa[0].key, t1, null)), t2, t1)
+        val list = repo.observeGameList().first().associateBy { it.game.key }
+        assertEquals(Progress(10, 30), list.getValue(x).points)
+        assertNull(list.getValue(s).points)
+    }
+
+    @Test
+    fun gameListUsesSummaryWithoutDetail() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummary(game("1"), null, t1, Progress(4, 10))
+        val e = repo.observeGameList().first().single()
+        assertFalse(e.hasDetail)
+        assertEquals(Progress(4, 10), e.base)
+        assertEquals(Progress(0, 0), e.dlc)
+        assertNull(e.firstUnlockAt)
+    }
+
+    @Test
+    fun gameListOrdersByActivityWithNullsLast() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummary(game("a"), null, t2)
+        repo.saveGameSummary(game("b"), null, null)
+        repo.saveGameSummary(game("c"), null, t3)
+        assertEquals(listOf(t3, t2, null), repo.observeGameList().first().map { it.lastActivityAt })
+    }
+
+    @Test
+    fun gameDetailReturnsGroupsAchievementsAndUnlocks() = runTest {
+        val repo = newRepo()
+        val k = key("1", Platform.PSN)
+        repo.upsertAccount(Account(Platform.PSN, "acc", "jugador", null, emptyMap()))
+        val groups = listOf(AchievementGroup(k, "001", "DLC", false), AchievementGroup(k, BASE_GROUP_ID, "Base", true))
+        val achs = listOf(
+            ach(k, "b").copy(displayOrder = 2), ach(k, "a").copy(displayOrder = 1),
+            ach(k, "d", group = "001").copy(displayOrder = 3),
+        )
+        val u = Unlock(achs[1].key, t1, null)
+        repo.saveGameDetail(game(k), groups, achs, listOf(u), t2, t1)
+        val d = assertNotNull(repo.observeGameDetail(k).first())
+        assertEquals("jugador", d.accountName)
+        assertTrue(d.hasDetail)
+        assertEquals(listOf(BASE_GROUP_ID, "001"), d.groups.map { it.groupId })
+        assertEquals(listOf("a", "b", "d"), d.achievements.map { it.key.externalId })
+        assertEquals(mapOf(u.achievement to u), d.unlocks)
+        assertNull(repo.observeGameDetail(key("no-existe")).first())
+    }
+
+    @Test
+    fun gameDetailReemitsAfterDetailSync() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.saveGameSummary(game(k), null, t1)
+        val waiting = async { repo.observeGameDetail(k).first { it?.unlocks?.size == 1 } }
+        val a = ach(k, "1")
+        repo.saveGameDetail(
+            game(k), listOf(AchievementGroup(k, BASE_GROUP_ID, "Base", true)), listOf(a),
+            listOf(Unlock(a.key, t1, null)), t2, t1,
+        )
+        assertEquals(setOf(a.key), waiting.await()!!.unlocks.keys)
     }
 }

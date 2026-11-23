@@ -220,3 +220,89 @@ DELETE FROM ra_award WHERE platform = ?;
 
 deleteSyncState:
 DELETE FROM sync_state WHERE platform = ?;
+
+-- Lista de juegos con todo lo que muestra una fila. UNKNOWN_UNLOCK_TIME se guarda como 0 y nunca cuenta en MIN/MAX.
+selectGameList:
+SELECT
+    g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
+    g.last_played_at, g.playtime_minutes, g.last_activity_at,
+    g.detail_synced_at, g.summary_earned, g.summary_total,
+    r.kind AS award_kind, r.at AS award_at,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_total,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_earned,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 0) AS dlc_total,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 0) AS dlc_earned,
+    (SELECT COUNT(*) FROM achievement_group ag
+        WHERE ag.platform = g.platform AND ag.game_id = g.external_id AND ag.is_base = 0) AS dlc_groups,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'PLATINUM') AS base_platinum,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'GOLD') AS base_gold,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'SILVER') AS base_silver,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'BRONZE') AS base_bronze,
+    (SELECT COUNT(a.points) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_known,
+    (SELECT COALESCE(SUM(a.points), 0) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_total,
+    (SELECT COALESCE(SUM(a.points), 0) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_earned,
+    (SELECT MIN(u.unlocked_at) FROM achievement a
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.tier = 'PLATINUM' AND u.unlocked_at > 0) AS platinum_at,
+    (SELECT MIN(u.unlocked_at) FROM unlock u
+        WHERE u.platform = g.platform AND u.game_id = g.external_id AND u.unlocked_at > 0) AS first_unlock_at,
+    (SELECT MAX(u.unlocked_at) FROM achievement a
+        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND u.unlocked_at > 0) AS last_base_unlock_at
+FROM game g
+LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
+ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC;
+
+-- Una fila por juego: el juego, su premio de RA y el username de la cuenta de su plataforma
+-- (upsertAccount deja una sola cuenta por plataforma).
+selectGameDetailHeader:
+SELECT
+    g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
+    g.last_played_at, g.playtime_minutes, g.detail_synced_at,
+    r.kind AS award_kind, r.at AS award_at,
+    c.username AS account_name
+FROM game g
+LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
+LEFT JOIN account c ON c.platform = g.platform
+WHERE g.platform = ? AND g.external_id = ?;
+
+selectGroupsOf:
+SELECT group_id, name, is_base FROM achievement_group
+WHERE platform = ? AND game_id = ?
+ORDER BY is_base DESC, group_id;
+
+selectAchievementsOf:
+SELECT * FROM achievement WHERE platform = ? AND game_id = ? ORDER BY display_order, external_id;
+
+selectUnlocksOf:
+SELECT * FROM unlock WHERE platform = ? AND game_id = ?;

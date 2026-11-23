@@ -2,6 +2,7 @@ package dev.logros.data.repo
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -9,13 +10,16 @@ import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
+import dev.logros.core.model.Tier
 import dev.logros.core.model.Unlock
 import dev.logros.data.db.LogrosDatabase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
@@ -220,6 +224,81 @@ class SqlAchievementRepository(
                 )
             }
         }
+
+    override fun observeGameList(): Flow<List<GameListEntry>> =
+        q.selectGameList().asFlow().mapToList(dispatcher).map { rows ->
+            rows.map { r ->
+                val hasDetail = r.detail_synced_at != null
+                val tiers = buildMap {
+                    if (r.base_platinum > 0) put(Tier.PLATINUM, r.base_platinum.toInt())
+                    if (r.base_gold > 0) put(Tier.GOLD, r.base_gold.toInt())
+                    if (r.base_silver > 0) put(Tier.SILVER, r.base_silver.toInt())
+                    if (r.base_bronze > 0) put(Tier.BRONZE, r.base_bronze.toInt())
+                }
+                GameListEntry(
+                    game = Game(
+                        GameKey(Platform.valueOf(r.platform), r.external_id), r.title, r.cover_url, r.icon_url,
+                        r.sub_platform, r.last_played_at?.instant(), r.playtime_minutes?.toInt(),
+                    ),
+                    hasDetail = hasDetail,
+                    base = if (hasDetail) {
+                        Progress(r.base_earned.toInt(), r.base_total.toInt())
+                    } else {
+                        Progress((r.summary_earned ?: 0L).toInt(), (r.summary_total ?: 0L).toInt())
+                    },
+                    dlc = Progress(r.dlc_earned.toInt(), r.dlc_total.toInt()),
+                    dlcGroups = r.dlc_groups.toInt(),
+                    earnedByTier = tiers,
+                    points = if (r.base_points_known > 0) {
+                        Progress(r.base_points_earned.toInt(), r.base_points_total.toInt())
+                    } else null,
+                    platinumAt = r.platinum_at?.instant(),
+                    firstUnlockAt = r.first_unlock_at?.instant(),
+                    lastBaseUnlockAt = r.last_base_unlock_at?.instant(),
+                    raAward = if (r.award_kind != null && r.award_at != null) {
+                        RaGameAward(RaAwardKind.valueOf(r.award_kind), r.award_at.instant())
+                    } else null,
+                    lastActivityAt = r.last_activity_at?.instant(),
+                )
+            }
+        }
+
+    // saveGameDetail siempre actualiza la fila del juego, asi que el header notifica tambien tras guardar detalle.
+    override fun observeGameDetail(key: GameKey): Flow<GameDetailData?> =
+        q.selectGameDetailHeader(key.platform.name, key.externalId).asFlow().mapToOneOrNull(dispatcher)
+            .map<_, GameDetailData?> { h ->
+                if (h == null) return@map null
+                val p = key.platform.name
+                val id = key.externalId
+                // Una sola transaccion: grupos, logros y desbloqueos de la misma version.
+                db.transactionWithResult {
+                    GameDetailData(
+                        game = Game(
+                            key, h.title, h.cover_url, h.icon_url, h.sub_platform,
+                            h.last_played_at?.instant(), h.playtime_minutes?.toInt(),
+                        ),
+                        accountName = h.account_name,
+                        raAward = if (h.award_kind != null && h.award_at != null) {
+                            RaGameAward(RaAwardKind.valueOf(h.award_kind), h.award_at.instant())
+                        } else null,
+                        hasDetail = h.detail_synced_at != null,
+                        groups = q.selectGroupsOf(p, id).executeAsList()
+                            .map { AchievementGroup(key, it.group_id, it.name, it.is_base != 0L) },
+                        achievements = q.selectAchievementsOf(p, id).executeAsList().map {
+                            Achievement(
+                                AchievementKey(key, it.external_id), it.group_id, it.name, it.description,
+                                it.icon_url, it.tier?.let(Tier::valueOf), it.points?.toInt(),
+                                it.global_rarity_percent, it.hidden != 0L, it.display_order.toInt(),
+                            )
+                        },
+                        unlocks = q.selectUnlocksOf(p, id).executeAsList().associate {
+                            val ak = AchievementKey(key, it.achievement_id)
+                            ak to Unlock(ak, it.unlocked_at.instant(), it.hardcore_at?.instant())
+                        },
+                    )
+                }
+            }
+            .flowOn(dispatcher)
 
     override suspend fun syncState(p: Platform): Instant? = withContext(dispatcher) {
         q.selectSyncState(p.name).executeAsOneOrNull()?.instant()
