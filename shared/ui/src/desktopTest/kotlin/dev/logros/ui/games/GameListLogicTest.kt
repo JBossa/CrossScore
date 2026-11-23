@@ -1,0 +1,101 @@
+package dev.logros.ui.games
+
+import dev.logros.core.metrics.Progress
+import dev.logros.core.metrics.Rank
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
+import dev.logros.data.repo.GameListEntry
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+class GameListLogicTest {
+    private fun entry(
+        title: String,
+        base: Progress = Progress(0, 10),
+        dlc: Progress = Progress(0, 0),
+        dlcGroups: Int = 0,
+        platform: Platform = Platform.STEAM,
+        platinumAt: Instant? = null,
+        raAward: RaGameAward? = null,
+    ) = GameListEntry(
+        game = Game(GameKey(platform, title), title, null, null, null, null, null),
+        hasDetail = true, base = base, dlc = dlc, dlcGroups = dlcGroups, earnedByTier = emptyMap(),
+        points = null, platinumAt = platinumAt, firstUnlockAt = null, lastBaseUnlockAt = null,
+        raAward = raAward, lastActivityAt = null,
+    )
+
+    private fun titles(l: List<GameListEntry>) = l.map { it.game.title }
+
+    @Test
+    fun filtersSplitCompletedInProgressAndNotStarted() {
+        val done = entry("done", Progress(10, 10))
+        val beaten = entry("beaten", Progress(10, 10), raAward = RaGameAward(RaAwardKind.BEATEN_SOFTCORE, Instant.fromEpochSeconds(5)))
+        val prog = entry("prog", Progress(3, 10))
+        val none = entry("none", Progress(0, 10))
+        val dlcOnly = entry("dlcOnly", Progress(0, 10), Progress(1, 2), 1)
+        val all = listOf(done, beaten, prog, none, dlcOnly)
+        fun f(x: GameFilter) = titles(applyQuery(all, GameListQuery(filter = x)))
+        assertEquals(listOf("done", "beaten", "prog", "none", "dlcOnly"), f(GameFilter.ALL))
+        assertEquals(listOf("done"), f(GameFilter.COMPLETED))
+        assertEquals(listOf("none"), f(GameFilter.NOT_STARTED))
+        assertEquals(listOf("beaten", "prog", "dlcOnly"), f(GameFilter.IN_PROGRESS))
+    }
+
+    @Test
+    fun percentSortPutsUnknownLast() {
+        val all = listOf(entry("zero", Progress(0, 0)), entry("b", Progress(5, 10)), entry("a", Progress(5, 10)), entry("top", Progress(9, 10)))
+        assertEquals(listOf("top", "a", "b", "zero"), titles(applyQuery(all, GameListQuery(sort = GameSort.PERCENT))))
+    }
+
+    @Test
+    fun alphaSortIgnoresCase() {
+        val all = listOf(entry("beta"), entry("Alfa"), entry("charlie"))
+        assertEquals(listOf("Alfa", "beta", "charlie"), titles(applyQuery(all, GameListQuery(sort = GameSort.ALPHA))))
+    }
+
+    @Test
+    fun recentKeepsRepositoryOrder() {
+        val all = listOf(entry("c"), entry("a"), entry("b"))
+        assertEquals(listOf("c", "a", "b"), titles(applyQuery(all, GameListQuery())))
+    }
+
+    @Test
+    fun sortCycles() {
+        assertEquals(GameSort.PERCENT, GameSort.RECENT.next())
+        assertEquals(GameSort.ALPHA, GameSort.PERCENT.next())
+        assertEquals(GameSort.RECENT, GameSort.ALPHA.next())
+    }
+
+    @Test
+    fun platformFilter() {
+        val all = listOf(entry("s", platform = Platform.STEAM), entry("p", platform = Platform.PSN))
+        assertEquals(listOf("p"), titles(applyQuery(all, GameListQuery(platform = Platform.PSN))))
+    }
+
+    @Test
+    fun rowWithoutAchievementsShowsDash() {
+        val row = toRowUi(entry("x", Progress(0, 0)))
+        assertEquals("—", row.progressText)
+        assertNull(row.rank)
+        assertNull(row.percent)
+    }
+
+    @Test
+    fun rowProgressAndRank() {
+        val row = toRowUi(entry("x", Progress(10, 10)))
+        assertEquals("10/10", row.progressText)
+        assertEquals(Rank.S, row.rank)
+    }
+
+    @Test
+    fun rowDlcText() {
+        assertNull(toRowUi(entry("x")).dlcText)
+        assertEquals("1 DLC · 1/2", toRowUi(entry("x", dlc = Progress(1, 2), dlcGroups = 1)).dlcText)
+        assertEquals("2 DLC · 3/6", toRowUi(entry("x", dlc = Progress(3, 6), dlcGroups = 2)).dlcText)
+    }
+}
