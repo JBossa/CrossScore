@@ -10,10 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
@@ -38,10 +34,9 @@ import dev.logros.ui.games.GameListScreen
 import dev.logros.ui.games.GameListViewModel
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
-import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.isGamepadPlatform
-import dev.logros.ui.input.padActionOf
+import dev.logros.ui.input.onRootPadAction
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.PsnLinkScreen
 import dev.logros.ui.link.PsnLinkViewModel
@@ -134,21 +129,7 @@ fun AppRoot() {
     }
 
     LogrosTheme {
-        // onKeyEvent (burbuja) y no onPreviewKeyEvent: las pantallas usan onPadAction (preview, de la raíz hacia
-        // abajo) y lo que consumen no llega aquí; esto solo atiende lo que ninguna pantalla consumió.
-        Box(
-            Modifier.fillMaxSize().onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (padActionOf(e.key)) {
-                    PadAction.SYNC -> {
-                        syncController.syncNow()
-                        true
-                    }
-                    PadAction.BACK -> navigator.back()
-                    else -> false
-                }
-            },
-        ) {
+        Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() })) {
             AppShell(
                 selected = selected,
                 onRail = { item ->

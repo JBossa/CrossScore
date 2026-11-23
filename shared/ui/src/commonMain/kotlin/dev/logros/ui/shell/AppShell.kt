@@ -17,19 +17,34 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.components.focusHalo
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.hintKeys
 import dev.logros.ui.input.isGamepadPlatform
 import dev.logros.ui.theme.LogrosColors
+import kotlinx.coroutines.delay
 
 enum class RailItem { GAMES, ACCOUNTS }
+
+/**
+ * Espera antes del respaldo de foco: más que lo que tardan las pantallas en poner su foco inicial o en devolverlo
+ * (el detalle lo intenta durante ~1 s).
+ */
+private const val RAIL_FALLBACK_DELAY_MS = 1_500L
 
 @Composable
 fun AppShell(
@@ -39,25 +54,42 @@ fun AppShell(
     status: String?,
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(LogrosColors.Background)) {
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            Rail(selected, onRail)
-            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+    val railRequesters = remember { RailItem.entries.associateWith { FocusRequester() } }
+    val hasFocus = remember { mutableStateOf(false) }
+    // Respaldo: si nada de la ventana tiene el foco (la pantalla nueva no lo puso, o desapareció el elemento enfocado y
+    // la pantalla no lo devolvió), va al botón del riel seleccionado, que siempre está compuesto. Sin foco Compose no
+    // entrega teclas: Esc/F5 no harían nada y en Android B/Y/X irían a la traducción del sistema (B cerraría la app).
+    LaunchedEffect(hasFocus.value, selected) {
+        if (hasFocus.value) return@LaunchedEffect
+        delay(RAIL_FALLBACK_DELAY_MS)
+        while (!hasFocus.value) {
+            runCatching { railRequesters.getValue(selected).requestFocus() }
+            delay(250)
         }
-        HintsBar(hints, status)
+    }
+    CompositionLocalProvider(LocalWindowHasFocus provides hasFocus) {
+        Column(Modifier.fillMaxSize().background(LogrosColors.Background).onFocusChanged { hasFocus.value = it.hasFocus }) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Rail(selected, onRail, railRequesters)
+                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+            }
+            HintsBar(hints, status)
+        }
     }
 }
 
 @Composable
-private fun Rail(selected: RailItem, onRail: (RailItem) -> Unit) {
+private fun Rail(selected: RailItem, onRail: (RailItem) -> Unit, requesters: Map<RailItem, FocusRequester>) {
     Row(Modifier.width(64.dp).fillMaxHeight().background(LogrosColors.Rail)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            RailButton("▦", "Juegos", selected == RailItem.GAMES) { onRail(RailItem.GAMES) }
-            RailButton("⚙", "Cuentas", selected == RailItem.ACCOUNTS) { onRail(RailItem.ACCOUNTS) }
+            RailButton("▦", "Juegos", selected == RailItem.GAMES, requesters.getValue(RailItem.GAMES)) { onRail(RailItem.GAMES) }
+            RailButton("⚙", "Cuentas", selected == RailItem.ACCOUNTS, requesters.getValue(RailItem.ACCOUNTS)) {
+                onRail(RailItem.ACCOUNTS)
+            }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(LogrosColors.Border))
     }
@@ -65,11 +97,12 @@ private fun Rail(selected: RailItem, onRail: (RailItem) -> Unit) {
 
 /** Ícono (glifo) con la etiqueta debajo; todo el conjunto es un solo botón con foco y halo. */
 @Composable
-private fun RailButton(glyph: String, label: String, on: Boolean, onClick: () -> Unit) {
+private fun RailButton(glyph: String, label: String, on: Boolean, requester: FocusRequester, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
             .width(52.dp)
+            .focusRequester(requester)
             .focusHalo(shape)
             .background(if (on) LogrosColors.Text else LogrosColors.Rail, shape)
             .clickable(onClick = onClick)

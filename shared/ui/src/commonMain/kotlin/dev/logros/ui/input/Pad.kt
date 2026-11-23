@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 
@@ -24,6 +25,23 @@ fun Modifier.onPadAction(handler: (PadAction) -> Boolean): Modifier = onPreviewK
     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     val action = padActionOf(e.key) ?: return@onPreviewKeyEvent false
     handler(action)
+}
+
+/**
+ * Raíz de la app (burbuja, no preview): las pantallas usan [onPadAction] y lo que consumen no llega aquí; esto solo
+ * atiende lo que ninguna pantalla consumió. Consume toda [PadAction], también BACK cuando [onBack] no tiene adónde
+ * volver (en Juegos o Cuentas no hace nada) y las que aquí no hacen nada: en Android un botón sin consumir pasa a la
+ * traducción del sistema (Generic.kcm: B y Y → atrás, que saca la app; X → DPAD_CENTER, que activaría el botón
+ * enfocado). El gesto atrás del sistema no pasa por aquí y conserva su comportamiento.
+ */
+fun Modifier.onRootPadAction(onSync: () -> Unit, onBack: () -> Boolean): Modifier = onKeyEvent { e ->
+    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+    when (padActionOf(e.key) ?: return@onKeyEvent false) {
+        PadAction.SYNC -> onSync()
+        PadAction.BACK -> onBack()
+        PadAction.PREV_TAB, PadAction.NEXT_TAB, PadAction.SORT -> Unit
+    }
+    true
 }
 
 enum class HintAction { CONFIRM, BACK, TABS, SORT, SYNC }

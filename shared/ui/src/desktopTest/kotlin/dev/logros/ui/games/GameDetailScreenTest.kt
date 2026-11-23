@@ -35,6 +35,8 @@ import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.ui.shell.AppShell
+import dev.logros.ui.shell.RailItem
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -125,6 +127,7 @@ class GameDetailScreenTest {
         repo: SqlAchievementRepository,
         onBack: () -> Unit = {},
         size: DpSize? = null,
+        inShell: Boolean = false,
         block: ComposeUiTest.() -> Unit,
     ) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -132,7 +135,13 @@ class GameDetailScreenTest {
             val vm = GameDetailViewModel(repo, psn, scope, TimeZone.UTC, gamepad = true)
             setContent {
                 LogrosTheme {
-                    if (size == null) GameDetailScreen(vm, onBack) else Box(Modifier.size(size)) { GameDetailScreen(vm, onBack) }
+                    if (inShell) {
+                        AppShell(RailItem.GAMES, onRail = {}, hints = GAME_DETAIL_HINTS, status = null) { GameDetailScreen(vm, onBack) }
+                    } else if (size == null) {
+                        GameDetailScreen(vm, onBack)
+                    } else {
+                        Box(Modifier.size(size)) { GameDetailScreen(vm, onBack) }
+                    }
                 }
             }
             block()
@@ -324,6 +333,26 @@ class GameDetailScreenTest {
             assertTrue(chart.bottom <= column.bottom + 0.5.dp, "gráfica fuera de la columna: $chart en $column")
             assertTrue(chart.bottom - chart.top >= 100.dp, "gráfica muy baja: $chart")
             onNodeWithTag("detail-chart").assertIsDisplayed()
+        }
+    }
+
+    /** Con el foco en el riel (Izquierda desde el detalle), una resincronización que cambia las filas no lo devuelve al detalle. */
+    @Test fun resyncDoesNotPullFocusOffTheRail() {
+        val repo = seeded()
+        withScreen(repo, inShell = true) {
+            waitRowFocused("plat")
+            // Que termine la restauración lanzada al soltar el foco pendiente: aquí se prueba la de la resincronización.
+            mainClock.advanceTimeBy(1_500)
+            waitForIdle()
+            onNodeWithText("Juegos").requestFocus()
+            waitFocused("Juegos")
+            // "silver" pasa a ganado: cambian las filas y su orden.
+            saveDetail(repo, listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(silver, goldAt)))
+            waitForText("name-silver")
+            // Más que la ventana de la restauración del detalle (~1 s).
+            mainClock.advanceTimeBy(2_000)
+            waitForIdle()
+            onNodeWithText("Juegos").assertIsFocused()
         }
     }
 }
