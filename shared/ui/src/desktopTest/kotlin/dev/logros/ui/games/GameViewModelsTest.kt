@@ -20,7 +20,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Instant
 
@@ -94,28 +93,36 @@ class GameViewModelsTest {
         repo.seedTwoTabs(k, listOf("a"))
         val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = false)
         assertEquals(2, vm.state.await { it != null }!!.tabs.size)
-
-        vm.prevTab()
-        assertEquals(0, vm.state.value!!.selectedTab)
-        vm.nextTab()
-        assertEquals(1, vm.state.await { it?.selectedTab == 1 }!!.selectedTab)
-        vm.nextTab() // ya en la última: no hace nada
-        vm.prevTab()
-        assertEquals(0, vm.state.await { it?.selectedTab == 0 }!!.selectedTab)
-
         assertEquals(AchievementSort.DATE, vm.state.value!!.sort)
+
+        // Tras cada acción se fuerza un cambio observable posterior (cycleSort) para que el estado ya la haya procesado.
+        vm.prevTab() // primera pestaña: no hace nada (con vuelta iría a la 1)
         vm.cycleSort()
-        assertEquals(AchievementSort.RARITY, vm.state.await { it?.sort == AchievementSort.RARITY }!!.sort)
+        val a = vm.state.await { it?.sort == AchievementSort.RARITY }!!
+        assertEquals(0, a.selectedTab)
+
+        vm.nextTab()
         vm.cycleSort()
-        assertEquals(AchievementSort.TYPE, vm.state.await { it?.sort == AchievementSort.TYPE }!!.sort)
+        val b = vm.state.await { it?.sort == AchievementSort.TYPE }!!
+        assertEquals(1, b.selectedTab)
+
+        vm.nextTab() // última pestaña: no hace nada (con vuelta iría a la 0)
         vm.cycleSort()
-        assertEquals(AchievementSort.DATE, vm.state.await { it?.sort == AchievementSort.DATE }!!.sort)
+        val c = vm.state.await { it?.sort == AchievementSort.DATE }!!
+        assertEquals(1, c.selectedTab)
+
+        vm.prevTab()
+        vm.cycleSort()
+        val d = vm.state.await { it?.sort == AchievementSort.RARITY }!!
+        assertEquals(0, d.selectedTab)
+
+        vm.cycleSort()
+        vm.cycleSort()
+        vm.state.await { it?.sort == AchievementSort.DATE }
 
         vm.toggleHideEarned()
         val hidden = vm.state.await { it?.hideEarned == true }!!
         assertEquals(listOf("b", "c"), hidden.rows.map { it.key.externalId }.sorted())
-        vm.toggleReveal(AchievementKey(k, "b")) // no rompe aunque no sea oculto
-        vm.toggleReveal(AchievementKey(k, "b"))
         vm.toggleHideEarned()
         assertEquals(false, vm.state.await { it?.hideEarned == false }!!.hideEarned)
     }
@@ -145,13 +152,25 @@ class GameViewModelsTest {
 
     @Test
     fun detailOfMissingGameIsNull() = runTest {
-        val vm = GameDetailViewModel(newRepo(), key("no-existe"), backgroundScope, TimeZone.UTC, gamepad = false)
-        assertNull(vm.state.value)
+        val repo = newRepo()
+        val k = key("1")
+        val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = false)
+        // Acciones sobre un juego inexistente: no deben romper el flujo.
         vm.nextTab()
         vm.prevTab()
         vm.cycleSort()
         vm.toggleHideEarned()
+        assertNull(repo.observeGameDetail(k).first())
         assertNull(vm.state.value)
-        assertNotNull(vm)
+
+        // El flujo sigue vivo: al aparecer el juego, el estado existe y conserva las opciones ya elegidas.
+        repo.seedTwoTabs(k, listOf("a"))
+        val s = vm.state.await { it != null }!!
+        assertEquals(AchievementSort.RARITY, s.sort)
+        assertEquals(true, s.hideEarned)
+
+        // Si el juego desaparece, el estado vuelve a null (fallaría si un juego ausente se tradujera a un estado no nulo).
+        repo.clearPlatform(k.platform)
+        assertNull(vm.state.await { it == null })
     }
 }
