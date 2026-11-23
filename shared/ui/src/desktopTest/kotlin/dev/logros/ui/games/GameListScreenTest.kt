@@ -1,8 +1,13 @@
 package dev.logros.ui.games
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -113,6 +118,35 @@ class GameListScreenTest {
         withScreen(seeded(), focusKey = key("1")) {
             waitForText("Zeta")
             waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(gameRowTag(key("1"))).assertIsFocused() }.isSuccess }
+        }
+    }
+
+    /** 80 juegos y un recuadro de 1024x400 dp: la fila del último juego nace fuera de pantalla. */
+    @Test fun focusReturnsToFarAwayGame() = runComposeUiTest {
+        val repo = newRepo()
+        runBlocking {
+            for (i in 1..80) {
+                repo.saveGameSummary(game(key("$i"), "Juego $i"), null, Instant.fromEpochMilliseconds(1_000_000L * i), Progress(1, 10))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = GameListViewModel(repo, scope)
+            // Orden reciente: el juego "1" es el último (índice 79).
+            setContent {
+                LogrosTheme { Box(Modifier.size(width = 1024.dp, height = 400.dp)) { GameListScreen(vm, key("1"), {}) } }
+            }
+            waitForText("Juego 1")
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(gameRowTag(key("1"))).assertIsFocused() }.isSuccess }
+            onNodeWithTag(gameRowTag(key("1"))).assertIsDisplayed()
+            onNodeWithTag(gameRowTag(key("80"))).assertDoesNotExist()
+            // Una emisión posterior no vuelve a robar el foco.
+            runBlocking { repo.saveGameSummary(game(key("81"), "Juego 81"), null, Instant.fromEpochMilliseconds(99_000_000), Progress(1, 10)) }
+            waitUntil(timeoutMillis = 10_000) { vm.rows.value.size == 81 }
+            waitForIdle()
+            onNodeWithTag(gameRowTag(key("1"))).assertIsFocused()
+        } finally {
+            scope.cancel()
         }
     }
 

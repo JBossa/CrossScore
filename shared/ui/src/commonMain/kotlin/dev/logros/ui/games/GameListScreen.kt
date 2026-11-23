@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,22 +90,23 @@ private val PLATFORM_OPTIONS: List<Platform?> =
 fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) -> Unit) {
     val rows by vm.rows.collectAsState()
     val query by vm.query.collectAsState()
-    val listState = rememberLazyListState()
     val firstChip = remember { FocusRequester() }
     val rowRequesters = remember { mutableMapOf<GameKey, FocusRequester>() }
-    var initialDone by remember { mutableStateOf(false) }
     var chipsFocused by remember { mutableStateOf(false) }
-    var pendingFocus by remember { mutableStateOf<GameKey?>(null) }
+    // Se decide una sola vez, con la primera lista no vacía: la lista nace ya posicionada en la fila a enfocar
+    // (sin scrollToItem, que depende de un diseño previo) y esa fila pide el foco al componerse.
+    val initial = remember { InitialFocus() }
+    if (initial.listState == null && rows.isNotEmpty()) {
+        val index = rows.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+        initial.listState = LazyListState(firstVisibleItemIndex = index)
+        initial.pending = rows[index].key
+    }
+    val listState = initial.listState ?: LazyListState()
 
     // Foco inicial en la fila de focusKey (o la primera); sin filas, en el primer chip.
     LaunchedEffect(rows.isEmpty()) {
         if (rows.isEmpty()) {
             if (!chipsFocused) runCatching { firstChip.requestFocus() }
-        } else if (!initialDone) {
-            initialDone = true
-            val index = rows.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
-            pendingFocus = rows[index].key
-            if (index > 0) listState.scrollToItem(index)
         }
     }
 
@@ -153,15 +154,15 @@ fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) 
             )
         } else {
             LazyColumn(Modifier.fillMaxSize().testTag("gameList"), state = listState) {
-                items(rows, key = { it.key }) { row ->
+                items(rows, key = { "${it.key.platform.name}:${it.key.externalId}" }) { row ->
                     val requester = rowRequesters.getOrPut(row.key) { FocusRequester() }
                     GameRow(row, requester, onClick = { onOpen(row.key) })
-                    if (pendingFocus == row.key) {
+                    if (initial.pending == row.key) {
                         // La fila ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
                         LaunchedEffect(row.key) {
                             repeat(40) {
                                 if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
-                                    pendingFocus = null
+                                    initial.pending = null
                                     return@LaunchedEffect
                                 }
                                 delay(50)
@@ -237,4 +238,10 @@ private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Un
             Text(it.name, color = LogrosColors.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
+}
+
+/** Estado de foco inicial, decidido una vez; no es estado observable a propósito (se lee al componer cada fila). */
+private class InitialFocus {
+    var listState: LazyListState? = null
+    var pending: GameKey? = null
 }
