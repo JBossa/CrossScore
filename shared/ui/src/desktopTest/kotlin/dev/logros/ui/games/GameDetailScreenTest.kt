@@ -1,17 +1,29 @@
 package dev.logros.ui.games
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.AchievementKey
@@ -32,6 +44,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
@@ -94,15 +107,34 @@ class GameDetailScreenTest {
         )
     }
 
+    /** Un grupo por par (id, filas); el primero es la base. Ids de logro "grupo-i", ninguno ganado. */
+    private fun manyRows(groups: List<Pair<String, Int>>): SqlAchievementRepository = newRepo().also { repo ->
+        var order = 0
+        val achievements = groups.flatMap { (g, n) -> (0 until n).map { i -> ach("$g-$i", g, order++, Tier.BRONZE, 50.0) } }
+        runBlocking {
+            repo.saveGameDetail(
+                Game(psn, "Dark Souls", null, null, "PS4", null, null),
+                groups.mapIndexed { i, (g, _) -> AchievementGroup(psn, g, "DLC $g", i == 0) },
+                achievements, emptyList(), Instant.fromEpochMilliseconds(5_000_000), null,
+            )
+        }
+    }
+
+    /** [size]: tamaño del área de contenido (Thor a densidad 2: 896×509 dp sin riel ni barra). */
     private fun withScreen(
         repo: SqlAchievementRepository,
         onBack: () -> Unit = {},
+        size: DpSize? = null,
         block: ComposeUiTest.() -> Unit,
     ) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val vm = GameDetailViewModel(repo, psn, scope, TimeZone.UTC, gamepad = true)
-            setContent { LogrosTheme { GameDetailScreen(vm, onBack) } }
+            setContent {
+                LogrosTheme {
+                    if (size == null) GameDetailScreen(vm, onBack) else Box(Modifier.size(size)) { GameDetailScreen(vm, onBack) }
+                }
+            }
             block()
         } finally {
             scope.cancel()
@@ -230,6 +262,39 @@ class GameDetailScreenTest {
             waitForText("Orden: Rareza ▾")
             onNodeWithText("Orden: Rareza ▾").performKeyInput { pressKey(Key.F2) }
             waitForText("Orden: Tipo ▾")
+        }
+    }
+
+    /** Prueba del revisor: base 30 + DLC 30, foco en la fila 25 de la base, AvPág → primera fila del DLC. */
+    @Test fun switchingTabAfterScrollingDownFocusesFirstRowOfNewTab() {
+        withScreen(manyRows(listOf("base" to 30, "001" to 30)), size = DpSize(896.dp, 509.dp)) {
+            waitRowFocused("base-0")
+            onNode(hasScrollToIndexAction()).performScrollToIndex(25)
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).requestFocus()
+            waitRowFocused("base-25")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).performKeyInput { pressKey(Key.PageDown) }
+            waitRowFocused("001-0")
+        }
+    }
+
+    /** Dos AvPág seguidos (autorrepetición de R1) con 3 pestañas: se llega a la última y su primera fila tiene el foco. */
+    @Test fun twoQuickNextTabPressesLandOnTheLastTab() {
+        withScreen(manyRows(listOf("base" to 3, "001" to 3, "002" to 3))) {
+            waitRowFocused("base-0")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-0"))).performKeyInput {
+                pressKey(Key.PageDown)
+                pressKey(Key.PageDown)
+            }
+            waitRowFocused("002-0")
+            // Y de vuelta, también seguidos.
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "002-0"))).performKeyInput {
+                pressKey(Key.PageUp)
+                pressKey(Key.PageUp)
+            }
+            waitRowFocused("base-0")
         }
     }
 }

@@ -22,27 +22,38 @@ class GameDetailViewModel(
 ) {
     private val options = MutableStateFlow(DetailOptions())
 
+    /** Pestañas de los últimos datos leídos (0 mientras carga o sin detalle); se actualiza antes de emitir [state]. */
+    @Volatile private var tabCount = 0
+
     /** Null mientras carga o si el juego no existe. */
     val state: StateFlow<DetailUi?> =
-        combine(repo.observeGameDetail(key), options) { data, o -> data?.let { buildDetailUi(it, o, zone, gamepad) } }
-            .stateIn(scope, SharingStarted.Eagerly, null)
+        combine(repo.observeGameDetail(key), options) { data, o ->
+            data?.let { buildDetailUi(it, o, zone, gamepad) }.also { tabCount = it?.tabs?.size ?: 0 }
+        }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    fun nextTab() = moveTab(+1)
-    fun prevTab() = moveTab(-1)
+    /** Pestaña a la que se pasó, o null si no se movió (ya estaba en el borde o no hay pestañas). */
+    fun nextTab(): Int? = moveTab(+1)
+    fun prevTab(): Int? = moveTab(-1)
 
-    /** Sin dar la vuelta; parte de la pestaña que se está mostrando, que es la ya recortada. */
-    private fun moveTab(delta: Int) {
-        val s = state.value ?: return
-        val target = s.selectedTab + delta
-        if (target !in 0 until s.tabs.size) return
-        options.update { it.copy(tab = target) }
-    }
+    /**
+     * Sin dar la vuelta. Parte de la última pestaña pedida (recortada a las pestañas actuales), no de [state]: con
+     * L1/R1 en autorrepetición [state] puede ir atrasado y dos pulsaciones seguidas deben avanzar dos pestañas.
+     */
+    private fun moveTab(delta: Int): Int? = changeTab { current -> current + delta }
 
-    /** Salta a una pestaña (clic en su chip); fuera de rango no hace nada. */
-    fun selectTab(index: Int) {
-        val s = state.value ?: return
-        if (index !in 0 until s.tabs.size) return
-        options.update { it.copy(tab = index) }
+    /** Salta a una pestaña (clic en su chip); devuelve la pestaña, o null si está fuera de rango o ya era esa. */
+    fun selectTab(index: Int): Int? = changeTab { index }
+
+    private fun changeTab(target: (current: Int) -> Int): Int? {
+        while (true) {
+            val count = tabCount
+            if (count == 0) return null
+            val o = options.value
+            val current = o.tab.coerceIn(0, count - 1)
+            val t = target(current)
+            if (t !in 0 until count || t == current) return null
+            if (options.compareAndSet(o, o.copy(tab = t))) return t
+        }
     }
 
     fun cycleSort() = options.update { it.copy(sort = it.sort.next()) }

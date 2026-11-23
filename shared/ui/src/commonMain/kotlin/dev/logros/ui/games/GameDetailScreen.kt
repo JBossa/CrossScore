@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ import dev.logros.ui.components.Cover
 import dev.logros.ui.components.PlatformBadge
 import dev.logros.ui.components.ProgressRing
 import dev.logros.ui.components.TierCounts
+import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.components.focusHalo
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
@@ -99,13 +102,34 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
     // las resincronizaciones posteriores no roban el foco.
     var pendingTab by remember { mutableStateOf<Int?>(ANY_TAB) }
     var anyFocused by remember { mutableStateOf(false) }
+    val windowFocus = LocalWindowHasFocus.current
     var lastKey by remember { mutableStateOf<AchievementKey?>(null) }
     var lastIndex by remember { mutableStateOf(0) }
+    val groupId = ui?.let { it.tabs.getOrNull(it.selectedTab)?.groupId }.orEmpty()
+    // Una posición de lista por pestaña: la nueva pestaña empieza arriba y su primera fila ya está compuesta (con una
+    // sola posición para todas, la lista seguía abajo y la primera fila de la otra pestaña no existía para enfocarla).
+    val listState = rememberSaveable(groupId, saver = LazyListState.Saver) { LazyListState() }
 
-    fun goToTab(target: Int) {
-        val s = ui ?: return
-        if (target !in s.tabs.indices || target == s.selectedTab) return
+    // Nada de la ventana tiene el foco (sin armazón: nada del detalle).
+    fun nothingFocused(): Boolean = !(windowFocus?.value ?: anyFocused)
+
+    fun request(r: FocusRequester): Boolean = runCatching { r.requestFocus() }.getOrDefault(false)
+
+    // Cambio de pestaña con L1/R1: el foco pasa ya al chip de destino (que sigue compuesto durante el cambio) y luego a
+    // su primera fila. Así nunca queda sin foco entre el pulsado y la nueva pestaña: con autorrepetición, la siguiente
+    // pulsación tiene a quién llegar.
+    fun goToTab(target: Int?) {
+        if (target == null) return
+        tabRequesters[target]?.let(::request)
         pendingTab = target
+    }
+
+    // Enfoca la fila [index]; si no está compuesta, pide llevar la lista hasta ella para el siguiente intento
+    // (requestScrollToItem no suspende: scrollToItem esperaría al primer diseño de una lista recién cambiada).
+    fun focusRow(s: DetailUi, index: Int): Boolean {
+        if (request(rowRequesters.getOrPut(s.rows[index].key) { FocusRequester() })) return true
+        listState.requestScrollToItem(index + if (s.rarestEarned != null) 1 else 0)
+        return false
     }
 
     LaunchedEffect(pendingTab, ui?.selectedTab, ui == null) {
@@ -113,40 +137,44 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
         repeat(40) {
             val s = ui
             if (s != null && (wanted == ANY_TAB || wanted == s.selectedTab)) {
-                val target = when {
-                    s.rows.isNotEmpty() -> rowRequesters.getOrPut(s.rows.first().key) { FocusRequester() }
-                    s.tabs.isNotEmpty() -> tabRequesters.getOrPut(s.selectedTab) { FocusRequester() }
-                    else -> rootRequester
+                val ok = when {
+                    s.rows.isNotEmpty() -> focusRow(s, 0)
+                    s.tabs.isNotEmpty() -> request(tabRequesters.getOrPut(s.selectedTab) { FocusRequester() })
+                    else -> request(rootRequester)
                 }
-                if (runCatching { target.requestFocus() }.getOrDefault(false)) {
+                if (ok) {
                     pendingTab = null
                     return@LaunchedEffect
                 }
             }
             delay(50)
         }
+        // No se pudo (p. ej. la pestaña pedida desapareció con una resincronización): se suelta para que la
+        // restauración general se haga cargo.
+        pendingTab = null
     }
 
     // Restauración general: si nada tiene foco (la fila enfocada desapareció, o llegó el detalle y la raíz dejó de ser
     // el destino), se devuelve a la fila vecina (mismo índice acotado), a la primera, o al chip. Nunca se roba el foco
-    // mientras algo siga enfocado.
-    LaunchedEffect(ui?.rows?.map { it.key }, ui?.hasDetail, ui?.tabs?.size, ui?.selectedTab, ui?.hideEarned) {
+    // mientras algo de la ventana siga enfocado (tampoco el riel).
+    LaunchedEffect(ui?.rows?.map { it.key }, ui?.hasDetail, ui?.tabs?.size, ui?.selectedTab, ui?.hideEarned, pendingTab) {
         if (pendingTab != null) return@LaunchedEffect
         repeat(20) {
             delay(50)
-            if (pendingTab != null || anyFocused) return@LaunchedEffect
+            if (pendingTab != null || !nothingFocused()) return@LaunchedEffect
             val s = ui ?: return@LaunchedEffect
             val rows = s.rows
-            val target = when {
+            val ok = when {
                 rows.isNotEmpty() -> {
-                    val k = lastKey?.takeIf { k -> rows.any { it.key == k } } ?: rows[lastIndex.coerceIn(0, rows.lastIndex)].key
-                    rowRequesters.getOrPut(k) { FocusRequester() }
+                    val i = lastKey?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 }
+                        ?: lastIndex.coerceIn(0, rows.lastIndex)
+                    focusRow(s, i)
                 }
-                s.hasDetail && s.hideEarned -> hideRequester
-                s.tabs.isNotEmpty() -> tabRequesters.getOrPut(s.selectedTab) { FocusRequester() }
-                else -> rootRequester
+                s.hasDetail && s.hideEarned -> request(hideRequester)
+                s.tabs.isNotEmpty() -> request(tabRequesters.getOrPut(s.selectedTab) { FocusRequester() })
+                else -> request(rootRequester)
             }
-            if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            if (ok) return@LaunchedEffect
         }
     }
 
@@ -158,14 +186,14 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
             .fillMaxSize()
             .onPadAction { a ->
                 when (a) {
+                    // La pestaña de destino la calcula el ViewModel (con L1/R1 en autorrepetición el estado puede ir
+                    // atrasado); el foco va a esa misma pestaña.
                     PadAction.PREV_TAB -> {
-                        current?.let { goToTab(it.selectedTab - 1) }
-                        vm.prevTab()
+                        goToTab(vm.prevTab())
                         true
                     }
                     PadAction.NEXT_TAB -> {
-                        current?.let { goToTab(it.selectedTab + 1) }
-                        vm.nextTab()
+                        goToTab(vm.nextTab())
                         true
                     }
                     PadAction.SORT -> {
@@ -204,10 +232,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                     Chip(
                         text = "${t.title} ${t.progress.earned}/${t.progress.total}",
                         selected = i == current.selectedTab,
-                        onClick = {
-                            goToTab(i)
-                            vm.selectTab(i)
-                        },
+                        onClick = { goToTab(vm.selectTab(i)) },
                         modifier = Modifier.focusRequester(tabRequesters.getOrPut(i) { FocusRequester() }),
                     )
                 }
@@ -227,8 +252,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                     modifier = Modifier.focusRequester(hideRequester),
                 )
             }
-            val groupId = current.tabs.getOrNull(current.selectedTab)?.groupId.orEmpty()
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 current.rarestEarned?.let { r ->
                     item(key = "rarest") { RarestCard(r) }
                 }

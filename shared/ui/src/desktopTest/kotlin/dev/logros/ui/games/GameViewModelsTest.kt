@@ -127,6 +127,31 @@ class GameViewModelsTest {
         assertEquals(false, vm.state.await { it?.hideEarned == false }!!.hideEarned)
     }
 
+    /** L1/R1 en autorrepetición: cada pulsación parte de la anterior aunque el estado todavía no la haya mostrado. */
+    @Test
+    fun quickTabMovesAccumulateAndReturnTheTarget() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        val groups = listOf(
+            AchievementGroup(k, BASE_GROUP_ID, "Base", true), AchievementGroup(k, "001", "Pack", false),
+            AchievementGroup(k, "002", "Pack 2", false),
+        )
+        val achs = listOf(ach(k, "a", order = 1), ach(k, "d", "001", order = 2), ach(k, "e", "002", order = 3))
+        repo.saveGameDetail(game(k), groups, achs, emptyList(), t2, t1)
+        val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = true)
+        vm.state.await { it != null }
+        assertNull(vm.prevTab())
+        assertEquals(1, vm.nextTab())
+        assertEquals(2, vm.nextTab())
+        assertNull(vm.nextTab())
+        assertEquals(2, vm.state.await { it?.selectedTab == 2 }!!.selectedTab)
+        assertNull(vm.selectTab(2))
+        assertNull(vm.selectTab(3))
+        assertEquals(0, vm.selectTab(0))
+        assertEquals(1, vm.nextTab())
+        assertEquals(1, vm.state.await { it?.selectedTab == 1 }!!.selectedTab)
+    }
+
     @Test
     fun detailKeepsOptionsAcrossResync() = runTest {
         val repo = newRepo()
