@@ -55,6 +55,11 @@ data class GameDetailData(
     /** Por display_order. */
     val achievements: List<Achievement>,
     val unlocks: Map<AchievementKey, Unlock>,
+    /**
+     * Contadores del resumen (como en la lista: lo desconocido cuenta 0); null si el resumen no trajo ninguno.
+     * Es lo que se muestra mientras no hay detalle.
+     */
+    val summary: Progress? = null,
 )
 
 /**

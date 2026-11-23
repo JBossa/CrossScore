@@ -334,7 +334,7 @@ private fun LeftColumn(ui: DetailUi) {
                 ) {
                     Stat("Ganados", h.base.earned.toString())
                     ProgressRing(h.base.percent, size = 64.dp)
-                    Stat("Disponibles", h.base.total.toString())
+                    Stat("Disponibles", h.totalText)
                 }
                 if (h.platform == Platform.PSN) {
                     TierCounts(

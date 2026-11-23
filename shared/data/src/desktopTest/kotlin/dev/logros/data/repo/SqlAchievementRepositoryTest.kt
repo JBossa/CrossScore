@@ -465,6 +465,18 @@ class SqlAchievementRepositoryTest {
     }
 
     @Test
+    fun gameDetailCarriesSummaryCounts() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummary(game("1"), null, t1, Progress(4, 10))
+        val d = assertNotNull(repo.observeGameDetail(key("1")).first())
+        assertEquals(false, d.hasDetail)
+        assertEquals(Progress(4, 10), d.summary)
+        // Total desconocido (Xbox): cuenta 0, como en la lista.
+        repo.saveGameSummary(game("2"), null, t1, null)
+        assertNull(assertNotNull(repo.observeGameDetail(key("2")).first()).summary)
+    }
+
+    @Test
     fun gameDetailReemitsAfterDetailSync() = runTest {
         val repo = newRepo()
         val k = key("1")

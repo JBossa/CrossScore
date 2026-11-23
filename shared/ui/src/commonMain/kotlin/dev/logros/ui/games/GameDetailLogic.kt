@@ -50,7 +50,10 @@ data class DetailHeader(
     val platform: Platform,
     val subtitle: String,
     val coverUrl: String?,
+    /** Grupo base; sin detalle, los contadores del resumen (los mismos que muestra la fila de la lista). */
     val base: Progress,
+    /** "Disponibles": `—` si el total es 0 o desconocido, como en la lista. */
+    val totalText: String,
     val earnedByTier: Map<Tier, Int>,
     val pointsText: String?,
     val completionText: String?,
@@ -170,7 +173,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
     val baseGroup = data.groups.firstOrNull { it.isBase }
     val baseList = baseGroup?.let { byGroup[it.groupId].orEmpty() }.orEmpty()
     val baseEarned = baseList.filter(::isEarned)
-    val base = Progress(baseEarned.size, baseList.size)
+    val base = if (data.hasDetail) Progress(baseEarned.size, baseList.size) else data.summary ?: Progress(0, 0)
     val earnedByTier = baseEarned.mapNotNull { it.tier }.groupingBy { it }.eachCount()
     val withPoints = baseList.filter { it.points != null }
     val pointsText = if (withPoints.isEmpty()) null else pointsLabel(
@@ -205,6 +208,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         subtitle = listOfNotNull(game.subPlatform, data.accountName).joinToString(" · "),
         coverUrl = game.coverUrl,
         base = base,
+        totalText = if (base.total == 0) "—" else base.total.toString(),
         earnedByTier = earnedByTier,
         pointsText = pointsText,
         completionText = comp?.let(::completionText),

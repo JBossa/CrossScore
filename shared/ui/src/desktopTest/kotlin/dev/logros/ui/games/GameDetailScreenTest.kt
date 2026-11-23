@@ -298,6 +298,20 @@ class GameDetailScreenTest {
         }
     }
 
+    /** Juego con solo resumen (4/10): el encabezado muestra esos contadores, como su fila en la lista. */
+    @Test fun summaryOnlyHeaderShowsSummaryCounts() {
+        val repo = newRepo()
+        runBlocking {
+            repo.saveGameSummary(Game(psn, "Dark Souls", null, null, "PS4", null, null), null, Instant.fromEpochMilliseconds(5_000_000), Progress(4, 10))
+        }
+        withScreen(repo) {
+            waitForText(NO_DETAIL_TEXT)
+            waitForText("10")
+            waitForText("4")
+            waitForText("40%")
+        }
+    }
+
     /** Columna izquierda de 330×485 dp (Thor a densidad 2): la gráfica entra entera, sin desplazarse. */
     @Test fun leftColumnFitsWithChartFullyVisible() {
         val all = listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(silver, goldAt), unlock(bronze, goldAt))

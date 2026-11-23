@@ -222,6 +222,24 @@ class GameDetailLogicTest {
         assertEquals(0, u.selectedTab)
     }
 
+    /** Solo resumen: el encabezado usa sus contadores (como la fila de la lista), no 0/0. */
+    @Test
+    fun withoutDetailHeaderUsesSummaryCounts() {
+        val data = psnData(achievements = emptyList(), unlocks = emptyMap(), hasDetail = false)
+        val u = ui(data.copy(summary = Progress(4, 10)))
+        assertEquals(Progress(4, 10), u.header.base)
+        assertEquals("10", u.header.totalText)
+        assertEquals(Rank.C, u.header.rank)
+        // Sin contadores (o total desconocido): "—" y sin rango, como en la lista.
+        val none = ui(data)
+        assertEquals(Progress(0, 0), none.header.base)
+        assertEquals("—", none.header.totalText)
+        assertNull(none.header.rank)
+        assertEquals("—", ui(data.copy(summary = Progress(3, 0))).header.totalText)
+        // Con detalle manda el detalle aunque el resumen diga otra cosa.
+        assertEquals(Progress(3, 4), ui(psnData().copy(summary = Progress(1, 99))).header.base)
+    }
+
     @Test
     fun tabIndexIsClamped() {
         assertEquals(1, ui(options = DetailOptions(tab = 9)).selectedTab)

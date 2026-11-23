@@ -288,7 +288,7 @@ ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC;
 selectGameDetailHeader:
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
-    g.last_played_at, g.playtime_minutes, g.detail_synced_at,
+    g.last_played_at, g.playtime_minutes, g.detail_synced_at, g.summary_earned, g.summary_total,
     r.kind AS award_kind, r.at AS award_at,
     c.username AS account_name
 FROM game g

@@ -295,6 +295,9 @@ class SqlAchievementRepository(
                             val ak = AchievementKey(key, it.achievement_id)
                             ak to Unlock(ak, it.unlocked_at.instant(), it.hardcore_at?.instant())
                         },
+                        summary = if (h.summary_earned == null && h.summary_total == null) null else {
+                            Progress((h.summary_earned ?: 0L).toInt(), (h.summary_total ?: 0L).toInt())
+                        },
                     )
                 }
             }
