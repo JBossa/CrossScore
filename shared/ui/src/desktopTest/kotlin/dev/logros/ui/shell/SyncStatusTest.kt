@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -41,11 +42,15 @@ class SyncStatusTest {
         override suspend fun fetchGameDetail(game: GameKey) = GameDetail(this.game, emptyList(), emptyList(), emptyList())
     }
 
-    private fun setup(connector: FakeConnector, scope: CoroutineScope): SyncController {
+    private fun newEngine(connector: FakeConnector): Pair<SyncEngine, SqlAchievementRepository> {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         LogrosDatabase.Schema.create(driver)
         val repo = SqlAchievementRepository(LogrosDatabase(driver))
-        val engine = SyncEngine({ listOf(connector) }, repo)
+        return SyncEngine({ listOf(connector) }, repo) to repo
+    }
+
+    private fun setup(connector: FakeConnector, scope: CoroutineScope): SyncController {
+        val (engine, repo) = newEngine(connector)
         return SyncController(engine, repo, scope)
     }
 
@@ -75,6 +80,24 @@ class SyncStatusTest {
         assertEquals("Sincronizando…", c.status.first { it != null })
         connector.gate!!.complete(Unit)
         c.awaitStatus("Sincronizado: 1 juego")
+        assertEquals(1, connector.gamesCalls)
+        scope.cancel()
+    }
+
+    /** Y mientras corre la sincronización del botón de Cuentas (u otra tras vincular): no se encola otra. */
+    @Test
+    fun syncNowWhileEngineAlreadySyncingDoesNotQueueAnother() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val connector = FakeConnector().apply { gate = CompletableDeferred() }
+        val (engine, repo) = newEngine(connector)
+        val c = SyncController(engine, repo, scope)
+        val other = scope.launch { engine.syncAll() }
+        withTimeout(10_000) { while (connector.gamesCalls == 0) delay(20) }
+        c.syncNow()
+        connector.gate!!.complete(Unit)
+        other.join()
+        withTimeout(10_000) { while (engine.isSyncing.value) delay(20) }
+        delay(500)
         assertEquals(1, connector.gamesCalls)
         scope.cancel()
     }

@@ -22,8 +22,12 @@ class SyncController(
     /** [syncProgressText] mientras sincroniza; luego [syncStatus] o el primer mensaje de error. */
     val status: StateFlow<String?> = _status
 
-    /** No hace nada si ya está sincronizando. */
+    /**
+     * No hace nada si ya está sincronizando, también si la sincronización la lanzó otro (el botón de Cuentas, la
+     * primera tras vincular o el worker): si no, quedaría encolada otra completa (llamadas de más a las API).
+     */
     fun syncNow() {
+        if (engine.isSyncing.value) return
         if (!running.compareAndSet(false, true)) return
         _status.value = syncProgressText(engine.progress.value)
         scope.launch {
