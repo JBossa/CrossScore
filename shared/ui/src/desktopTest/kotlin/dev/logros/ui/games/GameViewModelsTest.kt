@@ -1,0 +1,157 @@
+package dev.logros.ui.games
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.metrics.Progress
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.BASE_GROUP_ID
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.core.model.Unlock
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.SqlAchievementRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+class GameViewModelsTest {
+    private val t1 = Instant.fromEpochMilliseconds(1_000_000)
+    private val t2 = Instant.fromEpochMilliseconds(2_000_000)
+    private val t3 = Instant.fromEpochMilliseconds(3_000_000)
+
+    private fun newRepo(): SqlAchievementRepository {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        LogrosDatabase.Schema.create(driver)
+        return SqlAchievementRepository(LogrosDatabase(driver))
+    }
+
+    private fun key(id: String, p: Platform = Platform.PSN) = GameKey(p, id)
+    private fun game(k: GameKey, title: String = "Juego ${k.externalId}") = Game(k, title, null, null, null, null, null)
+
+    private fun ach(g: GameKey, id: String, group: String = BASE_GROUP_ID, rarity: Double? = null, order: Int = id.hashCode()) =
+        Achievement(AchievementKey(g, id), group, "A$id", "d", null, null, null, rarity, false, order)
+
+    private suspend fun <T> kotlinx.coroutines.flow.StateFlow<T>.await(cond: (T) -> Boolean): T =
+        // Tiempo real: el repositorio usa un dispatcher real y el reloj virtual de runTest saltaría el timeout.
+        withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(10_000) { first(cond) } }
+
+    @Test
+    fun listReactsToFilterAndSort() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummary(game(key("1"), "Zeta"), null, t1, Progress(5, 10))
+        repo.saveGameSummary(game(key("2"), "Alfa"), null, t2, Progress(0, 10))
+        repo.saveGameSummary(game(key("3", Platform.XBOX), "Beta"), null, t3, Progress(10, 10))
+        val vm = GameListViewModel(repo, backgroundScope)
+        assertEquals(listOf("Beta", "Alfa", "Zeta"), vm.rows.await { it.size == 3 }.map { it.title })
+
+        vm.cycleSort() // RECENT -> PERCENT
+        assertEquals(GameSort.PERCENT, vm.query.value.sort)
+        assertEquals(listOf("Beta", "Zeta", "Alfa"), vm.rows.await { it.first().title == "Beta" && it.last().title == "Alfa" }.map { it.title })
+        vm.cycleSort() // PERCENT -> ALPHA
+        assertEquals(listOf("Alfa", "Beta", "Zeta"), vm.rows.await { it.first().title == "Alfa" }.map { it.title })
+
+        vm.setPlatform(Platform.PSN)
+        assertEquals(listOf("Alfa", "Zeta"), vm.rows.await { it.size == 2 }.map { it.title })
+        vm.setFilter(GameFilter.NOT_STARTED)
+        assertEquals(listOf("Alfa"), vm.rows.await { it.size == 1 }.map { it.title })
+        assertEquals(GameFilter.NOT_STARTED, vm.query.value.filter)
+        assertEquals(Platform.PSN, vm.query.value.platform)
+    }
+
+    @Test
+    fun listUpdatesWhenSyncSavesAGame() = runTest {
+        val repo = newRepo()
+        val vm = GameListViewModel(repo, backgroundScope)
+        assertEquals(emptyList(), vm.rows.value)
+        repo.saveGameSummary(game(key("9"), "Nuevo"), null, t1, Progress(1, 4))
+        assertEquals(listOf("Nuevo"), vm.rows.await { it.isNotEmpty() }.map { it.title })
+    }
+
+    /** Juego con base (a, b, c) y un DLC (d); [unlocked] son ids base desbloqueados. */
+    private suspend fun SqlAchievementRepository.seedTwoTabs(k: GameKey, unlocked: List<String>) {
+        val groups = listOf(AchievementGroup(k, BASE_GROUP_ID, "Base", true), AchievementGroup(k, "001", "Pack", false))
+        val achs = listOf(
+            ach(k, "a", rarity = 50.0, order = 1), ach(k, "b", rarity = 5.0, order = 2),
+            ach(k, "c", rarity = 20.0, order = 3), ach(k, "d", "001", rarity = 1.0, order = 4),
+        )
+        saveGameDetail(game(k), groups, achs, unlocked.map { Unlock(AchievementKey(k, it), t1, null) }, t2, t1)
+    }
+
+    @Test
+    fun detailTabsAreClampedAndSortCycles() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, listOf("a"))
+        val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = false)
+        assertEquals(2, vm.state.await { it != null }!!.tabs.size)
+
+        vm.prevTab()
+        assertEquals(0, vm.state.value!!.selectedTab)
+        vm.nextTab()
+        assertEquals(1, vm.state.await { it?.selectedTab == 1 }!!.selectedTab)
+        vm.nextTab() // ya en la última: no hace nada
+        vm.prevTab()
+        assertEquals(0, vm.state.await { it?.selectedTab == 0 }!!.selectedTab)
+
+        assertEquals(AchievementSort.DATE, vm.state.value!!.sort)
+        vm.cycleSort()
+        assertEquals(AchievementSort.RARITY, vm.state.await { it?.sort == AchievementSort.RARITY }!!.sort)
+        vm.cycleSort()
+        assertEquals(AchievementSort.TYPE, vm.state.await { it?.sort == AchievementSort.TYPE }!!.sort)
+        vm.cycleSort()
+        assertEquals(AchievementSort.DATE, vm.state.await { it?.sort == AchievementSort.DATE }!!.sort)
+
+        vm.toggleHideEarned()
+        val hidden = vm.state.await { it?.hideEarned == true }!!
+        assertEquals(listOf("b", "c"), hidden.rows.map { it.key.externalId }.sorted())
+        vm.toggleReveal(AchievementKey(k, "b")) // no rompe aunque no sea oculto
+        vm.toggleReveal(AchievementKey(k, "b"))
+        vm.toggleHideEarned()
+        assertEquals(false, vm.state.await { it?.hideEarned == false }!!.hideEarned)
+    }
+
+    @Test
+    fun detailKeepsOptionsAcrossResync() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, emptyList())
+        val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = true)
+        vm.state.await { it != null }
+        vm.nextTab()
+        vm.cycleSort()
+        vm.state.await { it?.selectedTab == 1 && it.sort == AchievementSort.RARITY }
+
+        // Nuevo desbloqueo en el DLC (pestaña 1) tras una resincronización.
+        repo.saveGameDetail(
+            game(k),
+            listOf(AchievementGroup(k, BASE_GROUP_ID, "Base", true), AchievementGroup(k, "001", "Pack", false)),
+            listOf(ach(k, "a", rarity = 50.0, order = 1), ach(k, "d", "001", rarity = 1.0, order = 4)),
+            listOf(Unlock(AchievementKey(k, "d"), t3, null)), t3, t3,
+        )
+        val s = vm.state.await { it?.rows?.singleOrNull()?.earned == true }!!
+        assertEquals(1, s.selectedTab)
+        assertEquals(AchievementSort.RARITY, s.sort)
+    }
+
+    @Test
+    fun detailOfMissingGameIsNull() = runTest {
+        val vm = GameDetailViewModel(newRepo(), key("no-existe"), backgroundScope, TimeZone.UTC, gamepad = false)
+        assertNull(vm.state.value)
+        vm.nextTab()
+        vm.prevTab()
+        vm.cycleSort()
+        vm.toggleHideEarned()
+        assertNull(vm.state.value)
+        assertNotNull(vm)
+    }
+}
