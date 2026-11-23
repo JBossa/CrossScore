@@ -38,6 +38,13 @@ class GameDetailViewModel(
         options.update { it.copy(tab = target) }
     }
 
+    /** Salta a una pestaña (clic en su chip); fuera de rango no hace nada. */
+    fun selectTab(index: Int) {
+        val s = state.value ?: return
+        if (index !in 0 until s.tabs.size) return
+        options.update { it.copy(tab = index) }
+    }
+
     fun cycleSort() = options.update { it.copy(sort = it.sort.next()) }
     fun toggleHideEarned() = options.update { it.copy(hideEarned = !it.hideEarned) }
     fun toggleReveal(key: AchievementKey) =

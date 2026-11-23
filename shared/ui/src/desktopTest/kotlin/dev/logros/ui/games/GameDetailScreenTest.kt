@@ -1,0 +1,189 @@
+package dev.logros.ui.games
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.core.model.Tier
+import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
+import dev.logros.core.model.Unlock
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.ui.theme.LogrosTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+@OptIn(ExperimentalTestApi::class)
+class GameDetailScreenTest {
+    private val psn = GameKey(Platform.PSN, "NPWR1")
+
+    private fun ach(id: String, group: String, order: Int, tier: Tier, percent: Double?, hidden: Boolean = false) =
+        Achievement(AchievementKey(psn, id), group, "name-$id", "desc-$id", null, tier, null, percent, hidden, order)
+
+    private val plat = ach("plat", "base", 0, Tier.PLATINUM, 4.1)
+    private val gold = ach("gold", "base", 1, Tier.GOLD, 30.0)
+    private val silver = ach("silver", "base", 2, Tier.SILVER, 60.0, hidden = true)
+    private val bronze = ach("bronze", "base", 3, Tier.BRONZE, null)
+    private val dlc1 = ach("dlc1", "001", 4, Tier.GOLD, 2.0)
+    private val dlc2 = ach("dlc2", "001", 5, Tier.BRONZE, 50.0)
+
+    private val platAt = Instant.parse("2026-08-17T12:38:00Z")
+    private val goldAt = Instant.parse("2026-08-01T10:00:00Z")
+    private val dlcAt = Instant.parse("2026-07-26T10:00:00Z")
+
+    private fun unlock(a: Achievement, at: Instant) = Unlock(a.key, at, null)
+
+    private fun newRepo(): SqlAchievementRepository {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        LogrosDatabase.Schema.create(driver)
+        return SqlAchievementRepository(LogrosDatabase(driver))
+    }
+
+    private fun seeded(
+        achievements: List<Achievement> = listOf(plat, gold, silver, bronze, dlc1, dlc2),
+        unlocks: List<Unlock> = listOf(
+            unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(dlc1, dlcAt),
+        ),
+        withDetail: Boolean = true,
+    ): SqlAchievementRepository = newRepo().also { repo ->
+        runBlocking {
+            val game = Game(psn, "Dark Souls", null, null, "PS4", null, null)
+            if (withDetail) {
+                repo.saveGameDetail(
+                    game,
+                    listOf(AchievementGroup(psn, "base", "Base", true), AchievementGroup(psn, "001", "Artorias", false)),
+                    achievements, unlocks, Instant.fromEpochMilliseconds(5_000_000), null,
+                )
+            } else {
+                repo.saveGameSummary(game, null, Instant.fromEpochMilliseconds(5_000_000))
+            }
+        }
+    }
+
+    private fun withScreen(
+        repo: SqlAchievementRepository,
+        onBack: () -> Unit = {},
+        block: ComposeUiTest.() -> Unit,
+    ) = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = GameDetailViewModel(repo, psn, scope, TimeZone.UTC, gamepad = true)
+            setContent { LogrosTheme { GameDetailScreen(vm, onBack) } }
+            block()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun ComposeUiTest.waitForText(text: String) =
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun ComposeUiTest.waitForNoText(text: String) =
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+
+    private fun ComposeUiTest.waitRowFocused(id: String) =
+        waitUntil(timeoutMillis = 10_000) {
+            runCatching { onNodeWithTag(achievementRowTag(AchievementKey(psn, id))).assertIsFocused() }.isSuccess
+        }
+
+    private fun ComposeUiTest.waitFocused(text: String) =
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(text).assertIsFocused() }.isSuccess }
+
+    @Test fun showsEarnedDateAndRarity() {
+        withScreen(seeded()) {
+            waitForText("17/8/2026 · 12:38 p. m.")
+            waitForText("4,1% · Ultra raro")
+            waitForText("Juego base 3/4")
+            waitForText("Artorias 1/2")
+            waitForText("Fecha desconocida")
+        }
+    }
+
+    @Test fun pageDownSwitchesToDlcTab() {
+        withScreen(seeded()) {
+            waitForText("name-gold")
+            onNodeWithText("name-dlc2").assertDoesNotExist()
+            // El foco inicial llega a la primera fila; recién entonces las teclas tienen destino.
+            waitRowFocused("plat")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.PageDown) }
+            waitForText("name-dlc2")
+            waitForNoText("name-gold")
+            waitRowFocused("dlc1")
+        }
+    }
+
+    @Test fun clickingMaskedAchievementRevealsIt() {
+        withScreen(seeded()) {
+            waitForText("Logro oculto")
+            waitForText("Pulsa A para revelarlo")
+            onNodeWithText("Logro oculto").performClick()
+            waitForText("name-silver")
+        }
+    }
+
+    @Test fun hideEarnedEmptyTabKeepsFocus() {
+        val all = listOf(plat, gold, silver, bronze).map { unlock(it, goldAt) }
+        withScreen(seeded(unlocks = all)) {
+            waitForText("Ocultar ganados")
+            onNodeWithText("Ocultar ganados").performClick()
+            waitForText("No quedan logros por ganar.")
+            waitFocused("Ocultar ganados")
+        }
+    }
+
+    @Test fun escapeCallsOnBack() {
+        var backs = 0
+        withScreen(seeded(), onBack = { backs++ }) {
+            waitRowFocused("plat")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.Escape) }
+            waitUntil(timeoutMillis = 10_000) { backs == 1 }
+            assertEquals(1, backs)
+        }
+    }
+
+    @Test fun gameWithoutDetailShowsMessage() {
+        var backs = 0
+        withScreen(seeded(withDetail = false), onBack = { backs++ }) {
+            waitForText("Aún no hay logros sincronizados para este juego.")
+            // Sin filas ni chips el foco cae en la raíz: Esc también vuelve.
+            waitUntil(timeoutMillis = 10_000) {
+                runCatching {
+                    onNodeWithText("Aún no hay logros sincronizados para este juego.")
+                        .performKeyInput { pressKey(Key.Escape) }
+                }
+                backs > 0
+            }
+        }
+    }
+
+    @Test fun sortChipCyclesOnClickAndKey() {
+        withScreen(seeded()) {
+            waitForText("Orden: Fecha ▾")
+            onNodeWithText("Orden: Fecha ▾").performClick()
+            waitForText("Orden: Rareza ▾")
+            onNodeWithText("Orden: Rareza ▾").performKeyInput { pressKey(Key.F2) }
+            waitForText("Orden: Tipo ▾")
+        }
+    }
+}
