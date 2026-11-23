@@ -27,9 +27,9 @@ import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
-import dev.logros.ui.debug.syncMessages as syncResultMessages
-import dev.logros.ui.debug.syncProgressText
-import dev.logros.ui.debug.syncStatus
+import dev.logros.ui.sync.syncMessages as syncResultMessages
+import dev.logros.ui.sync.syncProgressText
+import dev.logros.ui.sync.syncStatus
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.LinkResult
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
@@ -72,7 +72,6 @@ fun AccountsScreen(
     onLinkSteam: () -> Unit,
     onLinkPsn: () -> Unit,
     onLinkXbox: () -> Unit,
-    onShowGames: () -> Unit,
 ) {
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
     val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
@@ -136,7 +135,6 @@ fun AccountsScreen(
         syncStatusText?.let { Text(it) }
         syncMessages.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onShowGames) { Text("Ver juegos") }
             Button(
                 enabled = !syncing,
                 onClick = {

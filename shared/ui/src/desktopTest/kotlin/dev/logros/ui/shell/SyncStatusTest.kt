@@ -1,0 +1,81 @@
+package dev.logros.ui.shell
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.connector.GameDetail
+import dev.logros.core.connector.GameSummary
+import dev.logros.core.connector.PlatformConnector
+import dev.logros.core.model.Account
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.sync.SyncController
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+class SyncStatusTest {
+    private class FakeConnector : PlatformConnector {
+        override val platform = Platform.PSN
+        var gate: CompletableDeferred<Unit>? = null
+        var gamesCalls = 0
+        private val game = Game(GameKey(Platform.PSN, "1"), "Juego 1", null, null, null, null, null)
+
+        override suspend fun fetchProfile() = Account(platform, "u", "user", null, emptyMap())
+        override suspend fun fetchGames(): List<GameSummary> {
+            gamesCalls++
+            gate?.await()
+            return listOf(GameSummary(game, 0, 0, Instant.fromEpochMilliseconds(5_000_000), null))
+        }
+        override suspend fun fetchGameDetail(game: GameKey) = GameDetail(this.game, emptyList(), emptyList(), emptyList())
+    }
+
+    private fun setup(connector: FakeConnector, scope: CoroutineScope): SyncController {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        LogrosDatabase.Schema.create(driver)
+        val repo = SqlAchievementRepository(LogrosDatabase(driver))
+        val engine = SyncEngine({ listOf(connector) }, repo)
+        return SyncController(engine, repo, scope)
+    }
+
+    private suspend fun SyncController.awaitStatus(expected: String?) =
+        withTimeout(10_000) { while (status.value != expected) delay(20) }
+
+    @Test
+    fun syncNowLeavesConfirmationStatus() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val c = setup(FakeConnector(), scope)
+        c.syncNow()
+        c.awaitStatus("Sincronizado: 1 juego")
+        assertEquals("Sincronizado: 1 juego", c.status.value)
+        scope.cancel()
+    }
+
+    @Test
+    fun twoSyncNowRunOnlyOneSync() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val connector = FakeConnector().apply { gate = CompletableDeferred() }
+        val c = setup(connector, scope)
+        c.syncNow()
+        c.syncNow()
+        withTimeout(10_000) { while (connector.gamesCalls == 0) delay(20) }
+        delay(200)
+        assertEquals(1, connector.gamesCalls)
+        assertEquals("Sincronizando…", c.status.first { it != null })
+        connector.gate!!.complete(Unit)
+        c.awaitStatus("Sincronizado: 1 juego")
+        assertEquals(1, connector.gamesCalls)
+        scope.cancel()
+    }
+}

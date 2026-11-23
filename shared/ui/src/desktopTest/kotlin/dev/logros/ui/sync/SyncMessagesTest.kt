@@ -1,4 +1,4 @@
-package dev.logros.ui.debug
+package dev.logros.ui.sync
 
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.model.Platform
