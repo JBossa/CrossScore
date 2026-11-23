@@ -81,6 +81,19 @@ class GameDetailScreenTest {
         }
     }
 
+    private fun saveDetail(
+        repo: SqlAchievementRepository,
+        unlocks: List<Unlock> = listOf(
+            unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(dlc1, dlcAt),
+        ),
+    ) = runBlocking {
+        repo.saveGameDetail(
+            Game(psn, "Dark Souls", null, null, "PS4", null, null),
+            listOf(AchievementGroup(psn, "base", "Base", true), AchievementGroup(psn, "001", "Artorias", false)),
+            listOf(plat, gold, silver, bronze, dlc1, dlc2), unlocks, Instant.fromEpochMilliseconds(6_000_000), null,
+        )
+    }
+
     private fun withScreen(
         repo: SqlAchievementRepository,
         onBack: () -> Unit = {},
@@ -167,13 +180,46 @@ class GameDetailScreenTest {
         withScreen(seeded(withDetail = false), onBack = { backs++ }) {
             waitForText("Aún no hay logros sincronizados para este juego.")
             // Sin filas ni chips el foco cae en la raíz: Esc también vuelve.
-            waitUntil(timeoutMillis = 10_000) {
-                runCatching {
-                    onNodeWithText("Aún no hay logros sincronizados para este juego.")
-                        .performKeyInput { pressKey(Key.Escape) }
-                }
-                backs > 0
-            }
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess }
+            onNodeWithTag("game-detail-root").performKeyInput { pressKey(Key.Escape) }
+            waitUntil(timeoutMillis = 10_000) { backs == 1 }
+        }
+    }
+
+    @Test fun detailArrivingWhileOpenKeepsFocusAndKeys() {
+        var backs = 0
+        val repo = seeded(withDetail = false)
+        withScreen(repo, onBack = { backs++ }) {
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess }
+            saveDetail(repo)
+            waitRowFocused("plat")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.PageDown) }
+            waitForText("name-dlc2")
+            waitRowFocused("dlc1")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "dlc1"))).performKeyInput { pressKey(Key.Escape) }
+            waitUntil(timeoutMillis = 10_000) { backs == 1 }
+        }
+    }
+
+    @Test fun focusedRowDisappearingMovesFocusToNeighbour() {
+        val twoEarned = listOf(unlock(plat, platAt), unlock(gold, goldAt))
+        val repo = seeded(unlocks = twoEarned)
+        withScreen(repo) {
+            waitForText("Ocultar ganados")
+            onNodeWithText("Ocultar ganados").performClick()
+            waitFocused("Ocultar ganados")
+            // Ir y volver de la pestaña DLC deja el foco en la primera fila de la base (la bloqueada "silver").
+            onNodeWithText("Ocultar ganados").performKeyInput { pressKey(Key.PageDown) }
+            waitRowFocused("dlc1")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "dlc1"))).performKeyInput { pressKey(Key.PageUp) }
+            waitRowFocused("silver")
+            // La resincronización gana "silver": su fila desaparece y el foco pasa a la vecina.
+            saveDetail(repo, twoEarned + unlock(silver, goldAt))
+            waitRowFocused("bronze")
+            // Ganar también "bronze" vacía la pestaña: el foco va al chip.
+            saveDetail(repo, twoEarned + unlock(silver, goldAt) + unlock(bronze, goldAt))
+            waitForText("No quedan logros por ganar.")
+            waitFocused("Ocultar ganados")
         }
     }
 

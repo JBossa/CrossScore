@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -97,6 +98,9 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
     // Pestaña a la que hay que llevar el foco (ANY_TAB: la que haya al cargar). Se consume una sola vez:
     // las resincronizaciones posteriores no roban el foco.
     var pendingTab by remember { mutableStateOf<Int?>(ANY_TAB) }
+    var anyFocused by remember { mutableStateOf(false) }
+    var lastKey by remember { mutableStateOf<AchievementKey?>(null) }
+    var lastIndex by remember { mutableStateOf(0) }
 
     fun goToTab(target: Int) {
         val s = ui ?: return
@@ -120,6 +124,29 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                 }
             }
             delay(50)
+        }
+    }
+
+    // Restauración general: si nada tiene foco (la fila enfocada desapareció, o llegó el detalle y la raíz dejó de ser
+    // el destino), se devuelve a la fila vecina (mismo índice acotado), a la primera, o al chip. Nunca se roba el foco
+    // mientras algo siga enfocado.
+    LaunchedEffect(ui?.rows?.map { it.key }, ui?.hasDetail, ui?.tabs?.size, ui?.selectedTab, ui?.hideEarned) {
+        if (pendingTab != null) return@LaunchedEffect
+        repeat(20) {
+            delay(50)
+            if (pendingTab != null || anyFocused) return@LaunchedEffect
+            val s = ui ?: return@LaunchedEffect
+            val rows = s.rows
+            val target = when {
+                rows.isNotEmpty() -> {
+                    val k = lastKey?.takeIf { k -> rows.any { it.key == k } } ?: rows[lastIndex.coerceIn(0, rows.lastIndex)].key
+                    rowRequesters.getOrPut(k) { FocusRequester() }
+                }
+                s.hasDetail && s.hideEarned -> hideRequester
+                s.tabs.isNotEmpty() -> tabRequesters.getOrPut(s.selectedTab) { FocusRequester() }
+                else -> rootRequester
+            }
+            if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
 
@@ -152,6 +179,8 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                     PadAction.SYNC -> false
                 }
             }
+            .testTag("game-detail-root")
+            .onFocusChanged { anyFocused = it.hasFocus }
             .then(if (current != null && !current.hasDetail) Modifier.focusRequester(rootRequester).focusable() else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -213,7 +242,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                 }
                 items(current.rows, key = { rowKey(groupId, it.key) }) { row ->
                     val requester = rowRequesters.getOrPut(row.key) { FocusRequester() }
-                    AchievementRow(row, requester, onClick = { if (row.masked) vm.toggleReveal(row.key) })
+                    AchievementRow(row, requester, onFocused = { lastKey = row.key; lastIndex = current.rows.indexOf(row) }, onClick = { if (row.masked) vm.toggleReveal(row.key) })
                 }
             }
         }
@@ -342,7 +371,7 @@ private fun RarestCard(r: AchievementRowUi) {
 }
 
 @Composable
-private fun AchievementRow(row: AchievementRowUi, requester: FocusRequester, onClick: () -> Unit) {
+private fun AchievementRow(row: AchievementRowUi, requester: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -351,6 +380,7 @@ private fun AchievementRow(row: AchievementRowUi, requester: FocusRequester, onC
             .testTag(achievementRowTag(row.key))
             .alpha(if (row.earned) 1f else 0.75f)
             .focusRequester(requester)
+            .onFocusChanged { if (it.isFocused) onFocused() }
             .focusHalo(shape)
             .background(LogrosColors.Card, shape)
             .clickable(onClick = onClick)
