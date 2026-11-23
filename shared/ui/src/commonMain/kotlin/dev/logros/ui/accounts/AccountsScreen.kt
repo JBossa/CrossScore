@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
@@ -27,6 +27,9 @@ import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.components.InitialFocus
+import dev.logros.ui.components.PadButton
+import dev.logros.ui.components.PadButtonStyle
 import dev.logros.ui.sync.syncMessages as syncResultMessages
 import dev.logros.ui.sync.syncProgressText
 import dev.logros.ui.sync.syncStatus
@@ -72,6 +75,8 @@ fun AccountsScreen(
     onLinkSteam: () -> Unit,
     onLinkPsn: () -> Unit,
     onLinkXbox: () -> Unit,
+    /** Plataforma cuyo botón "Vincular" recibe el foco al entrar (la de la pantalla de vincular de la que se vuelve). */
+    focusPlatform: Platform? = null,
 ) {
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
     val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
@@ -84,6 +89,8 @@ fun AccountsScreen(
     var busy by remember { mutableStateOf(false) }
     var syncMessages by remember { mutableStateOf<List<String>>(emptyList()) }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
+    val linkRequesters = remember { rows.associate { it.platform to FocusRequester() } }
+    InitialFocus(linkRequesters.getValue(focusPlatform ?: rows.first().platform))
 
     LaunchedEffect(reload) {
         linked = rows.filter { row -> row.secretKeys.all { !secrets.get(it).isNullOrBlank() } }.map { it.platform }.toSet()
@@ -104,16 +111,23 @@ fun AccountsScreen(
                     )
                 }
                 // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).
-                Button(enabled = !syncing, onClick = when (row.platform) {
-                    Platform.RETROACHIEVEMENTS -> onLinkRa
-                    Platform.STEAM -> onLinkSteam
-                    Platform.PSN -> onLinkPsn
-                    Platform.XBOX -> onLinkXbox
-                }) {
-                    Text(if (isLinked) "Volver a vincular" else "Vincular")
-                }
-                OutlinedButton(
-                    enabled = isLinked && !busy && !syncing,
+                // Sin disponibilidad los botones siguen enfocables (PadButton): con mando, deshabilitar el enfocado
+                // dejaría la pantalla sin foco.
+                PadButton(
+                    text = if (isLinked) "Volver a vincular" else "Vincular",
+                    active = !syncing,
+                    modifier = Modifier.focusRequester(linkRequesters.getValue(row.platform)),
+                    onClick = when (row.platform) {
+                        Platform.RETROACHIEVEMENTS -> onLinkRa
+                        Platform.STEAM -> onLinkSteam
+                        Platform.PSN -> onLinkPsn
+                        Platform.XBOX -> onLinkXbox
+                    },
+                )
+                PadButton(
+                    text = "Desvincular",
+                    style = PadButtonStyle.OUTLINED,
+                    active = isLinked && !busy && !syncing,
                     onClick = {
                         busy = true
                         message = null
@@ -127,7 +141,7 @@ fun AccountsScreen(
                             }
                         }
                     },
-                ) { Text("Desvincular") }
+                )
             }
         }
         if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = MaterialTheme.typography.bodySmall)
@@ -135,8 +149,9 @@ fun AccountsScreen(
         syncStatusText?.let { Text(it) }
         syncMessages.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                enabled = !syncing,
+            PadButton(
+                text = "Sincronizar",
+                active = !syncing,
                 onClick = {
                     syncStatusText = null
                     syncMessages = emptyList()
@@ -146,7 +161,7 @@ fun AccountsScreen(
                         syncStatusText = syncStatus(results, repo.observeGames(null).first().size)
                     }
                 },
-            ) { Text("Sincronizar") }
+            )
             if (syncing) Text(syncProgressText(progress))
         }
     }

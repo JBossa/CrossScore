@@ -11,18 +11,21 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.logros.connectors.psn.PSN_REDIRECT_URI
 import dev.logros.connectors.psn.psnAuthorizeUrl
 import dev.logros.connectors.psn.psnCodeFromRedirect
+import dev.logros.ui.components.InitialFocus
+import dev.logros.ui.components.PadButton
+import dev.logros.ui.components.PadButtonStyle
 
 actual val psnWebLoginAvailable: Boolean = true
 
@@ -46,8 +49,11 @@ actual fun PsnWebLogin(onCode: (String) -> Unit, onCancel: () -> Unit, onError: 
     DisposableEffect(Unit) {
         onDispose { clearWebData() }
     }
+    // Foco inicial en Cancelar (con mando, Abajo entra al WebView); el botón del formulario que abrió esto ya no existe.
+    val cancel = remember { FocusRequester() }
+    InitialFocus(cancel)
     Column(Modifier.fillMaxSize()) {
-        TextButton(onClick = { currentOnCancel() }) { Text("Cancelar") }
+        PadButton("Cancelar", { currentOnCancel() }, style = PadButtonStyle.TEXT, modifier = Modifier.focusRequester(cancel))
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
             onRelease = { it.destroy() },

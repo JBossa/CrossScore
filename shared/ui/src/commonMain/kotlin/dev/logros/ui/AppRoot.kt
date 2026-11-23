@@ -19,6 +19,7 @@ import dev.logros.connectors.steam.resolveSteamId
 import dev.logros.connectors.xbox.XboxAuth
 import dev.logros.connectors.xbox.XboxConnector
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
@@ -80,6 +81,12 @@ fun AppRoot() {
     val syncStatusText by syncController.status.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
     var lastOpened by remember { mutableStateOf<GameKey?>(null) }
+    // Al volver a Cuentas, el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
+    var lastLink by remember { mutableStateOf<Platform?>(null) }
+    fun openLink(p: Platform, d: Dest) {
+        lastLink = p
+        navigator.push(d)
+    }
 
     val linker = remember {
         // Vincular y desvincular detienen la sincronización en curso (runExclusive). Tras vincular se lanza
@@ -133,6 +140,7 @@ fun AppRoot() {
             AppShell(
                 selected = selected,
                 onRail = { item ->
+                    lastLink = null
                     navigator.switchTo(if (item == RailItem.GAMES) Dest.Games else Dest.Accounts)
                 },
                 hints = hints,
@@ -157,10 +165,11 @@ fun AppRoot() {
                     }
                     Dest.Accounts -> AccountsScreen(
                         repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
-                        onLinkRa = { navigator.push(Dest.LinkRa) },
-                        onLinkSteam = { navigator.push(Dest.LinkSteam) },
-                        onLinkPsn = { navigator.push(Dest.LinkPsn) },
-                        onLinkXbox = { navigator.push(Dest.LinkXbox) },
+                        onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
+                        onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
+                        onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
+                        onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
+                        focusPlatform = lastLink,
                     )
                     Dest.LinkRa -> RaLinkScreen(raViewModel, onBack = back)
                     Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
