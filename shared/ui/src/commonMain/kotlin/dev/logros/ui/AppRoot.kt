@@ -261,7 +261,9 @@ fun AppContent(
                             },
                             onPrevPlatform = { step(-1) },
                             onNextPlatform = { step(1) },
-                            onBack = back,
+                            // B ("Inicio"): vuelve a lo de debajo; en la raíz de la pila (abierto desde el riel), al
+                            // Inicio. ProfileScreen lo registra también para el gesto atrás de Android.
+                            onBack = { if (!navigator.back()) navigator.switchTo(Dest.Home) },
                         )
                     }
                 }

@@ -127,11 +127,12 @@ class AppNavigationTest {
         waitDest(nav, Dest.LinkPsn)
     }
 
-    @Test fun profileOpenedFromRailHasNothingBelowSoBackDoesNothing() = withApp { _, nav ->
+    @Test fun backOnProfileAtStackRootGoesHome() = withApp { _, nav ->
+        // Perfil abierto desde el riel: no hay nada debajo en la pila, y B ("Inicio") lleva al Inicio (R11).
         nav.switchTo(Dest.Profile(Platform.PSN))
         waitAnyFocus()
         onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
-        waitForIdle()
-        assertEquals(Dest.Profile(Platform.PSN), nav.current.value)
+        waitDest(nav, Dest.Home)
+        assertEquals(false, nav.canGoBack)
     }
 }
