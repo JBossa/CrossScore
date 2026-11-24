@@ -154,7 +154,6 @@ fun HomeScreen(
         if (current == null) return@Column
         Banner(current, cache)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiRow(current.kpis)
             current.alerts.forEachIndexed { i, a ->
                 AlertCard(a, focusTracker(alertId(a.platform), i)) { onRelink(a.platform) }
             }
@@ -196,7 +195,7 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun Banner(ui: HomeUi, cache: VideoCache?) {
-    Box(Modifier.fillMaxWidth().height(150.dp)) {
+    Box(Modifier.fillMaxWidth().height(150.dp).testTag("home-banner")) {
         AnimatedBackground(ui.backgroundVideoUrl, ui.backgroundImageUrl, cache, Modifier.fillMaxSize())
         Box(
             Modifier.fillMaxSize().background(
@@ -204,47 +203,50 @@ private fun Banner(ui: HomeUi, cache: VideoCache?) {
             ),
         )
         Row(
-            Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Cover(ui.avatarUrl, null, Modifier.size(78.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     ui.name ?: "Logros", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(ui.statusText, color = Color(0xFFDDDDDD), fontSize = 12.sp)
+                Text(ui.statusText, color = Color(0xFFDDDDDD), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            KpiRow(ui.kpis)
         }
     }
 }
 
 @Composable
 private fun KpiRow(k: HomeKpis) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        KpiCard("Completado medio", Modifier.weight(1f)) {
-            ProgressRing(k.meanCompletion.removeSuffix("%").toDoubleOrNull(), size = 44.dp, label = k.meanCompletion)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        KpiCard("Completado medio") {
+            ProgressRing(k.meanCompletion.removeSuffix("%").toDoubleOrNull(), size = 54.dp, label = k.meanCompletion)
         }
-        KpiCard("Platinos / 100%", Modifier.weight(1f)) { KpiValue(k.platinumOrFull) }
-        KpiCard("Completados", Modifier.weight(1f)) { KpiValue(k.completed) }
-        KpiCard("Logros totales", Modifier.weight(1f)) { KpiValue(k.totalUnlocks) }
+        KpiCard("Platinos / 100%") { KpiValue(k.platinumOrFull) }
+        KpiCard("Completados") { KpiValue(k.completed) }
+        KpiCard("Logros totales") { KpiValue(k.totalUnlocks) }
     }
 }
 
 @Composable
 private fun KpiValue(v: String) {
-    Text(v, color = LogrosColors.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+    Text(v, color = LogrosColors.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
 }
 
 @Composable
-private fun KpiCard(label: String, modifier: Modifier, value: @Composable () -> Unit) {
+private fun KpiCard(label: String, value: @Composable () -> Unit) {
     Column(
-        modifier.background(LogrosColors.Card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.testTag("home-kpi").background(Color(0x99000000), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         value()
-        Text(label, color = LogrosColors.TextMuted, fontSize = 11.sp, maxLines = 1)
+        Text(label, color = LogrosColors.TextMuted, fontSize = 10.sp, maxLines = 1)
     }
 }
 

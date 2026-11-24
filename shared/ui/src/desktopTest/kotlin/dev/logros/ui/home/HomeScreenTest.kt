@@ -3,6 +3,7 @@ package dev.logros.ui.home
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
@@ -92,6 +94,20 @@ class HomeScreenTest {
         }
     }
 
+    @Test fun kpisAreInsideTheBanner() {
+        withScreen(seeded()) {
+            waitForText("Completado medio")
+            val banner = onNodeWithTag("home-banner").getUnclippedBoundsInRoot()
+            val kpis = onAllNodesWithTag("home-kpi")
+            assertEquals(4, kpis.fetchSemanticsNodes().size)
+            for (i in 0 until 4) {
+                val b = kpis[i].getUnclippedBoundsInRoot()
+                assertTrue(b.left >= banner.left && b.right <= banner.right, "kpi $i horizontal: $b vs $banner")
+                assertTrue(b.top >= banner.top && b.bottom <= banner.bottom, "kpi $i vertical: $b vs $banner")
+            }
+        }
+    }
+
     @Test fun clickingProfileOpensIt() {
         var opened: Platform? = null
         withScreen(seeded(), onOpenProfile = { opened = it }) {
@@ -151,7 +167,7 @@ class HomeScreenTest {
             waitFocused(homeProfileTag(Platform.STEAM))
             runBlocking { repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.NETWORK, null, t0)) }
             waitForText("Volver a vincular")
-            Thread.sleep(500)
+            repeat(10) { mainClock.advanceTimeBy(100); waitForIdle() }
             waitFocused(homeProfileTag(Platform.STEAM))
         }
     }
