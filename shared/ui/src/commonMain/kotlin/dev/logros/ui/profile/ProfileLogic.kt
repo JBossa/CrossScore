@@ -1,0 +1,221 @@
+package dev.logros.ui.profile
+
+import dev.logros.core.metrics.Progress
+import dev.logros.core.metrics.isCompleted
+import dev.logros.core.metrics.meanCompletion
+import dev.logros.core.model.Account
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.Tier
+import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.games.formatDate
+import dev.logros.ui.games.formatThousands
+import dev.logros.ui.games.toRowUi
+import dev.logros.ui.sync.percentLabel
+import dev.logros.ui.sync.platformLabel
+import kotlinx.datetime.TimeZone
+
+data class StatUi(val value: String, val label: String)
+
+data class ShowcaseUi(val key: GameKey, val title: String, val coverUrl: String?, val caption: String)
+
+data class ActivityRowUi(
+    val key: GameKey,
+    val title: String,
+    val coverUrl: String?,
+    val detail: String,
+    val progress: String,
+    val extra: String?,
+)
+
+sealed interface ProfileUi {
+    val platform: Platform
+    val username: String
+    val avatarUrl: String?
+    val stats: List<StatUi>
+    val recent: List<ActivityRowUi>
+
+    data class Steam(
+        override val username: String,
+        override val avatarUrl: String?,
+        override val stats: List<StatUi>,
+        override val recent: List<ActivityRowUi>,
+        val level: Int?,
+        val xpText: String?,
+        val badgesText: String?,
+        val videoUrl: String?,
+        val imageUrl: String?,
+        val showcase: List<ShowcaseUi>,
+    ) : ProfileUi {
+        override val platform: Platform get() = Platform.STEAM
+    }
+
+    data class Psn(
+        override val username: String,
+        override val avatarUrl: String?,
+        override val stats: List<StatUi>,
+        override val recent: List<ActivityRowUi>,
+        val level: Int?,
+        val levelProgress: Int?,
+        val progressText: String?,
+        val trophies: Map<Tier, Int>,
+    ) : ProfileUi {
+        override val platform: Platform get() = Platform.PSN
+    }
+
+    data class Ra(
+        override val username: String,
+        override val avatarUrl: String?,
+        override val stats: List<StatUi>,
+        override val recent: List<ActivityRowUi>,
+        val beatenText: String,
+    ) : ProfileUi {
+        override val platform: Platform get() = Platform.RETROACHIEVEMENTS
+    }
+
+    data class Xbox(
+        override val username: String,
+        override val avatarUrl: String?,
+        override val stats: List<StatUi>,
+        override val recent: List<ActivityRowUi>,
+    ) : ProfileUi {
+        override val platform: Platform get() = Platform.XBOX
+    }
+}
+
+private const val DASH = "—"
+private const val RECENT_LIMIT = 8
+private const val SHOWCASE_LIMIT = 4
+
+/** Horas con un decimal y coma (la mitad sube): 1914 min -> "31,9". */
+private fun hoursText(minutes: Int): String {
+    val tenths = (minutes.coerceAtLeast(0) * 10 + 30) / 60
+    return "${tenths / 10},${tenths % 10}"
+}
+
+private fun GameListEntry.baseComplete(): Boolean = base.total > 0 && base.earned == base.total
+
+private fun GameListEntry.isDone(): Boolean = isCompleted(base, platinumAt != null, raAward?.kind)
+
+/** Logros ganados y totales incluyendo DLC. */
+private fun GameListEntry.allProgress(): Progress =
+    if (dlc.total > 0) Progress(base.earned + dlc.earned, base.total + dlc.total) else base
+
+private fun Account.intStat(key: String): Int? = nativeStats[key]?.toIntOrNull()
+
+private fun recentGames(games: List<GameListEntry>): List<GameListEntry> =
+    games.filter { it.lastActivityAt != null }
+        .sortedByDescending { it.lastActivityAt }
+        .take(RECENT_LIMIT)
+
+private fun steamActivity(e: GameListEntry, zone: TimeZone): ActivityRowUi {
+    val parts = listOfNotNull(
+        e.game.playtimeMinutes?.let { "${hoursText(it)} h" },
+        e.game.lastPlayedAt?.let { "última sesión ${formatDate(it, zone)}" },
+    )
+    val all = e.allProgress()
+    return ActivityRowUi(
+        key = e.game.key,
+        title = e.game.title,
+        coverUrl = e.game.coverUrl,
+        detail = parts.joinToString(" · "),
+        progress = "${all.earned}/${all.total} logros",
+        extra = if (e.rareEarned > 0) "${e.rareEarned} raros" else null,
+    )
+}
+
+private fun genericActivity(e: GameListEntry): ActivityRowUi {
+    val row = toRowUi(e)
+    return ActivityRowUi(
+        key = e.game.key,
+        title = e.game.title,
+        coverUrl = e.game.coverUrl,
+        detail = e.game.subPlatform ?: platformLabel(e.game.key.platform),
+        progress = row.progressText,
+        extra = row.completionText,
+    )
+}
+
+private fun showcase(games: List<GameListEntry>): List<ShowcaseUi> =
+    games.filter { it.baseComplete() }
+        .sortedWith(compareBy<GameListEntry> { it.meanRarity == null }.thenBy { it.meanRarity ?: 0.0 })
+        .take(SHOWCASE_LIMIT)
+        .map { e ->
+            val earned = e.allProgress().earned
+            val caption = if (e.rareEarned > 0) "$earned logros · ${e.rareEarned} raros" else "$earned logros"
+            ShowcaseUi(e.game.key, e.game.title, e.game.coverUrl, caption)
+        }
+
+fun buildProfileUi(account: Account, games: List<GameListEntry>, zone: TimeZone): ProfileUi {
+    val recentEntries = recentGames(games)
+    return when (account.platform) {
+        Platform.STEAM -> {
+            val level = account.intStat("level")
+            val xpNeeded = account.intStat("xpNeeded")
+            val minutes = account.intStat("playtime2WeeksMinutes")
+            ProfileUi.Steam(
+                username = account.username,
+                avatarUrl = account.avatarUrl,
+                stats = listOf(
+                    StatUi(formatThousands(games.size), "Juegos"),
+                    StatUi(formatThousands(games.count { it.baseComplete() }), "Al 100%"),
+                    StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
+                    StatUi(minutes?.let { "${hoursText(it)} h" } ?: DASH, "Últimas 2 semanas"),
+                ),
+                recent = recentEntries.map { steamActivity(it, zone) },
+                level = level,
+                xpText = if (level != null && xpNeeded != null) "$xpNeeded XP para el ${level + 1}" else null,
+                badgesText = account.intStat("badgeCount")?.let { "Insignias · $it" },
+                videoUrl = account.nativeStats["backgroundMp4"],
+                imageUrl = account.nativeStats["backgroundImage"],
+                showcase = showcase(games),
+            )
+        }
+        Platform.PSN -> {
+            val level = account.intStat("level")
+            val progress = account.intStat("levelProgress")
+            val platinums = account.intStat("platinum") ?: games.count { it.platinumAt != null }
+            ProfileUi.Psn(
+                username = account.username,
+                avatarUrl = account.avatarUrl,
+                stats = listOf(
+                    StatUi(formatThousands(games.size), "Juegos"),
+                    StatUi(formatThousands(platinums), "Platinos"),
+                ),
+                recent = recentEntries.map { genericActivity(it) },
+                level = level,
+                levelProgress = progress,
+                progressText = if (level != null && progress != null) "$progress% para el ${level + 1}" else null,
+                trophies = listOf(
+                    Tier.PLATINUM to "platinum", Tier.GOLD to "gold", Tier.SILVER to "silver", Tier.BRONZE to "bronze",
+                ).mapNotNull { (tier, key) -> account.intStat(key)?.let { tier to it } }.toMap(),
+            )
+        }
+        Platform.RETROACHIEVEMENTS -> {
+            fun points(key: String) = account.intStat(key)?.let { formatThousands(it) } ?: DASH
+            fun count(vararg kinds: RaAwardKind) = games.count { g -> g.raAward?.kind?.let { it in kinds } == true }
+            ProfileUi.Ra(
+                username = account.username,
+                avatarUrl = account.avatarUrl,
+                stats = listOf(
+                    StatUi(points("TotalPoints"), "Puntos (hardcore)"),
+                    StatUi(points("TotalSoftcorePoints"), "Puntos (softcore)"),
+                    StatUi(formatThousands(count(RaAwardKind.MASTERED)), "Masterizados"),
+                    StatUi(formatThousands(count(RaAwardKind.COMPLETED)), "Completados"),
+                ),
+                recent = recentEntries.map { genericActivity(it) },
+                beatenText = "Terminados (beaten): ${count(RaAwardKind.BEATEN_SOFTCORE, RaAwardKind.BEATEN_HARDCORE)}",
+            )
+        }
+        Platform.XBOX -> ProfileUi.Xbox(
+            username = account.username,
+            avatarUrl = account.avatarUrl,
+            stats = listOf(
+                StatUi(account.intStat("gamerscore")?.let { formatThousands(it) } ?: DASH, "Gamerscore"),
+                StatUi(formatThousands(games.count { it.isDone() }), "Juegos completados"),
+            ),
+            recent = recentEntries.map { genericActivity(it) },
+        )
+    }
+}

@@ -1,0 +1,194 @@
+package dev.logros.ui.profile
+
+import dev.logros.core.metrics.Progress
+import dev.logros.core.model.Account
+import dev.logros.core.model.Game
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
+import dev.logros.core.model.Tier
+import dev.logros.data.repo.GameListEntry
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+class ProfileLogicTest {
+    private val zone = TimeZone.UTC
+    private val t0 = Instant.parse("2026-11-19T12:00:00Z")
+
+    private fun entry(
+        title: String,
+        platform: Platform = Platform.STEAM,
+        base: Progress = Progress(0, 10),
+        dlc: Progress = Progress(0, 0),
+        platinumAt: Instant? = null,
+        raAward: RaGameAward? = null,
+        lastActivityAt: Instant? = null,
+        subPlatform: String? = null,
+        playtime: Int? = null,
+        lastPlayedAt: Instant? = null,
+        rare: Int = 0,
+        meanRarity: Double? = null,
+    ) = GameListEntry(
+        game = Game(GameKey(platform, title), title, "cover-$title", null, subPlatform, lastPlayedAt, playtime),
+        hasDetail = true, base = base, dlc = dlc, dlcGroups = 0, earnedByTier = emptyMap(),
+        points = null, platinumAt = platinumAt, firstUnlockAt = null, lastBaseUnlockAt = null,
+        raAward = raAward, lastActivityAt = lastActivityAt, rareEarned = rare, meanRarity = meanRarity,
+    )
+
+    private fun account(p: Platform, stats: Map<String, String> = emptyMap()) =
+        Account(p, "id", "user", "avatar", stats)
+
+    @Test
+    fun steamStatsAndXp() {
+        val games = listOf(
+            entry("a", base = Progress(5, 10)),
+            entry("b", base = Progress(10, 10)),
+            entry("c", base = Progress(0, 10)),
+        )
+        val ui = buildProfileUi(
+            account(
+                Platform.STEAM,
+                mapOf(
+                    "level" to "18", "xpNeeded" to "500", "badgeCount" to "12", "playtime2WeeksMinutes" to "1914",
+                    "backgroundMp4" to "bg.mp4", "backgroundImage" to "bg.jpg",
+                ),
+            ),
+            games, zone,
+        )
+        assertIs<ProfileUi.Steam>(ui)
+        assertEquals(Platform.STEAM, ui.platform)
+        assertEquals(18, ui.level)
+        assertEquals("500 XP para el 19", ui.xpText)
+        assertEquals("Insignias · 12", ui.badgesText)
+        assertEquals("bg.mp4", ui.videoUrl)
+        assertEquals("bg.jpg", ui.imageUrl)
+        assertEquals(
+            listOf(
+                StatUi("3", "Juegos"),
+                StatUi("1", "Al 100%"),
+                StatUi("75%", "Media de obtención"),
+                StatUi("31,9 h", "Últimas 2 semanas"),
+            ),
+            ui.stats,
+        )
+    }
+
+    @Test
+    fun steamShowcaseOrdersByRarity() {
+        val games = listOf(
+            entry("common", base = Progress(10, 10), rare = 0, meanRarity = 40.0),
+            entry("unknown", base = Progress(10, 10), meanRarity = null),
+            entry("rare", base = Progress(10, 10), dlc = Progress(2, 5), rare = 23, meanRarity = 5.0),
+            entry("mid", base = Progress(10, 10), rare = 1, meanRarity = 20.0),
+            entry("extra", base = Progress(10, 10), meanRarity = 50.0),
+            entry("partial", base = Progress(9, 10), meanRarity = 1.0),
+        )
+        val ui = buildProfileUi(account(Platform.STEAM), games, zone) as ProfileUi.Steam
+        assertEquals(listOf("rare", "mid", "common", "extra"), ui.showcase.map { it.title })
+        assertEquals("12 logros · 23 raros", ui.showcase[0].caption)
+        assertEquals("10 logros · 1 raros", ui.showcase[1].caption)
+        assertEquals("10 logros", ui.showcase[2].caption)
+        assertEquals("cover-rare", ui.showcase[0].coverUrl)
+    }
+
+    @Test
+    fun steamWithoutNativeStats() {
+        val ui = buildProfileUi(account(Platform.STEAM), emptyList(), zone) as ProfileUi.Steam
+        assertNull(ui.level)
+        assertNull(ui.xpText)
+        assertNull(ui.badgesText)
+        assertNull(ui.videoUrl)
+        assertNull(ui.imageUrl)
+        assertEquals(emptyList(), ui.showcase)
+        assertEquals(
+            listOf(StatUi("0", "Juegos"), StatUi("0", "Al 100%"), StatUi("—", "Media de obtención"), StatUi("—", "Últimas 2 semanas")),
+            ui.stats,
+        )
+    }
+
+    @Test
+    fun psnLevelAndTrophies() {
+        val games = listOf(entry("a", Platform.PSN, platinumAt = t0), entry("b", Platform.PSN))
+        val ui = buildProfileUi(
+            account(Platform.PSN, mapOf("level" to "300", "levelProgress" to "42", "platinum" to "7", "silver" to "20", "bronze" to "3")),
+            games, zone,
+        ) as ProfileUi.Psn
+        assertEquals(300, ui.level)
+        assertEquals(42, ui.levelProgress)
+        assertEquals("42% para el 301", ui.progressText)
+        assertEquals(mapOf(Tier.PLATINUM to 7, Tier.SILVER to 20, Tier.BRONZE to 3), ui.trophies)
+        assertEquals(listOf(StatUi("2", "Juegos"), StatUi("7", "Platinos")), ui.stats)
+
+        val bare = buildProfileUi(account(Platform.PSN), games, zone) as ProfileUi.Psn
+        assertNull(bare.progressText)
+        assertEquals(emptyMap(), bare.trophies)
+        assertEquals(StatUi("1", "Platinos"), bare.stats[1])
+    }
+
+    @Test
+    fun raPointsAndBeaten() {
+        val games = listOf(
+            entry("m", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.MASTERED, t0)),
+            entry("c", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.COMPLETED, t0)),
+            entry("bs", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.BEATEN_SOFTCORE, t0)),
+            entry("bh", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, t0)),
+        )
+        val ui = buildProfileUi(
+            account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "18611", "TotalSoftcorePoints" to "120")),
+            games, zone,
+        ) as ProfileUi.Ra
+        assertEquals("Terminados (beaten): 2", ui.beatenText)
+        assertEquals(
+            listOf(
+                StatUi("18.611", "Puntos (hardcore)"), StatUi("120", "Puntos (softcore)"),
+                StatUi("1", "Masterizados"), StatUi("1", "Completados"),
+            ),
+            ui.stats,
+        )
+        val bare = buildProfileUi(account(Platform.RETROACHIEVEMENTS), emptyList(), zone) as ProfileUi.Ra
+        assertEquals("—", bare.stats[0].value)
+        assertEquals("Terminados (beaten): 0", bare.beatenText)
+    }
+
+    @Test
+    fun xboxGamerscoreAndCompleted() {
+        val games = listOf(entry("a", Platform.XBOX, Progress(10, 10)), entry("b", Platform.XBOX, Progress(3, 10)))
+        val ui = buildProfileUi(account(Platform.XBOX, mapOf("gamerscore" to "12345")), games, zone) as ProfileUi.Xbox
+        assertEquals(listOf(StatUi("12.345", "Gamerscore"), StatUi("1", "Juegos completados")), ui.stats)
+        val bare = buildProfileUi(account(Platform.XBOX), games, zone)
+        assertEquals("—", bare.stats[0].value)
+    }
+
+    @Test
+    fun recentActivityRows() {
+        val steam = (1..10).map { entry("g$it", lastActivityAt = Instant.fromEpochSeconds(1_000L * it), base = Progress(it, 10)) } +
+            entry("never")
+        val ui = buildProfileUi(account(Platform.STEAM), steam, zone)
+        assertEquals((10 downTo 3).map { "g$it" }, ui.recent.map { it.title })
+
+        val full = entry(
+            "full", base = Progress(49, 49), lastActivityAt = t0, playtime = 1032, lastPlayedAt = t0, rare = 21,
+        )
+        val row = buildProfileUi(account(Platform.STEAM), listOf(full), zone).recent.single()
+        assertEquals("17,2 h · última sesión 19/11/2026", row.detail)
+        assertEquals("49/49 logros", row.progress)
+        assertEquals("21 raros", row.extra)
+
+        val bare = entry("bare", base = Progress(1, 2), dlc = Progress(1, 3), lastActivityAt = t0)
+        val bareRow = buildProfileUi(account(Platform.STEAM), listOf(bare), zone).recent.single()
+        assertEquals("", bareRow.detail)
+        assertEquals("2/5 logros", bareRow.progress)
+        assertNull(bareRow.extra)
+
+        val psn = entry("p", Platform.PSN, Progress(3, 10), lastActivityAt = t0, subPlatform = "PS5")
+        val psnRow = buildProfileUi(account(Platform.PSN), listOf(psn), zone).recent.single()
+        assertEquals("PS5", psnRow.detail)
+        assertEquals("3/10", psnRow.progress)
+        assertNull(psnRow.extra)
+    }
+}
