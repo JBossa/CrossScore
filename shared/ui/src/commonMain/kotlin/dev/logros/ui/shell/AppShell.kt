@@ -5,7 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,22 +124,33 @@ private fun Rail(
 ) {
     fun requester(item: RailItem) = requesters.getOrPut(item) { FocusRequester() }
     Row(Modifier.width(64.dp).fillMaxHeight().background(LogrosColors.Rail)) {
-        Column(
-            Modifier.weight(1f).fillMaxHeight().padding(vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items.filter { it !is RailItem.Profile }.forEach { item ->
-                val (glyph, label) = when (item) {
-                    RailItem.Home -> "⌂" to "Inicio"
-                    RailItem.Games -> "▦" to "Juegos"
-                    else -> "⚙" to "Cuentas"
+        // Se desplaza si no cabe (ventana baja); el elemento enfocado se trae a la vista solo. Con espacio de sobra,
+        // Inicio/Juegos/Cuentas arriba y las insignias abajo (SpaceBetween con altura mínima = la del riel).
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items.filter { it !is RailItem.Profile }.forEach { item ->
+                        val (glyph, label) = when (item) {
+                            RailItem.Home -> "⌂" to "Inicio"
+                            RailItem.Games -> "▦" to "Juegos"
+                            else -> "⚙" to "Cuentas"
+                        }
+                        RailButton(glyph, label, selected == item, requester(item)) { onRail(item) }
+                    }
                 }
-                RailButton(glyph, label, selected == item, requester(item)) { onRail(item) }
-            }
-            Box(Modifier.weight(1f))
-            items.filterIsInstance<RailItem.Profile>().forEach { item ->
-                ProfileBadgeButton(item.platform, selected == item, requester(item)) { onRail(item) }
+                Column(
+                    Modifier.padding(top = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items.filterIsInstance<RailItem.Profile>().forEach { item ->
+                        ProfileBadgeButton(item.platform, selected == item, requester(item)) { onRail(item) }
+                    }
+                }
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(LogrosColors.Border))

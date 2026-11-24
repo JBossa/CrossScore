@@ -1,6 +1,15 @@
 package dev.logros.ui.shell
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -38,5 +47,20 @@ class AppShellTest {
         assertEquals(RailItem.Accounts, clicked)
         onNodeWithContentDescription("Steam").performClick()
         assertEquals(RailItem.Profile(Platform.STEAM), clicked)
+    }
+
+    /** En una ventana baja el riel se desplaza: la última insignia recibe el foco y queda a la vista. */
+    @Test fun lastBadgeReachableInShortRail() = runComposeUiTest {
+        val all = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
+        setContent {
+            Box(Modifier.size(64.dp, 300.dp).clipToBounds()) {
+                AppShell(
+                    selected = RailItem.Games, items = railItems(all), onRail = {}, hints = emptyList(), status = null,
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        onNodeWithContentDescription("Xbox").requestFocus()
+        waitForIdle()
+        onNodeWithContentDescription("Xbox").assertIsFocused().assertIsDisplayed()
     }
 }
