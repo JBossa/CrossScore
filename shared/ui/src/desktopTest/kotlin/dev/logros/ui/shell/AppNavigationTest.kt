@@ -27,6 +27,12 @@ import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
 import dev.logros.ui.home.homeProfileTag
+import dev.logros.ui.home.homeRecentTag
+import dev.logros.ui.profile.profileActivityTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
+import kotlin.time.Duration.Companion.hours
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.theme.LogrosTheme
@@ -46,6 +52,8 @@ import kotlin.time.Instant
 @OptIn(ExperimentalTestApi::class)
 class AppNavigationTest {
     private val t0 = Instant.fromEpochMilliseconds(10_000_000)
+    private val alfa = GameKey(Platform.PSN, "1")
+    private val beta = GameKey(Platform.PSN, "2")
 
     private fun account(p: Platform) = Account(p, "id-${p.name}", "user-${p.name}", null, emptyMap())
 
@@ -59,7 +67,8 @@ class AppNavigationTest {
         runBlocking {
             repo.upsertAccount(account(Platform.PSN))
             repo.upsertAccount(account(Platform.STEAM))
-            repo.saveGameSummary(Game(GameKey(Platform.PSN, "1"), "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+            repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+            repo.saveGameSummary(Game(beta, "Beta", null, null, null, null, null), null, t0 - 1.hours, Progress(1, 10))
             if (withAlert) repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.UNAUTHORIZED, "Sesión caducada", t0))
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -86,6 +95,11 @@ class AppNavigationTest {
 
     private fun ComposeUiTest.waitAnyFocus() =
         waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun ComposeUiTest.waitFocused(tag: String) =
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
+
+    private fun ComposeUiTest.pressBack() = onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
 
     private fun ComposeUiTest.openProfile(navigator: Navigator, p: Platform) {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeProfileTag(p)).fetchSemanticsNodes().isNotEmpty() }
@@ -134,5 +148,59 @@ class AppNavigationTest {
         onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
         waitDest(nav, Dest.Home)
         assertEquals(false, nav.canGoBack)
+    }
+
+    @Test fun backFromGameOpenedOnHomeReturnsFocusToItsTile() = withApp { _, nav ->
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeRecentTag(beta)).fetchSemanticsNodes().isNotEmpty() }
+        waitFocused(homeProfileTag(Platform.PSN))
+        onNodeWithTag(homeRecentTag(beta)).performScrollTo().requestFocus()
+        waitFocused(homeRecentTag(beta))
+        onNodeWithTag(homeRecentTag(beta)).performClick()
+        waitDest(nav, Dest.GameDetail(beta))
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Home)
+        waitFocused(homeRecentTag(beta))
+        onNodeWithTag(homeRecentTag(beta)).assertIsDisplayed()
+    }
+
+    @Test fun backFromProfileReturnsFocusToItsCard() = withApp { _, nav ->
+        waitFocused(homeProfileTag(Platform.PSN))
+        onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
+        waitFocused(homeProfileTag(Platform.STEAM))
+        openProfile(nav, Platform.STEAM)
+        pressBack()
+        waitDest(nav, Dest.Home)
+        waitFocused(homeProfileTag(Platform.STEAM))
+    }
+
+    @Test fun backFromGameOpenedOnProfileReturnsFocusToItsRow() = withApp { _, nav ->
+        openProfile(nav, Platform.PSN)
+        waitFocused(profileActivityTag(alfa))
+        onNodeWithTag(profileActivityTag(beta)).requestFocus()
+        waitFocused(profileActivityTag(beta))
+        onNodeWithTag(profileActivityTag(beta)).performClick()
+        waitDest(nav, Dest.GameDetail(beta))
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitFocused(profileActivityTag(beta))
+        // Y B sigue volviendo al Inicio, donde se abrió el perfil.
+        pressBack()
+        waitDest(nav, Dest.Home)
+        waitFocused(homeProfileTag(Platform.PSN))
+    }
+
+    @Test fun railNavigationKeepsTheDocumentedInitialFocus() = withApp { _, nav ->
+        waitFocused(homeProfileTag(Platform.PSN))
+        onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
+        waitFocused(homeProfileTag(Platform.STEAM))
+        // Entrar por el riel (switchTo) no restaura: vuelve el foco inicial de la pantalla.
+        runOnIdle { nav.switchTo(Dest.Games) }
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        onNodeWithText("Inicio").performClick()
+        waitDest(nav, Dest.Home)
+        waitFocused(homeProfileTag(Platform.PSN))
     }
 }

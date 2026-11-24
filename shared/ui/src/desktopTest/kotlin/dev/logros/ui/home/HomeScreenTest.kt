@@ -1,6 +1,16 @@
 package dev.logros.ui.home
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -60,12 +70,13 @@ class HomeScreenTest {
         onOpenProfile: (Platform) -> Unit = {},
         onOpenGame: (GameKey) -> Unit = {},
         onRelink: (Platform) -> Unit = {},
+        onGoToAccounts: () -> Unit = {},
         block: ComposeUiTest.() -> Unit,
     ) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val vm = HomeViewModel(repo, scope)
-            setContent { LogrosTheme { HomeScreen(vm, null, onOpenProfile, onOpenGame, onRelink) } }
+            setContent { LogrosTheme { HomeScreen(vm, null, onOpenProfile, onOpenGame, onRelink, onGoToAccounts) } }
             block()
         } finally {
             scope.cancel()
@@ -169,6 +180,81 @@ class HomeScreenTest {
             waitForText("Volver a vincular")
             repeat(10) { mainClock.advanceTimeBy(100); waitForIdle() }
             waitFocused(homeProfileTag(Platform.STEAM))
+        }
+    }
+
+    private fun ComposeUiTest.whitePixels(tag: String): Int {
+        val img = onNodeWithTag(tag).captureToImage().toPixelMap()
+        var white = 0
+        for (x in 0 until img.width) for (y in 0 until img.height) {
+            val c = img[x, y]
+            if (c.red > 0.97f && c.green > 0.97f && c.blue > 0.97f) white++
+        }
+        return white
+    }
+
+    @Test fun noAccountsFocusesGoToAccountsWithVisibleHalo() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var went = 0
+        try {
+            val vm = HomeViewModel(newRepo(), scope)
+            lateinit var focus: FocusManager
+            setContent {
+                LogrosTheme {
+                    focus = LocalFocusManager.current
+                    HomeScreen(vm, null, {}, {}, {}, { went++ })
+                }
+            }
+            waitFocused(HOME_GO_ACCOUNTS_TAG)
+            onNodeWithText(GO_ACCOUNTS_TEXT).assertExists()
+            val focused = whitePixels(HOME_GO_ACCOUNTS_TAG)
+            runOnIdle { focus.clearFocus() }
+            waitForIdle()
+            val unfocused = whitePixels(HOME_GO_ACCOUNTS_TAG)
+            assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused pixeles blancos")
+            onNodeWithTag(HOME_GO_ACCOUNTS_TAG).performClick()
+            assertEquals(1, went)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun linkingFirstAccountMovesFocusToItsCard() {
+        val repo = newRepo()
+        withScreen(repo) {
+            waitFocused(HOME_GO_ACCOUNTS_TAG)
+            runBlocking { repo.upsertAccount(account(Platform.STEAM)) }
+            waitFocused(homeProfileTag(Platform.STEAM))
+            onNodeWithTag(HOME_GO_ACCOUNTS_TAG).assertDoesNotExist()
+        }
+    }
+
+    @Test fun shortScreenMovingBackUpToProfilesShowsTheBanner() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = HomeViewModel(seeded(), scope)
+            lateinit var focus: FocusManager
+            setContent {
+                LogrosTheme {
+                    focus = LocalFocusManager.current
+                    Box(Modifier.size(960.dp, 360.dp)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+                }
+            }
+            waitForTag(homeRecentTag(gameKey))
+            waitFocused(homeProfileTag(Platform.PSN))
+            fun kpisTop() = onAllNodesWithTag("home-kpi")[0].getUnclippedBoundsInRoot().top
+            val rootTop = onNodeWithTag("home-root").getUnclippedBoundsInRoot().top
+            runOnIdle { focus.moveFocus(FocusDirection.Down) }
+            waitFocused(homeRecentTag(gameKey))
+            waitForIdle()
+            assertTrue(kpisTop() < rootTop, "el carrusel tendría que haber ocultado los KPIs")
+            runOnIdle { focus.moveFocus(FocusDirection.Up) }
+            waitFocused(homeProfileTag(Platform.PSN))
+            waitUntil(timeoutMillis = 5_000) { kpisTop() >= rootTop }
+            onNodeWithTag("home-banner").assertIsDisplayed()
+            onNodeWithTag(homeProfileTag(Platform.PSN)).assertIsDisplayed()
+        } finally {
+            scope.cancel()
         }
     }
 }

@@ -24,14 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -44,7 +41,8 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.ui.components.Cover
-import dev.logros.ui.components.LocalWindowHasFocus
+import dev.logros.ui.components.FocusMemory
+import dev.logros.ui.components.rememberFocusRestorer
 import dev.logros.ui.components.PlatformBadge
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.components.TierCounts
@@ -57,7 +55,6 @@ import dev.logros.ui.input.onPadAction
 import dev.logros.ui.media.AnimatedBackground
 import dev.logros.ui.media.VideoCache
 import dev.logros.ui.theme.LogrosColors
-import kotlinx.coroutines.delay
 
 val PROFILE_HINTS: List<Hint> = listOf(
     Hint(HintAction.TABS, "Cambiar plataforma"),
@@ -82,12 +79,10 @@ private fun accentOf(p: Platform): Color = when (p) {
     Platform.XBOX -> LogrosColors.XboxBg
 }
 
-private class ProfileFocus {
-    var initialDone = false
-    var lastId: String? = null
-    var lastIndex = 0
-}
-
+/**
+ * Perfil de una plataforma. [focus] recuerda el último elemento enfocado fuera de la pantalla: al volver con B de un
+ * juego, el foco vuelve a esa fila (la pantalla sale de composición mientras tanto).
+ */
 @Composable
 fun ProfileScreen(
     vm: ProfileViewModel,
@@ -96,14 +91,11 @@ fun ProfileScreen(
     onPrevPlatform: () -> Unit,
     onNextPlatform: () -> Unit,
     onBack: () -> Unit,
+    focus: FocusMemory? = null,
 ) {
     val ui by vm.state.collectAsState()
-    val requesters = remember { mutableMapOf<String, FocusRequester>() }
-    fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
+    val restorer = rememberFocusRestorer(focus)
     val rootRequester = remember { FocusRequester() }
-    val state = remember { ProfileFocus() }
-    var anyFocused by remember { mutableStateOf(false) }
-    val windowFocus = LocalWindowHasFocus.current
 
     PlatformBackHandler(true, onBack)
 
@@ -113,41 +105,21 @@ fun ProfileScreen(
     // Orden de navegación (arriba abajo): expositor y actividad.
     val ids: List<String> = showcase.map { showcaseId(it.key) } + recent.map { activityId(it.key) }
 
-    fun request(r: FocusRequester): Boolean = runCatching { r.requestFocus() }.getOrDefault(false)
-    fun nothingFocused(): Boolean = !(windowFocus?.value ?: anyFocused)
-
     LaunchedEffect(ids, current == null) {
         val u = ui ?: return@LaunchedEffect
-        if (!state.initialDone) {
-            // Primera fila de actividad; si no hay, el primer mosaico; sin juegos, la columna izquierda.
-            val target = u.recent.firstOrNull()?.let { activityId(it.key) } ?: ids.firstOrNull()
-            repeat(40) {
-                if (request(if (target != null) requester(target) else rootRequester)) {
-                    state.initialDone = true
-                    return@LaunchedEffect
-                }
-                delay(50)
-            }
-            state.initialDone = true
+        val toLeft = { restorer.request(rootRequester) }
+        if (!restorer.initialDone) {
+            // Primera fila de actividad; si no hay, el primer mosaico; sin juegos, la columna izquierda. Volviendo de
+            // un juego, lo recordado.
+            val preferred = u.recent.firstOrNull()?.let { activityId(it.key) } ?: ids.firstOrNull()
+            restorer.initial(ids, preferred, fallback = toLeft)
             return@LaunchedEffect
         }
-        // Restauración: si nada tiene foco (lo enfocado desapareció), pasa a un vecino o al primero.
-        repeat(20) {
-            delay(50)
-            if (!nothingFocused()) return@LaunchedEffect
-            val id = state.lastId?.takeIf { it in ids } ?: ids.getOrNull(state.lastIndex.coerceAtMost(ids.lastIndex))
-            if (request(id?.let { requester(it) } ?: rootRequester)) return@LaunchedEffect
-        }
+        // Restauración: si nada tiene foco (lo enfocado desapareció), pasa a un vecino o a la columna izquierda.
+        restorer.restore(ids, fallback = toLeft)
     }
 
-    fun tracker(id: String, index: Int): Modifier = Modifier
-        .focusRequester(requester(id))
-        .onFocusChanged {
-            if (it.hasFocus) {
-                state.lastId = id
-                state.lastIndex = index
-            }
-        }
+    fun tracker(id: String, index: Int): Modifier = restorer.item(id, index)
 
     Box(
         Modifier
@@ -160,7 +132,7 @@ fun ProfileScreen(
                     else -> false
                 }
             }
-            .onFocusChanged { anyFocused = it.hasFocus }
+            .then(restorer.rootModifier)
             .testTag("profile-root"),
     ) {
         if (current == null) return@Box

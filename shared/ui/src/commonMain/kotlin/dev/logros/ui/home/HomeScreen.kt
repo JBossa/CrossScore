@@ -2,7 +2,6 @@ package dev.logros.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.Cover
-import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PlatformBadge
 import dev.logros.ui.components.ProgressBar
@@ -56,6 +52,14 @@ import dev.logros.ui.media.AnimatedBackground
 import dev.logros.ui.media.VideoCache
 import dev.logros.ui.theme.LogrosColors
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import dev.logros.ui.components.FocusMemory
+import dev.logros.ui.components.rememberFocusRestorer
+import kotlinx.coroutines.launch
 
 val HOME_HINTS: List<Hint> = listOf(
     Hint(HintAction.CONFIRM, "Abrir"),
@@ -71,14 +75,21 @@ fun homeRecentTag(key: GameKey): String = "home-recent-${key.platform.name}-${ke
 private fun profileId(p: Platform) = "profile:${p.name}"
 private fun alertId(p: Platform) = "alert:${p.name}"
 private fun recentId(k: GameKey) = "recent:${k.platform.name}:${k.externalId}"
+private const val GO_ACCOUNTS_ID = "go-accounts"
 
-/** Foco inicial (una sola vez) y último elemento enfocado, para devolverlo a un vecino si desaparece. */
-private class HomeFocus {
-    var initialDone = false
-    var lastId: String? = null
-    var lastIndex = 0
+const val GO_ACCOUNTS_TEXT = "Ir a Cuentas"
+const val HOME_GO_ACCOUNTS_TAG = "home-go-accounts"
+
+/** Posiciones de la primera fila de foco (avisos y tarjetas de perfil) dentro del contenido desplazable. */
+private class TopRow {
+    var content: LayoutCoordinates? = null
+    val items = mutableMapOf<String, LayoutCoordinates>()
 }
 
+/**
+ * Inicio. [focus] recuerda el último elemento enfocado fuera de la pantalla: al volver con B de un juego o de un
+ * perfil, el foco vuelve a esa tarjeta (la pantalla sale de composición mientras tanto).
+ */
 @Composable
 fun HomeScreen(
     vm: HomeViewModel,
@@ -86,101 +97,119 @@ fun HomeScreen(
     onOpenProfile: (Platform) -> Unit,
     onOpenGame: (GameKey) -> Unit,
     onRelink: (Platform) -> Unit,
+    onGoToAccounts: () -> Unit,
+    focus: FocusMemory? = null,
 ) {
     val ui by vm.state.collectAsState()
-    val requesters = remember { mutableMapOf<String, FocusRequester>() }
-    fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
-    val rootRequester = remember { FocusRequester() }
-    val state = remember { HomeFocus() }
-    var anyFocused by remember { mutableStateOf(false) }
-    val windowFocus = LocalWindowHasFocus.current
+    val restorer = rememberFocusRestorer(focus)
+    val scroll = rememberScrollState()
+    val recentState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val topRow = remember { TopRow() }
+    var viewportHeight by remember { mutableStateOf(0) }
 
     val current = ui
-    // Orden de navegación: avisos, perfiles, recientes.
-    val ids: List<String> = current?.let { u ->
-        u.alerts.map { alertId(it.platform) } + u.profiles.map { profileId(it.platform) } + u.recent.map { recentId(it.key) }
-    }.orEmpty()
+    // Orden de navegación: avisos, perfiles (o "Ir a Cuentas" sin cuentas, en la misma posición), recientes.
+    val ids: List<String>? = current?.let { u ->
+        u.alerts.map { alertId(it.platform) } +
+            (if (u.profiles.isEmpty()) listOf(GO_ACCOUNTS_ID) else u.profiles.map { profileId(it.platform) }) +
+            u.recent.map { recentId(it.key) }
+    }
 
-    fun request(r: FocusRequester): Boolean = runCatching { r.requestFocus() }.getOrDefault(false)
-    fun nothingFocused(): Boolean = !(windowFocus?.value ?: anyFocused)
+    // Enfoca un id. Un reciente fuera de la vista del carrusel perezoso aún no está compuesto: se pide llevarlo a la
+    // vista y el siguiente intento lo enfoca.
+    fun focusId(id: String): Boolean {
+        if (restorer.request(id)) return true
+        val i = current?.recent?.indexOfFirst { recentId(it.key) == id } ?: -1
+        if (i >= 0) recentState.requestScrollToItem(i)
+        return false
+    }
 
-    LaunchedEffect(ids, current == null) {
-        val u = ui ?: return@LaunchedEffect
-        if (!state.initialDone) {
-            // Primera tarjeta de perfil; sin cuentas, el primer aviso; si no, lo primero enfocable.
-            val target = u.profiles.firstOrNull()?.let { profileId(it.platform) }
-                ?: u.alerts.firstOrNull()?.let { alertId(it.platform) }
-                ?: u.recent.firstOrNull()?.let { recentId(it.key) }
-            repeat(40) {
-                val r = if (target != null) requester(target) else rootRequester
-                if (request(r)) {
-                    state.initialDone = true
-                    return@LaunchedEffect
-                }
-                delay(50)
-            }
-            state.initialDone = true
+    LaunchedEffect(ids) {
+        val list = ids ?: return@LaunchedEffect
+        val u = current ?: return@LaunchedEffect
+        if (!restorer.initialDone) {
+            // Primera tarjeta de perfil; sin cuentas, "Ir a Cuentas". Volviendo de un juego o perfil, lo recordado.
+            val preferred = u.profiles.firstOrNull()?.let { profileId(it.platform) } ?: GO_ACCOUNTS_ID
+            restorer.initial(list, preferred, ::focusId)
             return@LaunchedEffect
         }
-        // Restauración: si nada tiene el foco (el elemento enfocado desapareció), pasa a un vecino o a la primera tarjeta.
-        repeat(20) {
-            delay(50)
-            if (!nothingFocused()) return@LaunchedEffect
-            val id = state.lastId?.takeIf { it in ids }
-                ?: ids.getOrNull(state.lastIndex.coerceAtMost(ids.lastIndex))
-            val target = id?.let { requester(it) } ?: rootRequester
-            if (request(target)) return@LaunchedEffect
+        // Restauración: si nada tiene el foco (lo enfocado desapareció), a un vecino. Si desapareció "Ir a Cuentas"
+        // (se vinculó la primera cuenta), a la primera tarjeta, que ocupa su posición.
+        restorer.restore(list, ::focusId)
+    }
+
+    // En pantallas bajas, al subir a la primera fila se sube todo lo posible sin ocultar lo enfocado: traer a la vista
+    // solo desplaza lo justo, y el banner (nombre, estado y KPIs, sin nada enfocable) quedaría oculto.
+    fun revealTop(id: String) {
+        scope.launch {
+            // Primero termina el desplazamiento con el que el foco trae el elemento a la vista.
+            delay(32)
+            var waits = 0
+            while (scroll.isScrollInProgress && waits++ < 30) delay(32)
+            val content = topRow.content?.takeIf { it.isAttached } ?: return@launch
+            val item = topRow.items[id]?.takeIf { it.isAttached } ?: return@launch
+            val bottom = content.localBoundingBoxOf(item, clipBounds = false).bottom
+            val target = (bottom - viewportHeight).toInt().coerceAtLeast(0)
+            if (target < scroll.value) scroll.animateScrollTo(target)
         }
     }
 
-    fun focusTracker(id: String, index: Int): Modifier = Modifier
-        .focusRequester(requester(id))
-        .onFocusChanged {
-            if (it.hasFocus) {
-                state.lastId = id
-                state.lastIndex = index
-            }
-        }
+    fun tracker(id: String, index: Int, top: Boolean = false): Modifier {
+        val base = restorer.item(id, index)
+        if (!top) return base
+        return base
+            .onGloballyPositioned { topRow.items[id] = it }
+            .onFocusChanged { if (it.isFocused) revealTop(id) }
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .onPadAction { false }
-            .onFocusChanged { anyFocused = it.hasFocus }
-            .then(if (current != null && ids.isEmpty()) Modifier.focusRequester(rootRequester).focusable() else Modifier)
-            .verticalScroll(rememberScrollState())
+            .then(restorer.rootModifier)
+            .onSizeChanged { viewportHeight = it.height }
+            .verticalScroll(scroll)
+            .onGloballyPositioned { topRow.content = it }
             .testTag("home-root"),
     ) {
         if (current == null) return@Column
         Banner(current, cache)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             current.alerts.forEachIndexed { i, a ->
-                AlertCard(a, focusTracker(alertId(a.platform), i)) { onRelink(a.platform) }
+                AlertCard(a, tracker(alertId(a.platform), i, top = true)) { onRelink(a.platform) }
             }
             SectionTitle("Tus perfiles")
             if (current.profiles.isEmpty()) {
                 Text(NO_ACCOUNTS_TEXT, color = LogrosColors.TextMuted, fontSize = 14.sp)
+                PadButton(
+                    GO_ACCOUNTS_TEXT, onGoToAccounts,
+                    Modifier.testTag(HOME_GO_ACCOUNTS_TAG).then(tracker(GO_ACCOUNTS_ID, current.alerts.size, top = true)),
+                )
             } else {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     current.profiles.forEachIndexed { i, p ->
-                        ProfileCard(p, focusTracker(profileId(p.platform), current.alerts.size + i)) { onOpenProfile(p.platform) }
+                        ProfileCard(p, tracker(profileId(p.platform), current.alerts.size + i, top = true)) {
+                            onOpenProfile(p.platform)
+                        }
                     }
                 }
             }
             if (current.recent.isNotEmpty()) {
                 SectionTitle("Jugado recientemente")
-                val base = current.alerts.size + current.profiles.size
+                val base = current.alerts.size + current.profiles.size.coerceAtLeast(1)
                 LazyRow(
                     Modifier.fillMaxWidth(),
+                    state = recentState,
                     contentPadding = PaddingValues(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(current.recent.size, key = { recentId(current.recent[it].key) }) { i ->
                         val t = current.recent[i]
-                        RecentTile(t, focusTracker(recentId(t.key), base + i)) { onOpenGame(t.key) }
+                        RecentTile(t, tracker(recentId(t.key), base + i)) { onOpenGame(t.key) }
                     }
                 }
             }

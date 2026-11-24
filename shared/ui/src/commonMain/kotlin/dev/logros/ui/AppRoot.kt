@@ -37,6 +37,7 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsScreen
+import dev.logros.ui.components.FocusMemory
 import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
 import dev.logros.ui.di.steamConnectorFactory
@@ -123,6 +124,19 @@ fun AppContent(
     val syncStatusText by syncController.status.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
     var lastOpened by remember { mutableStateOf<GameKey?>(null) }
+    // Inicio y perfiles salen de composición al abrir un juego (o un perfil desde el Inicio). Su último foco y los
+    // ViewModels de los perfiles (uno por plataforma) viven aquí: al volver con B el estado ya está cargado y el foco
+    // vuelve a donde estaba.
+    val homeFocus = remember { FocusMemory() }
+    val profileFocus = remember { mutableMapOf<Platform, FocusMemory>() }
+    val profileViewModels = remember { mutableMapOf<Platform, ProfileViewModel>() }
+    fun profileFocusOf(p: Platform) = profileFocus.getOrPut(p) { FocusMemory() }
+    // Entrar por el riel (o volver a la raíz) no restaura: cada pantalla usa su foco inicial de siempre.
+    fun switchTo(d: Dest) {
+        homeFocus.clear()
+        profileFocus.values.forEach { it.clear() }
+        navigator.switchTo(d)
+    }
     // Al volver a Cuentas, el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
     fun openLink(p: Platform, d: Dest) {
@@ -188,7 +202,7 @@ fun AppContent(
                 items = railItems(linked),
                 onRail = { item ->
                     lastLink = null
-                    navigator.switchTo(
+                    switchTo(
                         when (item) {
                             RailItem.Home -> Dest.Home
                             RailItem.Games -> Dest.Games
@@ -238,20 +252,28 @@ fun AppContent(
                             navigator.push(Dest.GameDetail(key))
                         },
                         onRelink = { p -> openLink(p, linkDest(p)) },
+                        onGoToAccounts = {
+                            lastLink = null
+                            switchTo(Dest.Accounts)
+                        },
+                        focus = homeFocus,
                     )
                     is Dest.Profile -> key(d.platform) {
-                        // Un ViewModel y un ámbito por plataforma: al cambiar de perfil la pantalla empieza de cero
-                        // (foco inicial nuevo) y el ámbito se cancela al salir.
-                        val profileScope = rememberCoroutineScope()
-                        val vm = remember(d.platform) { ProfileViewModel(repo, d.platform, profileScope) }
+                        // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
+                        // cargado (no se queda vacío y sin foco mientras carga).
+                        val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope) }
                         // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
                         LaunchedEffect(accounts, d.platform) {
                             val list = accounts
-                            if (list != null && d.platform !in list) navigator.switchTo(Dest.Home)
+                            if (list != null && d.platform !in list) switchTo(Dest.Home)
                         }
                         // L1/R1 sustituyen el perfil (no apilan): B vuelve a donde se estaba antes (Inicio, normalmente).
+                        // El perfil nuevo empieza de cero (foco inicial).
                         fun step(by: Int) {
-                            neighbourProfile(d.platform, linked, by)?.let { navigator.replaceTop(Dest.Profile(it)) }
+                            neighbourProfile(d.platform, linked, by)?.let {
+                                profileFocusOf(it).clear()
+                                navigator.replaceTop(Dest.Profile(it))
+                            }
                         }
                         ProfileScreen(
                             vm = vm, cache = cache,
@@ -263,7 +285,8 @@ fun AppContent(
                             onNextPlatform = { step(1) },
                             // B ("Inicio"): vuelve a lo de debajo; en la raíz de la pila (abierto desde el riel), al
                             // Inicio. ProfileScreen lo registra también para el gesto atrás de Android.
-                            onBack = { if (!navigator.back()) navigator.switchTo(Dest.Home) },
+                            onBack = { if (!navigator.back()) switchTo(Dest.Home) },
+                            focus = profileFocusOf(d.platform),
                         )
                     }
                 }
