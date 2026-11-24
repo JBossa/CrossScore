@@ -24,6 +24,6 @@ fun desktopModule() = module {
     single {
         val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
             ?: (System.getProperty("user.home") + File.separator + ".config")
-        VideoCache(get(), File(base, "logros" + File.separator + "cache").absolutePath)
+        VideoCache(get(), File(base, "logros" + File.separator + "cache").absolutePath, get<AppScope>())
     }
 }

@@ -21,5 +21,6 @@ fun androidModule(context: Context) = module {
             }
         }
     }
-    single { VideoCache(get(), context.cacheDir.absolutePath) }
+    // Las descargas viven en el ámbito de la app: salir de la pantalla no las cancela.
+    single { VideoCache(get(), context.cacheDir.absolutePath, get<AppScope>()) }
 }

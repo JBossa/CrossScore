@@ -26,6 +26,7 @@ import io.github.kdroidfilter.composemediaplayer.InterruptionMode
 import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
 import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 private val Degradado = Brush.verticalGradient(
@@ -35,7 +36,8 @@ private val Degradado = Brush.verticalGradient(
 /**
  * Fondo animado: muestra [imageUrl] (o un degradado si no hay) y, cuando [cache] ya tiene el video de
  * [videoUrl] en disco, lo reproduce encima, silenciado, en bucle y recortado. Con [cache] o [videoUrl]
- * nulos solo queda la imagen o el degradado.
+ * nulos solo queda la imagen o el degradado. Si la descarga falla o el reproductor da error, también: el video se
+ * descarta para el resto de la sesión, sin reintentos.
  */
 @Composable
 fun AnimatedBackground(
@@ -62,8 +64,12 @@ fun AnimatedBackground(
 @Composable
 private fun VideoLayer(videoUrl: String, cache: VideoCache) {
     var path by remember(videoUrl) { mutableStateOf<String?>(null) }
+    // Error del reproductor: se quita la capa de video (queda la imagen o el degradado) sin reintentar.
+    var failed by remember(videoUrl) { mutableStateOf(false) }
     LaunchedEffect(videoUrl, cache) { path = cache.localPath(videoUrl) }
     val local = path ?: return
+    // Al salir de la composición, rememberVideoPlayerState libera el reproductor (dispose).
+    if (failed) return
 
     // Mezcla con otras apps: sin foco de audio ni bloqueo de suspensión (en Android, DoNotMix pide AUDIOFOCUS_GAIN al
     // reproducir aunque el volumen sea 0, y pararía la música del usuario o congelaría el fondo al perderlo).
@@ -86,6 +92,13 @@ private fun VideoLayer(videoUrl: String, cache: VideoCache) {
     LaunchedEffect(state) {
         snapshotFlow { state.isPlaying }.first { it }
         visible = true
+    }
+    // El error no siempre es estado observable (en Windows es un campo simple): se consulta cada medio segundo.
+    LaunchedEffect(state) {
+        while (state.error == null) delay(500)
+        runCatching { state.stop() }
+        cache.reportPlaybackFailure(videoUrl)
+        failed = true
     }
 
     DisposableEffect(lifecycle, state) {
