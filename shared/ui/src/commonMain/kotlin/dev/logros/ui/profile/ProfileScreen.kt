@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -206,12 +207,11 @@ private fun SectionTitle(text: String) {
 private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, focus: Modifier) {
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier.width(280.dp).fillMaxSize().testTag("profile-left").then(focus)
-            .verticalScroll(rememberScrollState()),
+        Modifier.width(280.dp).fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().background(cardColor, shape).padding(14.dp),
+            Modifier.fillMaxWidth().testTag("profile-left").then(focus).leftStop(shape).background(cardColor, shape).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -242,12 +242,12 @@ private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, focus: Mod
         if (p is ProfileUi.Steam && p.badgesText != null) {
             Text(
                 p.badgesText, color = LogrosColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth().background(cardColor, shape).padding(12.dp),
+                modifier = Modifier.fillMaxWidth().testTag("profile-left-badges").leftStop(shape).background(cardColor, shape).padding(12.dp),
             )
         }
         if (p is ProfileUi.Psn) {
             Column(
-                Modifier.fillMaxWidth().background(cardColor, shape).padding(12.dp),
+                Modifier.fillMaxWidth().testTag("profile-left-trophies").leftStop(shape).background(cardColor, shape).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(TROPHIES_TITLE, color = LogrosColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -256,14 +256,23 @@ private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, focus: Mod
                 )
             }
         }
-        p.stats.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { StatCard(it, accent, cardColor, Modifier.weight(1f)) }
-                if (pair.size == 1) Box(Modifier.weight(1f))
+        Column(
+            Modifier.fillMaxWidth().testTag("profile-left-stats").leftStop(shape).padding(2.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            p.stats.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { StatCard(it, accent, cardColor, Modifier.weight(1f)) }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
             }
         }
     }
 }
+
+/** Parada de foco informativa de la columna izquierda: se llega con el mando y se desplaza a la vista. */
+@Composable
+private fun Modifier.leftStop(shape: Shape): Modifier = this.focusHalo(shape).focusable()
 
 @Composable
 private fun LevelCircle(level: Int, accent: Color) {

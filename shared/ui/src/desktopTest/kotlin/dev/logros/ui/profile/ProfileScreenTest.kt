@@ -1,6 +1,14 @@
 package dev.logros.ui.profile
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -173,6 +181,33 @@ class ProfileScreenTest {
             waitFocused("profile-left")
             repeat(5) { mainClock.advanceTimeBy(100); waitForIdle() }
             onNodeWithTag("profile-left").assertIsFocused()
+        }
+    }
+
+    @Test fun leftColumnCardsAreReachableInShortWindow() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = ProfileViewModel(steamRepo(), Platform.STEAM, scope, TimeZone.UTC)
+            lateinit var focus: androidx.compose.ui.focus.FocusManager
+            setContent {
+                LogrosTheme {
+                    focus = LocalFocusManager.current
+                    Box(Modifier.size(960.dp, 360.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+                }
+            }
+            waitFocused(profileActivityTag(steamKey))
+            onNodeWithTag("profile-left").requestFocus()
+            waitFocused("profile-left")
+            repeat(4) {
+                if (runCatching { onNodeWithTag("profile-left-stats").assertIsFocused() }.isFailure) {
+                    focus.moveFocus(FocusDirection.Down)
+                    waitForIdle()
+                }
+            }
+            onNodeWithTag("profile-left-stats").assertIsFocused()
+            onNodeWithTag("profile-left-stats").assertIsDisplayed()
+        } finally {
+            scope.cancel()
         }
     }
 }
