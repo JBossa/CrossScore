@@ -23,6 +23,7 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)
             implementation(libs.composemediaplayer)
+            implementation(libs.okio)
         }
         androidMain.dependencies {
             // Motor HttpURLConnection de Android (R9): sin OkHttp, que en Ktor 3.6 exige compileSdk 37.

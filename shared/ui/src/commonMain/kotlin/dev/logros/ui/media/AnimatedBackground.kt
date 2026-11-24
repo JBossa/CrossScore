@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,6 +24,7 @@ import io.github.kdroidfilter.composemediaplayer.InitialPlayerState
 import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
 import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.flow.first
 
 private val Degradado = Brush.verticalGradient(
     listOf(Color(0xFFB3122E), Color(0xFF4A0A16), Color(0xFF14151A)),
@@ -64,14 +66,24 @@ private fun VideoLayer(videoUrl: String, cache: VideoCache) {
     val state = rememberVideoPlayerState()
     var visible by remember(local) { mutableStateOf(false) }
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
     LaunchedEffect(local) {
         state.volume = 0f
         state.loop = true
-        state.openFile(PlatformFile(local), InitialPlayerState.PLAY)
+        // Si la descarga termina con la app en segundo plano, se abre en pausa y arranca al volver.
+        val inicial = if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            InitialPlayerState.PLAY
+        } else {
+            InitialPlayerState.PAUSE
+        }
+        state.openFile(PlatformFile(local), inicial)
     }
-    if (state.isPlaying) visible = true
+    LaunchedEffect(state) {
+        snapshotFlow { state.isPlaying }.first { it }
+        visible = true
+    }
 
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, state) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
