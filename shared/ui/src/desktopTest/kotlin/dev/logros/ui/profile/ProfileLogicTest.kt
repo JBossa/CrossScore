@@ -91,7 +91,7 @@ class ProfileLogicTest {
         val ui = buildProfileUi(account(Platform.STEAM), games, zone) as ProfileUi.Steam
         assertEquals(listOf("rare", "mid", "common", "extra"), ui.showcase.map { it.title })
         assertEquals("12 logros · 23 raros", ui.showcase[0].caption)
-        assertEquals("10 logros · 1 raros", ui.showcase[1].caption)
+        assertEquals("10 logros · 1 raro", ui.showcase[1].caption)
         assertEquals("10 logros", ui.showcase[2].caption)
         assertEquals("cover-rare", ui.showcase[0].coverUrl)
     }
@@ -178,6 +178,8 @@ class ProfileLogicTest {
         assertEquals("17,2 h · última sesión 19/11/2026", row.detail)
         assertEquals("49/49 logros", row.progress)
         assertEquals("21 raros", row.extra)
+        val oneRare = buildProfileUi(account(Platform.STEAM), listOf(full.copy(rareEarned = 1)), zone).recent.single()
+        assertEquals("1 raro", oneRare.extra)
 
         val bare = entry("bare", base = Progress(1, 2), dlc = Progress(1, 3), lastActivityAt = t0)
         val bareRow = buildProfileUi(account(Platform.STEAM), listOf(bare), zone).recent.single()

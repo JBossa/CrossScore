@@ -109,6 +109,9 @@ private fun recentGames(games: List<GameListEntry>): List<GameListEntry> =
         .sortedByDescending { it.lastActivityAt }
         .take(RECENT_LIMIT)
 
+/** "1 raro" / "<n> raros". */
+private fun raresText(n: Int): String = if (n == 1) "1 raro" else "$n raros"
+
 private fun steamActivity(e: GameListEntry, zone: TimeZone): ActivityRowUi {
     val parts = listOfNotNull(
         e.game.playtimeMinutes?.let { "${hoursText(it)} h" },
@@ -121,7 +124,7 @@ private fun steamActivity(e: GameListEntry, zone: TimeZone): ActivityRowUi {
         coverUrl = e.game.coverUrl,
         detail = parts.joinToString(" · "),
         progress = "${all.earned}/${all.total} logros",
-        extra = if (e.rareEarned > 0) "${e.rareEarned} raros" else null,
+        extra = if (e.rareEarned > 0) raresText(e.rareEarned) else null,
     )
 }
 
@@ -143,7 +146,7 @@ private fun showcase(games: List<GameListEntry>): List<ShowcaseUi> =
         .take(SHOWCASE_LIMIT)
         .map { e ->
             val earned = e.allProgress().earned
-            val caption = if (e.rareEarned > 0) "$earned logros · ${e.rareEarned} raros" else "$earned logros"
+            val caption = if (e.rareEarned > 0) "$earned logros · ${raresText(e.rareEarned)}" else "$earned logros"
             ShowcaseUi(e.game.key, e.game.title, e.game.coverUrl, caption)
         }
 
