@@ -1,0 +1,318 @@
+package dev.logros.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
+import dev.logros.ui.components.Cover
+import dev.logros.ui.components.LocalWindowHasFocus
+import dev.logros.ui.components.PadButton
+import dev.logros.ui.components.PlatformBadge
+import dev.logros.ui.components.ProgressBar
+import dev.logros.ui.components.ProgressRing
+import dev.logros.ui.components.focusHalo
+import dev.logros.ui.input.Hint
+import dev.logros.ui.input.HintAction
+import dev.logros.ui.input.onPadAction
+import dev.logros.ui.media.AnimatedBackground
+import dev.logros.ui.media.VideoCache
+import dev.logros.ui.theme.LogrosColors
+import kotlinx.coroutines.delay
+
+val HOME_HINTS: List<Hint> = listOf(
+    Hint(HintAction.CONFIRM, "Abrir"),
+    Hint(HintAction.SYNC, "Sincronizar"),
+)
+
+const val NO_ACCOUNTS_TEXT = "Vincula una cuenta en Cuentas para empezar."
+
+fun homeProfileTag(p: Platform): String = "home-profile-${p.name}"
+fun homeAlertTag(p: Platform): String = "home-alert-${p.name}"
+fun homeRecentTag(key: GameKey): String = "home-recent-${key.platform.name}-${key.externalId}"
+
+private fun profileId(p: Platform) = "profile:${p.name}"
+private fun alertId(p: Platform) = "alert:${p.name}"
+private fun recentId(k: GameKey) = "recent:${k.platform.name}:${k.externalId}"
+
+/** Foco inicial (una sola vez) y último elemento enfocado, para devolverlo a un vecino si desaparece. */
+private class HomeFocus {
+    var initialDone = false
+    var lastId: String? = null
+    var lastIndex = 0
+}
+
+@Composable
+fun HomeScreen(
+    vm: HomeViewModel,
+    cache: VideoCache?,
+    onOpenProfile: (Platform) -> Unit,
+    onOpenGame: (GameKey) -> Unit,
+    onRelink: (Platform) -> Unit,
+) {
+    val ui by vm.state.collectAsState()
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    fun requester(id: String) = requesters.getOrPut(id) { FocusRequester() }
+    val rootRequester = remember { FocusRequester() }
+    val state = remember { HomeFocus() }
+    var anyFocused by remember { mutableStateOf(false) }
+    val windowFocus = LocalWindowHasFocus.current
+
+    val current = ui
+    // Orden de navegación: avisos, perfiles, recientes.
+    val ids: List<String> = current?.let { u ->
+        u.alerts.map { alertId(it.platform) } + u.profiles.map { profileId(it.platform) } + u.recent.map { recentId(it.key) }
+    }.orEmpty()
+
+    fun request(r: FocusRequester): Boolean = runCatching { r.requestFocus() }.getOrDefault(false)
+    fun nothingFocused(): Boolean = !(windowFocus?.value ?: anyFocused)
+
+    LaunchedEffect(ids, current == null) {
+        val u = ui ?: return@LaunchedEffect
+        if (!state.initialDone) {
+            // Primera tarjeta de perfil; sin cuentas, el primer aviso; si no, lo primero enfocable.
+            val target = u.profiles.firstOrNull()?.let { profileId(it.platform) }
+                ?: u.alerts.firstOrNull()?.let { alertId(it.platform) }
+                ?: u.recent.firstOrNull()?.let { recentId(it.key) }
+            repeat(40) {
+                val r = if (target != null) requester(target) else rootRequester
+                if (request(r)) {
+                    state.initialDone = true
+                    return@LaunchedEffect
+                }
+                delay(50)
+            }
+            state.initialDone = true
+            return@LaunchedEffect
+        }
+        // Restauración: si nada tiene el foco (el elemento enfocado desapareció), pasa a un vecino o a la primera tarjeta.
+        repeat(20) {
+            delay(50)
+            if (!nothingFocused()) return@LaunchedEffect
+            val id = state.lastId?.takeIf { it in ids }
+                ?: ids.getOrNull(state.lastIndex.coerceAtMost(ids.lastIndex))
+            val target = id?.let { requester(it) } ?: rootRequester
+            if (request(target)) return@LaunchedEffect
+        }
+    }
+
+    fun focusTracker(id: String, index: Int): Modifier = Modifier
+        .focusRequester(requester(id))
+        .onFocusChanged {
+            if (it.hasFocus) {
+                state.lastId = id
+                state.lastIndex = index
+            }
+        }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onPadAction { false }
+            .onFocusChanged { anyFocused = it.hasFocus }
+            .then(if (current != null && ids.isEmpty()) Modifier.focusRequester(rootRequester).focusable() else Modifier)
+            .verticalScroll(rememberScrollState())
+            .testTag("home-root"),
+    ) {
+        if (current == null) return@Column
+        Banner(current, cache)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            KpiRow(current.kpis)
+            current.alerts.forEachIndexed { i, a ->
+                AlertCard(a, focusTracker(alertId(a.platform), i)) { onRelink(a.platform) }
+            }
+            SectionTitle("Tus perfiles")
+            if (current.profiles.isEmpty()) {
+                Text(NO_ACCOUNTS_TEXT, color = LogrosColors.TextMuted, fontSize = 14.sp)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    current.profiles.forEachIndexed { i, p ->
+                        ProfileCard(p, focusTracker(profileId(p.platform), current.alerts.size + i)) { onOpenProfile(p.platform) }
+                    }
+                }
+            }
+            if (current.recent.isNotEmpty()) {
+                SectionTitle("Jugado recientemente")
+                val base = current.alerts.size + current.profiles.size
+                LazyRow(
+                    Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(current.recent.size, key = { recentId(current.recent[it].key) }) { i ->
+                        val t = current.recent[i]
+                        RecentTile(t, focusTracker(recentId(t.key), base + i)) { onOpenGame(t.key) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, color = LogrosColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun Banner(ui: HomeUi, cache: VideoCache?) {
+    Box(Modifier.fillMaxWidth().height(150.dp)) {
+        AnimatedBackground(ui.backgroundVideoUrl, ui.backgroundImageUrl, cache, Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))),
+            ),
+        )
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Cover(ui.avatarUrl, null, Modifier.size(78.dp))
+            Column {
+                Text(
+                    ui.name ?: "Logros", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(ui.statusText, color = Color(0xFFDDDDDD), fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun KpiRow(k: HomeKpis) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        KpiCard("Completado medio", Modifier.weight(1f)) {
+            ProgressRing(k.meanCompletion.removeSuffix("%").toDoubleOrNull(), size = 44.dp, label = k.meanCompletion)
+        }
+        KpiCard("Platinos / 100%", Modifier.weight(1f)) { KpiValue(k.platinumOrFull) }
+        KpiCard("Completados", Modifier.weight(1f)) { KpiValue(k.completed) }
+        KpiCard("Logros totales", Modifier.weight(1f)) { KpiValue(k.totalUnlocks) }
+    }
+}
+
+@Composable
+private fun KpiValue(v: String) {
+    Text(v, color = LogrosColors.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+}
+
+@Composable
+private fun KpiCard(label: String, modifier: Modifier, value: @Composable () -> Unit) {
+    Column(
+        modifier.background(LogrosColors.Card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        value()
+        Text(label, color = LogrosColors.TextMuted, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AlertCard(alert: SyncAlertUi, tracker: Modifier, onRelink: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().testTag(homeAlertTag(alert.platform))
+            .background(Color(0xFF4A1219), shape).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlatformBadge(alert.platform, size = 28.dp)
+        Text(alert.message, color = LogrosColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        PadButton("Volver a vincular", onRelink, tracker)
+    }
+}
+
+@Composable
+private fun ProfileCard(p: ProfileCardUi, tracker: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .width(230.dp)
+            .testTag(homeProfileTag(p.platform))
+            .then(tracker)
+            .focusHalo(shape)
+            .background(LogrosColors.Card, shape)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(p.avatarUrl, null, Modifier.size(46.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                p.username, color = LogrosColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                p.line.ifEmpty { "—" }, color = LogrosColors.TextMuted, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        PlatformBadge(p.platform, size = 26.dp)
+    }
+}
+
+@Composable
+private fun RecentTile(t: RecentTileUi, tracker: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .width(150.dp)
+            .testTag(homeRecentTag(t.key))
+            .then(tracker)
+            .focusHalo(shape)
+            .background(LogrosColors.Card, shape)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Cover(t.coverUrl, null, Modifier.fillMaxWidth().height(80.dp))
+        Text(
+            t.title, color = LogrosColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        ProgressBar(((t.percent ?: 0.0) / 100.0).toFloat())
+        Text(t.caption, color = LogrosColors.TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
