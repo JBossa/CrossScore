@@ -96,11 +96,13 @@ fun AppShell(
     // Respaldo: si nada de la ventana tiene el foco (la pantalla nueva no lo puso, o desapareció el elemento enfocado y
     // la pantalla no lo devolvió), va al botón del riel seleccionado, que siempre está compuesto. Sin foco Compose no
     // entrega teclas: Esc/F5 no harían nada y en Android B/Y/X irían a la traducción del sistema (B cerraría la app).
-    LaunchedEffect(hasFocus.value, selected) {
+    LaunchedEffect(hasFocus.value, selected, items) {
         if (hasFocus.value) return@LaunchedEffect
         delay(RAIL_FALLBACK_DELAY_MS)
         while (!hasFocus.value) {
-            runCatching { railRequesters[selected]?.requestFocus() }
+            // Si el seleccionado ya no está en el riel (perfil recién desvinculado), el primero.
+            val target = if (selected in items) selected else items.firstOrNull()
+            runCatching { target?.let { railRequesters[it] }?.requestFocus() }
             delay(250)
         }
     }

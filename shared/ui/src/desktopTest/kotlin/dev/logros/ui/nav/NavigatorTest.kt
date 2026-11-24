@@ -64,4 +64,15 @@ class NavigatorTest {
         n.push(Dest.Profile(Platform.STEAM))
         assertEquals(Dest.Profile(Platform.STEAM), n.current.value)
     }
+
+    @Test fun replaceTopDoesNotStack() {
+        val n = Navigator(Dest.Home)
+        n.push(Dest.Profile(Platform.PSN))
+        n.replaceTop(Dest.Profile(Platform.STEAM))
+        assertEquals(Dest.Profile(Platform.STEAM), n.current.value)
+        n.back()
+        assertEquals(Dest.Home, n.current.value)
+        n.replaceTop(Dest.Profile(Platform.XBOX))
+        assertEquals(false, n.canGoBack)
+    }
 }

@@ -3,6 +3,8 @@ package dev.logros.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +12,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
+import dev.logros.ui.home.HOME_HINTS
+import dev.logros.ui.home.HomeScreen
+import dev.logros.ui.home.HomeViewModel
+import dev.logros.ui.media.VideoCache
+import dev.logros.ui.profile.PROFILE_HINTS
+import dev.logros.ui.profile.ProfileScreen
+import dev.logros.ui.profile.ProfileViewModel
+import dev.logros.ui.shell.neighbourProfile
+import dev.logros.ui.shell.railItems
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
@@ -58,25 +71,54 @@ import io.ktor.client.HttpClient
 import org.koin.mp.KoinPlatform
 
 private val ACCOUNTS_HINTS = listOf(Hint(HintAction.SYNC, "Sincronizar"))
+private fun linkDest(p: Platform): Dest = when (p) {
+    Platform.RETROACHIEVEMENTS -> Dest.LinkRa
+    Platform.STEAM -> Dest.LinkSteam
+    Platform.PSN -> Dest.LinkPsn
+    Platform.XBOX -> Dest.LinkXbox
+}
+
 private val LINK_HINTS = listOf(Hint(HintAction.BACK, "Atrás"))
 
 /** Requiere que Koin ya esté iniciado por la app anfitriona. */
 @Composable
 fun AppRoot() {
     val koin = remember { KoinPlatform.getKoin() }
-    val secrets = remember { koin.get<SecretStore>() }
-    val engine = remember { koin.get<SyncEngine>() }
-    val repo = remember { koin.get<AchievementRepository>() }
     val http = remember { koin.get<HttpClient>() }
-    val appScope = remember { koin.get<AppScope>() }
 
     // Carátulas: Coil descarga con el mismo HttpClient de Koin.
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context).components { add(KtorNetworkFetcherFactory(http)) }.build()
     }
 
-    val navigator = remember { Navigator(Dest.Games) }
+    val navigator = remember { Navigator(Dest.Home) }
+    AppContent(
+        repo = remember { koin.get<AchievementRepository>() },
+        engine = remember { koin.get<SyncEngine>() },
+        secrets = remember { koin.get<SecretStore>() },
+        http = http,
+        appScope = remember { koin.get<AppScope>() },
+        cache = remember { koin.getOrNull<VideoCache>() },
+        navigator = navigator,
+    )
+}
+
+/** Navegación y pantallas de la app; separada de [AppRoot] (cableado de Koin) para poder probarla. */
+@Composable
+fun AppContent(
+    repo: AchievementRepository,
+    engine: SyncEngine,
+    secrets: SecretStore,
+    http: HttpClient,
+    appScope: CoroutineScope,
+    cache: VideoCache?,
+    navigator: Navigator,
+) {
     val dest by navigator.current.collectAsState()
+    // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
+    val accounts by remember(repo) { repo.observeAccounts().map { list -> list.map { it.platform } } }.collectAsState(null)
+    val linked = accounts.orEmpty()
+    val homeViewModel = remember { HomeViewModel(repo, appScope) }
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncStatusText by syncController.status.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
@@ -134,6 +176,8 @@ fun AppRoot() {
         Dest.Games -> GAME_LIST_HINTS
         is Dest.GameDetail -> GAME_DETAIL_HINTS
         Dest.Accounts -> ACCOUNTS_HINTS
+        Dest.Home -> HOME_HINTS
+        is Dest.Profile -> PROFILE_HINTS
         else -> LINK_HINTS
     }
 
@@ -141,10 +185,17 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() })) {
             AppShell(
                 selected = selected,
-                items = listOf(RailItem.Games, RailItem.Accounts),
+                items = railItems(linked),
                 onRail = { item ->
                     lastLink = null
-                    navigator.switchTo(if (item == RailItem.Games) Dest.Games else Dest.Accounts)
+                    navigator.switchTo(
+                        when (item) {
+                            RailItem.Home -> Dest.Home
+                            RailItem.Games -> Dest.Games
+                            RailItem.Accounts -> Dest.Accounts
+                            is RailItem.Profile -> Dest.Profile(item.platform)
+                        },
+                    )
                 },
                 hints = hints,
                 status = syncStatusText,
@@ -178,8 +229,41 @@ fun AppRoot() {
                     Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
                     Dest.LinkPsn -> PsnLinkScreen(psnViewModel, onBack = back)
                     Dest.LinkXbox -> XboxLinkScreen(xboxViewModel, onBack = back)
-                    // Inalcanzables hasta cablear el Inicio y los perfiles.
-                    Dest.Home, is Dest.Profile -> Unit
+                    Dest.Home -> HomeScreen(
+                        vm = homeViewModel,
+                        cache = cache,
+                        onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
+                        onOpenGame = { key ->
+                            lastOpened = key
+                            navigator.push(Dest.GameDetail(key))
+                        },
+                        onRelink = { p -> openLink(p, linkDest(p)) },
+                    )
+                    is Dest.Profile -> key(d.platform) {
+                        // Un ViewModel y un ámbito por plataforma: al cambiar de perfil la pantalla empieza de cero
+                        // (foco inicial nuevo) y el ámbito se cancela al salir.
+                        val profileScope = rememberCoroutineScope()
+                        val vm = remember(d.platform) { ProfileViewModel(repo, d.platform, profileScope) }
+                        // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
+                        LaunchedEffect(accounts, d.platform) {
+                            val list = accounts
+                            if (list != null && d.platform !in list) navigator.switchTo(Dest.Home)
+                        }
+                        // L1/R1 sustituyen el perfil (no apilan): B vuelve a donde se estaba antes (Inicio, normalmente).
+                        fun step(by: Int) {
+                            neighbourProfile(d.platform, linked, by)?.let { navigator.replaceTop(Dest.Profile(it)) }
+                        }
+                        ProfileScreen(
+                            vm = vm, cache = cache,
+                            onOpenGame = { key ->
+                                lastOpened = key
+                                navigator.push(Dest.GameDetail(key))
+                            },
+                            onPrevPlatform = { step(-1) },
+                            onNextPlatform = { step(1) },
+                            onBack = back,
+                        )
+                    }
                 }
             }
         }

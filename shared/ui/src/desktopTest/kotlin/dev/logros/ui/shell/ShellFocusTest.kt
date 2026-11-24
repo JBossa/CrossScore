@@ -85,4 +85,17 @@ class ShellFocusTest {
         assertEquals(2, c.backs)
         assertEquals(0, c.leaked)
     }
+
+    /** Perfil seleccionado cuyo botón ya no está en el riel (plataforma desvinculada): el respaldo va al primer elemento. */
+    @Test fun selectedItemMissingFromRailFallsBackToFirstItem() = runComposeUiTest {
+        setContent {
+            LogrosTheme {
+                AppShell(
+                    selected = RailItem.Profile(dev.logros.core.model.Platform.PSN), items = railItems(emptyList()),
+                    onRail = {}, hints = emptyList(), status = null,
+                ) { Text("Sin foco") }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Inicio").assertIsFocused() }.isSuccess }
+    }
 }

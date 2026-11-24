@@ -38,6 +38,13 @@ class Navigator(start: Dest = Dest.Games) {
         return true
     }
 
+    /** Sustituye el tope por [d] sin apilar (L1/R1 entre perfiles: B vuelve a donde se estaba antes). */
+    fun replaceTop(d: Dest) {
+        stack.removeLast()
+        stack.addLast(d)
+        _current.value = d
+    }
+
     /** Deja la pila en [top]. */
     fun switchTo(top: Dest) {
         stack.clear()
