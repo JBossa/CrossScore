@@ -37,6 +37,7 @@ import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.RailItem
+import dev.logros.ui.shell.railItems
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +137,7 @@ class GameDetailScreenTest {
             setContent {
                 LogrosTheme {
                     if (inShell) {
-                        AppShell(RailItem.GAMES, onRail = {}, hints = GAME_DETAIL_HINTS, status = null) { GameDetailScreen(vm, onBack) }
+                        AppShell(RailItem.Games, railItems(emptyList()), onRail = {}, hints = GAME_DETAIL_HINTS, status = null) { GameDetailScreen(vm, onBack) }
                     } else if (size == null) {
                         GameDetailScreen(vm, onBack)
                     } else {

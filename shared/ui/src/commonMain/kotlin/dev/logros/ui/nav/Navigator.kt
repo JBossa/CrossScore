@@ -1,10 +1,13 @@
 package dev.logros.ui.nav
 
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 sealed interface Dest {
+    data object Home : Dest
+    data class Profile(val platform: Platform) : Dest
     data object Games : Dest
     data object Accounts : Dest
     data class GameDetail(val key: GameKey) : Dest

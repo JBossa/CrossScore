@@ -34,6 +34,7 @@ import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.RailItem
+import dev.logros.ui.shell.railItems
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -83,7 +84,7 @@ class AccountsFocusTest {
     private fun ComposeUiTest.accountsAndLink(env: Env) = setContent {
         LogrosTheme {
             var linking by remember { mutableStateOf(false) }
-            AppShell(selected = RailItem.ACCOUNTS, onRail = {}, hints = emptyList(), status = null) {
+            AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
                 if (linking) {
                     RaLinkScreen(RaLinkViewModel({ _, _ -> error("sin red en pruebas") }, env.linker), onBack = { linking = false })
                 } else {
@@ -118,7 +119,7 @@ class AccountsFocusTest {
         var opened = 0
         setContent {
             LogrosTheme {
-                AppShell(selected = RailItem.ACCOUNTS, onRail = {}, hints = emptyList(), status = null) {
+                AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
                     AccountsScreen(
                         repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
                         appScope = env.scope,

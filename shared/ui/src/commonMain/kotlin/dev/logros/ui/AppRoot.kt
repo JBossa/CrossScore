@@ -124,9 +124,11 @@ fun AppRoot() {
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
 
     val back: () -> Unit = { navigator.back() }
-    val selected = when (dest) {
-        Dest.Games, is Dest.GameDetail -> RailItem.GAMES
-        else -> RailItem.ACCOUNTS
+    val selected = when (val current = dest) {
+        Dest.Games, is Dest.GameDetail -> RailItem.Games
+        Dest.Home -> RailItem.Home
+        is Dest.Profile -> RailItem.Profile(current.platform)
+        else -> RailItem.Accounts
     }
     val hints = when (dest) {
         Dest.Games -> GAME_LIST_HINTS
@@ -139,9 +141,10 @@ fun AppRoot() {
         Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() })) {
             AppShell(
                 selected = selected,
+                items = listOf(RailItem.Games, RailItem.Accounts),
                 onRail = { item ->
                     lastLink = null
-                    navigator.switchTo(if (item == RailItem.GAMES) Dest.Games else Dest.Accounts)
+                    navigator.switchTo(if (item == RailItem.Games) Dest.Games else Dest.Accounts)
                 },
                 hints = hints,
                 status = syncStatusText,
@@ -175,6 +178,8 @@ fun AppRoot() {
                     Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
                     Dest.LinkPsn -> PsnLinkScreen(psnViewModel, onBack = back)
                     Dest.LinkXbox -> XboxLinkScreen(xboxViewModel, onBack = back)
+                    // Inalcanzables hasta cablear el Inicio y los perfiles.
+                    Dest.Home, is Dest.Profile -> Unit
                 }
             }
         }

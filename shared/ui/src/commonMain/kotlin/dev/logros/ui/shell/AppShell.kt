@@ -1,6 +1,7 @@
 package dev.logros.ui.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,10 +28,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.logros.core.model.Platform
 import dev.logros.ui.components.LocalWindowHasFocus
+import dev.logros.ui.components.PlatformBadge
 import dev.logros.ui.components.focusHalo
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.hintKeys
@@ -38,7 +43,34 @@ import dev.logros.ui.input.isGamepadPlatform
 import dev.logros.ui.theme.LogrosColors
 import kotlinx.coroutines.delay
 
-enum class RailItem { GAMES, ACCOUNTS }
+sealed interface RailItem {
+    data object Home : RailItem
+    data object Games : RailItem
+    data object Accounts : RailItem
+    data class Profile(val platform: Platform) : RailItem
+}
+
+private val PROFILE_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
+
+/** Inicio, Juegos, Cuentas y luego un acceso por plataforma vinculada (orden PSN, Steam, RA, Xbox). */
+fun railItems(linked: List<Platform>): List<RailItem> =
+    listOf(RailItem.Home, RailItem.Games, RailItem.Accounts) +
+        PROFILE_ORDER.filter { it in linked }.map { RailItem.Profile(it) }
+
+/** Plataforma vecina entre las vinculadas, en el orden del riel; sin dar la vuelta. Null si [current] no está vinculada. */
+fun neighbourProfile(current: Platform, linked: List<Platform>, step: Int): Platform? {
+    val ordered = PROFILE_ORDER.filter { it in linked }
+    val i = ordered.indexOf(current)
+    if (i < 0) return null
+    return ordered.getOrNull(i + step)
+}
+
+private fun profileLabel(p: Platform): String = when (p) {
+    Platform.PSN -> "PS"
+    Platform.STEAM -> "Steam"
+    Platform.RETROACHIEVEMENTS -> "RA"
+    Platform.XBOX -> "Xbox"
+}
 
 /**
  * Espera antes del respaldo de foco: más que lo que tardan las pantallas en poner su foco inicial o en devolverlo
@@ -49,12 +81,13 @@ private const val RAIL_FALLBACK_DELAY_MS = 1_500L
 @Composable
 fun AppShell(
     selected: RailItem,
+    items: List<RailItem>,
     onRail: (RailItem) -> Unit,
     hints: List<Hint>,
     status: String?,
     content: @Composable () -> Unit,
 ) {
-    val railRequesters = remember { RailItem.entries.associateWith { FocusRequester() } }
+    val railRequesters = remember { mutableMapOf<RailItem, FocusRequester>() }
     val hasFocus = remember { mutableStateOf(false) }
     // Respaldo: si nada de la ventana tiene el foco (la pantalla nueva no lo puso, o desapareció el elemento enfocado y
     // la pantalla no lo devolvió), va al botón del riel seleccionado, que siempre está compuesto. Sin foco Compose no
@@ -63,14 +96,14 @@ fun AppShell(
         if (hasFocus.value) return@LaunchedEffect
         delay(RAIL_FALLBACK_DELAY_MS)
         while (!hasFocus.value) {
-            runCatching { railRequesters.getValue(selected).requestFocus() }
+            runCatching { railRequesters[selected]?.requestFocus() }
             delay(250)
         }
     }
     CompositionLocalProvider(LocalWindowHasFocus provides hasFocus) {
         Column(Modifier.fillMaxSize().background(LogrosColors.Background).onFocusChanged { hasFocus.value = it.hasFocus }) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                Rail(selected, onRail, railRequesters)
+                Rail(selected, items, onRail, railRequesters)
                 Box(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
             HintsBar(hints, status)
@@ -79,20 +112,49 @@ fun AppShell(
 }
 
 @Composable
-private fun Rail(selected: RailItem, onRail: (RailItem) -> Unit, requesters: Map<RailItem, FocusRequester>) {
+private fun Rail(
+    selected: RailItem,
+    items: List<RailItem>,
+    onRail: (RailItem) -> Unit,
+    requesters: MutableMap<RailItem, FocusRequester>,
+) {
+    fun requester(item: RailItem) = requesters.getOrPut(item) { FocusRequester() }
     Row(Modifier.width(64.dp).fillMaxHeight().background(LogrosColors.Rail)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            RailButton("▦", "Juegos", selected == RailItem.GAMES, requesters.getValue(RailItem.GAMES)) { onRail(RailItem.GAMES) }
-            RailButton("⚙", "Cuentas", selected == RailItem.ACCOUNTS, requesters.getValue(RailItem.ACCOUNTS)) {
-                onRail(RailItem.ACCOUNTS)
+            items.filter { it !is RailItem.Profile }.forEach { item ->
+                val (glyph, label) = when (item) {
+                    RailItem.Home -> "⌂" to "Inicio"
+                    RailItem.Games -> "▦" to "Juegos"
+                    else -> "⚙" to "Cuentas"
+                }
+                RailButton(glyph, label, selected == item, requester(item)) { onRail(item) }
+            }
+            Box(Modifier.weight(1f))
+            items.filterIsInstance<RailItem.Profile>().forEach { item ->
+                ProfileBadgeButton(item.platform, selected == item, requester(item)) { onRail(item) }
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(LogrosColors.Border))
     }
+}
+
+/** Insignia de la plataforma como botón con foco y halo; la seleccionada lleva un contorno (como el boceto). */
+@Composable
+private fun ProfileBadgeButton(platform: Platform, on: Boolean, requester: FocusRequester, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier
+            .focusRequester(requester)
+            .focusHalo(shape)
+            .then(if (on) Modifier.border(2.dp, LogrosColors.Text, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = profileLabel(platform) }
+            .padding(3.dp),
+    ) { PlatformBadge(platform) }
 }
 
 /** Ícono (glifo) con la etiqueta debajo; todo el conjunto es un solo botón con foco y halo. */
