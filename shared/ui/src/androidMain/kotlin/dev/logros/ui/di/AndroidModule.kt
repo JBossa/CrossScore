@@ -4,6 +4,7 @@ import android.content.Context
 import dev.logros.data.db.DriverFactory
 import dev.logros.data.secrets.AndroidSecretStore
 import dev.logros.data.secrets.SecretStore
+import dev.logros.ui.media.VideoCache
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.engine.android.Android
@@ -20,4 +21,5 @@ fun androidModule(context: Context) = module {
             }
         }
     }
+    single { VideoCache(get(), context.cacheDir.absolutePath) }
 }

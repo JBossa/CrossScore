@@ -1,0 +1,98 @@
+package dev.logros.ui.media
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil3.compose.AsyncImage
+import io.github.kdroidfilter.composemediaplayer.InitialPlayerState
+import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
+import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
+import io.github.vinceglb.filekit.PlatformFile
+
+private val Degradado = Brush.verticalGradient(
+    listOf(Color(0xFFB3122E), Color(0xFF4A0A16), Color(0xFF14151A)),
+)
+
+/**
+ * Fondo animado: muestra [imageUrl] (o un degradado si no hay) y, cuando [cache] ya tiene el video de
+ * [videoUrl] en disco, lo reproduce encima, silenciado, en bucle y recortado. Con [cache] o [videoUrl]
+ * nulos solo queda la imagen o el degradado.
+ */
+@Composable
+fun AnimatedBackground(
+    videoUrl: String?,
+    imageUrl: String?,
+    cache: VideoCache?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        if (imageUrl != null) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().testTag("background-image"),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(Modifier.fillMaxSize().testTag("background-gradient").background(Degradado))
+        }
+        if (videoUrl != null && cache != null) VideoLayer(videoUrl, cache)
+    }
+}
+
+@Composable
+private fun VideoLayer(videoUrl: String, cache: VideoCache) {
+    var path by remember(videoUrl) { mutableStateOf<String?>(null) }
+    LaunchedEffect(videoUrl, cache) { path = cache.localPath(videoUrl) }
+    val local = path ?: return
+
+    val state = rememberVideoPlayerState()
+    var visible by remember(local) { mutableStateOf(false) }
+
+    LaunchedEffect(local) {
+        state.volume = 0f
+        state.loop = true
+        state.openFile(PlatformFile(local), InitialPlayerState.PLAY)
+    }
+    if (state.isPlaying) visible = true
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, state) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> state.pause()
+                Lifecycle.Event.ON_RESUME -> if (state.hasMedia) state.play()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            state.pause()
+        }
+    }
+
+    // La superficie solo se muestra cuando ya hay imagen en movimiento; antes se ve la imagen/degradado.
+    if (visible) {
+        VideoPlayerSurface(
+            playerState = state,
+            modifier = Modifier.fillMaxSize().testTag("background-video"),
+            contentScale = ContentScale.Crop,
+        )
+    }
+}
