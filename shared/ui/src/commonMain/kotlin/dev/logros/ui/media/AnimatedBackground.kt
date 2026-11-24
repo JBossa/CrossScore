@@ -20,7 +20,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
+import io.github.kdroidfilter.composemediaplayer.AudioMode
 import io.github.kdroidfilter.composemediaplayer.InitialPlayerState
+import io.github.kdroidfilter.composemediaplayer.InterruptionMode
 import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
 import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 import io.github.vinceglb.filekit.PlatformFile
@@ -63,7 +65,9 @@ private fun VideoLayer(videoUrl: String, cache: VideoCache) {
     LaunchedEffect(videoUrl, cache) { path = cache.localPath(videoUrl) }
     val local = path ?: return
 
-    val state = rememberVideoPlayerState()
+    // Mezcla con otras apps: sin foco de audio ni bloqueo de suspensión (en Android, DoNotMix pide AUDIOFOCUS_GAIN al
+    // reproducir aunque el volumen sea 0, y pararía la música del usuario o congelaría el fondo al perderlo).
+    val state = rememberVideoPlayerState(audioMode = AudioMode(interruptionMode = InterruptionMode.MixWithOthers))
     var visible by remember(local) { mutableStateOf(false) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
