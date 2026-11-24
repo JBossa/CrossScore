@@ -134,6 +134,19 @@ internal data class SteamOwnedGameDto(
 )
 
 @Serializable
+internal data class SteamRecentEnvelope(val response: SteamRecentDto = SteamRecentDto())
+
+@Serializable
+internal data class SteamRecentDto(val games: List<SteamRecentGameDto>? = null)
+
+@Serializable
+internal data class SteamRecentGameDto(
+    @Serializable(with = LenientLongSerializer::class) val appid: Long? = null,
+    val name: String? = null,
+    @SerialName("playtime_2weeks") @Serializable(with = LenientLongSerializer::class) val playtime2Weeks: Long? = null,
+)
+
+@Serializable
 internal data class SteamSchemaEnvelope(val game: SteamSchemaGameDto = SteamSchemaGameDto())
 
 @Serializable
@@ -211,6 +224,12 @@ internal class SteamApi(
         decode<SteamItemsEnvelope>(
             fetchText("IPlayerService/GetProfileItemsEquipped/v1/") { parameter("steamid", steamId) },
         ).response
+
+    /** Juegos jugados en las últimas 2 semanas; sin `games` (nadie jugado) devuelve lista vacía. */
+    suspend fun recentlyPlayed(steamId: String): List<SteamRecentGameDto> =
+        decode<SteamRecentEnvelope>(
+            fetchText("IPlayerService/GetRecentlyPlayedGames/v1/") { parameter("steamid", steamId) },
+        ).response.games.orEmpty()
 
     /** Sin `games` ni `game_count` los detalles de juego son privados → Unauthorized. */
     suspend fun ownedGames(steamId: String): List<SteamOwnedGameDto> {

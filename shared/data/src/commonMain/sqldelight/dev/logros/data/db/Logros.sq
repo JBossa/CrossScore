@@ -187,6 +187,9 @@ SELECT last_success_at FROM sync_state WHERE platform = ?;
 upsertSyncState:
 INSERT OR REPLACE INTO sync_state(platform, last_success_at) VALUES (?, ?);
 
+selectSyncStates:
+SELECT platform, last_success_at FROM sync_state;
+
 selectDetailStates:
 SELECT external_id, detail_synced_at, detail_activity_at, detail_earned, detail_total
 FROM game WHERE platform = ?;
@@ -278,7 +281,12 @@ SELECT
     (SELECT MAX(u.unlocked_at) FROM achievement a
         JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
         JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND u.unlocked_at > 0) AS last_base_unlock_at
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND u.unlocked_at > 0) AS last_base_unlock_at,
+    (SELECT COUNT(*) FROM achievement a
+        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent < 10) AS rare_earned,
+    (SELECT AVG(a.global_rarity_percent) FROM achievement a
+        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent IS NOT NULL) AS mean_rarity
 FROM game g
 LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
 ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC;

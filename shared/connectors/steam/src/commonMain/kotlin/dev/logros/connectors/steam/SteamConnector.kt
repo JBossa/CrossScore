@@ -28,7 +28,8 @@ class SteamConnector(
         if (player.communityvisibilitystate != 3L) throw ConnectorError.Unauthorized(STEAM_PRIVATE_MESSAGE)
         val badges = optional { api.badges(steamId) }
         val items = optional { api.equippedItems(steamId) }
-        return player.toAccount(steamId, badges, items)
+        val recent = optional { api.recentlyPlayed(steamId) }
+        return player.toAccount(steamId, badges, items, recent)
     }
 
     /** Nombres del último fetchGames de esta instancia, para titular el detalle. */

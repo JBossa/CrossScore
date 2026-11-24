@@ -96,6 +96,7 @@ internal fun SteamPlayerDto.toAccount(
     fallbackId: String,
     badges: SteamBadgesDto?,
     items: SteamItemsDto?,
+    recent: List<SteamRecentGameDto>? = null,
 ): Account {
     val stats = linkedMapOf<String, String>()
     if (badges != null) {
@@ -103,6 +104,10 @@ internal fun SteamPlayerDto.toAccount(
         badges.playerXp?.let { stats["xp"] = it.toString() }
         badges.xpNeededToLevelUp?.let { stats["xpNeeded"] = it.toString() }
         stats["badgeCount"] = badges.badges.size.toString()
+    }
+    // Minutos jugados en las últimas 2 semanas; sin llamada o sin juegos no se guarda nada.
+    if (!recent.isNullOrEmpty()) {
+        stats["playtime2WeeksMinutes"] = recent.sumOf { (it.playtime2Weeks ?: 0L).coerceAtLeast(0L) }.toString()
     }
     val bg = items?.profileBackground
     bg?.imageLarge.asset()?.let { stats["backgroundImage"] = it }

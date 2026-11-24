@@ -38,6 +38,7 @@ class SteamProfileTest {
                 path.contains("GetPlayerSummaries") -> resource("player_summaries.json")
                 path.contains("GetBadges") -> resource("badges.json")
                 path.contains("GetProfileItemsEquipped") -> resource("profile_items.json")
+                path.contains("GetRecentlyPlayedGames") -> resource("recently_played.json")
                 else -> error("ruta inesperada $path")
             })
             respond(body, status, jsonHeaders)
@@ -131,5 +132,30 @@ class SteamProfileTest {
         assertNull(a.nativeStats["level"])
         assertEquals("Rabscuttle", a.username)
         assertTrue(a.nativeStats.containsKey("backgroundImage"))
+    }
+
+    @Test
+    fun profileSumsRecentPlaytime() = runTest {
+        val a = SteamConnector(client(), id64, key).fetchProfile()
+        assertEquals("150", a.nativeStats["playtime2WeeksMinutes"])
+    }
+
+    @Test
+    fun profileWithoutRecentGamesHasNoKey() = runTest {
+        val http = client {
+            if (it.contains("GetRecentlyPlayedGames")) HttpStatusCode.OK to """{"response":{"total_count":0}}""" else null
+        }
+        val a = SteamConnector(http, id64, key).fetchProfile()
+        assertFalse(a.nativeStats.containsKey("playtime2WeeksMinutes"))
+    }
+
+    @Test
+    fun recentPlaytimeFailureStillReturnsProfile() = runTest {
+        val http = client {
+            if (it.contains("GetRecentlyPlayedGames")) HttpStatusCode.InternalServerError to "boom" else null
+        }
+        val a = SteamConnector(http, id64, key).fetchProfile()
+        assertFalse(a.nativeStats.containsKey("playtime2WeeksMinutes"))
+        assertEquals("Rabscuttle", a.username)
     }
 }

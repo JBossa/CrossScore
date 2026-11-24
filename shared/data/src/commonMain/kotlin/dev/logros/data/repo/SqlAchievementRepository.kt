@@ -92,6 +92,11 @@ class SqlAchievementRepository(
         Unit
     }
 
+    override fun observeSyncStates(): Flow<Map<Platform, Instant>> =
+        q.selectSyncStates().asFlow().mapToList(dispatcher).map { rows ->
+            rows.associate { Platform.valueOf(it.platform) to it.last_success_at.instant() }
+        }
+
     override fun observeSyncErrors(): Flow<Map<Platform, SyncError>> =
         q.selectSyncErrors().asFlow().mapToList(dispatcher).map { rows ->
             rows.associate {
@@ -259,6 +264,8 @@ class SqlAchievementRepository(
                         RaGameAward(RaAwardKind.valueOf(r.award_kind), r.award_at.instant())
                     } else null,
                     lastActivityAt = r.last_activity_at?.instant(),
+                    rareEarned = r.rare_earned.toInt(),
+                    meanRarity = r.mean_rarity,
                 )
             }
         }

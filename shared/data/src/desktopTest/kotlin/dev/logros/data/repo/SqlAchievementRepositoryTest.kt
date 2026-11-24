@@ -489,4 +489,37 @@ class SqlAchievementRepositoryTest {
         )
         assertEquals(setOf(a.key), waiting.await()!!.unlocks.keys)
     }
+
+    @Test
+    fun gameListCountsRareEarnedAndMeanRarity() = runTest {
+        val repo = newRepo()
+        val g = key("1", Platform.STEAM)
+        val groups = listOf(AchievementGroup(g, BASE_GROUP_ID, "Base", true))
+        fun rare(id: String, pct: Double?) = ach(g, id).copy(globalRarityPercent = pct)
+        val achs = listOf(rare("a", 4.0), rare("b", 9.9), rare("c", 10.0), rare("d", null))
+        val unlocks = listOf(Unlock(achs[0].key, t1, null), Unlock(achs[2].key, t1, null))
+        repo.saveGameDetail(game(g), groups, achs, unlocks, t2, t1)
+        val e = repo.observeGameList().first().single()
+        assertEquals(1, e.rareEarned)
+        assertEquals(7.97, e.meanRarity!!, 0.01)
+    }
+
+    @Test
+    fun gameListWithoutRarityHasNullMean() = runTest {
+        val repo = newRepo()
+        repo.seedDetail(key("1"), total = 2, earned = 1)
+        val e = repo.observeGameList().first().single()
+        assertEquals(0, e.rareEarned)
+        assertNull(e.meanRarity)
+    }
+
+    @Test
+    fun observeSyncStatesReemitsAfterSet() = runTest {
+        val repo = newRepo()
+        assertEquals(emptyMap(), repo.observeSyncStates().first())
+        repo.setSyncState(Platform.STEAM, t1)
+        assertEquals(mapOf(Platform.STEAM to t1), repo.observeSyncStates().first())
+        repo.setSyncState(Platform.PSN, t2)
+        assertEquals(mapOf(Platform.STEAM to t1, Platform.PSN to t2), repo.observeSyncStates().first())
+    }
 }

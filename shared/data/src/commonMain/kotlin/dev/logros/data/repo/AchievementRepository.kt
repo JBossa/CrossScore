@@ -42,6 +42,10 @@ data class GameListEntry(
     val lastBaseUnlockAt: Instant?,
     val raAward: RaGameAward?,
     val lastActivityAt: Instant?,
+    /** Ganados con rareza global menor al 10 %, de todos los grupos. */
+    val rareEarned: Int = 0,
+    /** Promedio de la rareza global de los logros que la tienen; null si ninguno. */
+    val meanRarity: Double? = null,
 )
 
 data class GameDetailData(
@@ -129,6 +133,9 @@ interface AchievementRepository {
 
     suspend fun syncState(p: Platform): Instant?
     suspend fun setSyncState(p: Platform, lastSuccessAt: Instant)
+
+    /** Última sincronización correcta por plataforma; se vuelve a emitir al cambiar. */
+    fun observeSyncStates(): Flow<Map<Platform, Instant>>
 
     /** Como [saveGameSummary] para muchas filas, en una sola transaccion. */
     suspend fun saveGameSummaries(items: List<GameSummaryRow>)
