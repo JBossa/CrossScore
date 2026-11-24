@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -52,7 +53,7 @@ class HomeViewModelsTest {
     fun homeReactsToNewGameAndError() = runTest {
         val repo = newRepo()
         repo.upsertAccount(account(Platform.PSN))
-        val vm = HomeViewModel(repo, backgroundScope, FakeClock(t0))
+        val vm = HomeViewModel(repo, backgroundScope, FakeClock(t0), tick = 1.hours)
         val first = vm.state.await { it != null }!!
         assertTrue(first.recent.isEmpty())
         assertTrue(first.alerts.isEmpty())
@@ -81,14 +82,21 @@ class HomeViewModelsTest {
     fun profileNullWhenUnlinked() = runTest {
         val repo = newRepo()
         repo.upsertAccount(account(Platform.PSN))
-        val vm = ProfileViewModel(repo, Platform.STEAM, backgroundScope, TimeZone.UTC)
-        assertNull(vm.state.value)
-        repo.saveGameSummary(game(Platform.PSN, "1", "Otro"), null, t0, Progress(1, 4))
-        // Dejar que el flujo procese cambios: sigue sin cuenta de Steam.
-        repo.upsertAccount(account(Platform.XBOX))
-        assertNull(vm.state.value)
-        val linked = ProfileViewModel(repo, Platform.PSN, backgroundScope, TimeZone.UTC)
-        assertEquals("user-PSN", linked.state.await { it != null }!!.username)
+        repo.saveGameSummary(game(Platform.PSN, "1", "Mio"), null, t0, Progress(1, 4))
+        val steam = ProfileViewModel(repo, Platform.STEAM, backgroundScope, TimeZone.UTC)
+        val psn = ProfileViewModel(repo, Platform.PSN, backgroundScope, TimeZone.UTC)
+        assertEquals("user-PSN", psn.state.await { it != null }!!.username)
+        // Señal positiva: el VM de PSN ya procesó las escrituras, así que el de Steam también pudo hacerlo.
+        assertNull(steam.state.value)
+
+        // Desvincular la plataforma con el perfil abierto: el estado vuelve a null.
+        repo.clearPlatform(Platform.PSN)
+        assertNull(psn.state.await { it == null })
+
+        // Vincular de nuevo: el flujo sigue vivo.
+        repo.upsertAccount(account(Platform.PSN, "otra"))
+        assertEquals("otra", psn.state.await { it != null }!!.username)
+        assertNull(steam.state.value)
     }
 
     @Test
