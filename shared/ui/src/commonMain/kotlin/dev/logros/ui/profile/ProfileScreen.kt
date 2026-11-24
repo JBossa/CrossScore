@@ -175,7 +175,7 @@ fun ProfileScreen(
         ) {
             LeftColumn(
                 current, accent, cardColor,
-                if (ids.isEmpty()) Modifier.focusRequester(rootRequester).focusable() else Modifier,
+                if (ids.isEmpty()) rootRequester else null,
             )
             Column(
                 Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
@@ -204,14 +204,14 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, focus: Modifier) {
+private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, topRequester: FocusRequester?) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.width(280.dp).fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().testTag("profile-left").then(focus).leftStop(shape).background(cardColor, shape).padding(14.dp),
+            Modifier.fillMaxWidth().testTag("profile-left").leftStop(shape, topRequester).background(cardColor, shape).padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -272,7 +272,8 @@ private fun LeftColumn(p: ProfileUi, accent: Color, cardColor: Color, focus: Mod
 
 /** Parada de foco informativa de la columna izquierda: se llega con el mando y se desplaza a la vista. */
 @Composable
-private fun Modifier.leftStop(shape: Shape): Modifier = this.focusHalo(shape).focusable()
+private fun Modifier.leftStop(shape: Shape, requester: FocusRequester? = null): Modifier =
+    (if (requester != null) focusRequester(requester) else this).focusHalo(shape).focusable()
 
 @Composable
 private fun LevelCircle(level: Int, accent: Color) {

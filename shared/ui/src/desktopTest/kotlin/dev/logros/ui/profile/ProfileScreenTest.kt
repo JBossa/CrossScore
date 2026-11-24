@@ -8,6 +8,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -37,6 +39,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -206,6 +209,40 @@ class ProfileScreenTest {
             }
             onNodeWithTag("profile-left-stats").assertIsFocused()
             onNodeWithTag("profile-left-stats").assertIsDisplayed()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun noGamesFallbackIsASingleStop() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val repo = newRepo()
+            runBlocking { repo.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "100"))) }
+            val vm = ProfileViewModel(repo, Platform.XBOX, scope, TimeZone.UTC)
+            lateinit var focus: androidx.compose.ui.focus.FocusManager
+            setContent {
+                LogrosTheme {
+                    focus = LocalFocusManager.current
+                    ProfileScreen(vm, null, {}, {}, {}, {})
+                }
+            }
+            waitFocused("profile-left")
+            // Sin una segunda parada oculta en la misma tarjeta, el siguiente foco es la tarjeta de estadisticas.
+            focus.moveFocus(FocusDirection.Down)
+            waitForIdle()
+            onNodeWithTag("profile-left-stats").assertIsFocused()
+            // Y el halo se dibuja en la tarjeta de respaldo enfocada al inicio.
+            focus.moveFocus(FocusDirection.Up)
+            waitForIdle()
+            onNodeWithTag("profile-left").assertIsFocused()
+            val img = onNodeWithTag("profile-left").captureToImage().toPixelMap()
+            var white = 0
+            for (x in 0 until img.width) for (y in 0 until img.height) {
+                val c = img[x, y]
+                if (c.red > 0.97f && c.green > 0.97f && c.blue > 0.97f) white++
+            }
+            assertTrue(white > 500, "sin halo de foco: $white pixeles blancos")
         } finally {
             scope.cancel()
         }
