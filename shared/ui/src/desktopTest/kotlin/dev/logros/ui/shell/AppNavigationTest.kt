@@ -161,6 +161,33 @@ class AppNavigationTest {
         waitDest(nav, Dest.LinkPsn)
     }
 
+    /** Tras vincular desde el Inicio la app salta a Cuentas (como onLinked); al volver al Inicio no queda el formulario. */
+    @Test fun relinkFromHomeThenLinkedLeavesHomeOnRoot() = withApp(withAlert = true) { _, nav ->
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Volver a vincular").performScrollTo().performClick()
+        waitDest(nav, Dest.LinkPsn)
+        runOnIdle { nav.switchTo(Dest.Accounts) }
+        waitDest(nav, Dest.Accounts)
+        openSection(Section.HOME)
+        waitUntil(timeoutMillis = 10_000) { nav.section.value == Section.HOME }
+        assertEquals(Dest.Home, nav.current.value)
+    }
+
+    /** Un juego de una plataforma desvinculada se quita de las pilas: al volver a esa sección se ve su raíz. */
+    @Test fun unlinkPrunesGameOfOtherSection() = withApp { repo, nav ->
+        waitAnyFocus()
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        runOnIdle { nav.push(Dest.GameDetail(alfa)) }
+        waitDest(nav, Dest.GameDetail(alfa))
+        openSection(Section.HOME)
+        waitDest(nav, Dest.Home)
+        runBlocking { repo.clearPlatform(Platform.PSN) }
+        waitUntil(timeoutMillis = 10_000) { nav.stackOf(Section.GAMES) == listOf<Dest>(Dest.Games) }
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+    }
+
     @Test fun backAtProfilesSectionRootDoesNothing() = withApp { _, nav ->
         // Perfil abierto desde el dock: es la raíz de la sección Perfiles y B no hace nada (no sale de la sección).
         openSection(Section.PROFILES)

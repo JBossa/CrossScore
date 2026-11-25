@@ -190,6 +190,14 @@ fun AppContent(
         navigator.push(d)
     }
 
+    // Al desvincular una plataforma, sus juegos y su perfil salen de todas las pilas (no se vuelve a una pantalla vacía).
+    LaunchedEffect(accounts) {
+        val list = accounts ?: return@LaunchedEffect
+        navigator.prune { d ->
+            (d is Dest.GameDetail && d.key.platform !in list) || (d is Dest.Profile && d.platform !in list)
+        }
+    }
+
     // Perfiles solo con alguna cuenta vinculada; su raíz es el perfil de la identidad principal.
     val enabled = buildSet {
         add(Section.HOME)

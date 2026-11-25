@@ -72,11 +72,20 @@ class Navigator(start: Dest = Dest.Home) {
         publish()
     }
 
-    /** Deja la pila de la sección de [top] en [top] y pasa a ella; las demás no se tocan. */
+    /**
+     * Deja la pila de la sección de [top] en [top] y pasa a ella. De la pila que se deja se descartan los pasos de
+     * vinculación (como en [selectSection]); las demás no se tocan.
+     */
     fun switchTo(top: Dest) {
-        currentSection = sectionOf(top)
+        val target = sectionOf(top)
+        if (target != currentSection) dropLinkFlow()
+        currentSection = target
         stacks[currentSection] = ArrayDeque<Dest>().apply { addLast(top) }
         publish()
+    }
+
+    private fun dropLinkFlow() {
+        while (stack.size > 1 && stack.last().isLink) stack.removeLast()
     }
 
     /**
@@ -87,11 +96,29 @@ class Navigator(start: Dest = Dest.Home) {
         if (s == currentSection) return false
         val existing = stacks[s]
         val newStack = existing ?: root()?.let { ArrayDeque<Dest>().apply { addLast(it) } } ?: return false
-        while (stack.size > 1 && stack.last().isLink) stack.removeLast()
+        dropLinkFlow()
         stacks[s] = newStack
         currentSection = s
         publish()
         return true
+    }
+
+    /**
+     * Quita de todas las pilas las pantallas para las que [stale] es true (p. ej., de una plataforma desvinculada).
+     * La raíz de la sección actual se conserva siempre (si caduca, la propia pantalla se encarga de salir); una sección
+     * que no es la actual y cuya raíz caduca se olvida, y se recrea con su raíz al volver a ella.
+     */
+    fun prune(stale: (Dest) -> Boolean) {
+        for (s in stacks.keys.toList()) {
+            val st = stacks.getValue(s)
+            if (s != currentSection && stale(st.first())) {
+                stacks.remove(s)
+                continue
+            }
+            val kept = st.filterIndexed { i, d -> i == 0 || !stale(d) }
+            if (kept.size != st.size) stacks[s] = ArrayDeque(kept)
+        }
+        if (_current.value != stack.last()) publish()
     }
 
     /** Olvida la pila de [s]. */

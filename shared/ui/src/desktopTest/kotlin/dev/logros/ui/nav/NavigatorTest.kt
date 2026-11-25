@@ -63,6 +63,46 @@ class NavigatorTest {
         assertEquals(Dest.Home, n.current.value)
     }
 
+    /** Vincular desde el Inicio y saltar a Cuentas al terminar: el Inicio no se queda en el formulario. */
+    @Test fun switchToDiscardsLinkFlowOfLeftSection() {
+        val n = Navigator(Dest.Home)
+        n.push(Dest.LinkPsn)
+        n.switchTo(Dest.Accounts)
+        assertEquals(listOf<Dest>(Dest.Home), n.stackOf(Section.HOME))
+        assertEquals(Dest.Accounts, n.current.value)
+    }
+
+    @Test fun pruneRemovesStaleDestsAndKeepsRoots() {
+        val psnKey = GameKey(Platform.PSN, "1")
+        val n = Navigator(Dest.Home)
+        n.push(Dest.Profile(Platform.PSN))
+        n.push(Dest.GameDetail(key))
+        n.selectSection(Section.PROFILES) { Dest.Profile(Platform.PSN) }
+        n.selectSection(Section.GAMES) { Dest.Games }
+        n.push(Dest.GameDetail(psnKey))
+        val stale: (Dest) -> Boolean = { d ->
+            (d is Dest.GameDetail && d.key.platform == Platform.PSN) || (d is Dest.Profile && d.platform == Platform.PSN)
+        }
+        n.prune(stale)
+        // La sección actual vuelve a su raíz al quitarse su pantalla.
+        assertEquals(Dest.Games, n.current.value)
+        assertEquals(listOf<Dest>(Dest.Games), n.stackOf(Section.GAMES))
+        assertEquals(listOf(Dest.Home, Dest.GameDetail(key)), n.stackOf(Section.HOME))
+        // Una sección que no es la actual y cuya raíz caduca se olvida: se recrea con su raíz al volver.
+        assertEquals(emptyList(), n.stackOf(Section.PROFILES))
+        n.selectSection(Section.PROFILES) { Dest.Profile(Platform.STEAM) }
+        assertEquals(Dest.Profile(Platform.STEAM), n.current.value)
+    }
+
+    @Test fun pruneKeepsRootOfCurrentSection() {
+        val n = Navigator(Dest.Home)
+        n.selectSection(Section.PROFILES) { Dest.Profile(Platform.PSN) }
+        n.push(Dest.GameDetail(GameKey(Platform.PSN, "1")))
+        n.prune { d -> (d is Dest.GameDetail && d.key.platform == Platform.PSN) || d == Dest.Profile(Platform.PSN) }
+        assertEquals(listOf<Dest>(Dest.Profile(Platform.PSN)), n.stackOf(Section.PROFILES))
+        assertEquals(Section.PROFILES, n.section.value)
+    }
+
     @Test fun nullRootKeepsSection() {
         val n = Navigator(Dest.Home)
         assertFalse(n.selectSection(Section.PROFILES) { null })
