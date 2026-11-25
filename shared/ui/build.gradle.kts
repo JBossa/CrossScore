@@ -20,6 +20,7 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.components.resources)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)
             implementation(libs.composemediaplayer)
@@ -52,4 +53,8 @@ kotlin {
 
 android {
     namespace = "dev.logros.ui"
+}
+
+compose.resources {
+    packageOfResClass = "dev.logros.ui.resources"
 }

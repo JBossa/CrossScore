@@ -1,0 +1,47 @@
+package dev.logros.ui.theme
+
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class ThemeTest {
+    @Test
+    fun paletteFollowsDarkFlag() = runComposeUiTest {
+        var light: LogrosPalette? = null
+        var dark: LogrosPalette? = null
+        setContent {
+            LogrosTheme(dark = false) { light = Logros.palette }
+            LogrosTheme(dark = true) { dark = Logros.palette }
+        }
+        assertEquals(LightPalette, light)
+        assertEquals(DarkPalette, dark)
+    }
+
+    @Test
+    fun textIsReadableOnBothPalettes() {
+        for (p in listOf(LightPalette, DarkPalette)) {
+            val glassOnBg = p.glass.compositeOver(p.background)
+            for (bg in listOf(p.background, glassOnBg)) {
+                assertTrue(contrastRatio(p.text, bg) >= 7f, "text on $bg dark=${p.isDark}")
+                assertTrue(contrastRatio(p.textMuted, bg) >= 4.5f, "muted on $bg dark=${p.isDark}")
+            }
+            assertTrue(contrastRatio(p.onAccent, p.accentEnd) >= 3f, "onAccent dark=${p.isDark}")
+        }
+    }
+
+    @Test
+    fun typeUsesBundledFonts() = runComposeUiTest {
+        var type: LogrosType? = null
+        setContent { type = rememberLogrosType() }
+        val t = type!!
+        assertNotNull(t.display.fontFamily)
+        assertNotNull(t.body.fontFamily)
+        assertNotEquals(t.display.fontFamily, t.body.fontFamily)
+    }
+}

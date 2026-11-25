@@ -1,10 +1,15 @@
 package dev.logros.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
+/** Heredado: se elimina cuando la última pantalla use `Logros.palette`. */
 object LogrosColors {
     val Background = Color(0xFF14151A)
     val Rail = Color(0xFF0F1014)
@@ -31,16 +36,36 @@ object LogrosColors {
 }
 
 @Composable
-fun LogrosTheme(content: @Composable () -> Unit) {
-    val scheme = darkColorScheme(
-        primary = LogrosColors.Accent,
-        background = LogrosColors.Background,
-        surface = LogrosColors.Card,
-        surfaceVariant = LogrosColors.Track,
-        onBackground = LogrosColors.Text,
-        onSurface = LogrosColors.Text,
-        onSurfaceVariant = LogrosColors.TextMuted,
-        outline = LogrosColors.Border,
+fun LogrosTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val p = if (dark) DarkPalette else LightPalette
+    val type = rememberLogrosType()
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = p.accentEnd, onPrimary = p.onAccent,
+            background = p.background, onBackground = p.text,
+            surface = p.background, onSurface = p.text,
+            surfaceVariant = p.track, onSurfaceVariant = p.textMuted,
+            outline = p.glassBorder, error = p.danger,
+        )
+    } else {
+        lightColorScheme(
+            primary = p.accentEnd, onPrimary = p.onAccent,
+            background = p.background, onBackground = p.text,
+            surface = p.background, onSurface = p.text,
+            surfaceVariant = p.track, onSurfaceVariant = p.textMuted,
+            outline = p.glassBorder, error = p.danger,
+        )
+    }
+    val typography = Typography(
+        titleLarge = type.display,
+        titleMedium = type.title,
+        titleSmall = type.title,
+        bodyLarge = type.body,
+        bodyMedium = type.body,
+        labelLarge = type.label,
+        labelMedium = type.label,
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(LocalPalette provides p, LocalType provides type) {
+        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    }
 }
