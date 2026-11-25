@@ -27,6 +27,8 @@ import dev.logros.ui.theme.LogrosColors
 import dev.logros.ui.theme.LogrosTheme
 import dev.logros.ui.theme.PanelShape
 import kotlinx.coroutines.delay
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 private val PROFILE_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
 
@@ -49,7 +51,8 @@ private const val FOCUS_FALLBACK_RETRY_MS = 250L
  * Armazón de la app: fondo de puntos, barra superior (título, estado · hora, avatar), el contenido y la barra inferior
  * (pistas a los lados y el dock de secciones en el centro).
  *
- * [title] es el de la sección o pantalla; una pantalla lo sustituye con [ShellTitle]. Con [legacyContent] el contenido
+ * [title] es el de la sección o pantalla; una pantalla lo sustituye con [ShellTitle]. [now] es la hora de la barra
+ * superior: la app pasa la de su único reloj (`rememberNow`); por defecto, la del momento (pruebas). Con [legacyContent] el contenido
  * va en un panel oscuro heredado, para las pantallas aún sin rediseñar (temporal, hasta los planes 4b–4f).
  */
 @Composable
@@ -62,6 +65,7 @@ fun AppShell(
     avatarUrl: String?,
     hints: List<Hint>,
     legacyContent: Boolean = true,
+    now: Instant = Clock.System.now(),
     content: @Composable () -> Unit,
 ) {
     val dockRequesters = remember { Section.entries.associateWith { FocusRequester() } }
@@ -87,7 +91,7 @@ fun AppShell(
         Box(Modifier.fillMaxSize().onFocusChanged { hasFocus.value = it.hasFocus }) {
             LogrosBackground()
             Column(Modifier.fillMaxSize()) {
-                TopBar(title = titleState.current ?: title, status = status, avatarUrl = avatarUrl)
+                TopBar(title = titleState.current ?: title, status = status, avatarUrl = avatarUrl, now = now)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                     if (legacyContent) {
                         // Las pantallas viejas son oscuras: tema oscuro dentro del panel aunque el sistema esté en claro.

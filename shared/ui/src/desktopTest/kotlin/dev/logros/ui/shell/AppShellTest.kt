@@ -8,7 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -25,6 +30,8 @@ import dev.logros.ui.nav.Section
 import dev.logros.ui.theme.LogrosTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 @OptIn(ExperimentalTestApi::class)
@@ -107,6 +114,42 @@ class AppShellTest {
             }
         }
         onNodeWithText("Sincronizado hace 5 min").assertIsDisplayed()
+    }
+
+    /** Un estado largo se corta con «…» y no aprieta el título ni el avatar (640×360 dp). */
+    @Test fun longStatusIsEllipsizedAndKeepsTitleAndAvatar() = runComposeUiTest {
+        val status = "No se pudo sincronizar PSN: la sesión caducó, vuelve a vincular la cuenta desde Cuentas."
+        setContent {
+            LogrosTheme {
+                Box(Modifier.size(640.dp, 360.dp).clipToBounds()) {
+                    AppShell(
+                        section = Section.HOME, enabled = all, onSection = {},
+                        title = "Inicio", status = status, avatarUrl = null, hints = emptyList(),
+                    ) { Text("contenido") }
+                }
+            }
+        }
+        onNodeWithTag(SHELL_TITLE_TAG).assertIsDisplayed()
+        assertShownWhole(SHELL_TITLE_TAG, "Inicio")
+        onNodeWithTag(SHELL_STATUS_TAG).assertIsDisplayed()
+        // Cortado dentro de su caja (con «…»): se ve solo el principio y no se sale.
+        textLayout(SHELL_STATUS_TAG).let {
+            assertTrue(it.getLineEnd(0, visibleEnd = true) < status.length, "estado sin cortar")
+            assertFalse(it.didOverflowWidth, "estado fuera de su caja")
+        }
+        onNodeWithTag(SHELL_AVATAR_TAG).assertIsDisplayed().assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
+    }
+
+    /** El texto de [tag] es [expected] y se ve entero (en Skia `isLineEllipsized` no informa del «…»). */
+    private fun ComposeUiTest.assertShownWhole(tag: String, expected: String) {
+        onNodeWithTag(tag).assertTextEquals(expected).assertIsDisplayed()
+        assertEquals(expected.length, textLayout(tag).getLineEnd(0, visibleEnd = true), "«$expected» cortado")
+    }
+
+    private fun ComposeUiTest.textLayout(tag: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
     }
 
     @Test fun shortWindowKeepsBarsAndContent() = runComposeUiTest {

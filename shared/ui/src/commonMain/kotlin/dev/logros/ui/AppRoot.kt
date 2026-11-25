@@ -30,6 +30,7 @@ import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
 import dev.logros.ui.shell.neighbourProfile
 import dev.logros.ui.shell.rememberNow
+import dev.logros.ui.shell.rememberShownNotice
 import dev.logros.ui.shell.shellStatus
 import dev.logros.ui.shell.stepSection
 import coil3.ImageLoader
@@ -161,7 +162,8 @@ fun AppContent(
     val now by rememberNow()
     val homeViewModel = remember { HomeViewModel(repo, appScope) }
     val syncController = remember { SyncController(engine, repo, appScope) }
-    val syncStatusText by syncController.status.collectAsState()
+    val syncNotice by syncController.status.collectAsState()
+    val syncing by engine.isSyncing.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
@@ -374,10 +376,11 @@ fun AppContent(
                 enabled = enabled,
                 onSection = ::select,
                 title = titleOf(dest),
-                status = shellStatus(syncStatusText, lastSync, now),
+                status = shellStatus(rememberShownNotice(syncNotice, syncing), lastSync, now),
                 avatarUrl = mainIdentity(accountList.orEmpty())?.avatarUrl,
                 hints = hints,
                 legacyContent = true,
+                now = now,
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

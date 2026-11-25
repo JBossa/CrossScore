@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/** Aviso de la sincronización para la barra superior; un error ([isError]) no caduca. */
+data class SyncNotice(val text: String, val isError: Boolean = false)
+
 /** Sincronización global (Y / F5) en AppScope; [status] = texto para la barra inferior. */
 class SyncController(
     private val engine: SyncEngine,
@@ -17,10 +20,10 @@ class SyncController(
     private val scope: CoroutineScope,
 ) {
     private val running = MutableStateFlow(false)
-    private val _status = MutableStateFlow<String?>(null)
+    private val _status = MutableStateFlow<SyncNotice?>(null)
 
-    /** [syncProgressText] mientras sincroniza; luego [syncStatus] o el primer mensaje de error. */
-    val status: StateFlow<String?> = _status
+    /** [syncProgressText] mientras sincroniza; luego [syncStatus] o, como error, el primer mensaje de error. */
+    val status: StateFlow<SyncNotice?> = _status
 
     /**
      * No hace nada si ya está sincronizando, también si la sincronización la lanzó otro (el botón de Cuentas, la
@@ -29,17 +32,18 @@ class SyncController(
     fun syncNow() {
         if (engine.isSyncing.value) return
         if (!running.compareAndSet(false, true)) return
-        _status.value = syncProgressText(engine.progress.value)
+        _status.value = SyncNotice(syncProgressText(engine.progress.value))
         scope.launch {
             try {
-                val progressJob: Job = launch { engine.progress.collect { _status.value = syncProgressText(it) } }
+                val progressJob: Job = launch { engine.progress.collect { _status.value = SyncNotice(syncProgressText(it)) } }
                 val results = try {
                     engine.syncAll()
                 } finally {
                     progressJob.cancelAndJoin()
                 }
-                _status.value = syncStatus(results, repo.observeGames(null).first().size)
-                    ?: syncMessages(results).firstOrNull()
+                val ok = syncStatus(results, repo.observeGames(null).first().size)
+                _status.value = ok?.let(::SyncNotice)
+                    ?: syncMessages(results).firstOrNull()?.let { SyncNotice(it, isError = true) }
             } finally {
                 running.value = false
             }

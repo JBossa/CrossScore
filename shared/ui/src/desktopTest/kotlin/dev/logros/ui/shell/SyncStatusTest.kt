@@ -12,6 +12,8 @@ import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.sync.SyncController
+import dev.logros.ui.sync.SyncNotice
+import dev.logros.core.connector.ConnectorError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,12 +33,14 @@ class SyncStatusTest {
         override val platform = Platform.PSN
         var gate: CompletableDeferred<Unit>? = null
         var gamesCalls = 0
+        var failWith: Exception? = null
         private val game = Game(GameKey(Platform.PSN, "1"), "Juego 1", null, null, null, null, null)
 
         override suspend fun fetchProfile() = Account(platform, "u", "user", null, emptyMap())
         override suspend fun fetchGames(): List<GameSummary> {
             gamesCalls++
             gate?.await()
+            failWith?.let { throw it }
             return listOf(GameSummary(game, 0, 0, Instant.fromEpochMilliseconds(5_000_000), null))
         }
         override suspend fun fetchGameDetail(game: GameKey) = GameDetail(this.game, emptyList(), emptyList(), emptyList())
@@ -55,7 +59,7 @@ class SyncStatusTest {
     }
 
     private suspend fun SyncController.awaitStatus(expected: String?) =
-        withTimeout(10_000) { while (status.value != expected) delay(20) }
+        withTimeout(10_000) { while (status.value?.text != expected) delay(20) }
 
     @Test
     fun syncNowLeavesConfirmationStatus() = runBlocking {
@@ -63,7 +67,18 @@ class SyncStatusTest {
         val c = setup(FakeConnector(), scope)
         c.syncNow()
         c.awaitStatus("Sincronizado: 1 juego")
-        assertEquals("Sincronizado: 1 juego", c.status.value)
+        assertEquals(SyncNotice("Sincronizado: 1 juego"), c.status.value)
+        scope.cancel()
+    }
+
+    /** La confirmación caduca en la barra superior; un error no (se marca como tal). */
+    @Test
+    fun failedSyncLeavesErrorNotice() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val c = setup(FakeConnector().apply { failWith = ConnectorError.Unauthorized("Sesión caducada") }, scope)
+        c.syncNow()
+        c.awaitStatus("Sesión caducada")
+        assertEquals(SyncNotice("Sesión caducada", isError = true), c.status.value)
         scope.cancel()
     }
 
@@ -77,7 +92,7 @@ class SyncStatusTest {
         withTimeout(10_000) { while (connector.gamesCalls == 0) delay(20) }
         delay(200)
         assertEquals(1, connector.gamesCalls)
-        assertEquals("Sincronizando…", c.status.first { it != null })
+        assertEquals("Sincronizando…", c.status.first { it != null }?.text)
         connector.gate!!.complete(Unit)
         c.awaitStatus("Sincronizado: 1 juego")
         assertEquals(1, connector.gamesCalls)
