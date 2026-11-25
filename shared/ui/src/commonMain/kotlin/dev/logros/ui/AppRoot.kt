@@ -29,6 +29,7 @@ import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
 import dev.logros.ui.shell.neighbourProfile
+import dev.logros.ui.shell.leavingSection
 import dev.logros.ui.shell.rememberNow
 import dev.logros.ui.shell.rememberShownNotice
 import dev.logros.ui.shell.shellStatus
@@ -349,7 +350,8 @@ fun AppContent(
     }
 
     // Contenido de la sección [s]: el tope de su pila mientras es la actual. La que sale sigue mostrando su última
-    // pantalla mientras se desliza (aunque al salir se haya descartado una vinculación de su pila) y no pone título.
+    // pantalla mientras se desliza (aunque al salir se haya descartado una vinculación de su pila), no pone título y no
+    // atiende teclas salvo las de cambiar de sección.
     // Pila y sección se leen en vivo del navegador; [dest] y [section] son claves solo para recomponer con cada cambio.
     @Composable
     fun SectionScreen(s: Section) {
@@ -359,7 +361,9 @@ fun AppContent(
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
         val titles = LocalShellTitle.current
-        CompositionLocalProvider(LocalShellTitle provides titles.takeIf { active }) { DestScreen(s, d) }
+        CompositionLocalProvider(LocalShellTitle provides titles.takeIf { active }) {
+            Box(Modifier.fillMaxSize().leavingSection(!active)) { DestScreen(s, d) }
+        }
     }
 
     LogrosTheme {

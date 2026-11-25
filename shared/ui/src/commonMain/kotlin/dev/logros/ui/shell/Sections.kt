@@ -1,5 +1,13 @@
 package dev.logros.ui.shell
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import dev.logros.ui.input.PadAction
+import dev.logros.ui.input.padActionOf
 import dev.logros.ui.nav.Section
 
 /** Rótulo del dock (y título de la sección). */
@@ -27,3 +35,14 @@ fun stepSection(current: Section, enabled: Set<Section>, step: Int): Section? {
 
 /** Etiqueta de prueba del botón del dock de [s]. */
 fun dockTag(s: Section): String = "dock-${s.name}"
+
+/**
+ * Para la sección que sale durante el deslizamiento ([leaving]): se traga toda tecla salvo las de cambiar de sección,
+ * que siguen hasta la raíz. Así la pantalla que sale, si aún tiene el foco, no actúa sobre la pila de la nueva (B,
+ * L1/R1 o A la cambiarían). El KeyUp de RePág/AvPág pasa siempre: la raíz lo usa para saber que se soltó.
+ */
+fun Modifier.leavingSection(leaving: Boolean): Modifier = onPreviewKeyEvent { e ->
+    if (!leaving) return@onPreviewKeyEvent false
+    val action = padActionOf(e.key, ctrl = e.isCtrlPressed || e.type == KeyEventType.KeyUp)
+    action != PadAction.PREV_SECTION && action != PadAction.NEXT_SECTION
+}
