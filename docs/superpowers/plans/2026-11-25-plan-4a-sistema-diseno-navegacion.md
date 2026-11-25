@@ -322,3 +322,17 @@ Tipos: `display` Cal Sans 28 sp; `title` Cal Sans 18 sp; `number` Cal Sans 22 sp
   - Ctrl+RePág/AvPág cambia de sección y vuelve a donde estabas;
   - las pantallas viejas se leen dentro de su panel.
 - [ ] **Step 3:** Entregar al dueño el APK de `androidApp/build/outputs/apk/debug/` para la comprobación de la Tarea 5 (paso 4) en la Thor, y anotar el resultado en este plan.
+
+---
+
+## Resultado de la ejecución (2026-11-25)
+
+- Tareas 1–8 hechas y revisadas; revisión de la rama completa y una tanda de correcciones. `:shared:ui:desktopTest` 250 pruebas en verde; `:androidApp:assembleDebug` compila.
+- Escritorio comprobado en modo oscuro. **Pendiente:** modo claro y la comprobación en la Thor (Tarea 5, paso 4; B en la raíz de Inicio y de Perfiles no cierra la app).
+- Desviaciones: Cal Sans solo existe ya como fuente variable en google/fonts (se usa su instancia por defecto); `onAccent` pasó a tinta oscura `#101116` (el blanco no llegaba a 4,5:1 sobre el degradado), así que los botones primarios de Material de las pantallas viejas muestran texto oscuro; en Windows, mantener Ctrl+AvPág puede avanzar más de una sección (en Android no).
+
+### Para los planes siguientes
+
+- **4b (Detalle):** recordar pestaña, orden y logro enfocado al volver a un juego abierto en otra sección; atenuar lo no enfocado de un grupo (spec 7.1, no hecho en 4a); el área de contenido en la Thor baja a ~416 dp, la gráfica vieja del detalle tendrá scroll hasta que pase a la hoja de «Detalles».
+- **Antes de 4c (Juegos):** `FramedIcon` usa el degradado de acento en la barra de progreso y en el relleno sin imagen, pero el degradado está reservado al foco; decidir un relleno sólido o del color de la plataforma.
+- **Pequeños, cuando toque:** `LogrosBackground` sin `drawWithCache`; la nota de sincronización que sigue visible si empieza otra sincronización dentro de sus 10 s; al revincular otra cuenta de la misma plataforma no se poda un detalle abierto; la sección que sale sigue pudiendo recibir el foco un instante (sus teclas ya se ignoran).
