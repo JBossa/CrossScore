@@ -151,7 +151,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
 
     // Restauración general: si nada tiene foco (la fila enfocada desapareció, o llegó el detalle y la raíz dejó de ser
     // el destino), se devuelve a la fila vecina (mismo índice acotado), a la primera, o al chip. Nunca se roba el foco
-    // mientras algo de la ventana siga enfocado (tampoco el riel).
+    // mientras algo de la ventana siga enfocado (tampoco el dock).
     LaunchedEffect(ui?.rows?.map { it.key }, ui?.hasDetail, ui?.tabs?.size, ui?.selectedTab, ui?.hideEarned, pendingTab) {
         if (pendingTab != null) return@LaunchedEffect
         val s = ui ?: return@LaunchedEffect

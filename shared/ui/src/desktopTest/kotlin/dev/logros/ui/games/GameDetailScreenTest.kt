@@ -123,7 +123,7 @@ class GameDetailScreenTest {
         }
     }
 
-    /** [size]: tamaño del área de contenido (Thor a densidad 2: 896×509 dp sin riel ni barra). */
+    /** [size]: tamaño del área de contenido (Thor a densidad 2: 896×509 dp sin el armazón). */
     private fun withScreen(
         repo: SqlAchievementRepository,
         onBack: () -> Unit = {},
