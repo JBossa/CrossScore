@@ -41,7 +41,8 @@ val LightPalette = LogrosPalette(
     shadow = Color(0xFF1A1D2B).copy(alpha = 0.10f),
     text = Color(0xFF2B2E38),
     textMuted = Color(0xFF5C6172),
-    onAccent = Color(0xFFFFFFFF),
+    // Tinta casi negra: el blanco solo da 1,6:1 sobre el menta del degradado (y 3,9:1 sobre el azul).
+    onAccent = Color(0xFF101116),
     accentStart = Color(0xFF3EE6B0),
     accentEnd = Color(0xFF3A7BFF),
     focusHalo = Color(0xFF3A7BFF).copy(alpha = 0.30f),
@@ -80,14 +81,13 @@ fun LogrosPalette.frameOf(p: Platform): Color = when (p) {
     Platform.XBOX -> xbox
 }
 
-/** Tinta casi negra: LightPalette.text solo da 3,9:1 sobre el verde de Xbox. */
-private val FrameInk = Color(0xFF101116)
-
-/** Tinta legible sobre el marco de la plataforma: la de mayor contraste entre blanco y tinta oscura. */
+/**
+ * Tinta legible sobre el marco de la plataforma: la de mayor contraste entre el blanco y la tinta oscura de [onAccent]
+ * (LightPalette.text solo da 3,9:1 sobre el verde de Xbox).
+ */
 fun LogrosPalette.onFrameOf(p: Platform): Color {
     val frame = frameOf(p)
-    val ink = FrameInk
-    return if (contrastRatio(ink, frame) > contrastRatio(onAccent, frame)) ink else onAccent
+    return if (contrastRatio(onAccent, frame) > contrastRatio(Color.White, frame)) onAccent else Color.White
 }
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

@@ -1,6 +1,7 @@
 package dev.logros.ui.theme
 
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
@@ -32,6 +33,22 @@ class ThemeTest {
                 assertTrue(contrastRatio(p.textMuted, bg) >= 4.5f, "muted on $bg dark=${p.isDark}")
             }
             assertTrue(contrastRatio(p.onAccent, p.accentEnd) >= 3f, "onAccent dark=${p.isDark}")
+        }
+    }
+
+    /** La tinta sobre el degradado de acento (dock seleccionado, pastilla ACCENT, inicial de FramedIcon) se lee en todo él. */
+    @Test
+    fun onAccentIsReadableAcrossTheAccentGradient() {
+        for (p in listOf(LightPalette, DarkPalette)) {
+            val stops = mapOf(
+                "start" to p.accentStart,
+                "mid" to lerp(p.accentStart, p.accentEnd, 0.5f),
+                "end" to p.accentEnd,
+            )
+            for ((name, bg) in stops) {
+                val r = contrastRatio(p.onAccent, bg)
+                assertTrue(r >= 4.5f, "onAccent on $name dark=${p.isDark} ratio=$r")
+            }
         }
     }
 
