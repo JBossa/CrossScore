@@ -1,12 +1,21 @@
 package dev.logros.android
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import dev.logros.ui.AppRoot
+import dev.logros.ui.input.Trigger
+import dev.logros.ui.input.TriggerEdge
+import dev.logros.ui.input.TriggerKeys
 
 class MainActivity : ComponentActivity() {
+    private val triggerKeys = TriggerKeys()
+    private val triggerDownTime = mutableMapOf<Trigger, Long>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { AppRoot() }
@@ -14,6 +23,10 @@ class MainActivity : ComponentActivity() {
 
     /** El botón A del mando actúa como confirmar (DPAD_CENTER) en toda la app; acción y repetición se conservan. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> triggerKeys.onKey(event.deviceId, Trigger.L2)
+            KeyEvent.KEYCODE_BUTTON_R2 -> triggerKeys.onKey(event.deviceId, Trigger.R2)
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             return super.dispatchKeyEvent(
                 KeyEvent(
@@ -23,5 +36,29 @@ class MainActivity : ComponentActivity() {
             )
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Los gatillos analógicos (sin tecla real) se convierten en L2/R2; el movimiento no se consume. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK &&
+            event.actionMasked == MotionEvent.ACTION_MOVE
+        ) {
+            val l2 = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val r2 = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+            emitTrigger(event.deviceId, Trigger.L2, KeyEvent.KEYCODE_BUTTON_L2, l2)
+            emitTrigger(event.deviceId, Trigger.R2, KeyEvent.KEYCODE_BUTTON_R2, r2)
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun emitTrigger(device: Int, trigger: Trigger, keyCode: Int, value: Float) {
+        val edge = triggerKeys.onAxis(device, trigger, value) ?: return
+        val now = SystemClock.uptimeMillis()
+        val action = if (edge == TriggerEdge.DOWN) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+        if (edge == TriggerEdge.DOWN) triggerDownTime[trigger] = now
+        val downTime = triggerDownTime[trigger] ?: now
+        super.dispatchKeyEvent(
+            KeyEvent(downTime, now, action, keyCode, 0, 0, device, 0, 0, InputDevice.SOURCE_GAMEPAD),
+        )
     }
 }
