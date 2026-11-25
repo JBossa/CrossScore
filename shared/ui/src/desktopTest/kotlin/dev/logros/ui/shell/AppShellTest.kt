@@ -10,7 +10,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.material3.Button
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.platform.testTag
+import dev.logros.ui.games.GAME_DETAIL_HINTS
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -141,16 +154,75 @@ class AppShellTest {
     }
 
     /** El texto de [tag] es [expected] y se ve entero (en Skia `isLineEllipsized` no informa del «…»). */
-    private fun ComposeUiTest.assertShownWhole(tag: String, expected: String) {
-        onNodeWithTag(tag).assertTextEquals(expected).assertIsDisplayed()
-        assertEquals(expected.length, textLayout(tag).getLineEnd(0, visibleEnd = true), "«$expected» cortado")
+    private fun ComposeUiTest.assertShownWhole(tag: String, expected: String) =
+        assertShownWhole(onNodeWithTag(tag), expected)
+
+    private fun assertShownWhole(node: SemanticsNodeInteraction, expected: String) {
+        node.assertTextEquals(expected).assertIsDisplayed()
+        assertEquals(expected.length, textLayout(node).getLineEnd(0, visibleEnd = true), "«$expected» cortado")
     }
 
-    private fun ComposeUiTest.textLayout(tag: String): TextLayoutResult {
+    private fun ComposeUiTest.textLayout(tag: String): TextLayoutResult = textLayout(onNodeWithTag(tag))
+
+    private fun textLayout(node: SemanticsNodeInteraction): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
-        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         return results.single()
     }
+
+    /** Las pistas del detalle de un juego se leen enteras al tamaño del Thor (960×540 dp). */
+    @Test fun gameDetailHintsAreWholeAtThorSize() = runComposeUiTest {
+        setContent {
+            LogrosTheme {
+                Box(Modifier.size(960.dp, 540.dp).clipToBounds()) {
+                    AppShell(
+                        section = Section.GAMES, enabled = all, onSection = {},
+                        title = "Hollow Knight", status = "Sincronizado hace 5 min", avatarUrl = null,
+                        hints = GAME_DETAIL_HINTS,
+                    ) { Text("contenido") }
+                }
+            }
+        }
+        GAME_DETAIL_HINTS.forEach { assertShownWhole(onNodeWithText(it.text), it.text) }
+        Section.entries.forEach { onNodeWithTag(dockTag(it)).assertIsDisplayed() }
+    }
+
+    /**
+     * Si el Thor se queda L2/R2, al dock se llega con el D-pad: abajo desde el contenido, a los lados por el dock. En
+     * escritorio las flechas no mueven el foco: se mueve como lo hace el D-pad en Android, con `moveFocus`.
+     */
+    @Test fun dpadReachesDockAndMovesAlongIt() = runComposeUiTest {
+        var clicked: Section? = null
+        lateinit var focus: FocusManager
+        setContent {
+            focus = LocalFocusManager.current
+            LogrosTheme {
+                AppShell(
+                    section = Section.ACCOUNTS, enabled = all, onSection = { clicked = it },
+                    title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                ) {
+                    Button(onClick = {}, modifier = Modifier.testTag("contenido")) { Text("Vincular") }
+                }
+            }
+        }
+        onNodeWithTag("contenido").requestFocus()
+        waitFocused("contenido")
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        // Entra por el botón de la sección actual, no por el primero ni por el más cercano.
+        waitFocused(dockTag(Section.ACCOUNTS))
+        runOnIdle { focus.moveFocus(FocusDirection.Left) }
+        waitFocused(dockTag(Section.PROFILES))
+        runOnIdle { focus.moveFocus(FocusDirection.Left) }
+        waitFocused(dockTag(Section.GAMES))
+        runOnIdle { focus.moveFocus(FocusDirection.Right) }
+        waitFocused(dockTag(Section.PROFILES))
+        assertNull(clicked)
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitUntil(timeoutMillis = 10_000) { clicked == Section.PROFILES }
+    }
+
+    private fun ComposeUiTest.waitFocused(tag: String) =
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 
     @Test fun shortWindowKeepsBarsAndContent() = runComposeUiTest {
         setContent {
