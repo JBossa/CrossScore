@@ -27,6 +27,7 @@ import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
+import dev.logros.ui.games.gameRowTag
 import dev.logros.ui.home.homeProfileTag
 import dev.logros.ui.home.homeRecentTag
 import dev.logros.ui.profile.profileActivityTag
@@ -248,6 +249,30 @@ class AppNavigationTest {
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.Home)
+    }
+
+    @Test fun gamesSectionRemembersFocusedRow() = withApp { _, nav ->
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Games)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(beta)).fetchSemanticsNodes().isNotEmpty() }
+        waitAnyFocus()
+        // Enfocada sin abrirla.
+        onNodeWithTag(gameRowTag(beta)).requestFocus()
+        waitFocused(gameRowTag(beta))
+        prevSection()
+        waitDest(nav, Dest.Home)
+        // Un juego abierto desde el Inicio no mueve la lista de Juegos.
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeRecentTag(alfa)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(homeRecentTag(alfa)).performScrollTo().performClick()
+        waitDest(nav, Dest.GameDetail(alfa))
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Home)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Games)
+        waitFocused(gameRowTag(beta))
     }
 
     @Test fun titleFollowsScreenAndSection() = withApp { _, nav ->

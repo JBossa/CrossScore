@@ -95,6 +95,10 @@ private val LINK_HINTS = listOf(Hint(HintAction.BACK, "Atrás"))
 
 private const val SECTION_SLIDE_MS = 220
 
+private class GamesFocus {
+    var key: GameKey? = null
+}
+
 /** Lo que muestra cada sección del deslizamiento; no es estado: solo cambia mientras la sección es la actual. */
 private class ShownDest {
     var dest: Dest? = null
@@ -159,7 +163,10 @@ fun AppContent(
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncStatusText by syncController.status.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
-    var lastOpened by remember { mutableStateOf<GameKey?>(null) }
+    // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
+    // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
+    // solo al componerse.
+    val gamesFocus = remember { GamesFocus() }
     // Inicio y perfiles salen de composición al abrir un juego, al abrir un perfil desde el Inicio o al cambiar de
     // sección. Su último foco y los ViewModels de los perfiles (uno por plataforma) viven aquí: al volver el estado ya
     // está cargado y el foco vuelve a donde estaba. El foco de un perfil es por sección: el abierto desde el Inicio y la
@@ -260,9 +267,10 @@ fun AppContent(
         when (d) {
             Dest.Games -> GameListScreen(
                 vm = gameListViewModel,
-                focusKey = lastOpened,
+                focusKey = gamesFocus.key,
+                onFocused = { key -> gamesFocus.key = key },
                 onOpen = { key ->
-                    lastOpened = key
+                    gamesFocus.key = key
                     navigator.push(Dest.GameDetail(key))
                 },
             )
@@ -290,10 +298,7 @@ fun AppContent(
                 vm = homeViewModel,
                 cache = cache,
                 onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
-                onOpenGame = { key ->
-                    lastOpened = key
-                    navigator.push(Dest.GameDetail(key))
-                },
+                onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
                 onRelink = { p -> openLink(p, linkDest(p)) },
                 onGoToAccounts = {
                     lastLink = null
@@ -320,10 +325,7 @@ fun AppContent(
                 }
                 ProfileScreen(
                     vm = vm, cache = cache,
-                    onOpenGame = { key ->
-                        lastOpened = key
-                        navigator.push(Dest.GameDetail(key))
-                    },
+                    onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
                     onPrevPlatform = { step(-1) },
                     onNextPlatform = { step(1) },
                     // B: vuelve a lo de debajo (abierto desde el Inicio, al Inicio); en la raíz de Perfiles no hace

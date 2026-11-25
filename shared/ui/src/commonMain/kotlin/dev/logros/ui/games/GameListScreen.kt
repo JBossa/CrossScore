@@ -88,8 +88,14 @@ private fun sortChipText(s: GameSort): String = "Orden: " + when (s) {
 private val PLATFORM_OPTIONS: List<Platform?> =
     listOf(null, Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
 
+/** Lista de juegos. El foco inicial va a la fila de [focusKey] (o a la primera); [onFocused] avisa de cada fila enfocada. */
 @Composable
-fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) -> Unit) {
+fun GameListScreen(
+    vm: GameListViewModel,
+    focusKey: GameKey?,
+    onOpen: (GameKey) -> Unit,
+    onFocused: (GameKey) -> Unit = {},
+) {
     val rows by vm.rows.collectAsState()
     val query by vm.query.collectAsState()
     val firstChip = remember { FocusRequester() }
@@ -166,7 +172,7 @@ fun GameListScreen(vm: GameListViewModel, focusKey: GameKey?, onOpen: (GameKey) 
             LazyColumn(Modifier.fillMaxSize().testTag("gameList"), state = listState) {
                 items(rows, key = { "${it.key.platform.name}:${it.key.externalId}" }) { row ->
                     val requester = rowRequesters.getOrPut(row.key) { FocusRequester() }
-                    GameRow(row, requester, onClick = { onOpen(row.key) })
+                    GameRow(row, requester, onClick = { onOpen(row.key) }, onFocused = { onFocused(row.key) })
                     if (initial.pending == row.key) {
                         // La fila ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
                         LaunchedEffect(row.key) {
@@ -207,7 +213,7 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier:
 }
 
 @Composable
-private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Unit) {
+private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Unit, onFocused: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -215,6 +221,7 @@ private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Un
             .padding(bottom = 7.dp)
             .testTag(gameRowTag(row.key))
             .focusRequester(requester)
+            .onFocusChanged { if (it.isFocused) onFocused() }
             .focusHalo(shape)
             .background(LogrosColors.Card, shape)
             .clickable(onClick = onClick)
