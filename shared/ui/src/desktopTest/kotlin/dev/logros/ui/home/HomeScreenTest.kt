@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.ComposeUiTest
@@ -183,14 +184,14 @@ class HomeScreenTest {
         }
     }
 
-    private fun ComposeUiTest.whitePixels(tag: String): Int {
-        val img = onNodeWithTag(tag).captureToImage().toPixelMap()
-        var white = 0
-        for (x in 0 until img.width) for (y in 0 until img.height) {
-            val c = img[x, y]
-            if (c.red > 0.97f && c.green > 0.97f && c.blue > 0.97f) white++
+    private fun ComposeUiTest.snapshot(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap()
+
+    private fun changedPixels(a: PixelMap, b: PixelMap): Int {
+        var changed = 0
+        for (x in 0 until minOf(a.width, b.width)) for (y in 0 until minOf(a.height, b.height)) {
+            if (a[x, y] != b[x, y]) changed++
         }
-        return white
+        return changed
     }
 
     @Test fun noAccountsFocusesGoToAccountsWithVisibleHalo() = runComposeUiTest {
@@ -207,11 +208,12 @@ class HomeScreenTest {
             }
             waitFocused(HOME_GO_ACCOUNTS_TAG)
             onNodeWithText(GO_ACCOUNTS_TEXT).assertExists()
-            val focused = whitePixels(HOME_GO_ACCOUNTS_TAG)
+            val focused = snapshot(HOME_GO_ACCOUNTS_TAG)
             runOnIdle { focus.clearFocus() }
             waitForIdle()
-            val unfocused = whitePixels(HOME_GO_ACCOUNTS_TAG)
-            assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused pixeles blancos")
+            val unfocused = snapshot(HOME_GO_ACCOUNTS_TAG)
+            val changed = changedPixels(focused, unfocused)
+            assertTrue(changed > 300, "sin halo de foco: solo $changed pixeles cambian al enfocar")
             onNodeWithTag(HOME_GO_ACCOUNTS_TAG).performClick()
             assertEquals(1, went)
         } finally {

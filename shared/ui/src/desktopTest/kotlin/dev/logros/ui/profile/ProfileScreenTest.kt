@@ -237,12 +237,12 @@ class ProfileScreenTest {
             waitForIdle()
             onNodeWithTag("profile-left").assertIsFocused()
             val img = onNodeWithTag("profile-left").captureToImage().toPixelMap()
-            var white = 0
+            var accent = 0
             for (x in 0 until img.width) for (y in 0 until img.height) {
                 val c = img[x, y]
-                if (c.red > 0.97f && c.green > 0.97f && c.blue > 0.97f) white++
+                if (c.red < 0.45f && c.blue > 0.6f) accent++
             }
-            assertTrue(white > 500, "sin halo de foco: $white pixeles blancos")
+            assertTrue(accent > 500, "sin halo de foco: $accent pixeles del degradado de foco")
         } finally {
             scope.cancel()
         }
