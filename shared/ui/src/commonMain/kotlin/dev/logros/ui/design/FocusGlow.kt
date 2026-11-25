@@ -32,9 +32,15 @@ fun Modifier.focusGlow(shape: Shape, grow: Boolean = true): Modifier {
     val start = palette.accentStart
     val end = palette.accentEnd
     val halo = palette.focusHalo
-    val scale by animateFloatAsState(if (grow && focused) FocusScale else 1f, tween(120))
+    // Sin crecer (halo de las pantallas viejas, filas de listas) no hace falta ni capa ni animación.
+    val grown = if (grow) {
+        val scale by animateFloatAsState(if (focused) FocusScale else 1f, tween(120))
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    } else {
+        Modifier
+    }
     return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .then(grown)
         .onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
