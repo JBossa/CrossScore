@@ -196,7 +196,7 @@ fun AppContent(
     }
 
     LogrosTheme {
-        Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() })) {
+        Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() }, onSection = {})) {
             AppShell(
                 selected = selected,
                 items = railItems(linked),

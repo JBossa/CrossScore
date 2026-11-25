@@ -37,7 +37,7 @@ class ShellFocusTest {
         LogrosTheme {
             // Lo que la raíz no consuma llega aquí: en Android iría a la traducción de teclas del sistema (B → atrás).
             Box(Modifier.fillMaxSize().onKeyEvent { if (it.type == KeyEventType.KeyDown) c.leaked++; false }) {
-                Box(Modifier.fillMaxSize().onRootPadAction(onSync = { c.syncs++ }, onBack = { c.backs++; false })) {
+                Box(Modifier.fillMaxSize().onRootPadAction(onSync = { c.syncs++ }, onBack = { c.backs++; false }, onSection = {})) {
                     AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
                         Column {
                             Text("Pantalla sin foco inicial")

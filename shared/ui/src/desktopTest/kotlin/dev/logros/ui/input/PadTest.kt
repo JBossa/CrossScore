@@ -19,6 +19,19 @@ class PadTest {
         assertEquals(PadAction.SYNC, padActionOf(Key.F5))
     }
 
+    @Test fun sectionAndDetailsKeys() {
+        assertEquals(PadAction.PREV_SECTION, padActionOf(Key.ButtonL2))
+        assertEquals(PadAction.NEXT_SECTION, padActionOf(Key.ButtonR2))
+        assertEquals(PadAction.PREV_SECTION, padActionOf(Key.PageUp, ctrl = true))
+        assertEquals(PadAction.NEXT_SECTION, padActionOf(Key.PageDown, ctrl = true))
+        assertEquals(PadAction.PREV_TAB, padActionOf(Key.PageUp))
+        assertEquals(PadAction.DETAILS, padActionOf(Key.ButtonSelect))
+        assertEquals(PadAction.DETAILS, padActionOf(Key.ButtonStart))
+        assertEquals(PadAction.DETAILS, padActionOf(Key.F3))
+        assertEquals(listOf("Select"), hintKeys(HintAction.DETAILS, true))
+        assertEquals(listOf("F3"), hintKeys(HintAction.DETAILS, false))
+    }
+
     @Test fun lettersNeverMap() {
         assertNull(padActionOf(Key.S))
         assertNull(padActionOf(Key.Y))

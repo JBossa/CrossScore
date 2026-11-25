@@ -194,7 +194,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
                         onBack()
                         true
                     }
-                    PadAction.SYNC -> false
+                    PadAction.SYNC, PadAction.PREV_SECTION, PadAction.NEXT_SECTION, PadAction.DETAILS -> false
                 }
             }
             .testTag("game-detail-root")
