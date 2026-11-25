@@ -2,7 +2,9 @@ package dev.logros.ui.input
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TriggerKeysTest {
     @Test fun crossingPressThresholdFiresDownOnce() {
@@ -34,5 +36,20 @@ class TriggerKeysTest {
         assertEquals(TriggerEdge.DOWN, t.onAxis(1, Trigger.R2, 0.9f))
         assertEquals(TriggerEdge.UP, t.onAxis(1, Trigger.L2, 0.1f))
         assertNull(t.onAxis(1, Trigger.R2, 0.5f))
+    }
+
+    @Test fun realKeyAfterAxisPressIsReportedAsDuplicate() {
+        val t = TriggerKeys()
+        assertEquals(TriggerEdge.DOWN, t.onAxis(1, Trigger.L2, 0.9f))
+        assertTrue(t.onKey(1, Trigger.L2))
+        assertNull(t.onAxis(1, Trigger.L2, 0.9f))
+        assertFalse(t.onKey(1, Trigger.L2))
+    }
+
+    @Test fun resetClearsPressedState() {
+        val t = TriggerKeys()
+        assertEquals(TriggerEdge.DOWN, t.onAxis(1, Trigger.L2, 0.9f))
+        t.reset()
+        assertEquals(TriggerEdge.DOWN, t.onAxis(1, Trigger.L2, 0.9f))
     }
 }

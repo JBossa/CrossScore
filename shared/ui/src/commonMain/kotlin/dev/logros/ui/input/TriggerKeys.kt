@@ -13,10 +13,16 @@ class TriggerKeys(private val pressAt: Float = 0.6f, private val releaseAt: Floa
     private val pressed = mutableSetOf<Pair<Int, Trigger>>()
     private val realKey = mutableSetOf<Pair<Int, Trigger>>()
 
-    fun onKey(device: Int, trigger: Trigger) {
+    /** Marca el gatillo como capaz de tecla real. Devuelve true si había una pulsación sintetizada por eje activa (duplicado). */
+    fun onKey(device: Int, trigger: Trigger): Boolean {
         val k = device to trigger
         realKey += k
-        pressed -= k
+        return pressed.remove(k)
+    }
+
+    /** Olvida las pulsaciones por eje (p. ej. al perder el foco); las marcas de tecla real se conservan. */
+    fun reset() {
+        pressed.clear()
     }
 
     fun onAxis(device: Int, trigger: Trigger, value: Float): TriggerEdge? {

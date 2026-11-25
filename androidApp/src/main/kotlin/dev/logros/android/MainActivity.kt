@@ -23,9 +23,15 @@ class MainActivity : ComponentActivity() {
 
     /** El botón A del mando actúa como confirmar (DPAD_CENTER) en toda la app; acción y repetición se conservan. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        when (event.keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> triggerKeys.onKey(event.deviceId, Trigger.L2)
-            KeyEvent.KEYCODE_BUTTON_R2 -> triggerKeys.onKey(event.deviceId, Trigger.R2)
+        val trigger = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> Trigger.L2
+            KeyEvent.KEYCODE_BUTTON_R2 -> Trigger.R2
+            else -> null
+        }
+        if (trigger != null) {
+            val duplicate = triggerKeys.onKey(event.deviceId, trigger)
+            // La tecla real que llega tras un DOWN ya sintetizado por el eje se consume; el UP siempre pasa.
+            if (duplicate && event.action == KeyEvent.ACTION_DOWN) return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             return super.dispatchKeyEvent(
@@ -36,6 +42,11 @@ class MainActivity : ComponentActivity() {
             )
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) triggerKeys.reset()
     }
 
     /** Los gatillos analógicos (sin tecla real) se convierten en L2/R2; el movimiento no se consume. */
