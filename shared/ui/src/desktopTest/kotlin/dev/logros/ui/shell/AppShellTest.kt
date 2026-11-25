@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -96,7 +97,7 @@ class AppShellTest {
     @Test fun longTitleKeepsStatusVisible() = runComposeUiTest {
         setContent {
             LogrosTheme {
-                Box(Modifier.size(800.dp, 480.dp)) {
+                Box(Modifier.size(800.dp, 480.dp).clipToBounds()) {
                     AppShell(
                         section = Section.GAMES, enabled = all, onSection = {},
                         title = "Título larguísimo ".repeat(12).take(200), status = "Sincronizado hace 5 min",
@@ -111,7 +112,7 @@ class AppShellTest {
     @Test fun shortWindowKeepsBarsAndContent() = runComposeUiTest {
         setContent {
             LogrosTheme {
-                Box(Modifier.size(800.dp, 480.dp)) {
+                Box(Modifier.size(800.dp, 480.dp).clipToBounds()) {
                     AppShell(
                         section = Section.HOME, enabled = all, onSection = {},
                         title = "Inicio", status = "Sincronizado hace 5 min", avatarUrl = null,

@@ -185,4 +185,11 @@ class HomeLogicTest {
         assertEquals("2 plataformas · sincronizado hace 1 min", two.statusText)
         assertEquals("2 plataformas · sin sincronizar", build(accounts = listOf(account(Platform.PSN), account(Platform.STEAM))).statusText)
     }
+
+    @Test
+    fun mainIdentityPrefersPsn() {
+        assertEquals(Platform.PSN, mainIdentity(listOf(account(Platform.STEAM), account(Platform.PSN)))?.platform)
+        assertEquals(Platform.XBOX, mainIdentity(listOf(account(Platform.XBOX)))?.platform)
+        assertNull(mainIdentity(emptyList()))
+    }
 }

@@ -1,8 +1,14 @@
 package dev.logros.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
@@ -17,11 +23,15 @@ import kotlinx.coroutines.flow.map
 import dev.logros.ui.home.HOME_HINTS
 import dev.logros.ui.home.HomeScreen
 import dev.logros.ui.home.HomeViewModel
+import dev.logros.ui.home.mainIdentity
 import dev.logros.ui.media.VideoCache
 import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
 import dev.logros.ui.shell.neighbourProfile
+import dev.logros.ui.shell.rememberNow
+import dev.logros.ui.shell.shellStatus
+import dev.logros.ui.shell.stepSection
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
@@ -64,8 +74,11 @@ import dev.logros.ui.link.onLinkedHandler
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
+import dev.logros.ui.nav.sectionOf
 import dev.logros.ui.shell.AppShell
+import dev.logros.ui.shell.LocalShellTitle
 import dev.logros.ui.sync.SyncController
+import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
 import org.koin.mp.KoinPlatform
@@ -79,6 +92,26 @@ private fun linkDest(p: Platform): Dest = when (p) {
 }
 
 private val LINK_HINTS = listOf(Hint(HintAction.BACK, "Atrás"))
+
+private const val SECTION_SLIDE_MS = 220
+
+/** Lo que muestra cada sección del deslizamiento; no es estado: solo cambia mientras la sección es la actual. */
+private class ShownDest {
+    var dest: Dest? = null
+}
+
+/** Título de la barra superior para [d]; el detalle de un juego lo sustituye por el del juego con `ShellTitle`. */
+private fun titleOf(d: Dest): String = when (d) {
+    Dest.Home -> "Inicio"
+    Dest.Games -> "Juegos"
+    is Dest.GameDetail -> "Juego"
+    is Dest.Profile -> "Perfil · ${platformLabel(d.platform)}"
+    Dest.Accounts -> "Cuentas"
+    Dest.LinkRa -> "Vincular ${platformLabel(Platform.RETROACHIEVEMENTS)}"
+    Dest.LinkSteam -> "Vincular ${platformLabel(Platform.STEAM)}"
+    Dest.LinkPsn -> "Vincular ${platformLabel(Platform.PSN)}"
+    Dest.LinkXbox -> "Vincular ${platformLabel(Platform.XBOX)}"
+}
 
 /** Requiere que Koin ya esté iniciado por la app anfitriona. */
 @Composable
@@ -115,25 +148,32 @@ fun AppContent(
     navigator: Navigator,
 ) {
     val dest by navigator.current.collectAsState()
+    val section by navigator.section.collectAsState()
     // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
-    val accounts by remember(repo) { repo.observeAccounts().map { list -> list.map { it.platform } } }.collectAsState(null)
+    val accountList by remember(repo) { repo.observeAccounts() }.collectAsState(null)
+    val accounts = accountList?.map { it.platform }
     val linked = accounts.orEmpty()
+    val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
+    val now by rememberNow()
     val homeViewModel = remember { HomeViewModel(repo, appScope) }
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncStatusText by syncController.status.collectAsState()
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
     var lastOpened by remember { mutableStateOf<GameKey?>(null) }
-    // Inicio y perfiles salen de composición al abrir un juego (o un perfil desde el Inicio). Su último foco y los
-    // ViewModels de los perfiles (uno por plataforma) viven aquí: al volver con B el estado ya está cargado y el foco
-    // vuelve a donde estaba.
+    // Inicio y perfiles salen de composición al abrir un juego, al abrir un perfil desde el Inicio o al cambiar de
+    // sección. Su último foco y los ViewModels de los perfiles (uno por plataforma) viven aquí: al volver el estado ya
+    // está cargado y el foco vuelve a donde estaba. El foco de un perfil es por sección: el abierto desde el Inicio y la
+    // raíz de Perfiles recuerdan cada uno el suyo.
     val homeFocus = remember { FocusMemory() }
-    val profileFocus = remember { mutableMapOf<Platform, FocusMemory>() }
+    val profileFocus = remember { mutableMapOf<Pair<Section, Platform>, FocusMemory>() }
     val profileViewModels = remember { mutableMapOf<Platform, ProfileViewModel>() }
-    fun profileFocusOf(p: Platform) = profileFocus.getOrPut(p) { FocusMemory() }
-    // Ir a una pantalla con switchTo (o volver a la raíz) no restaura: cada pantalla usa su foco inicial de siempre.
+    fun profileFocusOf(s: Section, p: Platform) = profileFocus.getOrPut(s to p) { FocusMemory() }
+    // switchTo deja la sección de [d] en [d] y olvida el foco recordado de esa sección: la pantalla usa su foco inicial
+    // de siempre. Cambiar de sección (dock, L2/R2) no olvida nada.
     fun switchTo(d: Dest) {
-        homeFocus.clear()
-        profileFocus.values.forEach { it.clear() }
+        val target = sectionOf(d)
+        if (target == Section.HOME) homeFocus.clear()
+        profileFocus.filterKeys { it.first == target }.values.forEach { it.clear() }
         navigator.switchTo(d)
     }
     // Al volver a Cuentas, el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
@@ -141,6 +181,29 @@ fun AppContent(
     fun openLink(p: Platform, d: Dest) {
         lastLink = p
         navigator.push(d)
+    }
+
+    // Perfiles solo con alguna cuenta vinculada; su raíz es el perfil de la identidad principal.
+    val enabled = buildSet {
+        add(Section.HOME)
+        add(Section.GAMES)
+        if (linked.isNotEmpty()) add(Section.PROFILES)
+        add(Section.ACCOUNTS)
+    }
+    fun rootOf(s: Section): Dest? = when (s) {
+        Section.HOME -> Dest.Home
+        Section.GAMES -> Dest.Games
+        Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
+        Section.ACCOUNTS -> Dest.Accounts
+    }
+    // Vuelve a la pila de la sección (o la crea con su raíz). Elegir la sección actual no hace nada.
+    fun select(s: Section) {
+        if (s !in enabled) return
+        if (s == Section.PROFILES) {
+            val root = navigator.stackOf(Section.PROFILES).firstOrNull()
+            if (root is Dest.Profile && root.platform !in linked) navigator.resetSection(Section.PROFILES)
+        }
+        navigator.selectSection(s) { rootOf(s) }
     }
 
     val linker = remember {
@@ -176,6 +239,7 @@ fun AppContent(
         )
     }
 
+    // En la raíz de una sección no hay adónde volver: el gesto atrás del sistema conserva su comportamiento.
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
 
     val back: () -> Unit = { navigator.back() }
@@ -184,98 +248,139 @@ fun AppContent(
         is Dest.GameDetail -> GAME_DETAIL_HINTS
         Dest.Accounts -> ACCOUNTS_HINTS
         Dest.Home -> HOME_HINTS
-        is Dest.Profile -> PROFILE_HINTS
+        // En la raíz de Perfiles B no hace nada: sin la pista de volver al Inicio.
+        is Dest.Profile -> if (navigator.canGoBack) PROFILE_HINTS else PROFILE_HINTS.filter { it.action != HintAction.BACK }
         else -> LINK_HINTS
     }
 
-    LogrosTheme {
-        Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() }, onSection = {})) {
-            // Cableado mínimo del armazón nuevo; secciones, títulos, estado y avatar se conectan en la tarea siguiente.
-            AppShell(
-                section = Section.HOME,
-                enabled = Section.entries.toSet(),
-                onSection = {},
-                title = "",
-                status = syncStatusText,
-                avatarUrl = null,
-                hints = hints,
-            ) {
-                when (val d = dest) {
-                    Dest.Games -> GameListScreen(
-                        vm = gameListViewModel,
-                        focusKey = lastOpened,
-                        onOpen = { key ->
-                            lastOpened = key
-                            navigator.push(Dest.GameDetail(key))
-                        },
-                    )
-                    is Dest.GameDetail -> {
-                        // El ámbito se cancela al salir del detalle y con él el ViewModel.
-                        val detailScope = rememberCoroutineScope()
-                        val vm = remember(d.key) {
-                            GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform)
-                        }
-                        GameDetailScreen(vm, onBack = back)
-                    }
-                    Dest.Accounts -> AccountsScreen(
-                        repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
-                        onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
-                        onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
-                        onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
-                        onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
-                        focusPlatform = lastLink,
-                    )
-                    Dest.LinkRa -> RaLinkScreen(raViewModel, onBack = back)
-                    Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
-                    Dest.LinkPsn -> PsnLinkScreen(psnViewModel, onBack = back)
-                    Dest.LinkXbox -> XboxLinkScreen(xboxViewModel, onBack = back)
-                    Dest.Home -> HomeScreen(
-                        vm = homeViewModel,
-                        cache = cache,
-                        onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
-                        onOpenGame = { key ->
-                            lastOpened = key
-                            navigator.push(Dest.GameDetail(key))
-                        },
-                        onRelink = { p -> openLink(p, linkDest(p)) },
-                        onGoToAccounts = {
-                            lastLink = null
-                            switchTo(Dest.Accounts)
-                        },
-                        focus = homeFocus,
-                    )
-                    is Dest.Profile -> key(d.platform) {
-                        // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
-                        // cargado (no se queda vacío y sin foco mientras carga).
-                        val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope) }
-                        // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
-                        LaunchedEffect(accounts, d.platform) {
-                            val list = accounts
-                            if (list != null && d.platform !in list) switchTo(Dest.Home)
-                        }
-                        // L1/R1 sustituyen el perfil (no apilan): B vuelve a donde se estaba antes (Inicio, normalmente).
-                        // El perfil nuevo empieza de cero (foco inicial).
-                        fun step(by: Int) {
-                            neighbourProfile(d.platform, linked, by)?.let {
-                                profileFocusOf(it).clear()
-                                navigator.replaceTop(Dest.Profile(it))
-                            }
-                        }
-                        ProfileScreen(
-                            vm = vm, cache = cache,
-                            onOpenGame = { key ->
-                                lastOpened = key
-                                navigator.push(Dest.GameDetail(key))
-                            },
-                            onPrevPlatform = { step(-1) },
-                            onNextPlatform = { step(1) },
-                            // B ("Inicio"): vuelve a lo de debajo; en la raíz de la pila (abierto como raíz de sección), al
-                            // Inicio. ProfileScreen lo registra también para el gesto atrás de Android.
-                            onBack = { if (!navigator.back()) switchTo(Dest.Home) },
-                            focus = profileFocusOf(d.platform),
-                        )
+    // Pantalla [d] de la sección [s] (no siempre la actual: durante el deslizamiento se ven dos).
+    @Composable
+    fun DestScreen(s: Section, d: Dest) {
+        val canGoBack = navigator.stackOf(s).size > 1
+        when (d) {
+            Dest.Games -> GameListScreen(
+                vm = gameListViewModel,
+                focusKey = lastOpened,
+                onOpen = { key ->
+                    lastOpened = key
+                    navigator.push(Dest.GameDetail(key))
+                },
+            )
+            is Dest.GameDetail -> {
+                // El ámbito se cancela al salir del detalle y con él el ViewModel.
+                val detailScope = rememberCoroutineScope()
+                val vm = remember(d.key) {
+                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform)
+                }
+                GameDetailScreen(vm, onBack = back)
+            }
+            Dest.Accounts -> AccountsScreen(
+                repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
+                onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
+                onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
+                onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
+                onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
+                focusPlatform = lastLink,
+            )
+            Dest.LinkRa -> RaLinkScreen(raViewModel, onBack = back)
+            Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
+            Dest.LinkPsn -> PsnLinkScreen(psnViewModel, onBack = back)
+            Dest.LinkXbox -> XboxLinkScreen(xboxViewModel, onBack = back)
+            Dest.Home -> HomeScreen(
+                vm = homeViewModel,
+                cache = cache,
+                onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
+                onOpenGame = { key ->
+                    lastOpened = key
+                    navigator.push(Dest.GameDetail(key))
+                },
+                onRelink = { p -> openLink(p, linkDest(p)) },
+                onGoToAccounts = {
+                    lastLink = null
+                    switchTo(Dest.Accounts)
+                },
+                focus = homeFocus,
+            )
+            is Dest.Profile -> key(d.platform) {
+                // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
+                // cargado (no se queda vacío y sin foco mientras carga).
+                val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope) }
+                // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
+                LaunchedEffect(accounts, d.platform) {
+                    val list = accounts
+                    if (list != null && d.platform !in list) switchTo(Dest.Home)
+                }
+                // L1/R1 sustituyen el perfil (no apilan): B vuelve a donde se estaba antes (Inicio, normalmente).
+                // El perfil nuevo empieza de cero (foco inicial).
+                fun step(by: Int) {
+                    neighbourProfile(d.platform, linked, by)?.let {
+                        profileFocusOf(s, it).clear()
+                        navigator.replaceTop(Dest.Profile(it))
                     }
                 }
+                ProfileScreen(
+                    vm = vm, cache = cache,
+                    onOpenGame = { key ->
+                        lastOpened = key
+                        navigator.push(Dest.GameDetail(key))
+                    },
+                    onPrevPlatform = { step(-1) },
+                    onNextPlatform = { step(1) },
+                    // B: vuelve a lo de debajo (abierto desde el Inicio, al Inicio); en la raíz de Perfiles no hace
+                    // nada. ProfileScreen lo registra también para el gesto atrás de Android.
+                    onBack = { navigator.back() },
+                    focus = profileFocusOf(s, d.platform),
+                    canGoBack = canGoBack,
+                )
+            }
+        }
+    }
+
+    // Contenido de la sección [s]: el tope de su pila mientras es la actual. La que sale sigue mostrando su última
+    // pantalla mientras se desliza (aunque al salir se haya descartado una vinculación de su pila) y no pone título.
+    // Pila y sección se leen en vivo del navegador; [dest] y [section] son claves solo para recomponer con cada cambio.
+    @Composable
+    fun SectionScreen(s: Section) {
+        val active = s == navigator.section.value
+        val shown = remember(s) { ShownDest() }
+        val top = remember(s, dest, section) { navigator.stackOf(s).lastOrNull() }
+        if (active || shown.dest == null) shown.dest = top
+        val d = shown.dest ?: return
+        val titles = LocalShellTitle.current
+        CompositionLocalProvider(LocalShellTitle provides titles.takeIf { active }) { DestScreen(s, d) }
+    }
+
+    LogrosTheme {
+        Box(
+            Modifier.fillMaxSize().onRootPadAction(
+                onSync = { syncController.syncNow() },
+                onBack = { navigator.back() },
+                // La sección actual se lee del navegador: con pulsaciones seguidas la composición puede ir atrasada.
+                onSection = { step -> stepSection(navigator.section.value, enabled, step)?.let(::select) },
+            ),
+        ) {
+            AppShell(
+                section = section,
+                enabled = enabled,
+                onSection = ::select,
+                title = titleOf(dest),
+                status = shellStatus(syncStatusText, lastSync, now),
+                avatarUrl = mainIdentity(accountList.orEmpty())?.avatarUrl,
+                hints = hints,
+                legacyContent = true,
+            ) {
+                // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
+                // dentro de una sección las pantallas cambian sin animación.
+                AnimatedContent(
+                    targetState = section,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        slideInHorizontally(tween(SECTION_SLIDE_MS)) { w -> dir * w } togetherWith
+                            slideOutHorizontally(tween(SECTION_SLIDE_MS)) { w -> -dir * w }
+                    },
+                    label = "section",
+                ) { s -> SectionScreen(s) }
             }
         }
     }

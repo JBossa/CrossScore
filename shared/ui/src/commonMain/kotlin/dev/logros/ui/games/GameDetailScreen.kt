@@ -54,6 +54,7 @@ import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
+import dev.logros.ui.shell.ShellTitle
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.LogrosColors
 import kotlinx.coroutines.delay
@@ -169,6 +170,8 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
     }
 
     PlatformBackHandler(true, onBack)
+    // El título de la barra superior es el del juego (mientras carga, el de la sección: «Juego»).
+    ShellTitle(ui?.header?.title)
 
     val current = ui
     Row(

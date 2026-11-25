@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
@@ -31,10 +32,13 @@ import dev.logros.ui.home.homeRecentTag
 import dev.logros.ui.profile.profileActivityTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import dev.logros.ui.sync.platformLabel
 import androidx.compose.ui.test.requestFocus
 import kotlin.time.Duration.Companion.hours
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
+import dev.logros.ui.nav.Section
 import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -101,6 +105,21 @@ class AppNavigationTest {
 
     private fun ComposeUiTest.pressBack() = onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
 
+    private fun ComposeUiTest.nextSection() =
+        onNode(isFocused()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) } }
+
+    private fun ComposeUiTest.prevSection() =
+        onNode(isFocused()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.PageUp) } }
+
+    private fun ComposeUiTest.waitTitle(text: String) = waitUntil(timeoutMillis = 10_000) {
+        runCatching { onNodeWithTag(SHELL_TITLE_TAG).assertTextEquals(text) }.isSuccess
+    }
+
+    private fun ComposeUiTest.openSection(s: Section) {
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(dockTag(s)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(dockTag(s)).performClick()
+    }
+
     private fun ComposeUiTest.openProfile(navigator: Navigator, p: Platform) {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeProfileTag(p)).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(homeProfileTag(p)).performClick()
@@ -141,13 +160,15 @@ class AppNavigationTest {
         waitDest(nav, Dest.LinkPsn)
     }
 
-    @Test fun backOnProfileAtStackRootGoesHome() = withApp { _, nav ->
-        // Perfil abierto desde el riel: no hay nada debajo en la pila, y B ("Inicio") lleva al Inicio (R11).
-        nav.switchTo(Dest.Profile(Platform.PSN))
+    @Test fun backAtProfilesSectionRootDoesNothing() = withApp { _, nav ->
+        // Perfil abierto desde el dock: es la raíz de la sección Perfiles y B no hace nada (no sale de la sección).
+        openSection(Section.PROFILES)
+        waitDest(nav, Dest.Profile(Platform.PSN))
         waitAnyFocus()
-        onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
-        waitDest(nav, Dest.Home)
-        assertEquals(false, nav.canGoBack)
+        pressBack()
+        waitForIdle()
+        assertEquals(Dest.Profile(Platform.PSN), nav.current.value)
+        assertEquals(Section.PROFILES, nav.section.value)
     }
 
     @Test fun backFromGameOpenedOnHomeReturnsFocusToItsTile() = withApp { _, nav ->
@@ -191,18 +212,66 @@ class AppNavigationTest {
         waitFocused(homeProfileTag(Platform.PSN))
     }
 
-    @Test fun railNavigationKeepsTheDocumentedInitialFocus() = withApp { _, nav ->
+    @Test fun switchingSectionsKeepsHomeFocus() = withApp { _, nav ->
         waitFocused(homeProfileTag(Platform.PSN))
         onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
         waitFocused(homeProfileTag(Platform.STEAM))
-        // Tarea 7: ya no hay riel (que limpiaba el foco recordado) y el dock aún no está cableado; la Tarea 8 sustituye
-        // esta prueba por switchingSectionsKeepsHomeFocus. Mientras, ir y volver con el navegador (switchTo, que no
-        // pasa por AppContent) conserva el foco recordado del Inicio.
-        runOnIdle { nav.switchTo(Dest.Games) }
+        nextSection()
         waitDest(nav, Dest.Games)
         waitAnyFocus()
-        runOnIdle { nav.switchTo(Dest.Home) }
+        prevSection()
         waitDest(nav, Dest.Home)
         waitFocused(homeProfileTag(Platform.STEAM))
+    }
+
+    @Test fun sectionRemembersOpenGame() = withApp { _, nav ->
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Games)
+        runOnIdle { nav.push(Dest.GameDetail(alfa)) }
+        waitDest(nav, Dest.GameDetail(alfa))
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitAnyFocus()
+        prevSection()
+        waitDest(nav, Dest.GameDetail(alfa))
+    }
+
+    @Test fun leavingSectionDiscardsLinkFlow() = withApp(withAlert = true) { _, nav ->
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Volver a vincular").performScrollTo().performClick()
+        waitDest(nav, Dest.LinkPsn)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        prevSection()
+        waitDest(nav, Dest.Home)
+    }
+
+    @Test fun titleFollowsScreenAndSection() = withApp { _, nav ->
+        waitTitle("Inicio")
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitTitle("Juegos")
+        runOnIdle { nav.push(Dest.GameDetail(alfa)) }
+        waitTitle("Alfa")
+        // El título del juego se va con la sección que sale.
+        openSection(Section.PROFILES)
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitTitle("Perfil · ${platformLabel(Platform.PSN)}")
+    }
+
+    @Test fun profilesSectionSkipsUnlinkedPlatform() = withApp { repo, nav ->
+        openSection(Section.PROFILES)
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        openSection(Section.HOME)
+        waitDest(nav, Dest.Home)
+        runBlocking { repo.clearPlatform(Platform.PSN) }
+        // Hasta que el Inicio no quita la tarjeta de PSN, la app aún no sabe que se desvinculó.
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeProfileTag(Platform.PSN)).fetchSemanticsNodes().isEmpty() }
+        openSection(Section.PROFILES)
+        waitDest(nav, Dest.Profile(Platform.STEAM))
     }
 }

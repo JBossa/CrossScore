@@ -81,7 +81,8 @@ private fun accentOf(p: Platform): Color = when (p) {
 
 /**
  * Perfil de una plataforma. [focus] recuerda el último elemento enfocado fuera de la pantalla: al volver con B de un
- * juego, el foco vuelve a esa fila (la pantalla sale de composición mientras tanto).
+ * juego, el foco vuelve a esa fila (la pantalla sale de composición mientras tanto). Con [canGoBack] en false (raíz de
+ * la sección Perfiles) el gesto atrás del sistema no se intercepta.
  */
 @Composable
 fun ProfileScreen(
@@ -92,12 +93,13 @@ fun ProfileScreen(
     onNextPlatform: () -> Unit,
     onBack: () -> Unit,
     focus: FocusMemory? = null,
+    canGoBack: Boolean = true,
 ) {
     val ui by vm.state.collectAsState()
     val restorer = rememberFocusRestorer(focus)
     val rootRequester = remember { FocusRequester() }
 
-    PlatformBackHandler(true, onBack)
+    PlatformBackHandler(canGoBack, onBack)
 
     val current = ui
     val showcase = (current as? ProfileUi.Steam)?.showcase.orEmpty()

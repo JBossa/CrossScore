@@ -47,6 +47,10 @@ private val PLATFORM_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETRO
 
 private const val RECENT_LIMIT = 12
 
+/** La cuenta que da nombre y avatar a la app: la primera en el orden PSN, Steam, RA, Xbox. */
+fun mainIdentity(accounts: List<Account>): Account? =
+    PLATFORM_ORDER.firstNotNullOfOrNull { p -> accounts.firstOrNull { it.platform == p } }
+
 fun syncAgo(last: Instant?, now: Instant): String {
     if (last == null) return "sin sincronizar"
     val seconds = (now - last).inWholeSeconds
@@ -119,7 +123,7 @@ fun buildHomeUi(
     now: Instant,
 ): HomeUi {
     val ordered = PLATFORM_ORDER.mapNotNull { p -> accounts.firstOrNull { it.platform == p } }
-    val identity = ordered.firstOrNull()
+    val identity = mainIdentity(accounts)
     val steam = ordered.firstOrNull { it.platform == Platform.STEAM }
     return HomeUi(
         name = identity?.username,
