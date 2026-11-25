@@ -17,24 +17,51 @@ sealed interface Dest {
     data object LinkXbox : Dest
 }
 
-/** Pila de destinos; [current] es el tope. */
-class Navigator(start: Dest = Dest.Games) {
-    private val stack = ArrayDeque<Dest>().apply { addLast(start) }
+enum class Section { HOME, GAMES, PROFILES, ACCOUNTS }
+
+fun sectionOf(root: Dest): Section = when (root) {
+    Dest.Home -> Section.HOME
+    Dest.Games, is Dest.GameDetail -> Section.GAMES
+    is Dest.Profile -> Section.PROFILES
+    Dest.Accounts, Dest.LinkRa, Dest.LinkSteam, Dest.LinkPsn, Dest.LinkXbox -> Section.ACCOUNTS
+}
+
+val Dest.isLink: Boolean
+    get() = this == Dest.LinkRa || this == Dest.LinkSteam || this == Dest.LinkPsn || this == Dest.LinkXbox
+
+/** Una pila de pantallas por sección; [current] es el tope de la pila de la sección actual. */
+class Navigator(start: Dest = Dest.Home) {
+    private val stacks = mutableMapOf<Section, ArrayDeque<Dest>>()
+    private var currentSection = sectionOf(start)
+    private val _section = MutableStateFlow(currentSection)
     private val _current = MutableStateFlow(start)
+
+    init {
+        stacks[currentSection] = ArrayDeque<Dest>().apply { addLast(start) }
+    }
+
     val current: StateFlow<Dest> = _current
+    val section: StateFlow<Section> = _section
+
+    private val stack: ArrayDeque<Dest> get() = stacks.getValue(currentSection)
 
     val canGoBack: Boolean get() = stack.size > 1
 
+    private fun publish() {
+        _section.value = currentSection
+        _current.value = stack.last()
+    }
+
     fun push(d: Dest) {
         stack.addLast(d)
-        _current.value = d
+        publish()
     }
 
     /** Quita el tope; false si ya está en la raíz. */
     fun back(): Boolean {
         if (stack.size <= 1) return false
         stack.removeLast()
-        _current.value = stack.last()
+        publish()
         return true
     }
 
@@ -42,13 +69,35 @@ class Navigator(start: Dest = Dest.Games) {
     fun replaceTop(d: Dest) {
         stack.removeLast()
         stack.addLast(d)
-        _current.value = d
+        publish()
     }
 
-    /** Deja la pila en [top]. */
+    /** Deja la pila de la sección de [top] en [top] y pasa a ella; las demás no se tocan. */
     fun switchTo(top: Dest) {
-        stack.clear()
-        stack.addLast(top)
-        _current.value = top
+        currentSection = sectionOf(top)
+        stacks[currentSection] = ArrayDeque<Dest>().apply { addLast(top) }
+        publish()
     }
+
+    /**
+     * Cambia a la sección [s], restaurando su pila o creándola con [root]. Descarta los pasos de
+     * vinculación de la pila que se deja. False si no cambia nada.
+     */
+    fun selectSection(s: Section, root: () -> Dest?): Boolean {
+        if (s == currentSection) return false
+        val existing = stacks[s]
+        val newStack = existing ?: root()?.let { ArrayDeque<Dest>().apply { addLast(it) } } ?: return false
+        while (stack.size > 1 && stack.last().isLink) stack.removeLast()
+        stacks[s] = newStack
+        currentSection = s
+        publish()
+        return true
+    }
+
+    /** Olvida la pila de [s]. */
+    fun resetSection(s: Section) {
+        if (s != currentSection) stacks.remove(s)
+    }
+
+    fun stackOf(s: Section): List<Dest> = stacks[s]?.toList().orEmpty()
 }
