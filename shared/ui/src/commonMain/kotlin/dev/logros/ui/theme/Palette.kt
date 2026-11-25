@@ -80,4 +80,14 @@ fun LogrosPalette.frameOf(p: Platform): Color = when (p) {
     Platform.XBOX -> xbox
 }
 
+/** Tinta casi negra: LightPalette.text solo da 3,9:1 sobre el verde de Xbox. */
+private val FrameInk = Color(0xFF101116)
+
+/** Tinta legible sobre el marco de la plataforma: la de mayor contraste entre blanco y tinta oscura. */
+fun LogrosPalette.onFrameOf(p: Platform): Color {
+    val frame = frameOf(p)
+    val ink = FrameInk
+    return if (contrastRatio(ink, frame) > contrastRatio(onAccent, frame)) ink else onAccent
+}
+
 val LocalPalette = staticCompositionLocalOf { LightPalette }

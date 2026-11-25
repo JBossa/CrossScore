@@ -44,4 +44,14 @@ class ThemeTest {
         assertNotNull(t.body.fontFamily)
         assertNotEquals(t.display.fontFamily, t.body.fontFamily)
     }
+
+    @Test
+    fun frameTabTextIsLegibleOnEveryPlatform() {
+        for (pal in listOf(LightPalette, DarkPalette)) {
+            for (pl in dev.logros.core.model.Platform.entries) {
+                val r = contrastRatio(pal.onFrameOf(pl), pal.frameOf(pl))
+                assertTrue(r >= 4.5f, "tab on $pl dark=${pal.isDark} ratio=$r")
+            }
+        }
+    }
 }

@@ -24,6 +24,7 @@ import dev.logros.ui.games.platformBadge
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.frameOf
+import dev.logros.ui.theme.onFrameOf
 
 /**
  * Icono cuadrado con marco del color de la plataforma y pestaña con su abreviatura.
@@ -76,7 +77,7 @@ fun FramedIcon(
         Text(
             platformBadge(platform),
             style = Logros.type.label,
-            color = p.onAccent,
+            color = p.onFrameOf(platform),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .background(frame, RoundedCornerShape(bottomEnd = 8.dp))
