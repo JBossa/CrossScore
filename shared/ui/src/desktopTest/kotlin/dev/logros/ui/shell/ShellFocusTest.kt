@@ -5,43 +5,76 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import dev.logros.ui.input.onRootPadAction
+import dev.logros.ui.nav.Section
 import dev.logros.ui.theme.LogrosTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class ShellFocusTest {
     private class Counts {
         var syncs = 0
         var backs = 0
         var leaked = 0
+        val sections = mutableListOf<Int>()
     }
 
-    /** Raíz como la de AppRoot (en la raíz de la navegación: back() devuelve false) y una pantalla tipo Cuentas sin foco inicial. */
-    private fun ComposeUiTest.rootWithAccountsLikeScreen(c: Counts) = setContent {
+    /** Ctrl no es una acción del mando: llega a la raíz sin consumir y no cuenta como fuga. */
+    private val modifierKeys = setOf(Key.CtrlLeft, Key.CtrlRight)
+
+    /**
+     * Raíz como la de AppRoot (en la raíz de la navegación: back() devuelve false) y una pantalla tipo Cuentas sin foco
+     * inicial; con [showButton] en false, la pantalla no tiene nada enfocable.
+     */
+    private fun ComposeUiTest.rootWithAccountsLikeScreen(
+        c: Counts,
+        section: Section = Section.ACCOUNTS,
+        showButton: () -> Boolean = { true },
+    ) = setContent {
         LogrosTheme {
             // Lo que la raíz no consuma llega aquí: en Android iría a la traducción de teclas del sistema (B → atrás).
-            Box(Modifier.fillMaxSize().onKeyEvent { if (it.type == KeyEventType.KeyDown) c.leaked++; false }) {
-                Box(Modifier.fillMaxSize().onRootPadAction(onSync = { c.syncs++ }, onBack = { c.backs++; false }, onSection = {})) {
-                    AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
+            Box(
+                Modifier.fillMaxSize().onKeyEvent {
+                    if (it.type == KeyEventType.KeyDown && it.key !in modifierKeys) c.leaked++
+                    false
+                },
+            ) {
+                Box(
+                    Modifier.fillMaxSize().onRootPadAction(
+                        onSync = { c.syncs++ }, onBack = { c.backs++; false }, onSection = { c.sections += it },
+                    ),
+                ) {
+                    AppShell(
+                        section = section, enabled = Section.entries.toSet(), onSection = {},
+                        title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                    ) {
                         Column {
                             Text("Pantalla sin foco inicial")
-                            Button(onClick = {}) { Text("Vincular") }
+                            if (showButton()) Button(onClick = {}) { Text("Vincular") }
                         }
                     }
                 }
@@ -49,16 +82,28 @@ class ShellFocusTest {
         }
     }
 
-    /** Sin foco Compose no entrega teclas: el armazón lo pone en el botón del riel y F5/Esc llegan a la raíz. */
-    @Test fun nothingFocusedFallsBackToSelectedRailButton() = runComposeUiTest {
+    private fun ComposeUiTest.waitFocusedText(text: String) =
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(text).assertIsFocused() }.isSuccess }
+
+    /** Sin foco Compose no entrega teclas: el armazón lo pone en el primer elemento del contenido y F5/Esc llegan a la raíz. */
+    @Test fun nothingFocusedFallsBackToFirstContentElement() = runComposeUiTest {
         val c = Counts()
         rootWithAccountsLikeScreen(c)
-        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Cuentas").assertIsFocused() }.isSuccess }
-        onNodeWithText("Cuentas").performKeyInput {
+        waitFocusedText("Vincular")
+        onNodeWithText("Vincular").performKeyInput {
             pressKey(Key.F5)
             pressKey(Key.Escape)
         }
         waitUntil(timeoutMillis = 10_000) { c.syncs == 1 && c.backs == 1 }
+    }
+
+    /** Sin nada enfocable en el contenido, el respaldo va al botón del dock de la sección actual (no al primero). */
+    @Test fun noFocusableContentFallsBackToDock() = runComposeUiTest {
+        val c = Counts()
+        rootWithAccountsLikeScreen(c, section = Section.ACCOUNTS, showButton = { false })
+        waitUntil(timeoutMillis = 10_000) {
+            runCatching { onNodeWithTag(dockTag(Section.ACCOUNTS)).assertIsFocused() }.isSuccess
+        }
     }
 
     /** La raíz consume toda acción del mando, también BACK en la raíz (si no, B sería el atrás de Android y cerraría la app). */
@@ -66,7 +111,7 @@ class ShellFocusTest {
         val c = Counts()
         rootWithAccountsLikeScreen(c)
         onNodeWithText("Vincular").requestFocus()
-        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Vincular").assertIsFocused() }.isSuccess }
+        waitFocusedText("Vincular")
         onNode(isFocused()).performKeyInput { pressKey(Key.F5) }
         waitUntil(timeoutMillis = 10_000) { c.syncs == 1 }
         onNode(isFocused()).performKeyInput {
@@ -79,23 +124,58 @@ class ShellFocusTest {
             pressKey(Key.ButtonY)
             pressKey(Key.ButtonL1)
             pressKey(Key.ButtonR1)
+            pressKey(Key.ButtonL2)
+            pressKey(Key.ButtonR2)
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageUp) }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.PageDown) }
+            pressKey(Key.ButtonSelect)
+            pressKey(Key.ButtonStart)
+            pressKey(Key.F3)
         }
         waitForIdle()
         assertEquals(2, c.syncs)
         assertEquals(2, c.backs)
+        assertEquals(listOf(-1, 1, -1, 1), c.sections)
         assertEquals(0, c.leaked)
     }
 
-    /** Perfil seleccionado cuyo botón ya no está en el riel (plataforma desvinculada): el respaldo va al primer elemento. */
-    @Test fun selectedItemMissingFromRailFallsBackToFirstItem() = runComposeUiTest {
-        setContent {
-            LogrosTheme {
-                AppShell(
-                    selected = RailItem.Profile(dev.logros.core.model.Platform.PSN), items = railItems(emptyList()),
-                    onRail = {}, hints = emptyList(), status = null,
-                ) { Text("Sin foco") }
-            }
-        }
-        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText("Inicio").assertIsFocused() }.isSuccess }
+    /** Un gatillo o Ctrl+AvPág mantenido repite KeyDown sin KeyUp: un solo cambio de sección por pulsación. */
+    @Test fun heldSectionKeyFiresOncePerPress() = runComposeUiTest {
+        val c = Counts()
+        rootWithAccountsLikeScreen(c)
+        onNodeWithText("Vincular").requestFocus()
+        waitFocusedText("Vincular")
+        val down = KeyEvent(Key.ButtonR2, KeyEventType.KeyDown)
+        onNode(isFocused()).performKeyPress(down)
+        onNode(isFocused()).performKeyPress(down)
+        waitForIdle()
+        assertEquals(listOf(1), c.sections)
+        onNode(isFocused()).performKeyPress(KeyEvent(Key.ButtonR2, KeyEventType.KeyUp))
+        onNode(isFocused()).performKeyPress(down)
+        waitForIdle()
+        assertEquals(listOf(1, 1), c.sections)
+        assertEquals(0, c.leaked)
+    }
+
+    /**
+     * Sin foco no llegan teclas: el KeyUp de una pulsación que cambió de pantalla se pierde. Al perder el foco se
+     * olvidan las teclas pulsadas, para que la pulsación siguiente no se tome por una repetición.
+     */
+    @Test fun sectionKeyAfterFocusLossFiresAgain() = runComposeUiTest {
+        val c = Counts()
+        var showButton by mutableStateOf(true)
+        rootWithAccountsLikeScreen(c, showButton = { showButton })
+        onNodeWithText("Vincular").requestFocus()
+        waitFocusedText("Vincular")
+        onNode(isFocused()).performKeyPress(KeyEvent(Key.ButtonR2, KeyEventType.KeyDown))
+        showButton = false
+        waitForIdle()
+        showButton = true
+        waitForIdle()
+        onNodeWithText("Vincular").requestFocus()
+        waitFocusedText("Vincular")
+        onNode(isFocused()).performKeyPress(KeyEvent(Key.ButtonR2, KeyEventType.KeyDown))
+        waitForIdle()
+        assertEquals(listOf(1, 1), c.sections)
     }
 }

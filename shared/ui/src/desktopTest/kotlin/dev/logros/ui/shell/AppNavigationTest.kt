@@ -195,12 +195,14 @@ class AppNavigationTest {
         waitFocused(homeProfileTag(Platform.PSN))
         onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
         waitFocused(homeProfileTag(Platform.STEAM))
-        // Entrar por el riel (switchTo) no restaura: vuelve el foco inicial de la pantalla.
+        // Tarea 7: ya no hay riel (que limpiaba el foco recordado) y el dock aún no está cableado; la Tarea 8 sustituye
+        // esta prueba por switchingSectionsKeepsHomeFocus. Mientras, ir y volver con el navegador (switchTo, que no
+        // pasa por AppContent) conserva el foco recordado del Inicio.
         runOnIdle { nav.switchTo(Dest.Games) }
         waitDest(nav, Dest.Games)
         waitAnyFocus()
-        onNodeWithText("Inicio").performClick()
+        runOnIdle { nav.switchTo(Dest.Home) }
         waitDest(nav, Dest.Home)
-        waitFocused(homeProfileTag(Platform.PSN))
+        waitFocused(homeProfileTag(Platform.STEAM))
     }
 }

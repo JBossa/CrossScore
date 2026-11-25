@@ -32,9 +32,8 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
+import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
-import dev.logros.ui.shell.RailItem
-import dev.logros.ui.shell.railItems
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +83,10 @@ class AccountsFocusTest {
     private fun ComposeUiTest.accountsAndLink(env: Env) = setContent {
         LogrosTheme {
             var linking by remember { mutableStateOf(false) }
-            AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
+            AppShell(
+                section = Section.ACCOUNTS, enabled = Section.entries.toSet(), onSection = {},
+                title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+            ) {
                 if (linking) {
                     RaLinkScreen(RaLinkViewModel({ _, _ -> error("sin red en pruebas") }, env.linker), onBack = { linking = false })
                 } else {
@@ -102,7 +104,7 @@ class AccountsFocusTest {
         onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
             ?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text }
 
-    /** Antes de que el respaldo del armazón (riel) pueda actuar. */
+    /** Antes de que el respaldo de foco del armazón pueda actuar. */
     private fun ComposeUiTest.waitFocusedText(text: String) =
         waitUntil(timeoutMillis = 1_000) { focusedTexts() == listOf(text) }
 
@@ -119,7 +121,10 @@ class AccountsFocusTest {
         var opened = 0
         setContent {
             LogrosTheme {
-                AppShell(selected = RailItem.Accounts, items = railItems(emptyList()), onRail = {}, hints = emptyList(), status = null) {
+                AppShell(
+                    section = Section.ACCOUNTS, enabled = Section.entries.toSet(), onSection = {},
+                    title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                ) {
                     AccountsScreen(
                         repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
                         appScope = env.scope,

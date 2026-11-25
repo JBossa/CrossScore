@@ -2,9 +2,7 @@ package dev.logros.ui.nav
 
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
-import dev.logros.ui.shell.RailItem
 import dev.logros.ui.shell.neighbourProfile
-import dev.logros.ui.shell.railItems
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -86,18 +84,6 @@ class NavigatorTest {
         assertEquals(Section.HOME, n.section.value)
         n.back()
         assertEquals(Dest.Home, n.current.value)
-    }
-
-    @Test fun railItemsOrder() {
-        val items = railItems(listOf(Platform.XBOX, Platform.RETROACHIEVEMENTS, Platform.PSN))
-        assertEquals(
-            listOf(
-                RailItem.Home, RailItem.Games, RailItem.Accounts,
-                RailItem.Profile(Platform.PSN), RailItem.Profile(Platform.RETROACHIEVEMENTS), RailItem.Profile(Platform.XBOX),
-            ),
-            items,
-        )
-        assertEquals(listOf(RailItem.Home, RailItem.Games, RailItem.Accounts), railItems(emptyList()))
     }
 
     @Test fun neighbourProfileClamps() {

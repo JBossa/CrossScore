@@ -1,6 +1,9 @@
 package dev.logros.ui.input
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -42,21 +45,38 @@ fun Modifier.onPadAction(handler: (PadAction) -> Boolean): Modifier = onPreviewK
  * volver (en Juegos o Cuentas no hace nada) y las que aquí no hacen nada: en Android un botón sin consumir pasa a la
  * traducción del sistema (Generic.kcm: B y Y → atrás, que saca la app; X → DPAD_CENTER, que activaría el botón
  * enfocado). El gesto atrás del sistema no pasa por aquí y conserva su comportamiento.
+ *
+ * Cambio de sección: uno por pulsación. Un gatillo o Ctrl+AvPág mantenido repite KeyDown sin KeyUp; esas repeticiones
+ * se consumen sin volver a llamar a [onSection]. Sin foco no llegan teclas, así que el KeyUp de una pulsación que
+ * cambió de pantalla puede perderse: al perder el foco se olvidan las teclas pulsadas. Donde la plataforma dice si un
+ * KeyDown es repetición (Android), manda eso.
  */
 fun Modifier.onRootPadAction(
     onSync: () -> Unit,
     onBack: () -> Boolean,
     onSection: (Int) -> Unit,
-): Modifier = onKeyEvent { e ->
-    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-    when (padActionOf(e.key, e.isCtrlPressed) ?: return@onKeyEvent false) {
-        PadAction.SYNC -> onSync()
-        PadAction.BACK -> onBack()
-        PadAction.PREV_SECTION -> onSection(-1)
-        PadAction.NEXT_SECTION -> onSection(1)
-        PadAction.PREV_TAB, PadAction.NEXT_TAB, PadAction.SORT, PadAction.DETAILS -> Unit
-    }
-    true
+): Modifier = composed {
+    // Sobrevive a las recomposiciones (cambiar de sección recompone quien crea este modificador).
+    val sectionKeysDown = remember { mutableSetOf<Key>() }
+    onFocusChanged { if (!it.hasFocus) sectionKeysDown.clear() }
+        .onKeyEvent { e ->
+            if (e.type == KeyEventType.KeyUp) {
+                sectionKeysDown.remove(e.key)
+                return@onKeyEvent false
+            }
+            if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+            when (val action = padActionOf(e.key, e.isCtrlPressed) ?: return@onKeyEvent false) {
+                PadAction.SYNC -> onSync()
+                PadAction.BACK -> onBack()
+                PadAction.PREV_SECTION, PadAction.NEXT_SECTION -> {
+                    val firstPress = e.isRepeatedKeyDown()?.not() ?: (e.key !in sectionKeysDown)
+                    sectionKeysDown += e.key
+                    if (firstPress) onSection(if (action == PadAction.PREV_SECTION) -1 else 1)
+                }
+                PadAction.PREV_TAB, PadAction.NEXT_TAB, PadAction.SORT, PadAction.DETAILS -> Unit
+            }
+            true
+        }
 }
 
 enum class HintAction { CONFIRM, BACK, TABS, SORT, SYNC, DETAILS }

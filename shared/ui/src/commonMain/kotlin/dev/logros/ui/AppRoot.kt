@@ -22,7 +22,6 @@ import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
 import dev.logros.ui.shell.neighbourProfile
-import dev.logros.ui.shell.railItems
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
@@ -64,8 +63,8 @@ import dev.logros.ui.link.XboxLinkViewModel
 import dev.logros.ui.link.onLinkedHandler
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
+import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
-import dev.logros.ui.shell.RailItem
 import dev.logros.ui.sync.SyncController
 import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
@@ -131,7 +130,7 @@ fun AppContent(
     val profileFocus = remember { mutableMapOf<Platform, FocusMemory>() }
     val profileViewModels = remember { mutableMapOf<Platform, ProfileViewModel>() }
     fun profileFocusOf(p: Platform) = profileFocus.getOrPut(p) { FocusMemory() }
-    // Entrar por el riel (o volver a la raíz) no restaura: cada pantalla usa su foco inicial de siempre.
+    // Ir a una pantalla con switchTo (o volver a la raíz) no restaura: cada pantalla usa su foco inicial de siempre.
     fun switchTo(d: Dest) {
         homeFocus.clear()
         profileFocus.values.forEach { it.clear() }
@@ -180,12 +179,6 @@ fun AppContent(
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
 
     val back: () -> Unit = { navigator.back() }
-    val selected = when (val current = dest) {
-        Dest.Games, is Dest.GameDetail -> RailItem.Games
-        Dest.Home -> RailItem.Home
-        is Dest.Profile -> RailItem.Profile(current.platform)
-        else -> RailItem.Accounts
-    }
     val hints = when (dest) {
         Dest.Games -> GAME_LIST_HINTS
         is Dest.GameDetail -> GAME_DETAIL_HINTS
@@ -197,22 +190,15 @@ fun AppContent(
 
     LogrosTheme {
         Box(Modifier.fillMaxSize().onRootPadAction(onSync = { syncController.syncNow() }, onBack = { navigator.back() }, onSection = {})) {
+            // Cableado mínimo del armazón nuevo; secciones, títulos, estado y avatar se conectan en la tarea siguiente.
             AppShell(
-                selected = selected,
-                items = railItems(linked),
-                onRail = { item ->
-                    lastLink = null
-                    switchTo(
-                        when (item) {
-                            RailItem.Home -> Dest.Home
-                            RailItem.Games -> Dest.Games
-                            RailItem.Accounts -> Dest.Accounts
-                            is RailItem.Profile -> Dest.Profile(item.platform)
-                        },
-                    )
-                },
-                hints = hints,
+                section = Section.HOME,
+                enabled = Section.entries.toSet(),
+                onSection = {},
+                title = "",
                 status = syncStatusText,
+                avatarUrl = null,
+                hints = hints,
             ) {
                 when (val d = dest) {
                     Dest.Games -> GameListScreen(
@@ -283,7 +269,7 @@ fun AppContent(
                             },
                             onPrevPlatform = { step(-1) },
                             onNextPlatform = { step(1) },
-                            // B ("Inicio"): vuelve a lo de debajo; en la raíz de la pila (abierto desde el riel), al
+                            // B ("Inicio"): vuelve a lo de debajo; en la raíz de la pila (abierto como raíz de sección), al
                             // Inicio. ProfileScreen lo registra también para el gesto atrás de Android.
                             onBack = { if (!navigator.back()) switchTo(Dest.Home) },
                             focus = profileFocusOf(d.platform),
