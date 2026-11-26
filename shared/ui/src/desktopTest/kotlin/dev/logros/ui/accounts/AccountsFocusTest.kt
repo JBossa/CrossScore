@@ -32,6 +32,9 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
+import dev.logros.ui.settings.Appearance
+import dev.logros.ui.settings.SettingsPart
+import dev.logros.ui.settings.SettingsScreen
 import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -94,15 +97,25 @@ class AccountsFocusTest {
                 if (linking) {
                     RaLinkScreen(RaLinkViewModel({ _, _ -> error("sin red en pruebas") }, env.linker), onBack = { linking = false })
                 } else {
-                    AccountsScreen(
-                        repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
-                        appScope = env.scope,
-                        onLinkRa = { linking = true }, onLinkSteam = {}, onLinkPsn = {}, onLinkXbox = {},
-                    )
+                    SettingsOver(env) { linking = true }
                 }
             }
         }
     }
+
+    @androidx.compose.runtime.Composable
+    private fun SettingsOver(env: Env, onLinkRa: () -> Unit) = SettingsScreen(
+        appearance = Appearance(), onMode = {}, onAccent = {}, secrets = env.secrets,
+        lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
+        accounts = {
+            AccountsCard(
+                repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
+                appScope = env.scope,
+                focusPlatform = Platform.RETROACHIEVEMENTS,
+                onLinkRa = onLinkRa, onLinkSteam = {}, onLinkPsn = {}, onLinkXbox = {},
+            )
+        },
+    )
 
     private fun ComposeUiTest.focusedTexts(): List<String>? =
         onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
@@ -130,11 +143,7 @@ class AccountsFocusTest {
                     profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
                     sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = emptyList(),
                 ) {
-                    AccountsScreen(
-                        repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
-                        appScope = env.scope,
-                        onLinkRa = { opened++ }, onLinkSteam = {}, onLinkPsn = {}, onLinkXbox = {},
-                    )
+                    SettingsOver(env) { opened++ }
                 }
             }
         }

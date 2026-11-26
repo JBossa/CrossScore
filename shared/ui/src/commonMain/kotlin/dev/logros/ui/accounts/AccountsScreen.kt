@@ -3,9 +3,7 @@ package dev.logros.ui.accounts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.theme.Logros
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
@@ -65,7 +66,7 @@ private val rows = listOf(
 )
 
 @Composable
-fun AccountsScreen(
+fun AccountsCard(
     repo: AchievementRepository,
     engine: SyncEngine,
     secrets: SecretStore,
@@ -90,24 +91,24 @@ fun AccountsScreen(
     var syncMessages by remember { mutableStateOf<List<String>>(emptyList()) }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
     val linkRequesters = remember { rows.associate { it.platform to FocusRequester() } }
-    InitialFocus(linkRequesters.getValue(focusPlatform ?: rows.first().platform))
+    if (focusPlatform != null) InitialFocus(linkRequesters.getValue(focusPlatform))
 
     LaunchedEffect(reload) {
         linked = rows.filter { row -> row.secretKeys.all { !secrets.get(it).isNullOrBlank() } }.map { it.platform }.toSet()
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Cuentas", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEach { row ->
             val isLinked = row.platform in linked
             val username = accounts.firstOrNull { it.platform == row.platform }?.username
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PlatformTag(row.platform)
                 Column(Modifier.weight(1f)) {
-                    Text(row.label, style = MaterialTheme.typography.titleMedium)
+                    Text(row.label, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold), color = Logros.palette.text)
                     val error = errors[row.platform]
                     Text(
                         accountStatusText(isLinked, username, error),
-                        color = if (isLinked && error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        style = Logros.type.label, color = if (isLinked && error != null) Logros.palette.danger else Logros.palette.textMuted,
                     )
                 }
                 // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).
@@ -144,10 +145,10 @@ fun AccountsScreen(
                 )
             }
         }
-        if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = MaterialTheme.typography.bodySmall)
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        syncStatusText?.let { Text(it) }
-        syncMessages.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = Logros.type.label, color = Logros.palette.textMuted)
+        message?.let { Text(it, style = Logros.type.label, color = Logros.palette.danger) }
+        syncStatusText?.let { Text(it, style = Logros.type.label, color = Logros.palette.text) }
+        syncMessages.forEach { Text(it, style = Logros.type.label, color = Logros.palette.danger) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             PadButton(
                 text = "Sincronizar",
@@ -162,7 +163,7 @@ fun AccountsScreen(
                     }
                 },
             )
-            if (syncing) Text(syncProgressText(progress))
+            if (syncing) Text(syncProgressText(progress), style = Logros.type.label, color = Logros.palette.textMuted)
         }
     }
 }

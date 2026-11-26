@@ -50,7 +50,10 @@ import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
-import dev.logros.ui.accounts.AccountsScreen
+import dev.logros.ui.accounts.AccountsCard
+import dev.logros.ui.settings.Appearance
+import dev.logros.ui.settings.SettingsPart
+import dev.logros.ui.settings.SettingsScreen
 import dev.logros.ui.components.FocusMemory
 import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
@@ -177,8 +180,10 @@ fun AppContent(
     }
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
+    var focusAccounts by remember { mutableStateOf(false) }
     fun openLink(p: Platform, d: Dest) {
         lastLink = p
+        focusAccounts = true
         navigator.push(d)
     }
 
@@ -286,14 +291,24 @@ fun AppContent(
                 }
                 GameDetailScreen(vm, onBack = back)
             }
-            // Hasta la pantalla de Ajustes (Tarea 5), Ajustes muestra Cuentas.
-            Dest.Settings -> AccountsScreen(
-                repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
-                onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
-                onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
-                onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
-                onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
-                focusPlatform = lastLink,
+            Dest.Settings -> SettingsScreen(
+                appearance = Appearance(),
+                onMode = {}, // Tarea 6 conecta el repositorio de apariencia
+                onAccent = {},
+                secrets = secrets,
+                lastSyncText = shellStatus(rememberShownNotice(syncNotice, syncing), lastSync, now) ?: NEVER_SYNCED_TEXT,
+                onSyncNow = { syncController.syncNow() },
+                focusPart = if (focusAccounts) SettingsPart.ACCOUNTS else null,
+                accounts = {
+                    AccountsCard(
+                        repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
+                        onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
+                        onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
+                        onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
+                        onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
+                        focusPlatform = if (focusAccounts) lastLink ?: Platform.RETROACHIEVEMENTS else null,
+                    )
+                },
             )
             Dest.LinkRa -> RaLinkScreen(raViewModel, onBack = back)
             Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
@@ -307,6 +322,7 @@ fun AppContent(
                 onRelink = { p -> openLink(p, linkDest(p)) },
                 onGoToAccounts = {
                     lastLink = null
+                    focusAccounts = true
                     switchTo(Dest.Settings)
                 },
                 focus = homeFocus,
@@ -380,7 +396,7 @@ fun AppContent(
                 ),
                 onSync = { syncController.syncNow() },
                 hints = hints,
-                legacyContent = true,
+                legacyContent = dest != Dest.Settings,
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

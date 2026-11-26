@@ -1,0 +1,254 @@
+package dev.logros.ui.settings
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.logros.data.secrets.SecretKeys
+import dev.logros.data.secrets.SecretStore
+import dev.logros.ui.components.InitialFocus
+import dev.logros.ui.components.PadButton
+import dev.logros.ui.components.PadButtonStyle
+import dev.logros.ui.components.fieldFocusHalo
+import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.focusGlow
+import dev.logros.ui.design.glass
+import dev.logros.ui.theme.AccentColor
+import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.PanelShape
+import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.ThemeMode
+import dev.logros.ui.theme.themeModeLabel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+enum class SettingsPart { APPEARANCE, ACCOUNTS, STEAMGRIDDB, SYNC }
+
+fun settingsModeTag(m: ThemeMode): String = "settings.mode.${m.name}"
+fun settingsAccentTag(a: AccentColor): String = "settings.accent.${a.name}"
+const val SETTINGS_SGDB_FIELD_TAG = "settings.sgdb.field"
+const val SETTINGS_SGDB_SAVE_TAG = "settings.sgdb.save"
+const val SETTINGS_SGDB_REMOVE_TAG = "settings.sgdb.remove"
+const val SETTINGS_SYNC_NOW_TAG = "settings.sync.now"
+
+private val SwatchSize = 36.dp
+
+/**
+ * Ajustes: una columna desplazable de tarjetas de vidrio (Apariencia, Cuentas, SteamGridDB, Sincronización).
+ * Foco inicial: el primer elemento de [focusPart]; sin él, el modo elegido.
+ */
+@Composable
+fun SettingsScreen(
+    appearance: Appearance,
+    onMode: (ThemeMode) -> Unit,
+    onAccent: (AccentColor) -> Unit,
+    secrets: SecretStore,
+    lastSyncText: String,
+    onSyncNow: () -> Unit,
+    accounts: @Composable () -> Unit,
+    focusPart: SettingsPart? = null,
+) {
+    val modeRequesters = remember { ThemeMode.entries.associateWith { FocusRequester() } }
+    val accountsRequester = remember { FocusRequester() }
+    val sgdbRequester = remember { FocusRequester() }
+    val syncRequester = remember { FocusRequester() }
+    var accountsFocused by remember { mutableStateOf(false) }
+
+    when (focusPart) {
+        null, SettingsPart.APPEARANCE -> InitialFocus(modeRequesters.getValue(appearance.mode))
+        SettingsPart.STEAMGRIDDB -> InitialFocus(sgdbRequester)
+        SettingsPart.SYNC -> InitialFocus(syncRequester)
+        // Las Cuentas pueden enfocar por su cuenta una plataforma concreta: solo se interviene si nada lo hizo.
+        SettingsPart.ACCOUNTS -> LaunchedEffect(Unit) {
+            repeat(40) {
+                if (accountsFocused) return@LaunchedEffect
+                if (runCatching { accountsRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                delay(50)
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsCard("Apariencia", LogrosIcons.Palette) {
+            SectionLabel("Modo")
+            Row(
+                Modifier.background(Logros.palette.track, PillShape).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ThemeMode.entries.forEach { m ->
+                    ModeSegment(m, selected = m == appearance.mode, onClick = { onMode(m) }, requester = modeRequesters.getValue(m))
+                }
+            }
+            SectionLabel("Color de acento")
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                AccentColor.entries.forEach { a ->
+                    AccentSwatch(a, selected = a == appearance.accent, onClick = { onAccent(a) })
+                }
+            }
+        }
+        SettingsCard("Cuentas", LogrosIcons.Profiles) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .focusRequester(accountsRequester)
+                    .onFocusChanged { accountsFocused = it.hasFocus }
+                    .focusGroup(),
+            ) { accounts() }
+        }
+        SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) { SteamGridDbPart(secrets, sgdbRequester) }
+        SettingsCard("Sincronización", LogrosIcons.Sync) {
+            Text(lastSyncText, style = Logros.type.body, color = Logros.palette.textMuted)
+            PadButton(
+                text = "Sincronizar ahora",
+                onClick = onSyncNow,
+                modifier = Modifier.testTag(SETTINGS_SYNC_NOW_TAG).focusRequester(syncRequester),
+            )
+        }
+    }
+}
+
+/** Tarjeta de vidrio con título e icono de acento. */
+@Composable
+fun SettingsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    val p = Logros.palette
+    Column(
+        Modifier.fillMaxWidth().glass(PanelShape).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(22.dp))
+            Text(title, style = Logros.type.title, color = p.text)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, style = Logros.type.label, color = Logros.palette.textMuted)
+}
+
+@Composable
+private fun ModeSegment(mode: ThemeMode, selected: Boolean, onClick: () -> Unit, requester: FocusRequester) {
+    val p = Logros.palette
+    Box(
+        Modifier
+            .testTag(settingsModeTag(mode))
+            .focusRequester(requester)
+            .focusGlow(PillShape, grow = false)
+            .then(if (selected) Modifier.background(p.accentFill, PillShape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(themeModeLabel(mode), style = Logros.type.label, color = if (selected) p.onAccent else p.text)
+    }
+}
+
+@Composable
+private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> Unit) {
+    val p = Logros.palette
+    Box(
+        Modifier
+            .size(SwatchSize)
+            .testTag(settingsAccentTag(accent))
+            .semantics { contentDescription = accent.label }
+            .focusGlow(CircleShape)
+            .background(accent.fill, CircleShape)
+            .then(if (selected) Modifier.border(BorderStroke(3.dp, p.accentLine), CircleShape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(LogrosIcons.Check, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
+    val p = Logros.palette
+    val scope = rememberCoroutineScope()
+    var value by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    LaunchedEffect(secrets) {
+        val key = secrets.get(SecretKeys.SGDB_API_KEY)
+        if (!key.isNullOrBlank()) {
+            value = key
+            saved = true
+        }
+    }
+    Text("Clave de API para descargar carátulas y fondos de SteamGridDB.", style = Logros.type.body, color = p.textMuted)
+    OutlinedTextField(
+        value = value, onValueChange = { value = it }, label = { Text("Clave de SteamGridDB") },
+        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.widthIn(max = 420.dp).testTag(SETTINGS_SGDB_FIELD_TAG).focusRequester(requester).fieldFocusHalo(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PadButton(
+            text = "Guardar",
+            active = value.isNotBlank(),
+            modifier = Modifier.testTag(SETTINGS_SGDB_SAVE_TAG),
+            onClick = {
+                val key = value.trim()
+                scope.launch {
+                    secrets.put(SecretKeys.SGDB_API_KEY, key)
+                    saved = true
+                }
+            },
+        )
+        PadButton(
+            text = "Quitar",
+            style = PadButtonStyle.OUTLINED,
+            active = saved,
+            modifier = Modifier.testTag(SETTINGS_SGDB_REMOVE_TAG),
+            onClick = {
+                scope.launch {
+                    secrets.remove(SecretKeys.SGDB_API_KEY)
+                    value = ""
+                    saved = false
+                }
+            },
+        )
+    }
+    Text("Arte: SteamGridDB", style = Logros.type.label, color = p.textMuted)
+}
