@@ -8,7 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
@@ -25,7 +25,7 @@ fun Pill(
     val p = Logros.palette
     val surface = when (emphasis) {
         PillEmphasis.GLASS -> Modifier.glass(PillShape)
-        PillEmphasis.ACCENT -> Modifier.background(Brush.linearGradient(listOf(p.accentStart, p.accentEnd)), PillShape)
+        PillEmphasis.ACCENT -> Modifier.background(SolidColor(p.accentFill), PillShape)
         PillEmphasis.MUTED -> Modifier.background(p.track, PillShape)
     }
     val color = when (emphasis) {

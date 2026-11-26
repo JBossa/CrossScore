@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -125,7 +125,7 @@ internal fun TopBar(title: String, status: String?, avatarUrl: String?, now: Ins
 @Composable
 private fun Avatar(url: String?) {
     val p = Logros.palette
-    val accent = Brush.linearGradient(listOf(p.accentStart, p.accentEnd))
+    val accent = SolidColor(p.accentFill)
     Box(Modifier.testTag(SHELL_AVATAR_TAG).size(36.dp).clip(CircleShape).background(accent, CircleShape)) {
         if (url != null) {
             AsyncImage(

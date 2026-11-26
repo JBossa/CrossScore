@@ -10,7 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.resources.Res
-import dev.logros.ui.resources.cal_sans_regular
+import dev.logros.ui.resources.inter_bold
 import dev.logros.ui.resources.inter_regular
 import dev.logros.ui.resources.inter_semibold
 import org.jetbrains.compose.resources.Font
@@ -26,16 +26,16 @@ data class LogrosType(
 
 @Composable
 fun rememberLogrosType(): LogrosType {
-    val calSans = FontFamily(Font(Res.font.cal_sans_regular, FontWeight.Normal))
     val inter = FontFamily(
         Font(Res.font.inter_regular, FontWeight.Normal),
         Font(Res.font.inter_semibold, FontWeight.SemiBold),
+        Font(Res.font.inter_bold, FontWeight.Bold),
     )
-    return remember(calSans, inter) {
+    return remember(inter) {
         LogrosType(
-            display = TextStyle(fontFamily = calSans, fontSize = 28.sp),
-            title = TextStyle(fontFamily = calSans, fontSize = 18.sp),
-            number = TextStyle(fontFamily = calSans, fontSize = 22.sp),
+            display = TextStyle(fontFamily = inter, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+            title = TextStyle(fontFamily = inter, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            number = TextStyle(fontFamily = inter, fontSize = 26.sp, fontWeight = FontWeight.Bold),
             body = TextStyle(fontFamily = inter, fontSize = 14.sp, lineHeight = 20.sp),
             label = TextStyle(fontFamily = inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
         )

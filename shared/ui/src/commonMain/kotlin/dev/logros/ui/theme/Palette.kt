@@ -8,19 +8,23 @@ import dev.logros.core.model.Platform
 @Immutable
 data class LogrosPalette(
     val isDark: Boolean,
+    val accent: AccentColor,
     val background: Color,
-    val dots: Color,
-    val glass: Color,
-    val glassBorder: Color,
+    val backgroundGlow: Color,
+    val surface: Color,
+    val surfaceRaised: Color,
+    val border: Color,
     val shadow: Color,
     val text: Color,
     val textMuted: Color,
+    val accentFill: Color,
+    val accentLine: Color,
     val onAccent: Color,
-    val accentStart: Color,
-    val accentEnd: Color,
+    val accentSoft: Color,
     val focusHalo: Color,
     val track: Color,
     val danger: Color,
+    val success: Color,
     val earnedRim: Color,
     val platinum: Color,
     val gold: Color,
@@ -32,47 +36,44 @@ data class LogrosPalette(
     val xbox: Color,
 )
 
-val LightPalette = LogrosPalette(
-    isDark = false,
-    background = Color(0xFFEEEFF3),
-    dots = Color(0xFFD9DBE3),
-    glass = Color.White.copy(alpha = 0.72f),
-    glassBorder = Color.White.copy(alpha = 0.90f),
-    shadow = Color(0xFF1A1D2B).copy(alpha = 0.10f),
-    text = Color(0xFF2B2E38),
-    textMuted = Color(0xFF5C6172),
-    // Tinta casi negra: el blanco solo da 1,6:1 sobre el menta del degradado (y 3,9:1 sobre el azul).
-    onAccent = Color(0xFF101116),
-    accentStart = Color(0xFF3EE6B0),
-    accentEnd = Color(0xFF3A7BFF),
-    focusHalo = Color(0xFF3A7BFF).copy(alpha = 0.30f),
-    track = Color(0xFFDCDFE7),
-    danger = Color(0xFFE5484D),
-    earnedRim = Color(0xFFFFF6E5),
-    platinum = Color(0xFF9FD3FF),
-    gold = Color(0xFFE8B84A),
-    silver = Color(0xFFC0C4CC),
-    bronze = Color(0xFFD08A5A),
-    psn = Color(0xFF2D64E6),
-    steam = Color(0xFF2A475E),
-    ra = Color(0xFFF2A33A),
-    xbox = Color(0xFF1E9E3A),
-)
+private val InkDark = Color(0xFF101116)
 
-val DarkPalette = LightPalette.copy(
-    isDark = true,
-    background = Color(0xFF15161C),
-    dots = Color(0xFF23252E),
-    glass = Color(0xFF1E2029).copy(alpha = 0.85f),
-    glassBorder = Color.White.copy(alpha = 0.10f),
-    shadow = Color.Black.copy(alpha = 0.40f),
-    text = Color(0xFFECEDF2),
-    textMuted = Color(0xFF9BA1B0),
-    focusHalo = Color(0xFF3A7BFF).copy(alpha = 0.40f),
-    track = Color(0xFF2C2F3A),
-    danger = Color(0xFFFF6369),
-    earnedRim = Color(0xFFFFF1D6),
-)
+/** Tinta legible sobre [bg]: la de mayor contraste entre el blanco y la tinta oscura. */
+private fun inkOn(bg: Color): Color =
+    if (contrastRatio(InkDark, bg) > contrastRatio(Color.White, bg)) InkDark else Color.White
+
+fun paletteFor(dark: Boolean, accent: AccentColor): LogrosPalette {
+    val line = if (dark) accent.bright else accent.fill
+    return LogrosPalette(
+        isDark = dark,
+        accent = accent,
+        background = if (dark) Color(0xFF0D0B14) else Color(0xFFF5F4FA),
+        backgroundGlow = accent.fill.copy(alpha = 0.18f),
+        surface = if (dark) Color(0xFF171425).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
+        surfaceRaised = if (dark) Color(0xFF1F1B31) else Color(0xFFFFFFFF),
+        border = line.copy(alpha = if (dark) 0.22f else 0.18f),
+        shadow = if (dark) Color.Black.copy(alpha = 0.40f) else Color(0xFF1A1D2B).copy(alpha = 0.10f),
+        text = if (dark) Color(0xFFEEECF6) else Color(0xFF1C1930),
+        textMuted = if (dark) Color(0xFFA39EB8) else Color(0xFF5B5670),
+        accentFill = accent.fill,
+        accentLine = line,
+        onAccent = inkOn(accent.fill),
+        accentSoft = accent.fill.copy(alpha = if (dark) 0.22f else 0.12f),
+        focusHalo = line.copy(alpha = 0.40f),
+        track = if (dark) Color(0xFF2A2640) else Color(0xFFE4E1EE),
+        danger = if (dark) Color(0xFFFF6369) else Color(0xFFD92D20),
+        success = if (dark) Color(0xFF34D399) else Color(0xFF12B76A),
+        earnedRim = if (dark) Color(0xFFFFF1D6) else Color(0xFFFFF6E5),
+        platinum = Color(0xFF9FD3FF),
+        gold = Color(0xFFE8B84A),
+        silver = Color(0xFFC0C4CC),
+        bronze = Color(0xFFD08A5A),
+        psn = Color(0xFF2D64E6),
+        steam = Color(0xFF2A475E),
+        ra = Color(0xFFF2A33A),
+        xbox = Color(0xFF1E9E3A),
+    )
+}
 
 fun LogrosPalette.frameOf(p: Platform): Color = when (p) {
     Platform.PSN -> psn
@@ -83,11 +84,11 @@ fun LogrosPalette.frameOf(p: Platform): Color = when (p) {
 
 /**
  * Tinta legible sobre el marco de la plataforma: la de mayor contraste entre el blanco y la tinta oscura de [onAccent]
- * (LightPalette.text solo da 3,9:1 sobre el verde de Xbox).
+ * (la tinta de texto claro solo da 3,9:1 sobre el verde de Xbox).
  */
 fun LogrosPalette.onFrameOf(p: Platform): Color {
     val frame = frameOf(p)
-    return if (contrastRatio(onAccent, frame) > contrastRatio(Color.White, frame)) onAccent else Color.White
+    return if (contrastRatio(InkDark, frame) > contrastRatio(Color.White, frame)) InkDark else Color.White
 }
 
-val LocalPalette = staticCompositionLocalOf { LightPalette }
+val LocalPalette = staticCompositionLocalOf { paletteFor(dark = true, accent = AccentColor.MORADO) }

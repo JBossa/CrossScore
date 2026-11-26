@@ -24,7 +24,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -207,7 +207,7 @@ private fun DockButton(
 ) {
     val p = Logros.palette
     val fill = if (selected) {
-        Modifier.background(Brush.linearGradient(listOf(p.accentStart, p.accentEnd)), PillShape)
+        Modifier.background(SolidColor(p.accentFill), PillShape)
     } else {
         Modifier
     }

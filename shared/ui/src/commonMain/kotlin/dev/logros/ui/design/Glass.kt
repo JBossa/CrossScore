@@ -20,8 +20,8 @@ fun Modifier.glass(shape: Shape = PanelShape): Modifier {
     val p = Logros.palette
     return this
         .shadow(8.dp, shape, ambientColor = p.shadow, spotColor = p.shadow)
-        .background(p.glass, shape)
-        .border(1.dp, p.glassBorder, shape)
+        .background(p.surface, shape)
+        .border(1.dp, p.border, shape)
 }
 
 @Composable

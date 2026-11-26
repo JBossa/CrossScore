@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +41,7 @@ fun FramedIcon(
 ) {
     val p = Logros.palette
     val frame = p.frameOf(platform)
-    val accent = Brush.linearGradient(listOf(p.accentStart, p.accentEnd))
+    val accent = SolidColor(p.accentFill)
     val innerShape = RoundedCornerShape(10.dp)
     Box(
         modifier

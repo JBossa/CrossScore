@@ -30,7 +30,10 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.LogrosTheme
+import dev.logros.ui.theme.paletteFor
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -222,7 +225,7 @@ class ProfileScreenTest {
             val vm = ProfileViewModel(repo, Platform.XBOX, scope, TimeZone.UTC)
             lateinit var focus: androidx.compose.ui.focus.FocusManager
             setContent {
-                LogrosTheme {
+                LogrosTheme(dark = true) {
                     focus = LocalFocusManager.current
                     ProfileScreen(vm, null, {}, {}, {}, {})
                 }
@@ -236,12 +239,13 @@ class ProfileScreenTest {
             focus.moveFocus(FocusDirection.Up)
             waitForIdle()
             onNodeWithTag("profile-left").assertIsFocused()
+            val line = paletteFor(dark = true, accent = AccentColor.MORADO).accentLine
             fun accentPixels(): Int {
                 val img = onNodeWithTag("profile-left").captureToImage().toPixelMap()
                 var accent = 0
                 for (x in 0 until img.width) for (y in 0 until img.height) {
                     val c = img[x, y]
-                    if (c.red < 0.45f && c.blue > 0.6f) accent++
+                    if (abs(c.red - line.red) < 0.05f && abs(c.green - line.green) < 0.05f && abs(c.blue - line.blue) < 0.05f) accent++
                 }
                 return accent
             }
@@ -249,7 +253,7 @@ class ProfileScreenTest {
             runOnIdle { focus.clearFocus() }
             waitForIdle()
             val unfocused = accentPixels()
-            assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused pixeles del degradado de foco")
+            assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused pixeles del borde de foco")
         } finally {
             scope.cancel()
         }
