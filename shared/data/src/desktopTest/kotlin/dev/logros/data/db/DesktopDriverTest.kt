@@ -56,7 +56,7 @@ class DesktopDriverTest {
     }
 
     @Test
-    fun migratesV1FileToV2() {
+    fun migratesV1FileToLatest() {
         // Fixture v1: copia del snapshot confirmado de la version 1 del esquema.
         val snapshot = java.io.File("src/commonMain/sqldelight/databases/1.db")
         snapshot.copyTo(file, overwrite = true)
@@ -66,7 +66,7 @@ class DesktopDriverTest {
             close()
         }
         val driver = createVersionedDriver(file)
-        assertEquals(2L, driver.userVersion())
+        assertEquals(LogrosDatabase.Schema.version, driver.userVersion())
         assertEquals(1L, driver.gameCount())
         val tables = driver.executeQuery(
             null, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sync_error'",

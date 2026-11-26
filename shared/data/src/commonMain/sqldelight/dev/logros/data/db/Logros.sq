@@ -83,6 +83,20 @@ CREATE TABLE sync_error (
     at INTEGER NOT NULL
 );
 
+CREATE TABLE app_setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+selectSetting:
+SELECT value FROM app_setting WHERE key = ?;
+
+upsertSetting:
+INSERT OR REPLACE INTO app_setting(key, value) VALUES (?, ?);
+
+deleteSetting:
+DELETE FROM app_setting WHERE key = ?;
+
 upsertAccount:
 INSERT OR REPLACE INTO account(platform, external_id, username, avatar_url, native_stats)
 VALUES (?, ?, ?, ?, ?);

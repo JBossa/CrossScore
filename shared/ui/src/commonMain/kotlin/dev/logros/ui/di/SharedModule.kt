@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.settings.SettingsStore
+import dev.logros.data.settings.SqlSettingsStore
 import dev.logros.data.sync.SyncEngine
 import io.ktor.client.HttpClient
 import org.koin.dsl.module
@@ -63,7 +65,10 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
  */
 val sharedModule = module {
     single { AppScope() }
-    single<AchievementRepository> { SqlAchievementRepository(LogrosDatabase(get<DriverFactory>().createDriver()), Dispatchers.IO) }
+    // Una sola base compartida por el repositorio de logros y los ajustes.
+    single { LogrosDatabase(get<DriverFactory>().createDriver()) }
+    single<AchievementRepository> { SqlAchievementRepository(get<LogrosDatabase>(), Dispatchers.IO) }
+    single<SettingsStore> { SqlSettingsStore(get<LogrosDatabase>(), Dispatchers.IO) }
     single {
         val secrets = get<SecretStore>()
         val http = get<HttpClient>()
