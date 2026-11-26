@@ -41,7 +41,7 @@ fun FramedIcon(
 ) {
     val p = Logros.palette
     val frame = p.frameOf(platform)
-    val accent = SolidColor(p.accentFill)
+    val accent = SolidColor(p.accentLine)
     val innerShape = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -59,10 +59,10 @@ fun FramedIcon(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Box(Modifier.matchParentSize().background(accent), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().background(p.accentSoft), contentAlignment = Alignment.Center) {
                     val initial = title.trim().take(1).uppercase()
                     if (initial.isNotEmpty()) {
-                        Text(initial, style = Logros.type.title, color = p.onAccent)
+                        Text(initial, style = Logros.type.title, color = p.text)
                     }
                 }
             }

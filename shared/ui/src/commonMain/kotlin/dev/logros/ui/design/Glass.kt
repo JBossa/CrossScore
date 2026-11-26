@@ -14,12 +14,14 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
 
-/** Superficie de vidrio: sombra suave, relleno translúcido y borde fino. */
+/** Superficie de vidrio: relleno translúcido y borde fino; la sombra solo en modo claro. */
 @Composable
 fun Modifier.glass(shape: Shape = PanelShape): Modifier {
     val p = Logros.palette
     return this
-        .shadow(8.dp, shape, ambientColor = p.shadow, spotColor = p.shadow)
+        .then(
+            if (p.isDark) Modifier else Modifier.shadow(8.dp, shape, ambientColor = p.shadow, spotColor = p.shadow),
+        )
         .background(p.surface, shape)
         .border(1.dp, p.border, shape)
 }

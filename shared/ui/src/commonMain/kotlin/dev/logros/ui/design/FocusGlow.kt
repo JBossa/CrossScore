@@ -14,14 +14,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import dev.logros.ui.components.FocusBorderWidth
-import dev.logros.ui.components.FocusHaloWidth
+import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 
 private const val FocusScale = 1.05f
+private val GlowBorderWidth = 2.dp
+private val GlowHaloWidth = 8.dp
 
 /**
- * Foco visible para el mando: borde de 3 dp con el color de acento y halo de 7 dp, solo con foco; con [grow] el
+ * Foco visible para el mando: borde sólido de 2 dp en el color de acento y halo de 8 dp, solo con foco; con [grow] el
  * elemento crece a 1,05 sin cambiar su tamaño de layout. Debe ir antes de `clickable`/`focusable` en la cadena.
  */
 @Composable
@@ -45,8 +46,8 @@ fun Modifier.focusGlow(shape: Shape, grow: Boolean = true): Modifier {
             if (focused) {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 // Los trazos se centran en el contorno: se duplica el ancho para que lo visible sea el pedido.
-                drawOutline(outline, halo, style = Stroke(FocusHaloWidth.toPx() * 2))
-                drawOutline(outline, line, style = Stroke(FocusBorderWidth.toPx() * 2))
+                drawOutline(outline, halo, style = Stroke(GlowHaloWidth.toPx() * 2))
+                drawOutline(outline, line, style = Stroke(GlowBorderWidth.toPx() * 2))
             }
         }
 }

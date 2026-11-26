@@ -1,0 +1,32 @@
+package dev.logros.ui.design
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/** Iconos de línea de la app (variante Outlined de Material). */
+object LogrosIcons {
+    val Home: ImageVector get() = Icons.Outlined.Home
+    val Games: ImageVector get() = Icons.Outlined.SportsEsports
+    val Profiles: ImageVector get() = Icons.Outlined.People
+    val Add: ImageVector get() = Icons.Outlined.Add
+    val Settings: ImageVector get() = Icons.Outlined.Settings
+    val Sync: ImageVector get() = Icons.Outlined.Sync
+    val Trophy: ImageVector get() = Icons.Outlined.EmojiEvents
+    val Check: ImageVector get() = Icons.Outlined.Check
+    val Layers: ImageVector get() = Icons.Outlined.Layers
+    val Palette: ImageVector get() = Icons.Outlined.Palette
+    val Key: ImageVector get() = Icons.Outlined.Key
+    val ChevronRight: ImageVector get() = Icons.Outlined.ChevronRight
+}
