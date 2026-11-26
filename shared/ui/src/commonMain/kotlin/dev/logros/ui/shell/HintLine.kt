@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.input.Hint
@@ -21,7 +22,10 @@ import dev.logros.ui.input.isGamepadPlatform
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 
-/** Línea discreta de pistas de botones: por cada una, sus teclas y su texto; sin fondo. Nada si no hay pistas. */
+/**
+ * Línea discreta de pistas de botones: por cada una, sus teclas y su texto (que, si no cabe, se corta con «…»); sin
+ * fondo. Nada si no hay pistas.
+ */
 @Composable
 fun HintLine(hints: List<Hint>, modifier: Modifier = Modifier) {
     if (hints.isEmpty()) return
@@ -34,7 +38,10 @@ fun HintLine(hints: List<Hint>, modifier: Modifier = Modifier) {
         hints.forEach { hint ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 hintKeys(hint.action, isGamepadPlatform).forEach { KeyCap(it) }
-                Text(hint.text, style = Logros.type.label, color = p.textMuted, maxLines = 1, softWrap = false)
+                Text(
+                    hint.text, style = Logros.type.label, color = p.textMuted,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

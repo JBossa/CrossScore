@@ -1,16 +1,21 @@
 package dev.logros.ui.shell
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +33,8 @@ import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.InMemorySecretStore
+import dev.logros.data.settings.InMemorySettingsStore
+import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
 import dev.logros.ui.games.gameRowTag
@@ -41,10 +48,12 @@ import kotlin.time.Duration.Companion.hours
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
+import dev.logros.ui.settings.AppearanceRepository
+import dev.logros.ui.settings.settingsAccentTag
 import dev.logros.ui.settings.settingsModeTag
+import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.ThemeMode
 import androidx.compose.ui.semantics.getOrNull
-import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
@@ -53,9 +62,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
@@ -66,16 +78,18 @@ class AppNavigationTest {
 
     private fun account(p: Platform) = Account(p, "id-${p.name}", "user-${p.name}", null, emptyMap())
 
+    /** La app entera, con su propio tema (sin envolverla en uno), sobre [settings] y con las cuentas de [accounts]. */
     private fun withApp(
         withAlert: Boolean = false,
+        settings: SettingsStore = InMemorySettingsStore(),
+        accounts: List<Platform> = listOf(Platform.PSN, Platform.STEAM),
         block: ComposeUiTest.(SqlAchievementRepository, Navigator) -> Unit,
     ) = runComposeUiTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         LogrosDatabase.Schema.create(driver)
         val repo = SqlAchievementRepository(LogrosDatabase(driver))
         runBlocking {
-            repo.upsertAccount(account(Platform.PSN))
-            repo.upsertAccount(account(Platform.STEAM))
+            accounts.forEach { repo.upsertAccount(account(it)) }
             repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
             repo.saveGameSummary(Game(beta, "Beta", null, null, null, null, null), null, t0 - 1.hours, Progress(1, 10))
             if (withAlert) repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.UNAUTHORIZED, "Sesión caducada", t0))
@@ -85,12 +99,10 @@ class AppNavigationTest {
         val navigator = Navigator(Dest.Home)
         try {
             setContent {
-                LogrosTheme {
-                    AppContent(
-                        repo = repo, engine = SyncEngine({ emptyList() }, repo), secrets = InMemorySecretStore(),
-                        http = http, appScope = scope, cache = null, navigator = navigator,
-                    )
-                }
+                AppContent(
+                    repo = repo, engine = SyncEngine({ emptyList() }, repo), secrets = InMemorySecretStore(),
+                    settings = settings, http = http, appScope = scope, cache = null, navigator = navigator,
+                )
             }
             block(repo, navigator)
         } finally {
@@ -119,6 +131,38 @@ class AppNavigationTest {
     private fun ComposeUiTest.waitSelected(tag: String, selected: Boolean) = waitUntil(timeoutMillis = 10_000) {
         runCatching { onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, selected)) }
             .isSuccess
+    }
+
+    /** El foco está en un botón «Vincular»: solo los hay en la tarjeta de Cuentas de Ajustes. */
+    private fun ComposeUiTest.waitFocusOnAccounts() = waitUntil(timeoutMillis = 10_000) {
+        onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf("Vincular")
+    }
+
+    private fun stored(settings: SettingsStore, key: String): String? = runBlocking { settings.observe(key).first() }
+
+    /** Luminancia media de la ventana: con la paleta oscura queda muy por debajo de la mitad, con la clara muy por encima. */
+    private fun ComposeUiTest.meanLuminance(): Float {
+        val img = onRoot().captureToImage().toPixelMap()
+        var sum = 0f
+        var n = 0
+        for (x in 0 until img.width step 4) for (y in 0 until img.height step 4) {
+            sum += img[x, y].luminance()
+            n++
+        }
+        return sum / n
+    }
+
+    /** Algún píxel de [tag] es [color] (los de dentro de un relleno lo son exactamente; se admite un poco de margen). */
+    private fun ComposeUiTest.showsColor(tag: String, color: Color): Boolean {
+        val img = onNodeWithTag(tag).captureToImage().toPixelMap()
+        for (x in 0 until img.width) for (y in 0 until img.height) {
+            val c = img[x, y]
+            if (abs(c.red - color.red) < 0.02f && abs(c.green - color.green) < 0.02f && abs(c.blue - color.blue) < 0.02f) {
+                return true
+            }
+        }
+        return false
     }
 
     /** Inicio, Juegos o Ajustes desde la barra lateral (Perfiles no tiene elemento: [openProfilesSection]). */
@@ -308,10 +352,7 @@ class AppNavigationTest {
         waitAnyFocus()
         pressBack()
         waitDest(nav, Dest.Settings)
-        waitUntil(timeoutMillis = 10_000) {
-            onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
-                ?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf("Vincular")
-        }
+        waitFocusOnAccounts()
         openSection(Section.GAMES)
         waitDest(nav, Dest.Games)
         waitAnyFocus()
@@ -372,5 +413,118 @@ class AppNavigationTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeProfileTag(Platform.PSN)).fetchSemanticsNodes().isEmpty() }
         openProfilesSection(nav)
         waitDest(nav, Dest.Profile(Platform.STEAM))
+    }
+
+    @Test fun sidebarProfileOpensThatProfile() = withApp { _, nav ->
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodesWithTag(sidebarProfileTag(Platform.STEAM)).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
+        waitDest(nav, Dest.Profile(Platform.STEAM))
+        assertEquals(Section.PROFILES, nav.section.value)
+    }
+
+    /** Volver por su fila al perfil que ya es la raíz de Perfiles recupera la sección como se dejó, foco incluido. */
+    @Test fun sidebarProfileRowRestoresFocusOfSameProfile() = withApp { repo, nav ->
+        val gamma = GameKey(Platform.STEAM, "3")
+        val delta = GameKey(Platform.STEAM, "4")
+        runBlocking {
+            repo.saveGameSummary(Game(gamma, "Gamma", null, null, null, null, null), null, t0, Progress(2, 10))
+            repo.saveGameSummary(Game(delta, "Delta", null, null, null, null, null), null, t0 - 1.hours, Progress(3, 10))
+        }
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodesWithTag(sidebarProfileTag(Platform.STEAM)).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
+        waitDest(nav, Dest.Profile(Platform.STEAM))
+        waitFocused(profileActivityTag(gamma))
+        onNodeWithTag(profileActivityTag(delta)).requestFocus()
+        waitFocused(profileActivityTag(delta))
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
+        waitDest(nav, Dest.Profile(Platform.STEAM))
+        waitFocused(profileActivityTag(delta))
+    }
+
+    @Test fun backAtProfilesRootReachedBySectionKeysDoesNothing() = withApp { _, nav ->
+        openProfilesSection(nav)
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitAnyFocus()
+        pressBack()
+        waitForIdle()
+        assertEquals(Dest.Profile(Platform.PSN), nav.current.value)
+        assertEquals(Section.PROFILES, nav.section.value)
+    }
+
+    @Test fun addProfileOpensSettingsAtAccounts() = withApp { _, nav ->
+        waitAnyFocus()
+        onNodeWithTag(SIDEBAR_ADD_PROFILE_TAG).performClick()
+        waitDest(nav, Dest.Settings)
+        waitFocusOnAccounts()
+    }
+
+    /** Ya en Ajustes, «Agregar perfil» lleva el foco a Cuentas una sola vez: la siguiente entrada empieza por el modo. */
+    @Test fun addProfileOnSettingsFocusesAccountsOnce() = withApp { _, nav ->
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+        onNodeWithTag(SIDEBAR_ADD_PROFILE_TAG).performClick()
+        waitFocusOnAccounts()
+        assertEquals(Dest.Settings, nav.current.value)
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+    }
+
+    /** El acento elegido se guarda y recolorea la app sin rehacer la pantalla ni mover el foco. */
+    @Test fun changingAccentKeepsScreenAndFocus() {
+        val settings = InMemorySettingsStore()
+        withApp(settings = settings) { _, nav ->
+            openSection(Section.SETTINGS)
+            waitDest(nav, Dest.Settings)
+            waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+            // El modo elegido va relleno del acento.
+            assertTrue(showsColor(settingsModeTag(ThemeMode.SYSTEM), AccentColor.MORADO.fill))
+            onNodeWithTag(settingsAccentTag(AccentColor.AZUL)).requestFocus()
+            waitFocused(settingsAccentTag(AccentColor.AZUL))
+            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+            waitUntil(timeoutMillis = 10_000) { stored(settings, "appearance.accent") == "AZUL" }
+            waitSelected(settingsAccentTag(AccentColor.AZUL), true)
+            waitUntil(timeoutMillis = 10_000) { showsColor(settingsModeTag(ThemeMode.SYSTEM), AccentColor.AZUL.fill) }
+            waitForIdle()
+            assertEquals(Dest.Settings, nav.current.value)
+            onNodeWithTag(settingsAccentTag(AccentColor.AZUL)).assertIsFocused()
+        }
+    }
+
+    /** Partiendo de Claro (guardado), elegir Oscuro lo guarda y oscurece la app entera. */
+    @Test fun darkModeChoiceAppliesDarkPalette() {
+        val settings = InMemorySettingsStore()
+        runBlocking { AppearanceRepository(settings).setMode(ThemeMode.LIGHT) }
+        withApp(settings = settings) { _, nav ->
+            openSection(Section.SETTINGS)
+            waitDest(nav, Dest.Settings)
+            waitFocused(settingsModeTag(ThemeMode.LIGHT))
+            waitUntil(timeoutMillis = 10_000) { meanLuminance() > 0.5f }
+            onNodeWithTag(settingsModeTag(ThemeMode.DARK)).performClick()
+            waitUntil(timeoutMillis = 10_000) { stored(settings, "appearance.mode") == "DARK" }
+            waitSelected(settingsModeTag(ThemeMode.DARK), true)
+            waitUntil(timeoutMillis = 10_000) { meanLuminance() < 0.25f }
+            assertEquals(Dest.Settings, nav.current.value)
+        }
+    }
+
+    @Test fun sectionKeysSkipProfilesWithoutAccounts() = withApp(accounts = emptyList()) { _, nav ->
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Settings)
+        assertEquals(Section.SETTINGS, nav.section.value)
     }
 }

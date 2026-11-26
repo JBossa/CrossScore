@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import dev.logros.ui.home.HOME_HINTS
 import dev.logros.ui.home.HomeScreen
 import dev.logros.ui.home.HomeViewModel
@@ -49,9 +50,11 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
 import dev.logros.ui.settings.Appearance
+import dev.logros.ui.settings.AppearanceRepository
 import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
 import dev.logros.ui.components.FocusMemory
@@ -126,6 +129,7 @@ fun AppRoot() {
         repo = remember { koin.get<AchievementRepository>() },
         engine = remember { koin.get<SyncEngine>() },
         secrets = remember { koin.get<SecretStore>() },
+        settings = remember { koin.get<SettingsStore>() },
         http = http,
         appScope = remember { koin.get<AppScope>() },
         cache = remember { koin.getOrNull<VideoCache>() },
@@ -139,6 +143,7 @@ fun AppContent(
     repo: AchievementRepository,
     engine: SyncEngine,
     secrets: SecretStore,
+    settings: SettingsStore,
     http: HttpClient,
     appScope: CoroutineScope,
     cache: VideoCache?,
@@ -172,20 +177,34 @@ fun AppContent(
     val profileViewModels = remember { mutableMapOf<Platform, ProfileViewModel>() }
     fun profileFocusOf(s: Section, p: Platform) = profileFocus.getOrPut(s to p) { FocusMemory() }
     // switchTo deja la sección de [d] en [d] y olvida el foco recordado de esa sección: la pantalla usa su foco inicial
-    // de siempre. Cambiar de sección (barra lateral, L2/R2) no olvida nada.
+    // de siempre. Cambiar de sección (barra lateral, L2/R2) no olvida nada, ni volver por su fila de la barra al perfil
+    // que ya es la raíz de Perfiles (ver openProfileRow).
     fun switchTo(d: Dest) {
         val target = sectionOf(d)
         if (target == Section.HOME) homeFocus.clear()
         profileFocus.filterKeys { it.first == target }.values.forEach { it.clear() }
         navigator.switchTo(d)
     }
+    // Apariencia elegida en Ajustes: tema de toda la app. Mientras no se ha leído la guardada, la predeterminada.
+    val appearanceRepository = remember(settings) { AppearanceRepository(settings) }
+    val appearance by appearanceRepository.appearance.collectAsState(Appearance())
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
     var focusAccounts by remember { mutableStateOf(false) }
+    // Cada ida a Cuentas rehace Ajustes: estando ya en Ajustes, se vuelve a entrar (por Cuentas) en lugar de quedarse
+    // como estaba con la petición pendiente para la próxima entrada.
+    var accountsVisits by remember { mutableStateOf(0) }
     fun openLink(p: Platform, d: Dest) {
         lastLink = p
         focusAccounts = true
         navigator.push(d)
+    }
+    // «Agregar perfil» de la barra e «Ir a Cuentas» del Inicio: Ajustes con el foco en Cuentas.
+    fun goToAccounts() {
+        lastLink = null
+        focusAccounts = true
+        accountsVisits++
+        switchTo(Dest.Settings)
     }
 
     // Al desvincular una plataforma, sus juegos y su perfil salen de todas las pilas (no se vuelve a una pantalla vacía).
@@ -217,6 +236,13 @@ fun AppContent(
             if (root is Dest.Profile && root.platform !in linked) navigator.resetSection(Section.PROFILES)
         }
         navigator.selectSection(s) { rootOf(s) }
+    }
+    // Fila de un perfil en la barra: si ya es la raíz de Perfiles se vuelve a la sección como se dejó (su pila y su
+    // foco); si no, Perfiles empieza de nuevo en él. Si ya es la pantalla actual, no hace nada.
+    fun openProfileRow(p: Platform) {
+        val d = Dest.Profile(p)
+        if (navigator.current.value == d) return
+        if (navigator.stackOf(Section.PROFILES).firstOrNull() == d) select(Section.PROFILES) else switchTo(d)
     }
 
     val linker = remember {
@@ -292,7 +318,7 @@ fun AppContent(
                 }
                 GameDetailScreen(vm, onBack = back)
             }
-            Dest.Settings -> {
+            Dest.Settings -> key(accountsVisits) {
                 // El foco de Cuentas es de un solo uso: se toma al entrar y se olvida; las demás entradas a Ajustes
                 // (barra lateral, L2/R2) empiezan por el modo elegido.
                 val entryPart = remember { if (focusAccounts) SettingsPart.ACCOUNTS else null }
@@ -302,9 +328,10 @@ fun AppContent(
                     lastLink = null
                 }
                 SettingsScreen(
-                    appearance = Appearance(),
-                    onMode = {}, // Tarea 6 conecta el repositorio de apariencia
-                    onAccent = {},
+                    appearance = appearance,
+                    // En AppScope: lo elegido se guarda aunque se salga de Ajustes enseguida.
+                    onMode = { m -> appScope.launch { appearanceRepository.setMode(m) } },
+                    onAccent = { a -> appScope.launch { appearanceRepository.setAccent(a) } },
                     secrets = secrets,
                     lastSyncText = shellStatus(null, lastSync, now) ?: NEVER_SYNCED_TEXT,
                     syncNotice = shownNotice,
@@ -332,11 +359,7 @@ fun AppContent(
                 onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
                 onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
                 onRelink = { p -> openLink(p, linkDest(p)) },
-                onGoToAccounts = {
-                    lastLink = null
-                    focusAccounts = true
-                    switchTo(Dest.Settings)
-                },
+                onGoToAccounts = ::goToAccounts,
                 focus = homeFocus,
             )
             is Dest.Profile -> key(d.platform) {
@@ -385,7 +408,9 @@ fun AppContent(
         Box(Modifier.fillMaxSize().leavingSection(!active)) { DestScreen(s, d) }
     }
 
-    LogrosTheme {
+    // El tema envuelve solo la interfaz: el navegador, los ViewModels y las memorias de foco viven por encima, así que
+    // cambiar el modo o el acento recolorea sin rehacer nada (ni la pantalla ni el foco).
+    LogrosTheme(mode = appearance.mode, accent = appearance.accent) {
         Box(
             Modifier.fillMaxSize().onRootPadAction(
                 onSync = { syncController.syncNow() },
@@ -400,8 +425,8 @@ fun AppContent(
                 onSection = ::select,
                 profiles = remember(accountList) { sidebarProfiles(accountList.orEmpty()) },
                 currentProfile = currentProfile,
-                onProfile = { switchTo(Dest.Profile(it)) },
-                onAddProfile = { select(Section.SETTINGS) },
+                onProfile = ::openProfileRow,
+                onAddProfile = ::goToAccounts,
                 sync = SidebarSync(
                     text = shellStatus(shownNotice, lastSync, now) ?: NEVER_SYNCED_TEXT,
                     dot = syncDotOf(syncing, syncErrors.isNotEmpty(), lastSync),
