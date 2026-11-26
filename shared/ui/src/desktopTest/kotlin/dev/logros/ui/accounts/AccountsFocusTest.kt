@@ -106,12 +106,11 @@ class AccountsFocusTest {
     @androidx.compose.runtime.Composable
     private fun SettingsOver(env: Env, onLinkRa: () -> Unit) = SettingsScreen(
         appearance = Appearance(), onMode = {}, onAccent = {}, secrets = env.secrets,
-        lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
+        lastSyncText = "Nunca", onSyncNow = { env.scope.launch { env.engine.syncAll() } }, focusPart = SettingsPart.ACCOUNTS,
         accounts = {
             AccountsCard(
                 repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
                 appScope = env.scope,
-                focusPlatform = Platform.RETROACHIEVEMENTS,
                 onLinkRa = onLinkRa, onLinkSteam = {}, onLinkPsn = {}, onLinkXbox = {},
             )
         },
@@ -133,7 +132,7 @@ class AccountsFocusTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Vincular RetroAchievements").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    /** Y (o el botón Sincronizar) desactiva las acciones de Cuentas: el botón enfocado sigue enfocado y no hace nada. */
+    /** Y (o Sincronizar ahora) desactiva las acciones de Cuentas: el botón enfocado sigue enfocado y no hace nada. */
     @Test fun syncStartedKeepsFocusOnTheFocusedButton() = withEnv { env ->
         var opened = 0
         setContent {
@@ -158,16 +157,16 @@ class AccountsFocusTest {
         assertEquals(listOf("Vincular"), focusedTexts())
     }
 
-    /** Pulsar Sincronizar en Cuentas: el botón sigue enfocado mientras sincroniza. */
+    /** Pulsar Sincronizar ahora: el botón sigue enfocado mientras sincroniza. */
     @Test fun syncButtonKeepsFocusWhileSyncing() = withEnv { env ->
         accountsAndLink(env)
         waitFocusedText("Vincular")
-        onNodeWithText("Sincronizar").requestFocus()
-        waitUntil(timeoutMillis = 10_000) { focusedTexts() == listOf("Sincronizar") }
+        onNodeWithText("Sincronizar ahora").requestFocus()
+        waitUntil(timeoutMillis = 10_000) { focusedTexts() == listOf("Sincronizar ahora") }
         onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(WAITING_FOR_SYNC_MESSAGE).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
-        assertEquals(listOf("Sincronizar"), focusedTexts())
+        assertEquals(listOf("Sincronizar ahora"), focusedTexts())
     }
 
     /** Abrir una pantalla de vincular deja el foco en su primer campo; volver lo deja en el botón de esa plataforma. */

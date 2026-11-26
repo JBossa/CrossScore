@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -57,7 +56,6 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.ThemeMode
 import dev.logros.ui.theme.themeModeLabel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class SettingsPart { APPEARANCE, ACCOUNTS, STEAMGRIDDB, SYNC }
@@ -82,6 +80,7 @@ fun SettingsScreen(
     onAccent: (AccentColor) -> Unit,
     secrets: SecretStore,
     lastSyncText: String,
+    syncNotice: String? = null,
     onSyncNow: () -> Unit,
     accounts: @Composable () -> Unit,
     focusPart: SettingsPart? = null,
@@ -90,20 +89,12 @@ fun SettingsScreen(
     val accountsRequester = remember { FocusRequester() }
     val sgdbRequester = remember { FocusRequester() }
     val syncRequester = remember { FocusRequester() }
-    var accountsFocused by remember { mutableStateOf(false) }
 
     when (focusPart) {
         null, SettingsPart.APPEARANCE -> InitialFocus(modeRequesters.getValue(appearance.mode))
         SettingsPart.STEAMGRIDDB -> InitialFocus(sgdbRequester)
         SettingsPart.SYNC -> InitialFocus(syncRequester)
-        // Las Cuentas pueden enfocar por su cuenta una plataforma concreta: solo se interviene si nada lo hizo.
-        SettingsPart.ACCOUNTS -> LaunchedEffect(Unit) {
-            repeat(40) {
-                if (accountsFocused) return@LaunchedEffect
-                if (runCatching { accountsRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-                delay(50)
-            }
-        }
+        SettingsPart.ACCOUNTS -> InitialFocus(accountsRequester)
     }
 
     Column(
@@ -120,7 +111,7 @@ fun SettingsScreen(
                     ModeSegment(m, selected = m == appearance.mode, onClick = { onMode(m) }, requester = modeRequesters.getValue(m))
                 }
             }
-            SectionLabel("Color de acento")
+            SectionLabel("Acento")
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 AccentColor.entries.forEach { a ->
                     AccentSwatch(a, selected = a == appearance.accent, onClick = { onAccent(a) })
@@ -131,13 +122,13 @@ fun SettingsScreen(
             Box(
                 Modifier.fillMaxWidth()
                     .focusRequester(accountsRequester)
-                    .onFocusChanged { accountsFocused = it.hasFocus }
                     .focusGroup(),
             ) { accounts() }
         }
         SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) { SteamGridDbPart(secrets, sgdbRequester) }
         SettingsCard("Sincronización", LogrosIcons.Sync) {
             Text(lastSyncText, style = Logros.type.body, color = Logros.palette.textMuted)
+            syncNotice?.let { Text(it, style = Logros.type.body, color = Logros.palette.text) }
             PadButton(
                 text = "Sincronizar ahora",
                 onClick = onSyncNow,
@@ -211,7 +202,7 @@ private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
     var saved by remember { mutableStateOf(false) }
     LaunchedEffect(secrets) {
         val key = secrets.get(SecretKeys.SGDB_API_KEY)
-        if (!key.isNullOrBlank()) {
+        if (!key.isNullOrBlank() && value.isEmpty()) {
             value = key
             saved = true
         }

@@ -157,6 +157,7 @@ fun AppContent(
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()
+    val shownNotice = rememberShownNotice(syncNotice, syncing)
     val gameListViewModel = remember { GameListViewModel(repo, appScope) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
@@ -291,25 +292,36 @@ fun AppContent(
                 }
                 GameDetailScreen(vm, onBack = back)
             }
-            Dest.Settings -> SettingsScreen(
-                appearance = Appearance(),
-                onMode = {}, // Tarea 6 conecta el repositorio de apariencia
-                onAccent = {},
-                secrets = secrets,
-                lastSyncText = shellStatus(rememberShownNotice(syncNotice, syncing), lastSync, now) ?: NEVER_SYNCED_TEXT,
-                onSyncNow = { syncController.syncNow() },
-                focusPart = if (focusAccounts) SettingsPart.ACCOUNTS else null,
-                accounts = {
-                    AccountsCard(
-                        repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
-                        onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
-                        onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
-                        onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
-                        onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
-                        focusPlatform = if (focusAccounts) lastLink ?: Platform.RETROACHIEVEMENTS else null,
-                    )
-                },
-            )
+            Dest.Settings -> {
+                // El foco de Cuentas es de un solo uso: se toma al entrar y se olvida; las demás entradas a Ajustes
+                // (barra lateral, L2/R2) empiezan por el modo elegido.
+                val entryPart = remember { if (focusAccounts) SettingsPart.ACCOUNTS else null }
+                val entryPlatform = remember { lastLink }
+                LaunchedEffect(Unit) {
+                    focusAccounts = false
+                    lastLink = null
+                }
+                SettingsScreen(
+                    appearance = Appearance(),
+                    onMode = {}, // Tarea 6 conecta el repositorio de apariencia
+                    onAccent = {},
+                    secrets = secrets,
+                    lastSyncText = shellStatus(null, lastSync, now) ?: NEVER_SYNCED_TEXT,
+                    syncNotice = shownNotice,
+                    onSyncNow = { syncController.syncNow() },
+                    focusPart = entryPart,
+                    accounts = {
+                        AccountsCard(
+                            repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
+                            onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
+                            onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
+                            onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
+                            onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
+                            focusPlatform = entryPlatform,
+                        )
+                    },
+                )
+            }
             Dest.LinkRa -> RaLinkScreen(raViewModel, onBack = back)
             Dest.LinkSteam -> SteamLinkScreen(steamViewModel, onBack = back)
             Dest.LinkPsn -> PsnLinkScreen(psnViewModel, onBack = back)
@@ -391,7 +403,7 @@ fun AppContent(
                 onProfile = { switchTo(Dest.Profile(it)) },
                 onAddProfile = { select(Section.SETTINGS) },
                 sync = SidebarSync(
-                    text = shellStatus(rememberShownNotice(syncNotice, syncing), lastSync, now) ?: NEVER_SYNCED_TEXT,
+                    text = shellStatus(shownNotice, lastSync, now) ?: NEVER_SYNCED_TEXT,
                     dot = syncDotOf(syncing, syncErrors.isNotEmpty(), lastSync),
                 ),
                 onSync = { syncController.syncNow() },

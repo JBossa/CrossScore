@@ -4,6 +4,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.input.key.Key
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.secrets.SecretStore
+import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.accounts.AccountsCard
+import dev.logros.ui.link.AccountLinker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -111,5 +128,82 @@ class SettingsScreenTest {
         onNodeWithText("Hace 5 min").assertExists()
         onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performClick()
         assertEquals(1, synced)
+    }
+
+    @Test fun blankSgdbKeyIsNotStoredAndRemoveStaysFocusable() = runComposeUiTest {
+        val secrets = InMemorySecretStore()
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                    lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                )
+            }
+        }
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("   ")
+        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
+        waitForIdle()
+        assertNull(runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
+        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsNotEnabled()
+        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).requestFocus()
+        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsFocused()
+    }
+
+    @Test fun storedKeyDoesNotOverwriteTypedText() = runComposeUiTest {
+        val secrets = object : SecretStore {
+            private val inner = InMemorySecretStore()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            override suspend fun get(key: String): String? { gate.await(); return inner.get(key) }
+            override suspend fun put(key: String, value: String) = inner.put(key, value)
+            override suspend fun remove(key: String) = inner.remove(key)
+        }
+        runBlocking { secrets.put(SecretKeys.SGDB_API_KEY, "guardada") }
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                    lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                )
+            }
+        }
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("nueva")
+        secrets.gate.complete(Unit)
+        waitForIdle()
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assert(hasText("nueva"))
+    }
+
+    /** Con el AccountsCard real y sin plataforma indicada, el foco va al botón de la primera fila (RetroAchievements). */
+    @Test fun accountsFocusStartsOnFirstRowButton() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val repo = SqlAchievementRepository(
+            LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }),
+        )
+        val secrets = InMemorySecretStore()
+        val engine = SyncEngine({ emptyList() }, repo)
+        val linker = AccountLinker(secrets, repo, runExclusive = { it() }, onLinked = {})
+        var opened = ""
+        try {
+            setContent {
+                LogrosTheme {
+                    SettingsScreen(
+                        appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                        lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
+                        accounts = {
+                            AccountsCard(
+                                repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = scope,
+                                onLinkRa = { opened = "ra" }, onLinkSteam = { opened = "steam" },
+                                onLinkPsn = { opened = "psn" }, onLinkXbox = { opened = "xbox" },
+                            )
+                        },
+                    )
+                }
+            }
+            waitUntil(timeoutMillis = 2_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals("ra", opened)
+        } finally {
+            scope.cancel()
+        }
     }
 }

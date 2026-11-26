@@ -41,6 +41,9 @@ import kotlin.time.Duration.Companion.hours
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
+import dev.logros.ui.settings.settingsModeTag
+import dev.logros.ui.theme.ThemeMode
+import androidx.compose.ui.semantics.getOrNull
 import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -293,6 +296,28 @@ class AppNavigationTest {
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.Home)
+    }
+
+    /** El foco en Cuentas es de un solo uso: otra entrada a Ajustes empieza por el modo elegido. */
+    @Test fun settingsEntryFocusesAccountsOnlyAfterLinkScreen() = withApp { _, nav ->
+        openSection(Section.SETTINGS)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Vincular").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("Vincular")[0].performScrollTo().performClick()
+        waitDest(nav, Dest.LinkRa)
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Settings)
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+                ?.config?.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf("Vincular")
+        }
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
     }
 
     @Test fun gamesSectionRemembersFocusedRow() = withApp { _, nav ->

@@ -31,14 +31,10 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
-import dev.logros.ui.sync.syncMessages as syncResultMessages
-import dev.logros.ui.sync.syncProgressText
-import dev.logros.ui.sync.syncStatus
 import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.LinkResult
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Texto del estado de una cuenta; el error guardado de la última sincronización tiene prioridad. */
@@ -82,14 +78,11 @@ fun AccountsCard(
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
     val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val syncing by engine.isSyncing.collectAsState()
-    val progress by engine.progress.collectAsState()
     // Plataformas vinculadas (secretos presentes); se relee tras desvincular.
     var linked by remember { mutableStateOf<Set<Platform>>(emptySet()) }
     var reload by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var syncMessages by remember { mutableStateOf<List<String>>(emptyList()) }
-    var syncStatusText by remember { mutableStateOf<String?>(null) }
     val linkRequesters = remember { rows.associate { it.platform to FocusRequester() } }
     if (focusPlatform != null) InitialFocus(linkRequesters.getValue(focusPlatform))
 
@@ -147,23 +140,5 @@ fun AccountsCard(
         }
         if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = Logros.type.label, color = Logros.palette.textMuted)
         message?.let { Text(it, style = Logros.type.label, color = Logros.palette.danger) }
-        syncStatusText?.let { Text(it, style = Logros.type.label, color = Logros.palette.text) }
-        syncMessages.forEach { Text(it, style = Logros.type.label, color = Logros.palette.danger) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PadButton(
-                text = "Sincronizar",
-                active = !syncing,
-                onClick = {
-                    syncStatusText = null
-                    syncMessages = emptyList()
-                    appScope.launch { // AppScope: salir de la pantalla no cancela la sincronización
-                        val results = engine.syncAll()
-                        syncMessages = syncResultMessages(results)
-                        syncStatusText = syncStatus(results, repo.observeGames(null).first().size)
-                    }
-                },
-            )
-            if (syncing) Text(syncProgressText(progress), style = Logros.type.label, color = Logros.palette.textMuted)
-        }
     }
 }
