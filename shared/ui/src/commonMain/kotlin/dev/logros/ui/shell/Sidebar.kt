@@ -1,0 +1,425 @@
+package dev.logros.ui.shell
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.logros.core.model.Platform
+import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.design.focusGlow
+import dev.logros.ui.nav.Section
+import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.frameOf
+import dev.logros.ui.theme.onFrameOf
+
+/** Una cuenta vinculada en la barra lateral. */
+data class SidebarProfile(val platform: Platform, val username: String, val avatarUrl: String?)
+
+enum class SyncDot { OK, SYNCING, ERROR, NEVER }
+
+/** La fila de sincronización: el texto del estado y el color de su punto. */
+data class SidebarSync(val text: String, val dot: SyncDot)
+
+fun sidebarProfileTag(p: Platform): String = "sidebar-profile-${p.name}"
+const val SIDEBAR_ADD_PROFILE_TAG = "sidebar-add-profile"
+const val SIDEBAR_SYNC_TAG = "sidebar-sync"
+
+/** Desde este ancho (dp) la barra va expandida; por debajo (la Thor) es un riel de iconos. */
+const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
+
+private val ExpandedWidth = 232.dp
+private val RailWidth = 76.dp
+private val ItemHeight = 44.dp
+private val ItemShape = RoundedCornerShape(12.dp)
+private const val DISABLED_ALPHA = 0.38f
+private const val ADD_PROFILE_TEXT = "Agregar perfil"
+
+/** Secciones con elemento propio en la barra; a Perfiles se llega por sus filas o con L2/R2. */
+private val SIDEBAR_SECTIONS = listOf(Section.HOME, Section.GAMES, Section.SETTINGS)
+
+/** Los `FocusRequester` de los elementos de la barra: para entrar por el seleccionado y para el respaldo de foco. */
+@Stable
+internal class SidebarFocus {
+    private val sections = SIDEBAR_SECTIONS.associateWith { FocusRequester() }
+    private val profiles = Platform.entries.associateWith { FocusRequester() }
+
+    fun of(s: Section): FocusRequester? = sections[s]
+
+    fun of(p: Platform): FocusRequester = profiles.getValue(p)
+
+    /** El elemento seleccionado: la fila del perfil abierto en Perfiles o el de la sección; null si no se ve ninguno. */
+    fun selected(section: Section, currentProfile: Platform?, shown: List<SidebarProfile>): FocusRequester? =
+        if (section == Section.PROFILES) {
+            currentProfile?.takeIf { p -> shown.any { it.platform == p } }?.let(::of)
+        } else {
+            of(section)
+        }
+}
+
+/**
+ * Barra lateral: logo, Inicio, Juegos, los perfiles (y «Agregar perfil») y, abajo, la sincronización y Ajustes.
+ * Expandida muestra rótulos; en el riel solo iconos y avatares, cada uno con su descripción. Con el D-pad se entra por
+ * el elemento seleccionado y se recorre de arriba abajo; no se entra ni se sale por arriba o por abajo (solo de lado),
+ * para que el foco no salte entre la barra y el contenido al llegar a un extremo.
+ */
+@Composable
+internal fun Sidebar(
+    expanded: Boolean,
+    section: Section,
+    enabled: Set<Section>,
+    onSection: (Section) -> Unit,
+    profiles: List<SidebarProfile>,
+    currentProfile: Platform?,
+    onProfile: (Platform) -> Unit,
+    onAddProfile: () -> Unit,
+    sync: SidebarSync,
+    onSync: () -> Unit,
+    focus: SidebarFocus,
+    modifier: Modifier = Modifier,
+) {
+    val p = Logros.palette
+    val selected = focus.selected(section, currentProfile, profiles)
+    val line = p.border
+    Column(
+        modifier
+            .fillMaxHeight()
+            .width(if (expanded) ExpandedWidth else RailWidth)
+            .background(p.surface)
+            .drawBehind {
+                val x = size.width - 0.5.dp.toPx()
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+            }
+            .focusProperties {
+                // Al entrar con el D-pad o con `moveFocus` (no con un `requestFocus` concreto), al seleccionado.
+                onEnter = {
+                    when (requestedFocusDirection) {
+                        FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
+                        FocusDirection.Enter -> Unit
+                        else -> selected?.requestFocus()
+                    }
+                }
+                onExit = {
+                    if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                        cancelFocusChange()
+                    }
+                }
+            }
+            .focusGroup(),
+    ) {
+        Logo(expanded)
+        // Lo de arriba se desplaza si no cabe (riel con muchas cuentas en una pantalla baja); la sincronización y
+        // Ajustes se quedan siempre abajo.
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
+            SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
+            ProfilesHeader(expanded)
+            profiles.forEach { profile ->
+                val isSelected = section == Section.PROFILES && currentProfile == profile.platform
+                ProfileItem(profile, expanded, isSelected, onProfile, focus)
+            }
+            AddProfileItem(expanded, onAddProfile)
+        }
+        Box(
+            Modifier
+                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(line),
+        )
+        SyncItem(sync, expanded, onSync)
+        Spacer(Modifier.height(4.dp))
+        SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus)
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun Logo(expanded: Boolean) {
+    val p = Logros.palette
+    Row(
+        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = if (expanded) 24.dp else 0.dp),
+        horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            LogrosIcons.Games,
+            contentDescription = if (expanded) null else "Logros",
+            tint = p.accentLine,
+            modifier = Modifier.size(30.dp),
+        )
+        if (expanded) Text("Logros", style = Logros.type.title, color = p.text)
+    }
+}
+
+@Composable
+private fun ProfilesHeader(expanded: Boolean) {
+    val p = Logros.palette
+    if (expanded) {
+        Text(
+            sectionLabel(Section.PROFILES),
+            style = Logros.type.label,
+            color = p.textMuted,
+            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 2.dp),
+        )
+    } else {
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp, 1.dp).background(p.border))
+        }
+    }
+}
+
+@Composable
+private fun SectionItem(
+    s: Section,
+    icon: ImageVector,
+    expanded: Boolean,
+    section: Section,
+    enabled: Set<Section>,
+    onSection: (Section) -> Unit,
+    focus: SidebarFocus,
+) {
+    val p = Logros.palette
+    val isSelected = s == section
+    val label = sectionLabel(s)
+    SidebarItem(
+        expanded = expanded,
+        tag = sidebarTag(s),
+        description = label,
+        onClick = { onSection(s) },
+        isSelected = isSelected,
+        isEnabled = s in enabled,
+        requester = focus.of(s),
+        leading = {
+            val tint = if (isSelected) p.text else p.textMuted
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        },
+    ) {
+        val style = Logros.type.body.let { if (isSelected) it.copy(fontWeight = FontWeight.SemiBold) else it }
+        Text(label, style = style, color = p.text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ProfileItem(
+    profile: SidebarProfile,
+    expanded: Boolean,
+    isSelected: Boolean,
+    onProfile: (Platform) -> Unit,
+    focus: SidebarFocus,
+) {
+    val p = Logros.palette
+    SidebarItem(
+        expanded = expanded,
+        tag = sidebarProfileTag(profile.platform),
+        description = profile.username,
+        onClick = { onProfile(profile.platform) },
+        isSelected = isSelected,
+        requester = focus.of(profile.platform),
+        leading = { Avatar(profile) },
+    ) {
+        // Con peso: la insignia se mide antes y nunca se corta; el usuario se queda el resto (con «…»).
+        Text(
+            profile.username,
+            style = Logros.type.body,
+            color = p.text,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        PlatformTag(profile.platform, size = 20.dp)
+    }
+}
+
+@Composable
+private fun AddProfileItem(expanded: Boolean, onAddProfile: () -> Unit) {
+    val p = Logros.palette
+    SidebarItem(
+        expanded = expanded,
+        tag = SIDEBAR_ADD_PROFILE_TAG,
+        description = ADD_PROFILE_TEXT,
+        onClick = onAddProfile,
+        leading = {
+            Box(Modifier.size(28.dp).border(1.dp, p.textMuted, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(LogrosIcons.Add, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(18.dp))
+            }
+        },
+    ) {
+        Text(
+            ADD_PROFILE_TEXT,
+            style = Logros.type.body,
+            color = p.textMuted,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SyncItem(sync: SidebarSync, expanded: Boolean, onSync: () -> Unit) {
+    val p = Logros.palette
+    val dot = when (sync.dot) {
+        SyncDot.OK -> p.success
+        SyncDot.SYNCING -> p.accentLine
+        SyncDot.ERROR -> p.danger
+        SyncDot.NEVER -> p.textMuted
+    }
+    SidebarItem(
+        expanded = expanded,
+        tag = SIDEBAR_SYNC_TAG,
+        description = sync.text,
+        onClick = onSync,
+        leading = {
+            // El punto va sobre el icono: así el estado cabe en una línea (y en el riel se ve igual).
+            Box(Modifier.size(22.dp)) {
+                Icon(LogrosIcons.Sync, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(22.dp))
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(8.dp).background(dot, CircleShape),
+                )
+            }
+        },
+    ) {
+        Text(
+            sync.text,
+            style = Logros.type.label.copy(fontWeight = FontWeight.Normal),
+            color = p.textMuted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Avatar circular de 28 dp; sin imagen (o mientras carga), la inicial del usuario sobre el color de la plataforma. */
+@Composable
+private fun Avatar(profile: SidebarProfile) {
+    val p = Logros.palette
+    Box(
+        Modifier.size(28.dp).clip(CircleShape).background(p.frameOf(profile.platform), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            profile.username.trim().take(1).uppercase(),
+            style = Logros.type.label,
+            color = p.onFrameOf(profile.platform),
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+        if (profile.avatarUrl != null) {
+            AsyncImage(
+                model = profile.avatarUrl,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+/**
+ * Elemento de la barra: seleccionado con el fondo suave del acento y borde de 1 dp; con foco, el halo. Expandido,
+ * [leading] y [label] en fila; en el riel solo [leading], y [description] como descripción. Desactivado: al 38 %,
+ * marcado `disabled`, sigue siendo enfocable (nada queda inalcanzable) y el clic no hace nada. [isSelected] null: es
+ * una acción, no se marca `selected`.
+ */
+@Composable
+private fun SidebarItem(
+    expanded: Boolean,
+    tag: String,
+    description: String,
+    onClick: () -> Unit,
+    isSelected: Boolean? = null,
+    isEnabled: Boolean = true,
+    requester: FocusRequester? = null,
+    leading: @Composable () -> Unit,
+    label: @Composable RowScope.() -> Unit,
+) {
+    val p = Logros.palette
+    val marked = if (isSelected == true) {
+        Modifier.background(p.accentSoft, ItemShape).border(1.dp, p.accentLine, ItemShape)
+    } else {
+        Modifier
+    }
+    Box(
+        Modifier
+            .padding(horizontal = if (expanded) 12.dp else 14.dp)
+            .fillMaxWidth()
+            .height(ItemHeight)
+            .testTag(tag)
+            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+            .focusGlow(ItemShape, grow = false)
+            // Después del foco: el borde y el halo se ven enteros también en un elemento desactivado.
+            .then(if (isEnabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
+            .then(marked)
+            .clip(ItemShape)
+            // Pulsación y paso del ratón con el color del texto (el de Material por defecto oscurece la barra oscura).
+            .clickable(interactionSource = null, indication = ripple(color = p.text)) { if (isEnabled) onClick() }
+            .semantics(mergeDescendants = true) {
+                if (isSelected != null) selected = isSelected
+                if (!isEnabled) disabled()
+                if (!expanded) contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (expanded) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                leading()
+                label()
+            }
+        } else {
+            leading()
+        }
+    }
+}

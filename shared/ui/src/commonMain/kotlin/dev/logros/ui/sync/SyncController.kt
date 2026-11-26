@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Aviso de la sincronización para la barra superior; un error ([isError]) no caduca. */
+/** Aviso de la sincronización para la barra lateral; un error ([isError]) no caduca. */
 data class SyncNotice(val text: String, val isError: Boolean = false)
 
-/** Sincronización global (Y / F5) en AppScope; [status] = texto para la barra inferior. */
+/** Sincronización global (Y / F5) en AppScope; [status] = texto para la barra lateral. */
 class SyncController(
     private val engine: SyncEngine,
     private val repo: AchievementRepository,

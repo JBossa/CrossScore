@@ -24,8 +24,8 @@ fun Modifier.focusHalo(shape: Shape): Modifier = focusGlow(shape, grow = false)
 
 /**
  * Si algo de la ventana tiene el foco; lo provee el armazón (`AppShell`). Las pantallas que devuelven el foco por
- * su cuenta solo actúan cuando nada lo tiene, para no quitárselo, por ejemplo, al dock. Null sin armazón (pruebas de
- * una pantalla sola): entonces cada pantalla mira solo su propio foco.
+ * su cuenta solo actúan cuando nada lo tiene, para no quitárselo, por ejemplo, a la barra lateral. Null sin armazón
+ * (pruebas de una pantalla sola): entonces cada pantalla mira solo su propio foco.
  */
 val LocalWindowHasFocus = staticCompositionLocalOf<State<Boolean>?> { null }
 

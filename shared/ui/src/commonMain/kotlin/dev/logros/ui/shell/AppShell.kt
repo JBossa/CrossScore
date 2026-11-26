@@ -2,6 +2,7 @@ package dev.logros.ui.shell
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,26 +10,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.design.LogrosBackground
 import dev.logros.ui.input.Hint
 import dev.logros.ui.nav.Section
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 import dev.logros.ui.theme.LogrosTheme
 import dev.logros.ui.theme.PanelShape
 import kotlinx.coroutines.delay
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 private val PROFILE_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
 
@@ -40,6 +45,11 @@ fun neighbourProfile(current: Platform, linked: List<Platform>, step: Int): Plat
     return ordered.getOrNull(i + step)
 }
 
+/** Las filas de perfil de la barra lateral: una por cuenta vinculada, en el orden PSN, Steam, RA, Xbox. */
+fun sidebarProfiles(accounts: List<Account>): List<SidebarProfile> =
+    PROFILE_ORDER.mapNotNull { p -> accounts.firstOrNull { it.platform == p } }
+        .map { SidebarProfile(it.platform, it.username, it.avatarUrl) }
+
 /**
  * Espera antes del respaldo de foco: más que lo que tardan las pantallas en poner su foco inicial o en devolverlo
  * (el detalle lo intenta durante ~1 s).
@@ -48,61 +58,95 @@ private const val FOCUS_FALLBACK_DELAY_MS = 1_500L
 private const val FOCUS_FALLBACK_RETRY_MS = 250L
 
 /**
- * Armazón de la app: fondo de puntos, barra superior (título, estado · hora, avatar), el contenido y la barra inferior
- * (pistas a los lados y el dock de secciones en el centro).
+ * Armazón de la app: el fondo, la barra lateral a la izquierda (expandida desde [SIDEBAR_EXPANDED_MIN_WIDTH_DP] dp de
+ * ancho; si no, riel de iconos) y, a su derecha, el contenido con la línea de pistas abajo a la derecha.
  *
- * [title] es el de la sección o pantalla; una pantalla lo sustituye con [ShellTitle]. [now] es la hora de la barra
- * superior: la app pasa la de su único reloj (`rememberNow`); por defecto, la del momento (pruebas). Con [legacyContent] el contenido
- * va en un panel oscuro heredado, para las pantallas aún sin rediseñar (temporal, hasta los planes 4b–4f).
+ * La fila de un perfil se marca si [section] es Perfiles y [currentProfile] es su plataforma. Con [legacyContent] el
+ * contenido va en un panel oscuro heredado, para las pantallas aún sin rediseñar (temporal, hasta los planes 5c–5e).
  */
 @Composable
 fun AppShell(
     section: Section,
     enabled: Set<Section>,
     onSection: (Section) -> Unit,
-    title: String,
-    status: String?,
-    avatarUrl: String?,
+    profiles: List<SidebarProfile>,
+    currentProfile: Platform?,
+    onProfile: (Platform) -> Unit,
+    onAddProfile: () -> Unit,
+    sync: SidebarSync,
+    onSync: () -> Unit,
     hints: List<Hint>,
     legacyContent: Boolean = true,
-    now: Instant = Clock.System.now(),
     content: @Composable () -> Unit,
 ) {
-    val dockRequesters = remember { Section.entries.associateWith { FocusRequester() } }
-    val titleState = remember { ShellTitleState() }
+    val sidebarFocus = remember { SidebarFocus() }
     val hasFocus = remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    // Sin seleccionado a la vista (Perfiles mientras cargan las cuentas), Inicio.
+    val barFallback by rememberUpdatedState(
+        sidebarFocus.selected(section, currentProfile, profiles) ?: sidebarFocus.of(Section.HOME),
+    )
     // Respaldo: si nada de la ventana tiene el foco (la pantalla nueva no lo puso, o desapareció el elemento enfocado y
-    // la pantalla no lo devolvió), va al primer elemento del contenido y, si no tiene ninguno, al botón del dock de la
-    // sección. Sin foco Compose no entrega teclas: Esc/F5 no harían nada y en Android B/Y/X irían a la traducción del
-    // sistema (B cerraría la app). Solo actúa sin foco: nunca se lo quita a nadie.
+    // la pantalla no lo devolvió), va al primer elemento del contenido y, si no tiene ninguno, al elemento de la barra
+    // de la sección. Sin foco Compose no entrega teclas: Esc/F5 no harían nada y en Android B/Y/X irían a la
+    // traducción del sistema (B cerraría la app). Solo actúa sin foco: nunca se lo quita a nadie.
     LaunchedEffect(hasFocus.value, section) {
         if (hasFocus.value) return@LaunchedEffect
         delay(FOCUS_FALLBACK_DELAY_MS)
         while (!hasFocus.value) {
-            // La barra superior no tiene nada enfocable: lo siguiente en el orden es el contenido y luego el dock, que
-            // al entrar así manda el foco al botón de la sección.
+            // El contenido va antes que la barra en el orden de `Next`; la barra, al entrar así, manda el foco a su
+            // elemento seleccionado.
             val moved = runCatching { focusManager.moveFocus(FocusDirection.Next) }.getOrDefault(false)
-            if (!moved) runCatching { dockRequesters.getValue(section).requestFocus() }
+            if (!moved) runCatching { barFallback?.requestFocus() }
             delay(FOCUS_FALLBACK_RETRY_MS)
         }
     }
-    CompositionLocalProvider(LocalWindowHasFocus provides hasFocus, LocalShellTitle provides titleState) {
-        Box(Modifier.fillMaxSize().onFocusChanged { hasFocus.value = it.hasFocus }) {
+    CompositionLocalProvider(LocalWindowHasFocus provides hasFocus) {
+        BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { hasFocus.value = it.hasFocus }) {
+            val expanded = maxWidth >= SIDEBAR_EXPANDED_MIN_WIDTH_DP.dp
             LogrosBackground()
-            Column(Modifier.fillMaxSize()) {
-                TopBar(title = titleState.current ?: title, status = status, avatarUrl = avatarUrl, now = now)
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-                    if (legacyContent) {
-                        // Las pantallas viejas son oscuras: tema oscuro dentro del panel aunque el sistema esté en claro.
-                        Box(Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background, PanelShape)) {
-                            LogrosTheme(dark = true) { content() }
+            Layout(
+                content = {
+                    Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (legacyContent) {
+                                // Las pantallas viejas son oscuras: tema oscuro dentro del panel aunque la app esté en
+                                // claro (con el acento de la app).
+                                val accent = Logros.palette.accent
+                                val panel = Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background)
+                                Box(panel) { LogrosTheme(dark = true, accent = accent) { content() } }
+                            } else {
+                                content()
+                            }
                         }
-                    } else {
-                        content()
+                        HintLine(hints, Modifier.align(Alignment.End).padding(top = 8.dp))
                     }
+                    Sidebar(
+                        expanded = expanded,
+                        section = section,
+                        enabled = enabled,
+                        onSection = onSection,
+                        profiles = profiles,
+                        currentProfile = currentProfile,
+                        onProfile = onProfile,
+                        onAddProfile = onAddProfile,
+                        sync = sync,
+                        onSync = onSync,
+                        focus = sidebarFocus,
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) { measurables, constraints ->
+                val (main, bar) = measurables
+                val barPlaceable = bar.measure(constraints.copy(minWidth = 0))
+                val mainWidth = (constraints.maxWidth - barPlaceable.width).coerceAtLeast(0)
+                val mainPlaceable = main.measure(Constraints.fixed(mainWidth, constraints.maxHeight))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    // El orden de colocación es el de `moveFocus(Next)`: el contenido se coloca primero para que el
+                    // respaldo de foco empiece por él. La barra queda a la izquierda (y encima, con su halo).
+                    mainPlaceable.place(barPlaceable.width, 0)
+                    barPlaceable.place(0, 0)
                 }
-                BottomBar(section, enabled, onSection, hints, dockRequesters)
             }
         }
     }

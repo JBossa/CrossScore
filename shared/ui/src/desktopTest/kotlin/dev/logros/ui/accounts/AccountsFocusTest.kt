@@ -34,6 +34,9 @@ import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
 import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
+import dev.logros.ui.shell.NEVER_SYNCED_TEXT
+import dev.logros.ui.shell.SidebarSync
+import dev.logros.ui.shell.SyncDot
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -84,8 +87,9 @@ class AccountsFocusTest {
         LogrosTheme {
             var linking by remember { mutableStateOf(false) }
             AppShell(
-                section = Section.ACCOUNTS, enabled = Section.entries.toSet(), onSection = {},
-                title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                section = Section.SETTINGS, enabled = Section.entries.toSet(), onSection = {},
+                profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
+                sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = emptyList(),
             ) {
                 if (linking) {
                     RaLinkScreen(RaLinkViewModel({ _, _ -> error("sin red en pruebas") }, env.linker), onBack = { linking = false })
@@ -122,8 +126,9 @@ class AccountsFocusTest {
         setContent {
             LogrosTheme {
                 AppShell(
-                    section = Section.ACCOUNTS, enabled = Section.entries.toSet(), onSection = {},
-                    title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                    section = Section.SETTINGS, enabled = Section.entries.toSet(), onSection = {},
+                    profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
+                    sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = emptyList(),
                 ) {
                     AccountsScreen(
                         repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,

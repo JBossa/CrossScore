@@ -63,13 +63,13 @@ class NavigatorTest {
         assertEquals(Dest.Home, n.current.value)
     }
 
-    /** Vincular desde el Inicio y saltar a Cuentas al terminar: el Inicio no se queda en el formulario. */
+    /** Vincular desde el Inicio y saltar a Ajustes al terminar: el Inicio no se queda en el formulario. */
     @Test fun switchToDiscardsLinkFlowOfLeftSection() {
         val n = Navigator(Dest.Home)
         n.push(Dest.LinkPsn)
-        n.switchTo(Dest.Accounts)
+        n.switchTo(Dest.Settings)
         assertEquals(listOf<Dest>(Dest.Home), n.stackOf(Section.HOME))
-        assertEquals(Dest.Accounts, n.current.value)
+        assertEquals(Dest.Settings, n.current.value)
     }
 
     @Test fun pruneRemovesStaleDestsAndKeepsRoots() {

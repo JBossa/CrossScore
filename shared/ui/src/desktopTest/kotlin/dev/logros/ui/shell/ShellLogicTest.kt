@@ -1,11 +1,8 @@
 package dev.logros.ui.shell
 
-import dev.logros.ui.input.Hint
-import dev.logros.ui.input.HintAction
+import dev.logros.core.model.Account
+import dev.logros.core.model.Platform
 import dev.logros.ui.nav.Section
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,23 +13,17 @@ class ShellLogicTest {
     private val all = Section.entries.toSet()
 
     @Test fun stepSectionSkipsDisabled() {
-        assertEquals(Section.ACCOUNTS, stepSection(Section.GAMES, setOf(Section.HOME, Section.GAMES, Section.ACCOUNTS), 1))
+        assertEquals(Section.SETTINGS, stepSection(Section.GAMES, setOf(Section.HOME, Section.GAMES, Section.SETTINGS), 1))
         assertNull(stepSection(Section.HOME, all, -1))
-        assertNull(stepSection(Section.ACCOUNTS, all, 1))
-        assertEquals(Section.GAMES, stepSection(Section.ACCOUNTS, setOf(Section.HOME, Section.GAMES, Section.ACCOUNTS), -1))
+        assertNull(stepSection(Section.SETTINGS, all, 1))
+        assertEquals(Section.GAMES, stepSection(Section.SETTINGS, setOf(Section.HOME, Section.GAMES, Section.SETTINGS), -1))
         assertEquals(Section.PROFILES, stepSection(Section.GAMES, all, 1))
     }
 
-    @Test fun sectionLabels() {
-        assertEquals(listOf("Inicio", "Juegos", "Perfiles", "Cuentas"), Section.entries.map(::sectionLabel))
-        assertEquals("dock-PROFILES", dockTag(Section.PROFILES))
-    }
-
-    @Test fun formatClockUses12h() {
-        val zone = TimeZone.UTC
-        assertEquals("12:05 a. m. · 25/11", formatClock(LocalDateTime(2026, 11, 25, 0, 5).toInstant(zone), zone))
-        assertEquals("1:40 p. m. · 25/11", formatClock(LocalDateTime(2026, 11, 25, 13, 40).toInstant(zone), zone))
-        assertEquals("12:38 p. m. · 25/11", formatClock(LocalDateTime(2026, 11, 25, 12, 38).toInstant(zone), zone))
+    @Test fun sectionLabelsAndTags() {
+        assertEquals(listOf("Inicio", "Juegos", "Perfiles", "Ajustes"), Section.entries.map(::sectionLabel))
+        assertEquals("sidebar-PROFILES", sidebarTag(Section.PROFILES))
+        assertEquals("sidebar-profile-STEAM", sidebarProfileTag(Platform.STEAM))
     }
 
     @Test fun shellStatusPrefersTransient() {
@@ -42,13 +33,23 @@ class ShellLogicTest {
         assertNull(shellStatus(null, null, now))
     }
 
-    @Test fun splitHintsPutsBackAndDetailsLeft() {
-        val confirm = Hint(HintAction.CONFIRM, "Abrir")
-        val back = Hint(HintAction.BACK, "Atrás")
-        val sync = Hint(HintAction.SYNC, "Sincronizar")
-        val details = Hint(HintAction.DETAILS, "Detalles")
-        val (left, right) = splitHints(listOf(confirm, back, sync, details))
-        assertEquals(listOf(back, details), left)
-        assertEquals(listOf(confirm, sync), right)
+    @Test fun syncDotFollowsSyncingErrorsAndLastSync() {
+        val at = Instant.fromEpochMilliseconds(100_000_000)
+        assertEquals(SyncDot.SYNCING, syncDotOf(syncing = true, hasErrors = true, lastSync = at))
+        assertEquals(SyncDot.ERROR, syncDotOf(syncing = false, hasErrors = true, lastSync = at))
+        assertEquals(SyncDot.OK, syncDotOf(syncing = false, hasErrors = false, lastSync = at))
+        assertEquals(SyncDot.NEVER, syncDotOf(syncing = false, hasErrors = false, lastSync = null))
+    }
+
+    @Test fun sidebarProfilesInPlatformOrder() {
+        fun account(p: Platform) = Account(p, "id-${p.name}", "user-${p.name}", "https://a/${p.name}", emptyMap())
+        val accounts = listOf(Platform.XBOX, Platform.RETROACHIEVEMENTS, Platform.STEAM, Platform.PSN).map(::account)
+        assertEquals(
+            listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX).map {
+                SidebarProfile(it, "user-${it.name}", "https://a/${it.name}")
+            },
+            sidebarProfiles(accounts),
+        )
+        assertEquals(emptyList(), sidebarProfiles(emptyList()))
     }
 }

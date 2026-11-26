@@ -37,7 +37,10 @@ import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
-import dev.logros.ui.shell.dockTag
+import dev.logros.ui.shell.NEVER_SYNCED_TEXT
+import dev.logros.ui.shell.SidebarSync
+import dev.logros.ui.shell.SyncDot
+import dev.logros.ui.shell.sidebarTag
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -139,7 +142,8 @@ class GameDetailScreenTest {
                     if (inShell) {
                         AppShell(
                             section = Section.GAMES, enabled = Section.entries.toSet(), onSection = {},
-                            title = "Juego", status = null, avatarUrl = null, hints = GAME_DETAIL_HINTS,
+                            profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
+                            sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = GAME_DETAIL_HINTS,
                         ) { GameDetailScreen(vm, onBack) }
                     } else if (size == null) {
                         GameDetailScreen(vm, onBack)
@@ -340,23 +344,23 @@ class GameDetailScreenTest {
         }
     }
 
-    /** Con el foco en el dock (Abajo desde el detalle), una resincronización que cambia las filas no lo devuelve al detalle. */
-    @Test fun resyncDoesNotPullFocusOffTheDock() {
+    /** Con el foco en la barra lateral (Izquierda desde el detalle), una resincronización que cambia las filas no lo devuelve al detalle. */
+    @Test fun resyncDoesNotPullFocusOffTheSidebar() {
         val repo = seeded()
         withScreen(repo, inShell = true) {
             waitRowFocused("plat")
             // Que termine la restauración lanzada al soltar el foco pendiente: aquí se prueba la de la resincronización.
             mainClock.advanceTimeBy(1_500)
             waitForIdle()
-            onNodeWithTag(dockTag(Section.GAMES)).requestFocus()
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(dockTag(Section.GAMES)).assertIsFocused() }.isSuccess }
+            onNodeWithTag(sidebarTag(Section.GAMES)).requestFocus()
+            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(sidebarTag(Section.GAMES)).assertIsFocused() }.isSuccess }
             // "silver" pasa a ganado: cambian las filas y su orden.
             saveDetail(repo, listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(silver, goldAt)))
             waitForText("name-silver")
             // Más que la ventana de la restauración del detalle (~1 s).
             mainClock.advanceTimeBy(2_000)
             waitForIdle()
-            onNodeWithTag(dockTag(Section.GAMES)).assertIsFocused()
+            onNodeWithTag(sidebarTag(Section.GAMES)).assertIsFocused()
         }
     }
 }

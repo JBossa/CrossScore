@@ -2,204 +2,179 @@ package dev.logros.ui.shell
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.material3.Button
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.test.ComposeUiTest
-import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.platform.testTag
-import dev.logros.ui.games.GAME_DETAIL_HINTS
-import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import dev.logros.core.model.Platform
+import dev.logros.ui.games.GAME_DETAIL_HINTS
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.nav.Section
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class AppShellTest {
     private val all = Section.entries.toSet()
+    private val profiles = listOf(
+        SidebarProfile(Platform.PSN, "user-psn", null),
+        SidebarProfile(Platform.STEAM, "user-steam", null),
+    )
+    private val synced = SidebarSync("Sincronizado hace 2 min", SyncDot.OK)
 
-    @Test fun showsTitleStatusDockAndHints() = runComposeUiTest {
+    @Test fun showsSidebarContentAndHints() = runDesktopComposeUiTest(1280, 720) {
         var clicked: Section? = null
         setContent {
             LogrosTheme {
                 AppShell(
                     section = Section.GAMES, enabled = all, onSection = { clicked = it },
-                    title = "Juegos", status = "Sincronizado hace 2 min", avatarUrl = null,
-                    hints = listOf(Hint(HintAction.SYNC, "Sincronizar")),
+                    profiles = profiles, currentProfile = null, onProfile = {}, onAddProfile = {},
+                    sync = synced, onSync = {}, hints = listOf(Hint(HintAction.SYNC, "Sincronizar")),
                 ) { Text("contenido") }
             }
         }
-        onNodeWithTag(SHELL_TITLE_TAG).assertTextEquals("Juegos")
-        onNodeWithText("Sincronizado hace 2 min").assertExists()
-        Section.entries.forEach { s ->
-            onNodeWithTag(dockTag(s)).assertTextEquals(sectionLabel(s))
+        listOf(Section.HOME, Section.GAMES, Section.SETTINGS).forEach { s ->
+            onNodeWithTag(sidebarTag(s)).assertTextEquals(sectionLabel(s))
         }
-        onNodeWithText("F5").assertExists()
-        onNodeWithText("Sincronizar").assertExists()
-        onNodeWithText("contenido").assertExists()
-        onNodeWithTag(dockTag(Section.ACCOUNTS)).performClick()
-        assertEquals(Section.ACCOUNTS, clicked)
+        onNodeWithText("Sincronizado hace 2 min").assertIsDisplayed()
+        onNodeWithText("F5").assertIsDisplayed()
+        onNodeWithText("Sincronizar").assertIsDisplayed()
+        onNodeWithText("contenido").assertIsDisplayed()
+        onNodeWithTag(sidebarTag(Section.HOME)).performClick()
+        assertEquals(Section.HOME, clicked)
     }
 
-    @Test fun disabledDockItemIgnoresClick() = runComposeUiTest {
+    @Test fun disabledSidebarItemIgnoresClick() = runComposeUiTest {
         var clicked: Section? = null
         setContent {
             LogrosTheme {
                 AppShell(
-                    section = Section.GAMES, enabled = all - Section.PROFILES, onSection = { clicked = it },
-                    title = "Juegos", status = null, avatarUrl = null, hints = emptyList(),
+                    section = Section.HOME, enabled = all - Section.GAMES, onSection = { clicked = it },
+                    profiles = profiles, currentProfile = null, onProfile = {}, onAddProfile = {},
+                    sync = synced, onSync = {}, hints = emptyList(),
                 ) { Text("contenido") }
             }
         }
-        onNodeWithTag(dockTag(Section.PROFILES))
+        onNodeWithTag(sidebarTag(Section.GAMES))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
             .performClick()
         waitForIdle()
         assertNull(clicked)
     }
 
-    @Test fun shellTitleOverridesTitle() = runComposeUiTest {
-        var showDetail by mutableStateOf(true)
+    /** Las pantallas heredadas van en el panel oscuro aunque el tema de la app sea claro; las nuevas, con el de la app. */
+    @Test fun legacyContentGetsDarkPalette() = runComposeUiTest {
+        var legacyDark: Boolean? = null
+        var newDark: Boolean? = null
+        setContent {
+            LogrosTheme(dark = false) {
+                Box {
+                    AppShell(
+                        section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
+                        hints = emptyList(), legacyContent = true,
+                    ) { legacyDark = Logros.palette.isDark }
+                }
+                Box {
+                    AppShell(
+                        section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
+                        hints = emptyList(), legacyContent = false,
+                    ) { newDark = Logros.palette.isDark }
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(true, legacyDark)
+        assertEquals(false, newDark)
+    }
+
+    /** Un estado de sincronización largo se corta con «…» dentro de la barra y no aparta Ajustes. */
+    @Test fun longSyncTextIsCutAndKeepsSettings() = runDesktopComposeUiTest(1280, 720) {
+        val status = "No se pudo sincronizar PSN: la sesión caducó, vuelve a vincular la cuenta desde Ajustes."
         setContent {
             LogrosTheme {
                 AppShell(
-                    section = Section.GAMES, enabled = all, onSection = {},
-                    title = "Juegos", status = null, avatarUrl = null, hints = emptyList(),
-                ) {
-                    if (showDetail) {
-                        ShellTitle("Hollow Knight")
-                        Text("detalle")
-                    } else {
-                        Text("lista")
-                    }
-                }
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                    currentProfile = null, onProfile = {}, onAddProfile = {},
+                    sync = SidebarSync(status, SyncDot.ERROR), onSync = {}, hints = emptyList(),
+                ) { Text("contenido") }
             }
         }
-        onNodeWithTag(SHELL_TITLE_TAG).assertTextEquals("Hollow Knight")
-        showDetail = false
-        waitForIdle()
-        onNodeWithTag(SHELL_TITLE_TAG).assertTextEquals("Juegos")
-    }
-
-    @Test fun longTitleKeepsStatusVisible() = runComposeUiTest {
-        setContent {
-            LogrosTheme {
-                Box(Modifier.size(800.dp, 480.dp).clipToBounds()) {
-                    AppShell(
-                        section = Section.GAMES, enabled = all, onSection = {},
-                        title = "Título larguísimo ".repeat(12).take(200), status = "Sincronizado hace 5 min",
-                        avatarUrl = null, hints = emptyList(),
-                    ) { Text("contenido") }
-                }
-            }
-        }
-        onNodeWithText("Sincronizado hace 5 min").assertIsDisplayed()
-    }
-
-    /** Un estado largo se corta con «…» y no aprieta el título ni el avatar (640×360 dp). */
-    @Test fun longStatusIsEllipsizedAndKeepsTitleAndAvatar() = runComposeUiTest {
-        val status = "No se pudo sincronizar PSN: la sesión caducó, vuelve a vincular la cuenta desde Cuentas."
-        setContent {
-            LogrosTheme {
-                Box(Modifier.size(640.dp, 360.dp).clipToBounds()) {
-                    AppShell(
-                        section = Section.HOME, enabled = all, onSection = {},
-                        title = "Inicio", status = status, avatarUrl = null, hints = emptyList(),
-                    ) { Text("contenido") }
-                }
-            }
-        }
-        onNodeWithTag(SHELL_TITLE_TAG).assertIsDisplayed()
-        assertShownWhole(SHELL_TITLE_TAG, "Inicio")
-        onNodeWithTag(SHELL_STATUS_TAG).assertIsDisplayed()
-        // Cortado dentro de su caja (con «…»): se ve solo el principio y no se sale.
-        textLayout(SHELL_STATUS_TAG).let {
-            assertTrue(it.getLineEnd(0, visibleEnd = true) < status.length, "estado sin cortar")
+        val node = onNodeWithText(status, useUnmergedTree = true).assertIsDisplayed()
+        textLayout(node).let {
+            assertTrue(it.getLineEnd(it.lineCount - 1, visibleEnd = true) < status.length, "estado sin cortar")
             assertFalse(it.didOverflowWidth, "estado fuera de su caja")
         }
-        onNodeWithTag(SHELL_AVATAR_TAG).assertIsDisplayed().assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
+        onNodeWithTag(sidebarTag(Section.SETTINGS)).assertIsDisplayed()
+        onNodeWithTag(SIDEBAR_SYNC_TAG).assertIsDisplayed()
     }
 
-    /** El texto de [tag] es [expected] y se ve entero (en Skia `isLineEllipsized` no informa del «…»). */
-    private fun ComposeUiTest.assertShownWhole(tag: String, expected: String) =
-        assertShownWhole(onNodeWithTag(tag), expected)
-
-    private fun assertShownWhole(node: SemanticsNodeInteraction, expected: String) {
-        node.assertTextEquals(expected).assertIsDisplayed()
-        assertEquals(expected.length, textLayout(node).getLineEnd(0, visibleEnd = true), "«$expected» cortado")
-    }
-
-    private fun ComposeUiTest.textLayout(tag: String): TextLayoutResult = textLayout(onNodeWithTag(tag))
-
-    private fun textLayout(node: SemanticsNodeInteraction): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        return results.single()
-    }
-
-    /** Las pistas del detalle de un juego se leen enteras al tamaño del Thor (960×540 dp). */
+    /** Las pistas del detalle de un juego se leen enteras al tamaño del Thor (960×540 dp), con el riel. */
     @Test fun gameDetailHintsAreWholeAtThorSize() = runComposeUiTest {
         setContent {
             LogrosTheme {
                 Box(Modifier.size(960.dp, 540.dp).clipToBounds()) {
                     AppShell(
-                        section = Section.GAMES, enabled = all, onSection = {},
-                        title = "Hollow Knight", status = "Sincronizado hace 5 min", avatarUrl = null,
+                        section = Section.GAMES, enabled = all, onSection = {}, profiles = profiles,
+                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
                         hints = GAME_DETAIL_HINTS,
                     ) { Text("contenido") }
                 }
             }
         }
         GAME_DETAIL_HINTS.forEach { assertShownWhole(onNodeWithText(it.text), it.text) }
-        Section.entries.forEach { onNodeWithTag(dockTag(it)).assertIsDisplayed() }
+        listOf("Inicio", "Juegos", "Ajustes").forEach { onNodeWithContentDescription(it).assertIsDisplayed() }
     }
 
     /**
-     * Si el Thor se queda L2/R2, al dock se llega con el D-pad: abajo desde el contenido, a los lados por el dock. En
-     * escritorio las flechas no mueven el foco: se mueve como lo hace el D-pad en Android, con `moveFocus`.
+     * Con el D-pad: a la izquierda del contenido se entra por el elemento seleccionado, arriba y abajo se recorre la
+     * barra (sin salirse de ella por arriba ni entrar desde el contenido por abajo) y a la derecha se vuelve al
+     * contenido. En escritorio las flechas no mueven el foco: se mueve como lo hace el D-pad en Android, con `moveFocus`.
      */
-    @Test fun dpadReachesDockAndMovesAlongIt() = runComposeUiTest {
+    @Test fun dpadWalksTheSidebar() = runDesktopComposeUiTest(1280, 720) {
         var clicked: Section? = null
         lateinit var focus: FocusManager
         setContent {
             focus = LocalFocusManager.current
             LogrosTheme {
                 AppShell(
-                    section = Section.ACCOUNTS, enabled = all, onSection = { clicked = it },
-                    title = "Cuentas", status = null, avatarUrl = null, hints = emptyList(),
+                    section = Section.SETTINGS, enabled = all, onSection = { clicked = it },
+                    profiles = profiles, currentProfile = null, onProfile = {}, onAddProfile = {},
+                    sync = synced, onSync = {}, hints = emptyList(),
                 ) {
                     Button(onClick = {}, modifier = Modifier.testTag("contenido")) { Text("Vincular") }
                 }
@@ -207,30 +182,40 @@ class AppShellTest {
         }
         onNodeWithTag("contenido").requestFocus()
         waitFocused("contenido")
+        // Abajo desde el contenido no se entra en la barra.
         runOnIdle { focus.moveFocus(FocusDirection.Down) }
-        // Entra por el botón de la sección actual, no por el primero ni por el más cercano.
-        waitFocused(dockTag(Section.ACCOUNTS))
+        waitForIdle()
+        onNodeWithTag("contenido").assertIsFocused()
         runOnIdle { focus.moveFocus(FocusDirection.Left) }
-        waitFocused(dockTag(Section.PROFILES))
-        runOnIdle { focus.moveFocus(FocusDirection.Left) }
-        waitFocused(dockTag(Section.GAMES))
-        runOnIdle { focus.moveFocus(FocusDirection.Right) }
-        waitFocused(dockTag(Section.PROFILES))
+        waitFocused(sidebarTag(Section.SETTINGS))
+        val upwards = listOf(
+            SIDEBAR_SYNC_TAG, SIDEBAR_ADD_PROFILE_TAG, sidebarProfileTag(Platform.STEAM),
+            sidebarProfileTag(Platform.PSN), sidebarTag(Section.GAMES), sidebarTag(Section.HOME),
+        )
+        upwards.forEach { tag ->
+            runOnIdle { focus.moveFocus(FocusDirection.Up) }
+            waitFocused(tag)
+        }
+        // Arriba del todo no se sale de la barra (el botón del contenido queda más arriba).
+        runOnIdle { focus.moveFocus(FocusDirection.Up) }
+        waitForIdle()
+        onNodeWithTag(sidebarTag(Section.HOME)).assertIsFocused()
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(sidebarTag(Section.GAMES))
         assertNull(clicked)
         onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
-        waitUntil(timeoutMillis = 10_000) { clicked == Section.PROFILES }
+        waitUntil(timeoutMillis = 10_000) { clicked == Section.GAMES }
+        runOnIdle { focus.moveFocus(FocusDirection.Right) }
+        waitFocused("contenido")
     }
 
-    private fun ComposeUiTest.waitFocused(tag: String) =
-        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
-
-    @Test fun shortWindowKeepsBarsAndContent() = runComposeUiTest {
+    @Test fun shortWindowKeepsSidebarAndContent() = runComposeUiTest {
         setContent {
             LogrosTheme {
                 Box(Modifier.size(800.dp, 480.dp).clipToBounds()) {
                     AppShell(
-                        section = Section.HOME, enabled = all, onSection = {},
-                        title = "Inicio", status = "Sincronizado hace 5 min", avatarUrl = null,
+                        section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
                         hints = listOf(
                             Hint(HintAction.CONFIRM, "Abrir"), Hint(HintAction.BACK, "Atrás"),
                             Hint(HintAction.TABS, "Pestañas"), Hint(HintAction.SYNC, "Sincronizar"),
@@ -239,7 +224,25 @@ class AppShellTest {
                 }
             }
         }
-        Section.entries.forEach { onNodeWithTag(dockTag(it)).assertIsDisplayed() }
+        listOf("Inicio", "Juegos", "Ajustes", "Sincronizado hace 2 min").forEach {
+            onNodeWithContentDescription(it).assertIsDisplayed()
+        }
         onNodeWithText("contenido").assertIsDisplayed()
+        onNodeWithText("Pestañas").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.waitFocused(tag: String) =
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
+
+    /** El texto de [node] es [expected] y se ve entero (en Skia `isLineEllipsized` no informa del «…»). */
+    private fun assertShownWhole(node: SemanticsNodeInteraction, expected: String) {
+        node.assertTextEquals(expected).assertIsDisplayed()
+        assertEquals(expected.length, textLayout(node).getLineEnd(0, visibleEnd = true), "«$expected» cortado")
+    }
+
+    private fun textLayout(node: SemanticsNodeInteraction): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
     }
 }

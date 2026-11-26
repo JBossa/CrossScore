@@ -10,16 +10,16 @@ import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.padActionOf
 import dev.logros.ui.nav.Section
 
-/** Rótulo del dock (y título de la sección). */
+/** Rótulo de la sección en la barra lateral. */
 fun sectionLabel(s: Section): String = when (s) {
     Section.HOME -> "Inicio"
     Section.GAMES -> "Juegos"
     Section.PROFILES -> "Perfiles"
-    Section.ACCOUNTS -> "Cuentas"
+    Section.SETTINGS -> "Ajustes"
 }
 
 /**
- * Sección vecina para L2/R2 en el orden Inicio, Juegos, Perfiles, Cuentas: salta las que no están en [enabled] y no da
+ * Sección vecina para L2/R2 en el orden Inicio, Juegos, Perfiles, Ajustes: salta las que no están en [enabled] y no da
  * la vuelta. Null si no hay ninguna en esa dirección.
  */
 fun stepSection(current: Section, enabled: Set<Section>, step: Int): Section? {
@@ -33,8 +33,8 @@ fun stepSection(current: Section, enabled: Set<Section>, step: Int): Section? {
     return null
 }
 
-/** Etiqueta de prueba del botón del dock de [s]. */
-fun dockTag(s: Section): String = "dock-${s.name}"
+/** Etiqueta de prueba del elemento de la barra lateral de [s] (Perfiles no tiene: se llega por sus filas o con L2/R2). */
+fun sidebarTag(s: Section): String = "sidebar-${s.name}"
 
 /**
  * Para la sección que sale durante el deslizamiento ([leaving]): se traga toda tecla salvo las de cambiar de sección,

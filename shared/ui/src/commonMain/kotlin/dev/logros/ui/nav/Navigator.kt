@@ -9,7 +9,7 @@ sealed interface Dest {
     data object Home : Dest
     data class Profile(val platform: Platform) : Dest
     data object Games : Dest
-    data object Accounts : Dest
+    data object Settings : Dest
     data class GameDetail(val key: GameKey) : Dest
     data object LinkRa : Dest
     data object LinkSteam : Dest
@@ -17,13 +17,13 @@ sealed interface Dest {
     data object LinkXbox : Dest
 }
 
-enum class Section { HOME, GAMES, PROFILES, ACCOUNTS }
+enum class Section { HOME, GAMES, PROFILES, SETTINGS }
 
 fun sectionOf(root: Dest): Section = when (root) {
     Dest.Home -> Section.HOME
     Dest.Games, is Dest.GameDetail -> Section.GAMES
     is Dest.Profile -> Section.PROFILES
-    Dest.Accounts, Dest.LinkRa, Dest.LinkSteam, Dest.LinkPsn, Dest.LinkXbox -> Section.ACCOUNTS
+    Dest.Settings, Dest.LinkRa, Dest.LinkSteam, Dest.LinkPsn, Dest.LinkXbox -> Section.SETTINGS
 }
 
 val Dest.isLink: Boolean

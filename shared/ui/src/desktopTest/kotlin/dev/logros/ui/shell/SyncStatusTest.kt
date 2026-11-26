@@ -71,7 +71,7 @@ class SyncStatusTest {
         scope.cancel()
     }
 
-    /** La confirmación caduca en la barra superior; un error no (se marca como tal). */
+    /** La confirmación caduca en la barra lateral; un error no (se marca como tal). */
     @Test
     fun failedSyncLeavesErrorNotice() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

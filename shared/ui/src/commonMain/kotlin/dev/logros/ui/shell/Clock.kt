@@ -6,20 +6,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
-
-/** "12:38 p. m. · 25/11": hora de 12 h como en `formatUnlockTime`, y día/mes. */
-fun formatClock(at: Instant, zone: TimeZone): String {
-    val d = at.toLocalDateTime(zone)
-    val hour12 = if (d.hour % 12 == 0) 12 else d.hour % 12
-    val suffix = if (d.hour < 12) "a. m." else "p. m."
-    val minute = d.minute.toString().padStart(2, '0')
-    return "$hour12:$minute $suffix · ${d.day}/${d.month.number}"
-}
 
 private const val MINUTE_MS = 60_000L
 

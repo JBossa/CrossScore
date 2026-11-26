@@ -54,7 +54,6 @@ import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
-import dev.logros.ui.shell.ShellTitle
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.LogrosColors
 import kotlinx.coroutines.delay
@@ -151,7 +150,7 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
 
     // Restauración general: si nada tiene foco (la fila enfocada desapareció, o llegó el detalle y la raíz dejó de ser
     // el destino), se devuelve a la fila vecina (mismo índice acotado), a la primera, o al chip. Nunca se roba el foco
-    // mientras algo de la ventana siga enfocado (tampoco el dock).
+    // mientras algo de la ventana siga enfocado (tampoco la barra lateral).
     LaunchedEffect(ui?.rows?.map { it.key }, ui?.hasDetail, ui?.tabs?.size, ui?.selectedTab, ui?.hideEarned, pendingTab) {
         if (pendingTab != null) return@LaunchedEffect
         val s = ui ?: return@LaunchedEffect
@@ -170,8 +169,6 @@ fun GameDetailScreen(vm: GameDetailViewModel, onBack: () -> Unit) {
     }
 
     PlatformBackHandler(true, onBack)
-    // El título de la barra superior es el del juego (mientras carga, el de la sección: «Juego»).
-    ShellTitle(ui?.header?.title)
 
     val current = ui
     Row(
