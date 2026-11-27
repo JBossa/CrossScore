@@ -120,6 +120,7 @@ class SqlAchievementRepository(
             q.deleteAchievementsOf(n)
             q.deleteGroupsOf(n)
             q.deleteRaAwardsOf(n)
+            q.deleteGameArtOf(n)
             q.deleteGamesOf(n)
             q.deleteAccountsOf(n)
             q.deleteSyncState(n)

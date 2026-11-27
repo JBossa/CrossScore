@@ -1,0 +1,12 @@
+CREATE TABLE game_art (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    sgdb_id INTEGER,
+    hero_url TEXT,
+    logo_url TEXT,
+    portrait_url TEXT,
+    fetched_at INTEGER NOT NULL,
+    -- 1 = encontrado; 0 = SteamGridDB no lo tiene (se reintenta pasado un tiempo).
+    found INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id)
+);

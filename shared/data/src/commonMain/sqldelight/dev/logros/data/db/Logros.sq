@@ -88,6 +88,37 @@ CREATE TABLE app_setting (
     value TEXT NOT NULL
 );
 
+CREATE TABLE game_art (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    sgdb_id INTEGER,
+    hero_url TEXT,
+    logo_url TEXT,
+    portrait_url TEXT,
+    fetched_at INTEGER NOT NULL,
+    -- 1 = encontrado; 0 = SteamGridDB no lo tiene (se reintenta pasado un tiempo).
+    found INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id)
+);
+
+selectFoundArt:
+SELECT platform, game_id, sgdb_id, hero_url, logo_url, portrait_url FROM game_art WHERE found = 1;
+
+selectGamesNeedingArt:
+SELECT g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform, g.last_played_at, g.playtime_minutes
+FROM game g
+LEFT JOIN game_art a ON a.platform = g.platform AND a.game_id = g.external_id
+WHERE a.platform IS NULL OR (a.found = 0 AND a.fetched_at < :notFoundBefore)
+ORDER BY (g.last_activity_at IS NULL), g.last_activity_at DESC, (g.last_played_at IS NULL), g.last_played_at DESC
+LIMIT :limit;
+
+upsertGameArt:
+INSERT OR REPLACE INTO game_art(platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, fetched_at, found)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteGameArtOf:
+DELETE FROM game_art WHERE platform = ?;
+
 selectSetting:
 SELECT value FROM app_setting WHERE key = ?;
 

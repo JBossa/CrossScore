@@ -9,6 +9,8 @@ import dev.logros.connectors.xbox.XboxConnector
 import dev.logros.connectors.xbox.XboxTokenStore
 import dev.logros.connectors.xbox.XboxTokens
 import dev.logros.core.connector.PlatformConnector
+import dev.logros.data.art.GameArtRepository
+import dev.logros.data.art.SqlGameArtRepository
 import dev.logros.data.db.DriverFactory
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.AchievementRepository
@@ -69,6 +71,7 @@ val sharedModule = module {
     single { LogrosDatabase(get<DriverFactory>().createDriver()) }
     single<AchievementRepository> { SqlAchievementRepository(get<LogrosDatabase>(), Dispatchers.IO) }
     single<SettingsStore> { SqlSettingsStore(get<LogrosDatabase>(), Dispatchers.IO) }
+    single<GameArtRepository> { SqlGameArtRepository(get<LogrosDatabase>(), Dispatchers.IO) }
     single {
         val secrets = get<SecretStore>()
         val http = get<HttpClient>()
