@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import dev.logros.ui.home.HOME_HINTS
@@ -363,8 +364,11 @@ fun AppContent(
                     onSgdbKeyChanged = {
                         appScope.launch {
                             // El estado viejo ya no aplica a una clave nueva (o ausente): una clave mala lo vuelve a
-                            // marcar en su primer 401. Con clave se busca arte de inmediato.
+                            // marcar en su primer 401. Con clave se busca arte en cuanto no haya otra sincronización en
+                            // curso (la que corre puede haber empezado su fase de arte sin la clave nueva); la clave se
+                            // mira al terminar la espera, por si se ha quitado mientras tanto.
                             settings.put(ArtStatus.SETTING_KEY, null)
+                            engine.isSyncing.first { !it }
                             if (!secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()) syncController.syncNow()
                         }
                     },

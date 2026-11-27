@@ -77,7 +77,8 @@ private val SwatchRingWidth = 2.dp
 /**
  * Ajustes: una columna desplazable de tarjetas de vidrio (Apariencia, Cuentas, SteamGridDB, Sincronización).
  * Foco inicial: el primer elemento de [focusPart]; sin él, el modo elegido. Guardar o quitar la clave de SteamGridDB
- * corre en [appScope]: salir de Ajustes enseguida no lo cancela.
+ * corre en [appScope], y después [onSgdbKeyChanged], también en [appScope] (que puede no ser el hilo de la UI): salir
+ * de Ajustes enseguida no cancela ninguno de los dos.
  */
 @Composable
 fun SettingsScreen(
@@ -253,12 +254,15 @@ private fun SteamGridDbPart(
             modifier = Modifier.testTag(SETTINGS_SGDB_SAVE_TAG),
             onClick = {
                 val key = value.trim()
-                // Guardar en el ámbito de la app (salir de Ajustes no lo cancela); la pantalla solo se entera al acabar.
-                val done = appScope.launch { secrets.put(SecretKeys.SGDB_API_KEY, key) }
+                // Guardar y avisar en el ámbito de la app (salir de Ajustes no lo cancela); la pantalla solo se entera
+                // al acabar.
+                val done = appScope.launch {
+                    secrets.put(SecretKeys.SGDB_API_KEY, key)
+                    onKeyChanged()
+                }
                 scope.launch {
                     done.join()
                     saved = true
-                    onKeyChanged()
                 }
             },
         )
@@ -268,12 +272,14 @@ private fun SteamGridDbPart(
             active = saved,
             modifier = Modifier.testTag(SETTINGS_SGDB_REMOVE_TAG),
             onClick = {
-                val done = appScope.launch { secrets.remove(SecretKeys.SGDB_API_KEY) }
+                val done = appScope.launch {
+                    secrets.remove(SecretKeys.SGDB_API_KEY)
+                    onKeyChanged()
+                }
                 scope.launch {
                     done.join()
                     value = ""
                     saved = false
-                    onKeyChanged()
                 }
             },
         )

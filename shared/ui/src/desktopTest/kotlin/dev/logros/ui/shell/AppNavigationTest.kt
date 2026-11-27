@@ -64,6 +64,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,7 +74,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,6 +97,7 @@ class AppNavigationTest {
         settings: SettingsStore = InMemorySettingsStore(),
         accounts: List<Platform> = listOf(Platform.PSN, Platform.STEAM),
         secrets: InMemorySecretStore = InMemorySecretStore(),
+        engineOf: (SqlAchievementRepository) -> SyncEngine = { SyncEngine({ emptyList() }, it) },
         block: ComposeUiTest.(SqlAchievementRepository, Navigator) -> Unit,
     ) = runComposeUiTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -111,7 +115,7 @@ class AppNavigationTest {
         try {
             setContent {
                 AppContent(
-                    repo = repo, engine = SyncEngine({ emptyList() }, repo), secrets = secrets,
+                    repo = repo, engine = engineOf(repo), secrets = secrets,
                     settings = settings, http = http, appScope = scope, cache = null, navigator = navigator,
                 )
             }
@@ -225,6 +229,41 @@ class AppNavigationTest {
             assertTrue(onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isEmpty())
             assertTrue(onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isEmpty())
             assertEquals(null, runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
+        }
+    }
+
+    /**
+     * Una clave guardada mientras otra sincronización está en curso (que ya no la usará si su fase de arte empezó sin
+     * clave) no espera a la siguiente periódica: al terminar la que corre se sincroniza otra vez.
+     */
+    @Test fun newSgdbKeyDuringASyncSyncsAgainWhenItEnds() {
+        val settings = InMemorySettingsStore()
+        runBlocking { settings.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name) }
+        val gate = CompletableDeferred<Unit>()
+        val runs = AtomicInteger()
+        lateinit var engine: SyncEngine
+        val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            withApp(
+                settings = settings,
+                engineOf = { repo ->
+                    SyncEngine({ if (runs.incrementAndGet() == 1) gate.await(); emptyList() }, repo).also { engine = it }
+                },
+            ) { _, _ ->
+                background.launch { engine.syncAll() }
+                waitUntil(timeoutMillis = 10_000) { engine.isSyncing.value }
+                openSection(Section.SETTINGS)
+                onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
+                onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
+                // Margen para que el aviso de clave cambiada llegue a pedir la sincronización mientras la otra sigue.
+                Thread.sleep(300)
+                assertEquals(1, runs.get())
+                gate.complete(Unit)
+                waitUntil(timeoutMillis = 10_000) { runs.get() == 2 }
+            }
+        } finally {
+            background.cancel()
         }
     }
 

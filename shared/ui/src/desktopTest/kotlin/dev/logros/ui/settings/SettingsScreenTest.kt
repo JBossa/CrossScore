@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.paletteFor
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -240,12 +241,14 @@ class SettingsScreenTest {
     }
 
     /**
-     * Pulsar Guardar (o Quitar) y salir de Ajustes enseguida: la clave se guarda (o se quita) igual, porque corre en
-     * el ámbito de la app y no en el de la pantalla.
+     * Pulsar Guardar (o Quitar) y salir de Ajustes enseguida: la clave se guarda (o se quita) igual, y el aviso de clave
+     * cambiada (que borra el estado viejo y pide la sincronización) llega después, porque todo corre en el ámbito de la
+     * app y no en el de la pantalla.
      */
     @Test fun sgdbSaveAndRemoveSurviveLeavingSettings() {
         for (save in listOf(true, false)) {
             val secrets = SlowSecrets()
+            val changed = AtomicInteger()
             if (!save) runBlocking { secrets.inner.put(SecretKeys.SGDB_API_KEY, "guardada") }
             val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
@@ -257,6 +260,7 @@ class SettingsScreenTest {
                                 SettingsScreen(
                                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
                                     appScope = appScope, lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                                    onSgdbKeyChanged = { changed.incrementAndGet() },
                                 )
                             }
                         }
@@ -273,9 +277,11 @@ class SettingsScreenTest {
                     waitForIdle()
                     shown = false
                     waitForIdle()
+                    assertEquals(0, changed.get(), "aviso antes de guardar (save=$save)")
                     secrets.gate.complete(Unit)
                     val expected = if (save) "abc123" else null
                     waitUntil(timeoutMillis = 2_000) { runBlocking { secrets.inner.get(SecretKeys.SGDB_API_KEY) } == expected }
+                    waitUntil(timeoutMillis = 2_000) { changed.get() == 1 }
                 }
             } finally {
                 appScope.cancel()
