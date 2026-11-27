@@ -88,6 +88,17 @@ fun LogrosPalette.frameOf(p: Platform): Color = when (p) {
 }
 
 /**
+ * Trazo del color de la plataforma (barras, líneas): ≥ 3:1 sobre el fondo y el vidrio. En oscuro, tonos más vivos que
+ * el marco (el azul marino de Steam apenas se ve sobre el vidrio oscuro); en claro, tonos más hondos.
+ */
+fun LogrosPalette.lineOf(p: Platform): Color = when (p) {
+    Platform.PSN -> if (isDark) Color(0xFF4F86F7) else psn
+    Platform.STEAM -> if (isDark) Color(0xFF66C0F4) else steam
+    Platform.RETROACHIEVEMENTS -> if (isDark) ra else Color(0xFFB86300)
+    Platform.XBOX -> if (isDark) xbox else Color(0xFF188A35)
+}
+
+/**
  * Tinta legible sobre el marco de la plataforma: la de mayor contraste entre el blanco y la tinta oscura de [onAccent]
  * (la tinta de texto claro solo da 3,9:1 sobre el verde de Xbox).
  */

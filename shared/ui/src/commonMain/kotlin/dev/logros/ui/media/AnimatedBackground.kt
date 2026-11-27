@@ -37,7 +37,7 @@ private val Degradado = Brush.verticalGradient(
  * Fondo animado: muestra [imageUrl] (o un degradado si no hay) y, cuando [cache] ya tiene el video de
  * [videoUrl] en disco, lo reproduce encima, silenciado, en bucle y recortado. Con [cache] o [videoUrl]
  * nulos solo queda la imagen o el degradado. Si la descarga falla o el reproductor da error, también: el video se
- * descarta para el resto de la sesión, sin reintentos.
+ * descarta para el resto de la sesión, sin reintentos. [gradient] sustituye al degradado por defecto.
  */
 @Composable
 fun AnimatedBackground(
@@ -45,6 +45,7 @@ fun AnimatedBackground(
     imageUrl: String?,
     cache: VideoCache?,
     modifier: Modifier = Modifier,
+    gradient: Brush? = null,
 ) {
     Box(modifier) {
         if (imageUrl != null) {
@@ -55,7 +56,7 @@ fun AnimatedBackground(
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Box(Modifier.fillMaxSize().testTag("background-gradient").background(Degradado))
+            Box(Modifier.fillMaxSize().testTag("background-gradient").background(gradient ?: Degradado))
         }
         if (videoUrl != null && cache != null) VideoLayer(videoUrl, cache)
     }

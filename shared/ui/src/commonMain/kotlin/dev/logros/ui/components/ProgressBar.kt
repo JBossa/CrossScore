@@ -14,16 +14,17 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 
-/** Barra de progreso; [fraction] en 0..1. */
+/** Barra de progreso; [fraction] en 0..1. [trackColor]: el carril (por defecto el de las pantallas heredadas). */
 @Composable
 fun ProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
     color: Color = Logros.palette.accentLine,
     height: Dp = 6.dp,
+    trackColor: Color = LogrosColors.Track,
 ) {
     val shape = RoundedCornerShape(height / 2)
-    Box(modifier.fillMaxWidth().height(height).background(LogrosColors.Track, shape)) {
+    Box(modifier.fillMaxWidth().height(height).background(trackColor, shape)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(color, shape))
     }
 }

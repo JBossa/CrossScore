@@ -149,6 +149,23 @@ class ThemeTest {
         assertEquals(t.body.fontFamily, t.display.fontFamily)
     }
 
+    /** Las barras del color de la plataforma (resumen del Inicio) se distinguen (≥ 3:1) del fondo y del vidrio. */
+    @Test
+    fun platformLinesAreVisible() {
+        for (dark in listOf(false, true)) {
+            for (accent in AccentColor.entries) {
+                val pal = paletteFor(dark, accent)
+                val backs = mapOf("bg" to pal.background, "surface" to pal.surface.compositeOver(pal.background))
+                for (pl in dev.logros.core.model.Platform.entries) {
+                    backs.forEach { (name, on) ->
+                        val r = contrastRatio(pal.lineOf(pl), on)
+                        assertTrue(r >= 3f, "line $pl/$name dark=$dark accent=$accent ratio=$r")
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun frameTabTextIsLegibleOnEveryPlatform() {
         for (dark in listOf(false, true)) {

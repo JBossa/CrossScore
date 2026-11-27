@@ -49,7 +49,9 @@ data class FeaturedUi(
     val progressText: String,
 )
 
+/** [id] es único en la lista (clave para las listas perezosas y el foco). */
 data class ActivityRowUi(
+    val id: String,
     val key: GameKey,
     val name: String,
     val iconUrl: String?,
@@ -145,6 +147,28 @@ fun nextGoal(games: List<GameListEntry>, art: Map<GameKey, GameArt>): NextGoalUi
     val text = if (left == 1) "Te falta 1 logro para completar ${e.game.title}"
     else "Te faltan $left logros para completar ${e.game.title}"
     return NextGoalUi(e.game.key, e.game.title, art[e.game.key]?.tile(), text, e.base.earned.toFloat() / e.base.total)
+}
+
+/**
+ * Filas de actividad. El id une plataforma, juego, nombre del logro y hora (`PSN:123:Nombre:1700000000000`); si aun así
+ * se repite (mismo nombre a la misma hora en el mismo juego), lleva detrás `#2`, `#3`...
+ */
+private fun activityRows(unlocks: List<RecentUnlock>, now: Instant): List<ActivityRowUi> {
+    val seen = mutableMapOf<String, Int>()
+    return unlocks.map { u ->
+        val base = "${u.game.platform.name}:${u.game.externalId}:${u.name}:${u.at.toEpochMilliseconds()}"
+        val n = (seen[base] ?: 0) + 1
+        seen[base] = n
+        ActivityRowUi(
+            id = if (n == 1) base else "$base#$n",
+            key = u.game,
+            name = u.name,
+            iconUrl = u.iconUrl,
+            gameAndPlatform = "${u.gameTitle} · ${platformLabel(u.game.platform)}",
+            pointsText = pointsText(u.game.platform, u.tier, u.points),
+            agoText = "hace ${syncAgo(u.at, now)}",
+        )
+    }
 }
 
 /** La cuenta que da nombre y avatar a la app: la primera en el orden PSN, Steam, RA, Xbox. */
@@ -265,16 +289,7 @@ fun buildHomeUi(
             )
         },
         weeklyActivity = weekly,
-        activity = unlocks.take(ACTIVITY_LIMIT).map { u ->
-            ActivityRowUi(
-                key = u.game,
-                name = u.name,
-                iconUrl = u.iconUrl,
-                gameAndPlatform = "${u.gameTitle} · ${platformLabel(u.game.platform)}",
-                pointsText = pointsText(u.game.platform, u.tier, u.points),
-                agoText = "hace ${syncAgo(u.at, now)}",
-            )
-        },
+        activity = activityRows(unlocks.take(ACTIVITY_LIMIT), now),
         platforms = ordered.map { acc ->
             val mean = meanCompletion(games.filter { it.game.key.platform == acc.platform }.map { it.base })
             PlatformSummaryUi(

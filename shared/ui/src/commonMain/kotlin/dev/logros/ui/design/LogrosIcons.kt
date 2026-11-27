@@ -3,6 +3,7 @@ package dev.logros.ui.design
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
@@ -13,6 +14,8 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Iconos de línea de la app (variante Outlined de Material). */
@@ -29,4 +32,8 @@ object LogrosIcons {
     val Palette: ImageVector get() = Icons.Outlined.Palette
     val Key: ImageVector get() = Icons.Outlined.Key
     val ChevronRight: ImageVector get() = Icons.Outlined.ChevronRight
+    val CheckCircle: ImageVector get() = Icons.Outlined.CheckCircle
+    /** Rellenos: el triángulo del botón principal y la estrella de la pastilla del destacado. */
+    val Play: ImageVector get() = Icons.Rounded.PlayArrow
+    val Star: ImageVector get() = Icons.Rounded.Star
 }

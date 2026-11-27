@@ -302,5 +302,25 @@ class HomeLogicTest {
         assertEquals("+50 G", row.pointsText)
         assertEquals("hace 2 min", row.agoText)
         assertEquals("Halo · Xbox", row.gameAndPlatform)
+        assertEquals("XBOX:x:Logro:${(now - 120.seconds).toEpochMilliseconds()}", row.id)
+    }
+
+    /** Cada fila de actividad tiene un id propio (clave de las listas), aunque coincidan juego, nombre y hora. */
+    @Test
+    fun activityIdsAreUnique() {
+        val key = GameKey(Platform.PSN, "g")
+        val at = now - 60.seconds
+        val ui = buildHomeUi(
+            emptyList(), emptyList(), emptyMap(), emptyMap(), now,
+            unlocks = listOf(
+                RecentUnlock(key, "Juego", "Mismo", null, Tier.BRONZE, null, at),
+                RecentUnlock(key, "Juego", "Mismo", null, Tier.BRONZE, null, at),
+                RecentUnlock(key, "Juego", "Otro", null, Tier.SILVER, null, at),
+                RecentUnlock(GameKey(Platform.STEAM, "g"), "Juego", "Mismo", null, null, null, at),
+            ),
+        )
+        val ids = ui.activity.map { it.id }
+        assertEquals(ids.size, ids.toSet().size, "ids repetidos: $ids")
+        assertEquals("PSN:g:Mismo:${at.toEpochMilliseconds()}", ids[0])
     }
 }
