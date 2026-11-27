@@ -62,7 +62,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
@@ -516,6 +520,85 @@ class AppNavigationTest {
             waitSelected(settingsModeTag(ThemeMode.DARK), true)
             waitUntil(timeoutMillis = 10_000) { meanLuminance() < 0.25f }
             assertEquals(Dest.Settings, nav.current.value)
+        }
+    }
+
+    /** La fila de un perfil abierto desde el Inicio lleva a Perfiles con ese perfil (no se queda en el Inicio). */
+    @Test fun sidebarProfileRowOfProfileOpenedOnHomeGoesToProfiles() = withApp { _, nav ->
+        openProfile(nav, Platform.STEAM)
+        assertEquals(Section.HOME, nav.section.value)
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
+        waitUntil(timeoutMillis = 10_000) { nav.section.value == Section.PROFILES }
+        assertEquals(Dest.Profile(Platform.STEAM), nav.current.value)
+        waitSelected(sidebarProfileTag(Platform.STEAM), true)
+    }
+
+    /** Volver a vincular desde el Inicio y salir con B: la siguiente entrada a Ajustes no va a Cuentas. */
+    @Test fun abandonedRelinkFromHomeDoesNotFocusAccounts() = withApp(withAlert = true) { _, nav ->
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Volver a vincular").performScrollTo().performClick()
+        waitDest(nav, Dest.LinkPsn)
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Home)
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+    }
+
+    /** Dejar una pantalla de vincular cambiando de sección también la abandona: Ajustes vuelve a empezar por el modo. */
+    @Test fun linkScreenLeftBySectionDoesNotFocusAccounts() = withApp { _, nav ->
+        openSection(Section.SETTINGS)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Vincular").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("Vincular")[0].performScrollTo().performClick()
+        waitDest(nav, Dest.LinkRa)
+        waitAnyFocus()
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitAnyFocus()
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+    }
+
+    /**
+     * Hasta leer la apariencia guardada no se ve nada de la app (ni un tema supuesto que destelle); el primer fotograma
+     * que se ve ya lleva el acento guardado.
+     */
+    @Test fun nothingIsShownUntilStoredAppearanceIsRead() {
+        val stored = InMemorySettingsStore()
+        runBlocking {
+            AppearanceRepository(stored).setMode(ThemeMode.DARK)
+            AppearanceRepository(stored).setAccent(AccentColor.VERDE)
+        }
+        val ready = MutableStateFlow(false)
+        // Un almacén lento: nada sale de él hasta que [ready].
+        val slow = object : SettingsStore {
+            override fun observe(key: String): Flow<String?> = flow {
+                ready.first { it }
+                emitAll(stored.observe(key))
+            }
+            override suspend fun put(key: String, value: String?) = stored.put(key, value)
+        }
+        withApp(settings = slow) { _, _ ->
+            repeat(5) {
+                mainClock.advanceTimeBy(100)
+                waitForIdle()
+            }
+            assertTrue(
+                onAllNodesWithTag(sidebarTag(Section.HOME)).fetchSemanticsNodes().isEmpty(),
+                "la app se ve antes de leer la apariencia",
+            )
+            ready.value = true
+            // El elemento seleccionado de la barra lleva el borde del acento (en oscuro, el brillante).
+            var firstShownGreen: Boolean? = null
+            waitUntil(timeoutMillis = 10_000) {
+                val shown = onAllNodesWithTag(sidebarTag(Section.HOME)).fetchSemanticsNodes().isNotEmpty()
+                if (shown) firstShownGreen = showsColor(sidebarTag(Section.HOME), AccentColor.VERDE.bright)
+                shown
+            }
+            assertEquals(true, firstShownGreen)
         }
     }
 

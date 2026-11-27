@@ -53,7 +53,6 @@ import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
-import dev.logros.ui.settings.Appearance
 import dev.logros.ui.settings.AppearanceRepository
 import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
@@ -83,6 +82,7 @@ import dev.logros.ui.link.XboxLinkScreen
 import dev.logros.ui.link.XboxLinkViewModel
 import dev.logros.ui.link.onLinkedHandler
 import dev.logros.ui.nav.Dest
+import dev.logros.ui.nav.isLink
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
 import dev.logros.ui.nav.sectionOf
@@ -185,12 +185,20 @@ fun AppContent(
         profileFocus.filterKeys { it.first == target }.values.forEach { it.clear() }
         navigator.switchTo(d)
     }
-    // Apariencia elegida en Ajustes: tema de toda la app. Mientras no se ha leído la guardada, la predeterminada.
+    // Apariencia elegida en Ajustes: tema de toda la app. Null mientras no se ha leído la guardada (ver más abajo).
     val appearanceRepository = remember(settings) { AppearanceRepository(settings) }
-    val appearance by appearanceRepository.appearance.collectAsState(Appearance())
+    val appearance by appearanceRepository.appearance.collectAsState(null)
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
     var focusAccounts by remember { mutableStateOf(false) }
+    // Una vinculación abandonada (B desde la pantalla de vincular abierta en el Inicio, o cambiar de sección) no deja
+    // pendiente ir a Cuentas: solo Ajustes o una pantalla de vincular la conservan.
+    LaunchedEffect(dest) {
+        if (!dest.isLink && dest != Dest.Settings) {
+            focusAccounts = false
+            lastLink = null
+        }
+    }
     // Cada ida a Cuentas rehace Ajustes: estando ya en Ajustes, se vuelve a entrar (por Cuentas) en lugar de quedarse
     // como estaba con la petición pendiente para la próxima entrada.
     var accountsVisits by remember { mutableStateOf(0) }
@@ -237,11 +245,12 @@ fun AppContent(
         }
         navigator.selectSection(s) { rootOf(s) }
     }
-    // Fila de un perfil en la barra: si ya es la raíz de Perfiles se vuelve a la sección como se dejó (su pila y su
-    // foco); si no, Perfiles empieza de nuevo en él. Si ya es la pantalla actual, no hace nada.
+    // Fila de un perfil en la barra: lleva a Perfiles con ese perfil. Si ya es la raíz de Perfiles se vuelve a la sección
+    // como se dejó (su pila y su foco); si no, Perfiles empieza de nuevo en él. Si ya se está en él en Perfiles, nada
+    // (abierto desde el Inicio sí lleva a Perfiles).
     fun openProfileRow(p: Platform) {
         val d = Dest.Profile(p)
-        if (navigator.current.value == d) return
+        if (navigator.section.value == Section.PROFILES && navigator.current.value == d) return
         if (navigator.stackOf(Section.PROFILES).firstOrNull() == d) select(Section.PROFILES) else switchTo(d)
     }
 
@@ -296,6 +305,14 @@ fun AppContent(
         else -> LINK_HINTS
     }
 
+    // Hasta leer la apariencia guardada no se dibuja nada: un tema supuesto destellaría al llegar el bueno. Todo lo de
+    // arriba (navegador, ViewModels, memorias de foco) ya está creado y no se rehace al llegar.
+    val look = appearance
+    if (look == null) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+
     // Pantalla [d] de la sección [s] (no siempre la actual: durante el deslizamiento se ven dos).
     @Composable
     fun DestScreen(s: Section, d: Dest) {
@@ -328,7 +345,7 @@ fun AppContent(
                     lastLink = null
                 }
                 SettingsScreen(
-                    appearance = appearance,
+                    appearance = look,
                     // En AppScope: lo elegido se guarda aunque se salga de Ajustes enseguida.
                     onMode = { m -> appScope.launch { appearanceRepository.setMode(m) } },
                     onAccent = { a -> appScope.launch { appearanceRepository.setAccent(a) } },
@@ -410,7 +427,7 @@ fun AppContent(
 
     // El tema envuelve solo la interfaz: el navegador, los ViewModels y las memorias de foco viven por encima, así que
     // cambiar el modo o el acento recolorea sin rehacer nada (ni la pantalla ni el foco).
-    LogrosTheme(mode = appearance.mode, accent = appearance.accent) {
+    LogrosTheme(mode = look.mode, accent = look.accent) {
         Box(
             Modifier.fillMaxSize().onRootPadAction(
                 onSync = { syncController.syncNow() },
