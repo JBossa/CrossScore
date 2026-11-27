@@ -1,8 +1,6 @@
 package dev.logros.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +29,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,6 +69,8 @@ const val SETTINGS_SGDB_REMOVE_TAG = "settings.sgdb.remove"
 const val SETTINGS_SYNC_NOW_TAG = "settings.sync.now"
 
 private val SwatchSize = 36.dp
+private val SwatchRingGap = 3.dp
+private val SwatchRingWidth = 2.dp
 
 /**
  * Ajustes: una columna desplazable de tarjetas de vidrio (Apariencia, Cuentas, SteamGridDB, Sincronización).
@@ -186,8 +188,20 @@ private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> 
             .testTag(settingsAccentTag(accent))
             .semantics { contentDescription = accent.label }
             .focusGlow(CircleShape)
+            // Elegido: anillo fuera de la muestra, separado de ella y en el color del texto (en claro el trazo del
+            // acento es el mismo relleno de la muestra: un borde encima no se vería). Va bajo el halo de foco.
+            .then(
+                if (selected) {
+                    Modifier.drawBehind {
+                        val width = SwatchRingWidth.toPx()
+                        val radius = size.minDimension / 2 + SwatchRingGap.toPx() + width / 2
+                        drawCircle(p.text, radius = radius, style = Stroke(width))
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .background(accent.fill, CircleShape)
-            .then(if (selected) Modifier.border(BorderStroke(3.dp, p.accentLine), CircleShape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

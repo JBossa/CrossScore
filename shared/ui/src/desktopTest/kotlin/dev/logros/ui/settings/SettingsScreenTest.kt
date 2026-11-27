@@ -3,7 +3,18 @@ package dev.logros.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.logros.ui.theme.paletteFor
+import kotlin.math.abs
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performKeyInput
@@ -170,6 +181,48 @@ class SettingsScreenTest {
         secrets.gate.complete(Unit)
         waitForIdle()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assert(hasText("nueva"))
+    }
+
+    /** Algún píxel junto a [tag], fuera de sus bordes (hasta [reach] dp), es [color]. */
+    private fun ComposeUiTest.colorAround(tag: String, color: Color, reach: Dp = 8.dp): Boolean {
+        val img = onRoot().captureToImage().toPixelMap()
+        val b = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val maxPx = with(density) { reach.toPx() }.toInt()
+        val cx = b.center.x.toInt()
+        val cy = b.center.y.toInt()
+        fun near(x: Int, y: Int): Boolean {
+            if (x !in 0 until img.width || y !in 0 until img.height) return false
+            val c = img[x, y]
+            return abs(c.red - color.red) < 0.06f && abs(c.green - color.green) < 0.06f && abs(c.blue - color.blue) < 0.06f
+        }
+        return (1..maxPx).any { d ->
+            near(b.right.toInt() + d, cy) || near(b.left.toInt() - d, cy) ||
+                near(cx, b.bottom.toInt() + d) || near(cx, b.top.toInt() - d)
+        }
+    }
+
+    /**
+     * El acento elegido lleva un anillo fuera de la muestra, separado de ella, en el color del texto: en claro el trazo
+     * del acento es su mismo relleno y un borde encima no se vería.
+     */
+    @Test fun selectedAccentHasRingInBothModes() {
+        for (dark in listOf(false, true)) {
+            runComposeUiTest {
+                setContent {
+                    LogrosTheme(dark = dark) {
+                        SettingsScreen(
+                            appearance = Appearance(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, AccentColor.MORADO),
+                            onMode = {}, onAccent = {}, secrets = InMemorySecretStore(), lastSyncText = "Nunca",
+                            onSyncNow = {}, accounts = {},
+                        )
+                    }
+                }
+                waitForIdle()
+                val ring = paletteFor(dark, AccentColor.MORADO).text
+                assertTrue(colorAround(settingsAccentTag(AccentColor.MORADO), ring), "sin anillo dark=$dark")
+                assertFalse(colorAround(settingsAccentTag(AccentColor.AZUL), ring), "anillo en uno no elegido dark=$dark")
+            }
+        }
     }
 
     /** Con el AccountsCard real y sin plataforma indicada, el foco va al botón de la primera fila (RetroAchievements). */
