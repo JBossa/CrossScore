@@ -57,6 +57,7 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.ThemeMode
 import dev.logros.ui.theme.themeModeLabel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 enum class SettingsPart { APPEARANCE, ACCOUNTS, STEAMGRIDDB, SYNC }
@@ -74,7 +75,8 @@ private val SwatchRingWidth = 2.dp
 
 /**
  * Ajustes: una columna desplazable de tarjetas de vidrio (Apariencia, Cuentas, SteamGridDB, Sincronización).
- * Foco inicial: el primer elemento de [focusPart]; sin él, el modo elegido.
+ * Foco inicial: el primer elemento de [focusPart]; sin él, el modo elegido. Guardar o quitar la clave de SteamGridDB
+ * corre en [appScope]: salir de Ajustes enseguida no lo cancela.
  */
 @Composable
 fun SettingsScreen(
@@ -82,6 +84,7 @@ fun SettingsScreen(
     onMode: (ThemeMode) -> Unit,
     onAccent: (AccentColor) -> Unit,
     secrets: SecretStore,
+    appScope: CoroutineScope,
     lastSyncText: String,
     syncNotice: String? = null,
     onSyncNow: () -> Unit,
@@ -92,9 +95,11 @@ fun SettingsScreen(
     val accountsRequester = remember { FocusRequester() }
     val sgdbRequester = remember { FocusRequester() }
     val syncRequester = remember { FocusRequester() }
+    // El modo elegido al entrar, una sola vez: elegir otro (con el ratón) no vuelve a pedir el foco.
+    val initialMode = remember { appearance.mode }
 
     when (focusPart) {
-        null, SettingsPart.APPEARANCE -> InitialFocus(modeRequesters.getValue(appearance.mode))
+        null, SettingsPart.APPEARANCE -> InitialFocus(modeRequesters.getValue(initialMode))
         SettingsPart.STEAMGRIDDB -> InitialFocus(sgdbRequester)
         SettingsPart.SYNC -> InitialFocus(syncRequester)
         SettingsPart.ACCOUNTS -> InitialFocus(accountsRequester)
@@ -128,7 +133,7 @@ fun SettingsScreen(
                     .focusGroup(),
             ) { accounts() }
         }
-        SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) { SteamGridDbPart(secrets, sgdbRequester) }
+        SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) { SteamGridDbPart(secrets, appScope, sgdbRequester) }
         SettingsCard("Sincronización", LogrosIcons.Sync) {
             Text(lastSyncText, style = Logros.type.body, color = Logros.palette.textMuted)
             syncNotice?.let { Text(it, style = Logros.type.body, color = Logros.palette.text) }
@@ -210,7 +215,7 @@ private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
+private fun SteamGridDbPart(secrets: SecretStore, appScope: CoroutineScope, requester: FocusRequester) {
     val p = Logros.palette
     val scope = rememberCoroutineScope()
     var value by remember { mutableStateOf("") }
@@ -237,8 +242,10 @@ private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
             modifier = Modifier.testTag(SETTINGS_SGDB_SAVE_TAG),
             onClick = {
                 val key = value.trim()
+                // Guardar en el ámbito de la app (salir de Ajustes no lo cancela); la pantalla solo se entera al acabar.
+                val done = appScope.launch { secrets.put(SecretKeys.SGDB_API_KEY, key) }
                 scope.launch {
-                    secrets.put(SecretKeys.SGDB_API_KEY, key)
+                    done.join()
                     saved = true
                 }
             },
@@ -249,8 +256,9 @@ private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
             active = saved,
             modifier = Modifier.testTag(SETTINGS_SGDB_REMOVE_TAG),
             onClick = {
+                val done = appScope.launch { secrets.remove(SecretKeys.SGDB_API_KEY) }
                 scope.launch {
-                    secrets.remove(SecretKeys.SGDB_API_KEY)
+                    done.join()
                     value = ""
                     saved = false
                 }

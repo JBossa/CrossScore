@@ -105,7 +105,7 @@ class AccountsFocusTest {
 
     @androidx.compose.runtime.Composable
     private fun SettingsOver(env: Env, onLinkRa: () -> Unit) = SettingsScreen(
-        appearance = Appearance(), onMode = {}, onAccent = {}, secrets = env.secrets,
+        appearance = Appearance(), onMode = {}, onAccent = {}, secrets = env.secrets, appScope = env.scope,
         lastSyncText = "Nunca", onSyncNow = { env.scope.launch { env.engine.syncAll() } }, focusPart = SettingsPart.ACCOUNTS,
         accounts = {
             AccountsCard(

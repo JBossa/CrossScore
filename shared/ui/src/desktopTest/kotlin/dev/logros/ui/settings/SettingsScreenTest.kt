@@ -1,6 +1,10 @@
 package dev.logros.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.graphics.Color
@@ -31,6 +35,7 @@ import dev.logros.ui.link.AccountLinker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -63,7 +68,9 @@ class SettingsScreenTest {
                 SettingsScreen(
                     appearance = Appearance(ThemeMode.LIGHT, AccentColor.MORADO),
                     onMode = { mode = it }, onAccent = { accent = it },
-                    secrets = InMemorySecretStore(), lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                    secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(), lastSyncText = "Nunca", onSyncNow = {},
+                    accounts = {},
                 )
             }
         }
@@ -80,6 +87,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
                 )
             }
@@ -99,6 +107,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Nunca", onSyncNow = {},
                     accounts = { Column { PadButton("Vincular", onClick = {}) } },
                     focusPart = SettingsPart.ACCOUNTS,
@@ -116,6 +125,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(ThemeMode.DARK), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
                 )
             }
@@ -132,6 +142,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Hace 5 min", onSyncNow = { synced++ }, accounts = {},
                 )
             }
@@ -147,6 +158,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
                 )
             }
@@ -173,6 +185,7 @@ class SettingsScreenTest {
             LogrosTheme {
                 SettingsScreen(
                     appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                    appScope = rememberCoroutineScope(),
                     lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
                 )
             }
@@ -181,6 +194,88 @@ class SettingsScreenTest {
         secrets.gate.complete(Unit)
         waitForIdle()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assert(hasText("nueva"))
+    }
+
+    /** Un almacén que no termina de guardar ni de quitar hasta que se abre [gate]. */
+    private class SlowSecrets : SecretStore {
+        val inner = InMemorySecretStore()
+        val gate = CompletableDeferred<Unit>()
+        override suspend fun get(key: String): String? = inner.get(key)
+        override suspend fun put(key: String, value: String) { gate.await(); inner.put(key, value) }
+        override suspend fun remove(key: String) { gate.await(); inner.remove(key) }
+    }
+
+    /**
+     * Pulsar Guardar (o Quitar) y salir de Ajustes enseguida: la clave se guarda (o se quita) igual, porque corre en
+     * el ámbito de la app y no en el de la pantalla.
+     */
+    @Test fun sgdbSaveAndRemoveSurviveLeavingSettings() {
+        for (save in listOf(true, false)) {
+            val secrets = SlowSecrets()
+            if (!save) runBlocking { secrets.inner.put(SecretKeys.SGDB_API_KEY, "guardada") }
+            val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                runComposeUiTest {
+                    var shown by mutableStateOf(true)
+                    setContent {
+                        LogrosTheme {
+                            if (shown) {
+                                SettingsScreen(
+                                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                                    appScope = appScope, lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                                )
+                            }
+                        }
+                    }
+                    if (save) {
+                        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
+                        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
+                    } else {
+                        waitUntil(timeoutMillis = 2_000) {
+                            runCatching { onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsEnabled() }.isSuccess
+                        }
+                        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performClick()
+                    }
+                    waitForIdle()
+                    shown = false
+                    waitForIdle()
+                    secrets.gate.complete(Unit)
+                    val expected = if (save) "abc123" else null
+                    waitUntil(timeoutMillis = 2_000) { runBlocking { secrets.inner.get(SecretKeys.SGDB_API_KEY) } == expected }
+                }
+            } finally {
+                appScope.cancel()
+            }
+        }
+    }
+
+    /**
+     * Elegir otro modo sin el mando (un toque en la pantalla, que no mueve el foco) no se lleva el foco del mando si
+     * estaba en otro sitio: el foco inicial (el modo elegido al entrar) se pide una sola vez. En escritorio el clic del
+     * ratón ya enfoca lo pulsado por sí mismo; aquí el modo cambia sin tocar el foco.
+     */
+    @Test fun choosingModeWithoutPadDoesNotPullFocus() = runComposeUiTest {
+        var appearance by mutableStateOf(Appearance(ThemeMode.SYSTEM))
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = appearance, onMode = { appearance = appearance.copy(mode = it) }, onAccent = {},
+                    secrets = InMemorySecretStore(), appScope = rememberCoroutineScope(), lastSyncText = "Nunca",
+                    onSyncNow = {}, accounts = {},
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 2_000) {
+            runCatching { onNodeWithTag(settingsModeTag(ThemeMode.SYSTEM)).assertIsFocused() }.isSuccess
+        }
+        onNodeWithTag(SETTINGS_SYNC_NOW_TAG).requestFocus()
+        onNodeWithTag(SETTINGS_SYNC_NOW_TAG).assertIsFocused()
+        appearance = appearance.copy(mode = ThemeMode.DARK)
+        waitForIdle()
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        onNodeWithTag(settingsModeTag(ThemeMode.DARK)).assertIsSelected()
+        onNodeWithTag(SETTINGS_SYNC_NOW_TAG).assertIsFocused()
     }
 
     /** Algún píxel junto a [tag], fuera de sus bordes (hasta [reach] dp), es [color]. */
@@ -212,7 +307,8 @@ class SettingsScreenTest {
                     LogrosTheme(dark = dark) {
                         SettingsScreen(
                             appearance = Appearance(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, AccentColor.MORADO),
-                            onMode = {}, onAccent = {}, secrets = InMemorySecretStore(), lastSyncText = "Nunca",
+                            onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                            appScope = rememberCoroutineScope(), lastSyncText = "Nunca",
                             onSyncNow = {}, accounts = {},
                         )
                     }
@@ -240,6 +336,7 @@ class SettingsScreenTest {
                 LogrosTheme {
                     SettingsScreen(
                         appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                        appScope = rememberCoroutineScope(),
                         lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
                         accounts = {
                             AccountsCard(

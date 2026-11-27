@@ -351,6 +351,7 @@ fun AppContent(
                     onMode = { m -> appScope.launch { appearanceRepository.setMode(m) } },
                     onAccent = { a -> appScope.launch { appearanceRepository.setAccent(a) } },
                     secrets = secrets,
+                    appScope = appScope,
                     lastSyncText = shellStatus(null, lastSync, now) ?: NEVER_SYNCED_TEXT,
                     syncNotice = shownNotice,
                     onSyncNow = { syncController.syncNow() },
