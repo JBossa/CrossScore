@@ -130,4 +130,28 @@ class SteamGridDbApiTest {
         assertNull(api(body = """{"success":true,"data":null}""").searchGameId("x"))
         assertNull(api(body = """{"success":true,"data":null}""").heroUrl(1))
     }
+
+    @Test
+    fun wrongTypedDataIsUnexpectedNotNull() = runTest {
+        val bodies = listOf(
+            """{"success":true,"data":5}""",
+            """{"success":true,"data":"x"}""",
+            """{"success":true,"data":[{"id":"abc"}]}""",
+            """{"success":true,"data":[{"id":"5"}]}""",
+            """{"success":true,"data":[{"url":5}]}""",
+            """{"success":true,"data":[5]}""",
+            """{"success":true,"data":{"id":1}}""",
+        )
+        bodies.forEach { body ->
+            assertFailsWith<ConnectorError.Unexpected>(body) { api(body = body).searchGameId("x") }
+            assertFailsWith<ConnectorError.Unexpected>(body) { api(body = body).heroUrl(1) }
+        }
+        assertFailsWith<ConnectorError.Unexpected> {
+            api(body = """{"success":true,"data":[{"id":1}]}""").gameIdForSteamApp("1")
+        }
+        assertFailsWith<ConnectorError.Unexpected> {
+            api(body = """{"success":true,"data":{"id":"abc"}}""").gameIdForSteamApp("1")
+        }
+        assertNull(api(body = """{"success":false,"data":5}""").searchGameId("x"))
+    }
 }

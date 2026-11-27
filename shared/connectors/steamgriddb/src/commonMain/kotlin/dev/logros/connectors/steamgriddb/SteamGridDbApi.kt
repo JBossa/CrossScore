@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -76,20 +77,39 @@ class SteamGridDbApi(
     override fun toString(): String = "SteamGridDbApi(baseUrl=$baseUrl)"
 }
 
-/** `data` puede venir como objeto, lista (incluso vacía) o null según el endpoint; se interpreta a mano. */
+/**
+ * `data` puede venir como objeto, lista (incluso vacía) o null según el endpoint. Ausente, null o
+ * lista vacía significan «sin resultado»; un tipo que no corresponde al endpoint es un error
+ * (Unexpected), para no darlo por «no encontrado» si el esquema de la API cambia.
+ */
 @Serializable
 internal data class SgdbEnvelope(val success: Boolean = false, val data: JsonElement? = null) {
-    fun single(): SgdbItem? = (data as? JsonObject)?.let(SgdbItem::from)
+    fun single(): SgdbItem? = when (data) {
+        null, JsonNull -> null
+        is JsonObject -> SgdbItem.from(data)
+        is JsonArray -> if (data.isEmpty()) null else throw unexpected()
+        else -> throw unexpected()
+    }
 
-    fun items(): List<SgdbItem> =
-        (data as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(SgdbItem::from) }
+    fun items(): List<SgdbItem> = when (data) {
+        null, JsonNull -> emptyList()
+        is JsonArray -> data.map { SgdbItem.from(it as? JsonObject ?: throw unexpected()) }
+        else -> throw unexpected()
+    }
 }
 
 internal data class SgdbItem(val id: Long?, val url: String?) {
     companion object {
-        fun from(o: JsonObject) = SgdbItem(
-            id = (o["id"] as? JsonPrimitive)?.longOrNull,
-            url = (o["url"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
-        )
+        fun from(o: JsonObject): SgdbItem {
+            val id = o["id"]?.takeIf { it !is JsonNull }?.let {
+                (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull ?: throw unexpected()
+            }
+            val url = o["url"]?.takeIf { it !is JsonNull }?.let {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw unexpected()
+            }
+            return SgdbItem(id, url)
+        }
     }
 }
+
+private fun unexpected() = ConnectorError.Unexpected("Respuesta de SteamGridDB con un formato inesperado")
