@@ -5,8 +5,6 @@ CREATE TABLE game_art (
     hero_url TEXT,
     logo_url TEXT,
     portrait_url TEXT,
-    -- Miniatura de la portada (el `thumb` de SteamGridDB).
-    portrait_thumb_url TEXT,
     fetched_at INTEGER NOT NULL,
     -- 1 = encontrado; 0 = SteamGridDB no lo tiene (se reintenta pasado un tiempo).
     found INTEGER NOT NULL,

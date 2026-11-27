@@ -95,11 +95,11 @@ CREATE TABLE game_art (
     hero_url TEXT,
     logo_url TEXT,
     portrait_url TEXT,
-    -- Miniatura de la portada (el `thumb` de SteamGridDB).
-    portrait_thumb_url TEXT,
     fetched_at INTEGER NOT NULL,
     -- 1 = encontrado; 0 = SteamGridDB no lo tiene (se reintenta pasado un tiempo).
     found INTEGER NOT NULL,
+    -- Miniatura de la portada (el `thumb` de SteamGridDB); llega con la migración 4.sqm, por eso va al final.
+    portrait_thumb_url TEXT,
     PRIMARY KEY (platform, game_id)
 );
 

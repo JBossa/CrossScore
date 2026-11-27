@@ -40,7 +40,7 @@ class SqlSettingsStoreTest {
         fun count(sql: String) = driver.executeQuery(
             null, sql, { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
         ).value
-        assertEquals(4L, LogrosDatabase.Schema.version)
+        assertEquals(5L, LogrosDatabase.Schema.version)
         assertEquals(1L, count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'app_setting'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM account"))
         driver.close()

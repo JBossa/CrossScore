@@ -122,11 +122,41 @@ class SqlGameArtRepositoryTest {
         fun count(sql: String) = driver.executeQuery(
             null, sql, { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
         ).value
-        assertEquals(4L, LogrosDatabase.Schema.version)
+        assertEquals(5L, LogrosDatabase.Schema.version)
         assertEquals(1L, count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'game_art'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM pragma_table_info('game_art') WHERE name = 'portrait_thumb_url'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM account"))
         assertEquals(1L, count("SELECT COUNT(*) FROM app_setting"))
+        driver.close()
+    }
+
+    /** v4 (game_art sin miniatura, como la dejó la primera versión de esta rama) → v5: las filas de arte se conservan. */
+    @Test
+    fun migrationFromVersion4KeepsArtRows() = runBlocking {
+        val file = (createTempDirectory("logros-db") / "logros.db").toFile()
+        java.io.File("src/commonMain/sqldelight/databases/4.db").copyTo(file, overwrite = true)
+        JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}").apply {
+            execute(null, "PRAGMA user_version = 4", 0)
+            execute(
+                null,
+                "INSERT INTO game_art(platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, fetched_at, found) " +
+                    "VALUES ('STEAM', '620', 9, 'h', 'l', 'p', 1, 1), ('PSN', 'x', NULL, NULL, NULL, NULL, 2, 0)",
+                0,
+            )
+            close()
+        }
+        val driver = createVersionedDriver(file)
+        fun count(sql: String) = driver.executeQuery(
+            null, sql, { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
+        ).value
+        assertEquals(5L, count("PRAGMA user_version"))
+        assertEquals(2L, count("SELECT COUNT(*) FROM game_art"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM game_art WHERE found = 0 AND platform = 'PSN'"))
+        val art = SqlGameArtRepository(LogrosDatabase(driver), Dispatchers.Unconfined)
+        val steam = GameKey(Platform.STEAM, "620")
+        assertEquals(mapOf(steam to GameArt(9L, "h", "l", "p", null)), art.observeArt().first())
+        art.saveFound(steam, someArt, now)
+        assertEquals(mapOf(steam to someArt), art.observeArt().first())
         driver.close()
     }
 }

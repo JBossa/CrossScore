@@ -1,0 +1,2 @@
+-- Miniatura de la portada (el `thumb` de SteamGridDB).
+ALTER TABLE game_art ADD COLUMN portrait_thumb_url TEXT;
