@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -210,6 +214,25 @@ class AppShellTest {
         waitUntil(timeoutMillis = 10_000) { clicked == Section.GAMES }
         runOnIdle { focus.moveFocus(FocusDirection.Right) }
         waitFocused("contenido")
+    }
+
+    /** Con el foco en la fila de un perfil, que aparezca otro antes (vincular PSN) no se lo pasa a la fila nueva. */
+    @Test fun profileRowKeepsFocusWhenAnotherIsAddedBefore() = runDesktopComposeUiTest(1280, 720) {
+        var shown by mutableStateOf(listOf(SidebarProfile(Platform.STEAM, "user-steam", null)))
+        setContent {
+            LogrosTheme {
+                AppShell(
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = shown, currentProfile = null,
+                    onProfile = {}, onAddProfile = {}, sync = synced, onSync = {}, hints = emptyList(),
+                ) { Text("contenido") }
+            }
+        }
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).requestFocus()
+        waitFocused(sidebarProfileTag(Platform.STEAM))
+        shown = profiles
+        waitForIdle()
+        onNodeWithTag(sidebarProfileTag(Platform.STEAM)).assertIsFocused()
+        onNodeWithTag(sidebarProfileTag(Platform.PSN)).assertIsNotFocused()
     }
 
     @Test fun shortWindowKeepsSidebarAndContent() = runComposeUiTest {

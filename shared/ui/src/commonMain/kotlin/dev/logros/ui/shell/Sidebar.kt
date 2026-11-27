@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -163,8 +164,11 @@ internal fun Sidebar(
             SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
             ProfilesHeader(expanded)
             profiles.forEach { profile ->
-                val isSelected = section == Section.PROFILES && currentProfile == profile.platform
-                ProfileItem(profile, expanded, isSelected, onProfile, focus)
+                // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
+                key(profile.platform) {
+                    val isSelected = section == Section.PROFILES && currentProfile == profile.platform
+                    ProfileItem(profile, expanded, isSelected, onProfile, focus)
+                }
             }
             AddProfileItem(expanded, onAddProfile)
         }
