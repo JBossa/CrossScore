@@ -20,7 +20,8 @@ fun Modifier.glass(shape: Shape = PanelShape): Modifier {
     val p = Logros.palette
     return this
         .then(
-            if (p.isDark) Modifier else Modifier.shadow(8.dp, shape, ambientColor = p.shadow, spotColor = p.shadow),
+            // Sin recortar: lo que asoma del vidrio (el halo de foco de un elemento junto al borde) se ve entero.
+            if (p.isDark) Modifier else Modifier.shadow(8.dp, shape, clip = false, ambientColor = p.shadow, spotColor = p.shadow),
         )
         .background(p.surface, shape)
         .border(1.dp, p.border, shape)
