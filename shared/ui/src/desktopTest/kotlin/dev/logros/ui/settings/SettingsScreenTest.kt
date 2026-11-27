@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.Key
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
@@ -100,6 +101,37 @@ class SettingsScreenTest {
         onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performClick()
         waitUntil(timeoutMillis = 2_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == null }
         assertNull(runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
+    }
+
+    @Test fun settingsShowsInvalidKeyStatus() = runComposeUiTest {
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(), lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                    sgdbStatus = ArtStatus.INVALID_KEY, onSgdbKeyChanged = {},
+                )
+            }
+        }
+        onNodeWithText("Clave no válida").assertExists()
+    }
+
+    @Test fun savingKeyCallsBack() = runComposeUiTest {
+        var changed = 0
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(), lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
+                    sgdbStatus = null, onSgdbKeyChanged = { changed++ },
+                )
+            }
+        }
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
+        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
+        waitUntil(timeoutMillis = 2_000) { changed == 1 }
+        waitForIdle()
+        assertEquals(1, changed)
     }
 
     @Test fun focusPartAccountsFocusesAccounts() = runComposeUiTest {

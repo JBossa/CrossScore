@@ -13,6 +13,7 @@ kotlin {
             api(project(":shared:connectors:steam"))
             api(project(":shared:connectors:psn"))
             api(project(":shared:connectors:xbox"))
+            api(project(":shared:connectors:steamgriddb"))
             api(libs.koin.core)
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.coroutines.core)

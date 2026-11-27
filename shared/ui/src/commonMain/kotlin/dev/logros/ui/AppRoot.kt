@@ -51,6 +51,8 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.art.ArtStatus
+import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
@@ -188,6 +190,7 @@ fun AppContent(
     }
     // Apariencia elegida en Ajustes: tema de toda la app. Null mientras no se ha leído la guardada (ver más abajo).
     val appearanceRepository = remember(settings) { AppearanceRepository(settings) }
+    val sgdbStatus by remember(settings) { settings.observe(ArtStatus.SETTING_KEY) }.collectAsState(null)
     val appearance by appearanceRepository.appearance.collectAsState(null)
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
@@ -356,6 +359,21 @@ fun AppContent(
                     syncNotice = shownNotice,
                     onSyncNow = { syncController.syncNow() },
                     focusPart = entryPart,
+                    sgdbStatus = when (sgdbStatus) {
+                        ArtStatus.INVALID_KEY.name -> ArtStatus.INVALID_KEY
+                        ArtStatus.OK.name -> ArtStatus.OK
+                        else -> null
+                    },
+                    onSgdbKeyChanged = {
+                        appScope.launch {
+                            // Sin clave (Quitar) el estado viejo ya no aplica; con clave nueva se busca arte de inmediato.
+                            if (secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()) {
+                                settings.put(ArtStatus.SETTING_KEY, null)
+                            } else {
+                                syncController.syncNow()
+                            }
+                        }
+                    },
                     accounts = {
                         AccountsCard(
                             repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,

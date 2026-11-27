@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.ui.components.InitialFocus
@@ -90,6 +91,8 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     accounts: @Composable () -> Unit,
     focusPart: SettingsPart? = null,
+    sgdbStatus: ArtStatus? = null,
+    onSgdbKeyChanged: () -> Unit = {},
 ) {
     val modeRequesters = remember { ThemeMode.entries.associateWith { FocusRequester() } }
     val accountsRequester = remember { FocusRequester() }
@@ -133,7 +136,9 @@ fun SettingsScreen(
                     .focusGroup(),
             ) { accounts() }
         }
-        SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) { SteamGridDbPart(secrets, appScope, sgdbRequester) }
+        SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) {
+            SteamGridDbPart(secrets, appScope, sgdbRequester, sgdbStatus, onSgdbKeyChanged)
+        }
         SettingsCard("Sincronización", LogrosIcons.Sync) {
             Text(lastSyncText, style = Logros.type.body, color = Logros.palette.textMuted)
             syncNotice?.let { Text(it, style = Logros.type.body, color = Logros.palette.text) }
@@ -215,7 +220,13 @@ private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun SteamGridDbPart(secrets: SecretStore, appScope: CoroutineScope, requester: FocusRequester) {
+private fun SteamGridDbPart(
+    secrets: SecretStore,
+    appScope: CoroutineScope,
+    requester: FocusRequester,
+    status: ArtStatus?,
+    onKeyChanged: () -> Unit,
+) {
     val p = Logros.palette
     val scope = rememberCoroutineScope()
     var value by remember { mutableStateOf("") }
@@ -247,6 +258,7 @@ private fun SteamGridDbPart(secrets: SecretStore, appScope: CoroutineScope, requ
                 scope.launch {
                     done.join()
                     saved = true
+                    onKeyChanged()
                 }
             },
         )
@@ -261,9 +273,15 @@ private fun SteamGridDbPart(secrets: SecretStore, appScope: CoroutineScope, requ
                     done.join()
                     value = ""
                     saved = false
+                    onKeyChanged()
                 }
             },
         )
+    }
+    if (status == ArtStatus.INVALID_KEY) {
+        Text("Clave no válida", style = Logros.type.body, color = p.danger)
+    } else if (saved) {
+        Text("Clave guardada", style = Logros.type.body, color = p.textMuted)
     }
     Text("Arte: SteamGridDB", style = Logros.type.label, color = p.textMuted)
 }

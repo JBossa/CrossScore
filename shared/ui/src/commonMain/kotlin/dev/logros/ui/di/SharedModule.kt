@@ -5,9 +5,12 @@ import dev.logros.connectors.psn.PsnTokenStore
 import dev.logros.connectors.psn.PsnTokens
 import dev.logros.connectors.ra.RetroAchievementsConnector
 import dev.logros.connectors.steam.SteamConnector
+import dev.logros.connectors.steamgriddb.SteamGridDbApi
+import dev.logros.connectors.steamgriddb.SteamGridDbArtSource
 import dev.logros.connectors.xbox.XboxConnector
 import dev.logros.connectors.xbox.XboxTokenStore
 import dev.logros.connectors.xbox.XboxTokens
+import dev.logros.core.art.ArtSource
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.art.SqlGameArtRepository
@@ -61,6 +64,12 @@ suspend fun connectorsFromSecrets(secrets: SecretStore, http: HttpClient): List<
     return result
 }
 
+/** Fuente de arte según la clave guardada de SteamGridDB; `null` sin clave (la fase de arte se omite). */
+suspend fun artSourceFromSecrets(secrets: SecretStore, http: HttpClient): ArtSource? {
+    val key = secrets.get(SecretKeys.SGDB_API_KEY)?.takeIf { it.isNotBlank() } ?: return null
+    return SteamGridDbArtSource(SteamGridDbApi(http, key))
+}
+
 /**
  * Enlaces compartidos. Cada plataforma aporta [DriverFactory], [SecretStore] y [HttpClient]
  * (sin plugin de logging: la clave de RA viaja en la query string).
@@ -75,6 +84,12 @@ val sharedModule = module {
     single {
         val secrets = get<SecretStore>()
         val http = get<HttpClient>()
-        SyncEngine({ connectorsFromSecrets(secrets, http) }, get<AchievementRepository>())
+        SyncEngine(
+            connectors = { connectorsFromSecrets(secrets, http) },
+            repo = get<AchievementRepository>(),
+            artSource = { artSourceFromSecrets(secrets, http) },
+            artRepo = get<GameArtRepository>(),
+            settings = get<SettingsStore>(),
+        )
     }
 }

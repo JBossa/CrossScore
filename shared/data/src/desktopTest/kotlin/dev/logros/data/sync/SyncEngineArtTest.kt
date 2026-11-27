@@ -120,6 +120,21 @@ class SyncEngineArtTest {
         assertEquals(0, repo.found.size + repo.notFound.size)
     }
 
+    @Test
+    fun invalidKeyAfterSomeSuccessesRecordsInvalidKey() = runTest {
+        val repo = FakeArtRepo(listOf(game("1"), game("2"), game("3")))
+        val settings = InMemorySettingsStore()
+        val source = object : ArtSource {
+            override suspend fun find(game: Game): GameArt? {
+                if (game.key.externalId == "3") throw ConnectorError.Unauthorized("clave")
+                return art
+            }
+        }
+        engine(source, repo, settings).syncAll()
+        assertEquals(2, repo.found.size)
+        assertEquals("INVALID_KEY", settings.observe(ArtStatus.SETTING_KEY).first())
+    }
+
     private suspend fun failureLeavesPlatformsAndMarksNothing(error: Exception) {
         val repo = FakeArtRepo(listOf(game("1"), game("2")))
         val settings = InMemorySettingsStore()

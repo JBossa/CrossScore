@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class ConnectorsFromSecretsTest {
     private suspend fun InMemorySecretStore.withRa() {
@@ -72,6 +74,18 @@ class ConnectorsFromSecretsTest {
 
             val blank = InMemorySecretStore().also { it.withRa(); it.put(SecretKeys.PSN_TOKENS, "  ") }
             assertEquals(listOf(Platform.RETROACHIEVEMENTS), connectorsFromSecrets(blank, http).map { it.platform })
+        }
+    }
+
+    @Test
+    fun artSourceOnlyWithKey() = runTest {
+        HttpClient().use { http ->
+            val none = InMemorySecretStore()
+            assertNull(artSourceFromSecrets(none, http))
+            val blank = InMemorySecretStore().also { it.put(SecretKeys.SGDB_API_KEY, "  ") }
+            assertNull(artSourceFromSecrets(blank, http))
+            val withKey = InMemorySecretStore().also { it.put(SecretKeys.SGDB_API_KEY, "k") }
+            assertNotNull(artSourceFromSecrets(withKey, http))
         }
     }
 }

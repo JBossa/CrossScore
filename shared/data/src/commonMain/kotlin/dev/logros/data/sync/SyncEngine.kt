@@ -174,8 +174,8 @@ class SyncEngine(
             for ((index, game) in games.withIndex()) {
                 checkStop()
                 val found = source.find(game)
-                anyOk = true
                 if (found != null) repo.saveFound(game.key, found, clock.now()) else repo.saveNotFound(game.key, clock.now())
+                anyOk = true
                 _progress.value = SyncProgress(null, index + 1, games.size)
                 sleep(ART_PACING)
             }
