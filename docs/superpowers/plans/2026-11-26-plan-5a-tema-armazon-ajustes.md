@@ -245,3 +245,27 @@
 
   Se comparan con el arte conceptual.
 - [ ] **Step 3:** Enviar las capturas al dueño y anotar aquí el resultado.
+
+---
+
+## Resultado de la ejecución (2026-11-26)
+
+- Tareas 1–7 hechas y revisadas; revisión del plan completo y una tanda de 13 correcciones (contraste del acento en botones y campos, color de texto de las pantallas de vincular, riel comprobado a 640×360 y 960×540, deslizamiento también al entrar y salir de Ajustes, B e Y nunca llegan al «atrás» del sistema en Android, foco que vuelve al contenido al salir de la barra, anillo del acento elegido, acento en las pantallas heredadas).
+- `:shared:ui:desktopTest` 293, `:shared:data:desktopTest` 76, `:shared:core:desktopTest` 26 en verde; `:androidApp:assembleDebug` compila. Escritorio comprobado en oscuro/Morado y cambio en vivo a Claro/Azul.
+- **Pendiente en la Thor:** recorrer el riel, L2/R2, y que B dentro del inicio de sesión web de PSN permita salir (botón «Cancelar»).
+
+### Decisiones tomadas durante la ejecución
+1. Cada tarea termina con todas las pruebas en verde.
+2. Inter Bold se descargó de la release oficial v4.1 de rsms/inter.
+3. En la barra lateral, Arriba/Abajo no salen de ella; se entra y sale con Izquierda/Derecha.
+4. Volver a un perfil desde su fila conserva el foco; si el perfil se abrió desde Inicio, su fila lleva a la sección Perfiles.
+5. El panel heredado usa el acento elegido.
+6. La tarjeta de Cuentas perdió su botón «Sincronizar»: queda solo «Sincronizar ahora», que muestra el resultado.
+7. Bordes de campos y botones en `textMuted` al 70 % (al 60 % no llegaba a 3:1 en claro).
+8. Android se traga el «atrás» de sistema de B **y de Y** (Y también lo traducía a atrás).
+
+### Para los planes siguientes
+- `material-icons-extended` pesa ~35 MB: copiar los 9 iconos usados a `LogrosIcons` o activar R8 en release.
+- El manifiesto de Android no fija tema de ventana: fondo claro al arrancar en frío.
+- Halos recortados en el Inicio y Juegos heredados (los rehacen 5c y 5d); pastillas de estado cortadas a 640 dp.
+- `design/PlatformTag` importa de `games` y `sync`; `AccountsCard` vive en `AccountsScreen.kt`.
