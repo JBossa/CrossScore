@@ -46,6 +46,7 @@ import dev.logros.data.secrets.SecretStore
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
+import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.focusGlow
@@ -213,6 +214,7 @@ private fun SteamGridDbPart(secrets: SecretStore, requester: FocusRequester) {
         singleLine = true, visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         modifier = Modifier.widthIn(max = 420.dp).testTag(SETTINGS_SGDB_FIELD_TAG).focusRequester(requester).fieldFocusHalo(),
+        colors = fieldColors(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         PadButton(

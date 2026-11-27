@@ -14,6 +14,8 @@ data class LogrosPalette(
     val surface: Color,
     val surfaceRaised: Color,
     val border: Color,
+    /** Borde de controles (campos, botones con borde): ≥ 3:1 sobre fondo y superficie; [border] es solo decorativo. */
+    val outline: Color,
     val shadow: Color,
     val text: Color,
     val textMuted: Color,
@@ -44,6 +46,7 @@ private fun inkOn(bg: Color): Color =
 
 fun paletteFor(dark: Boolean, accent: AccentColor): LogrosPalette {
     val line = if (dark) accent.bright else accent.fill
+    val muted = if (dark) Color(0xFFA39EB8) else Color(0xFF5B5670)
     return LogrosPalette(
         isDark = dark,
         accent = accent,
@@ -52,9 +55,11 @@ fun paletteFor(dark: Boolean, accent: AccentColor): LogrosPalette {
         surface = if (dark) Color(0xFF171425).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
         surfaceRaised = if (dark) Color(0xFF1F1B31) else Color(0xFFFFFFFF),
         border = line.copy(alpha = if (dark) 0.22f else 0.18f),
+        // Al 60 % el claro queda en 2,75:1 sobre la superficie; al 70 %, por encima de 3:1 en los dos modos.
+        outline = muted.copy(alpha = 0.7f),
         shadow = if (dark) Color.Black.copy(alpha = 0.40f) else Color(0xFF1A1D2B).copy(alpha = 0.10f),
         text = if (dark) Color(0xFFEEECF6) else Color(0xFF1C1930),
-        textMuted = if (dark) Color(0xFFA39EB8) else Color(0xFF5B5670),
+        textMuted = muted,
         accentFill = accent.fill,
         accentLine = line,
         onAccent = inkOn(accent.fill),

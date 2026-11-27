@@ -31,6 +31,7 @@ import dev.logros.connectors.psn.PSN_WEB_LOGIN
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
+import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
 import kotlinx.coroutines.launch
 
@@ -106,6 +107,7 @@ fun PsnLinkScreen(viewModel: PsnLinkViewModel, onBack: () -> Unit) {
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = Modifier.widthIn(max = 420.dp).fieldFocusHalo(),
+            colors = fieldColors(),
         )
         Text("4. Pulsa Vincular.", style = MaterialTheme.typography.bodySmall)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

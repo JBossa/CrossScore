@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
+import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
 import kotlinx.coroutines.launch
 
@@ -52,12 +53,14 @@ fun RaLinkScreen(viewModel: RaLinkViewModel, onBack: () -> Unit = {}) {
         OutlinedTextField(
             value = username, onValueChange = { username = it }, label = { Text("Usuario") },
             singleLine = true, modifier = Modifier.widthIn(max = 420.dp).focusRequester(first).fieldFocusHalo(),
+            colors = fieldColors(),
         )
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it }, label = { Text("Clave web") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = Modifier.widthIn(max = 420.dp).fieldFocusHalo(),
+            colors = fieldColors(),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Tu clave web está en Configuración → Keys", style = MaterialTheme.typography.bodySmall)

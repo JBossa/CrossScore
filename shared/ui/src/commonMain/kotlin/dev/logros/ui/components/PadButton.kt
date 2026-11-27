@@ -1,12 +1,15 @@
 package dev.logros.ui.components
 
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -14,6 +17,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.LogrosPalette
 
 enum class PadButtonStyle { FILLED, OUTLINED, TEXT }
 
@@ -41,14 +46,48 @@ fun PadButton(
         .alpha(if (active) 1f else 0.38f)
         .then(if (active) Modifier else Modifier.semantics { disabled() })
     val click = { if (active) onClick() }
+    val colors = padButtonColors(style)
     // Sin el margen táctil mínimo: el halo queda pegado al botón visible.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         when (style) {
-            PadButtonStyle.FILLED -> Button(onClick = click, modifier = m) { Text(text) }
-            PadButtonStyle.OUTLINED -> OutlinedButton(onClick = click, modifier = m) { Text(text) }
-            PadButtonStyle.TEXT -> TextButton(onClick = click, modifier = m) { Text(text) }
+            PadButtonStyle.FILLED -> Button(onClick = click, modifier = m, colors = colors) { Text(text) }
+            PadButtonStyle.OUTLINED -> OutlinedButton(onClick = click, modifier = m, colors = colors) { Text(text) }
+            PadButtonStyle.TEXT -> TextButton(onClick = click, modifier = m, colors = colors) { Text(text) }
         }
     }
+}
+
+/**
+ * Colores de [PadButton]: con relleno, el del acento y su tinta; sin relleno, el texto va en el trazo del acento
+ * (el relleno, `primary` de Material, no llega a 4,5:1 sobre fondo oscuro).
+ */
+@Composable
+internal fun padButtonColors(style: PadButtonStyle): ButtonColors {
+    val p = Logros.palette
+    return when (style) {
+        PadButtonStyle.FILLED -> ButtonDefaults.buttonColors(containerColor = p.accentFill, contentColor = p.onAccent)
+        PadButtonStyle.OUTLINED -> ButtonDefaults.outlinedButtonColors(contentColor = p.accentLine)
+        PadButtonStyle.TEXT -> ButtonDefaults.textButtonColors(contentColor = p.accentLine)
+    }
+}
+
+/**
+ * Colores de los campos de texto: enfocado, borde, etiqueta y cursor en el trazo del acento; sin foco, borde en
+ * [LogrosPalette.outline] (≥ 3:1) y etiqueta atenuada.
+ */
+@Composable
+fun fieldColors(): TextFieldColors {
+    val p = Logros.palette
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = p.text,
+        unfocusedTextColor = p.text,
+        focusedBorderColor = p.accentLine,
+        unfocusedBorderColor = p.outline,
+        focusedLabelColor = p.accentLine,
+        unfocusedLabelColor = p.textMuted,
+        cursorColor = p.accentLine,
+        selectionColors = TextSelectionColors(handleColor = p.accentLine, backgroundColor = p.accentLine.copy(alpha = 0.4f)),
+    )
 }
 
 /** Foco visible para los campos de texto ([focusHalo] con la forma del campo con borde). */

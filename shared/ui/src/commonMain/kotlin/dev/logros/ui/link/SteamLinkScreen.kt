@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
+import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
 import kotlinx.coroutines.launch
 
@@ -52,12 +53,14 @@ fun SteamLinkScreen(viewModel: SteamLinkViewModel, onBack: () -> Unit) {
         OutlinedTextField(
             value = profile, onValueChange = { profile = it }, label = { Text("Perfil de Steam (URL o usuario)") },
             singleLine = true, modifier = Modifier.widthIn(max = 420.dp).focusRequester(first).fieldFocusHalo(),
+            colors = fieldColors(),
         )
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it }, label = { Text("Clave de Steam Web API") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = Modifier.widthIn(max = 420.dp).fieldFocusHalo(),
+            colors = fieldColors(),
         )
         Text(
             "Registra la clave con cualquier nombre de dominio, por ejemplo localhost. " +
