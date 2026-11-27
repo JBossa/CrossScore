@@ -19,7 +19,8 @@ import dev.logros.ui.theme.Logros
 
 private const val FocusScale = 1.05f
 private val GlowBorderWidth = 2.dp
-private val GlowHaloWidth = 8.dp
+/** Lo que el halo del foco sobresale del elemento. */
+internal val GlowHaloWidth = 8.dp
 
 /**
  * Foco visible para el mando: borde sólido de 2 dp en el color de acento y halo de 8 dp, solo con foco; con [grow] el

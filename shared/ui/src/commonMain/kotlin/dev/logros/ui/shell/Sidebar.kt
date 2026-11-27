@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,9 +41,13 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,9 +56,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.logros.core.model.Platform
+import dev.logros.ui.design.GlowHaloWidth
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
@@ -58,6 +68,7 @@ import dev.logros.ui.nav.Section
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.frameOf
 import dev.logros.ui.theme.onFrameOf
+import kotlinx.coroutines.launch
 
 /** Una cuenta vinculada en la barra lateral. */
 data class SidebarProfile(val platform: Platform, val username: String, val avatarUrl: String?)
@@ -399,6 +410,7 @@ private fun SidebarItem(
             .height(ItemHeight)
             .testTag(tag)
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+            .bringIntoViewWithHalo()
             .focusGlow(ItemShape, grow = false)
             // Después del foco: el borde y el halo se ven enteros también en un elemento desactivado.
             .then(if (isEnabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
@@ -426,4 +438,30 @@ private fun SidebarItem(
             leading()
         }
     }
+}
+
+private class SizeHolder {
+    var size = IntSize.Zero
+}
+
+/**
+ * Con el foco, lo que se desplaza a la vista es el elemento con su halo: por defecto solo se trae el elemento y, en el
+ * riel desplazable de una pantalla baja, el borde de la vista recortaría el halo. Debe ir antes de `clickable`.
+ */
+@Composable
+private fun Modifier.bringIntoViewWithHalo(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val holder = remember { SizeHolder() }
+    val room = with(LocalDensity.current) { GlowHaloWidth.toPx() }
+    return onSizeChanged { holder.size = it }
+        .bringIntoViewRequester(requester)
+        .onFocusChanged { state ->
+            if (state.isFocused) {
+                scope.launch {
+                    val s = holder.size
+                    requester.bringIntoView(Rect(0f, -room, s.width.toFloat(), s.height + room))
+                }
+            }
+        }
 }

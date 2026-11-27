@@ -25,12 +25,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
@@ -214,6 +216,69 @@ class AppShellTest {
         waitUntil(timeoutMillis = 10_000) { clicked == Section.GAMES }
         runOnIdle { focus.moveFocus(FocusDirection.Right) }
         waitFocused("contenido")
+    }
+
+    /**
+     * Riel en una pantalla baja (640×360 dp) con las cuatro cuentas: no cabe entero y lo de arriba se desplaza. Cada
+     * elemento se ve o se alcanza desplazando, y con el D-pad se baja de Inicio a Ajustes por todos ellos, viendo cada
+     * uno al enfocarlo (con su halo entero: el desplazamiento no lo recorta) y sin salir del riel (abajo del todo, el
+     * foco se queda en Ajustes); y se vuelve a subir igual.
+     */
+    @Test fun railAt640x360WithFourProfilesIsReachableAndWalkable() = runDesktopComposeUiTest(640, 360) {
+        lateinit var focus: FocusManager
+        val four = listOf(
+            SidebarProfile(Platform.PSN, "user-psn", null),
+            SidebarProfile(Platform.STEAM, "user-steam", null),
+            SidebarProfile(Platform.RETROACHIEVEMENTS, "user-ra", null),
+            SidebarProfile(Platform.XBOX, "user-xbox", null),
+        )
+        setContent {
+            focus = LocalFocusManager.current
+            LogrosTheme {
+                AppShell(
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = four, currentProfile = null,
+                    onProfile = {}, onAddProfile = {}, sync = synced, onSync = {}, hints = emptyList(),
+                ) {
+                    Button(onClick = {}, modifier = Modifier.testTag("contenido")) { Text("Vincular") }
+                }
+            }
+        }
+        val scrolled = listOf(sidebarTag(Section.HOME), sidebarTag(Section.GAMES)) +
+            four.map { sidebarProfileTag(it.platform) } + SIDEBAR_ADD_PROFILE_TAG
+        val fixed = listOf(SIDEBAR_SYNC_TAG, sidebarTag(Section.SETTINGS))
+        // No cabe: algo de lo desplazable empieza fuera de la vista.
+        assertTrue(scrolled.any { runCatching { onNodeWithTag(it).assertIsDisplayed() }.isFailure }, "el riel cabe entero")
+        scrolled.forEach { onNodeWithTag(it).performScrollTo().assertIsDisplayed() }
+        fixed.forEach { onNodeWithTag(it).assertIsDisplayed() }
+
+        val viewport = onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
+        val halo = with(density) { 8.dp.toPx() }
+        fun assertWholeHalo(tag: String) {
+            if (tag !in scrolled) return
+            val b = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(b.top - halo >= viewport.top - 1f && b.bottom + halo <= viewport.bottom + 1f, "halo de $tag recortado")
+        }
+
+        onNodeWithTag(sidebarTag(Section.HOME)).performScrollTo().requestFocus()
+        waitFocused(sidebarTag(Section.HOME))
+        val order = scrolled + fixed
+        order.drop(1).forEach { tag ->
+            runOnIdle { focus.moveFocus(FocusDirection.Down) }
+            waitFocused(tag)
+            waitForIdle()
+            onNodeWithTag(tag).assertIsDisplayed()
+            assertWholeHalo(tag)
+        }
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitForIdle()
+        onNodeWithTag(sidebarTag(Section.SETTINGS)).assertIsFocused()
+        order.reversed().drop(1).forEach { tag ->
+            runOnIdle { focus.moveFocus(FocusDirection.Up) }
+            waitFocused(tag)
+            waitForIdle()
+            onNodeWithTag(tag).assertIsDisplayed()
+            assertWholeHalo(tag)
+        }
     }
 
     /** Con el foco en la fila de un perfil, que aparezca otro antes (vincular PSN) no se lo pasa a la fila nueva. */
