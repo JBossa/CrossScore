@@ -1,17 +1,27 @@
 package dev.logros.ui.home
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.meanCompletion
 import dev.logros.core.model.Account
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.Tier
+import dev.logros.data.repo.RecentUnlock
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 
@@ -26,7 +36,37 @@ data class RecentTileUi(
     val platform: Platform,
     val caption: String,
     val percent: Double?,
+    val portraitUrl: String? = null,
 )
+
+data class FeaturedUi(
+    val key: GameKey,
+    val title: String,
+    val platform: Platform,
+    val heroUrl: String?,
+    val logoUrl: String?,
+    val percent: Double?,
+    val progressText: String,
+)
+
+data class ActivityRowUi(
+    val key: GameKey,
+    val name: String,
+    val iconUrl: String?,
+    val gameAndPlatform: String,
+    val pointsText: String?,
+    val agoText: String,
+)
+
+data class PlatformSummaryUi(
+    val platform: Platform,
+    val username: String,
+    val avatarUrl: String?,
+    val line: String,
+    val completion: Float,
+)
+
+data class NextGoalUi(val key: GameKey, val title: String, val portraitUrl: String?, val text: String, val fraction: Float)
 
 data class SyncAlertUi(val platform: Platform, val message: String)
 
@@ -40,12 +80,72 @@ data class HomeUi(
     val profiles: List<ProfileCardUi>,
     val recent: List<RecentTileUi>,
     val alerts: List<SyncAlertUi>,
+    val featured: List<FeaturedUi> = emptyList(),
+    val weeklyActivity: List<Int> = List(WEEKS) { 0 },
+    val activity: List<ActivityRowUi> = emptyList(),
+    val platforms: List<PlatformSummaryUi> = emptyList(),
+    val nextGoal: NextGoalUi? = null,
+    val greeting: String? = null,
 )
 
 /** Orden de plataformas en el Inicio. */
 private val PLATFORM_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
 
 private const val RECENT_LIMIT = 12
+private const val FEATURED_LIMIT = 5
+const val WEEKS = 12
+const val ACTIVITY_LIMIT = 8
+
+/** Desbloqueos por semana (lunes a domingo, en [zone]); el último valor es la semana de [now]. */
+fun weeklyCounts(times: List<Instant>, now: Instant, zone: TimeZone, weeks: Int = WEEKS): List<Int> {
+    val start = weeklyStart(now, zone, weeks)
+    val counts = IntArray(weeks)
+    for (t in times) {
+        val day = start.daysUntil(t.toLocalDateTime(zone).date)
+        if (day < 0) continue
+        val index = day / 7
+        if (index < weeks) counts[index]++
+    }
+    return counts.toList()
+}
+
+/** Lunes de la semana más antigua de la gráfica. */
+private fun weeklyStart(now: Instant, zone: TimeZone, weeks: Int): LocalDate {
+    val today = now.toLocalDateTime(zone).date
+    val monday = today.minus(today.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    return monday.minus((weeks - 1) * 7, DateTimeUnit.DAY)
+}
+
+/** Primer instante de la gráfica: cota inferior para pedir los desbloqueos. */
+fun weeklySince(now: Instant, zone: TimeZone, weeks: Int = WEEKS): Instant =
+    weeklyStart(now, zone, weeks).atStartOfDayIn(zone)
+
+/** Texto de puntos de un desbloqueo según la plataforma; Steam no muestra nada. */
+fun pointsText(platform: Platform, tier: Tier?, points: Int?): String? = when (platform) {
+    Platform.XBOX -> points?.let { "+$it G" }
+    Platform.RETROACHIEVEMENTS -> points?.let { "+$it pts" }
+    Platform.PSN -> tier?.let {
+        when (it) {
+            Tier.PLATINUM -> "Platino"
+            Tier.GOLD -> "Oro"
+            Tier.SILVER -> "Plata"
+            Tier.BRONZE -> "Bronce"
+        }
+    }
+    Platform.STEAM -> null
+}
+
+private fun GameArt.tile(): String? = portraitThumbUrl ?: portraitUrl
+
+/** Entre los juegos empezados y sin terminar, el que menos logros tiene por ganar; empate: el más reciente (primero). */
+fun nextGoal(games: List<GameListEntry>, art: Map<GameKey, GameArt>): NextGoalUi? {
+    val e = games.filter { it.base.earned > 0 && it.base.earned < it.base.total }
+        .minByOrNull { it.base.total - it.base.earned } ?: return null
+    val left = e.base.total - e.base.earned
+    val text = if (left == 1) "Te falta 1 logro para completar ${e.game.title}"
+    else "Te faltan $left logros para completar ${e.game.title}"
+    return NextGoalUi(e.game.key, e.game.title, art[e.game.key]?.tile(), text, e.base.earned.toFloat() / e.base.total)
+}
 
 /** La cuenta que da nombre y avatar a la app: la primera en el orden PSN, Steam, RA, Xbox. */
 fun mainIdentity(accounts: List<Account>): Account? =
@@ -121,6 +221,9 @@ fun buildHomeUi(
     syncStates: Map<Platform, Instant>,
     errors: Map<Platform, SyncError>,
     now: Instant,
+    art: Map<GameKey, GameArt> = emptyMap(),
+    unlocks: List<RecentUnlock> = emptyList(),
+    weekly: List<Int> = List(WEEKS) { 0 },
 ): HomeUi {
     val ordered = PLATFORM_ORDER.mapNotNull { p -> accounts.firstOrNull { it.platform == p } }
     val identity = mainIdentity(accounts)
@@ -141,8 +244,45 @@ fun buildHomeUi(
                 platform = e.game.key.platform,
                 caption = "${e.game.subPlatform ?: platformLabel(e.game.key.platform)} · ${percentLabel(e.base.percent)}",
                 percent = e.base.percent,
+                portraitUrl = art[e.game.key]?.tile(),
             )
         },
         alerts = PLATFORM_ORDER.mapNotNull { p -> errors[p]?.let { SyncAlertUi(p, alertMessage(p, it)) } },
+        featured = games.filter { it.lastActivityAt != null }.take(FEATURED_LIMIT).map { e ->
+            val a = art[e.game.key]
+            FeaturedUi(
+                key = e.game.key,
+                title = e.game.title,
+                platform = e.game.key.platform,
+                heroUrl = a?.heroUrl,
+                logoUrl = a?.logoUrl,
+                percent = e.base.percent,
+                progressText = if (e.base.total > 0) {
+                    "${e.base.percent?.roundToInt()} % · ${e.base.earned}/${e.base.total}"
+                } else {
+                    "${e.base.earned} logros"
+                },
+            )
+        },
+        weeklyActivity = weekly,
+        activity = unlocks.take(ACTIVITY_LIMIT).map { u ->
+            ActivityRowUi(
+                key = u.game,
+                name = u.name,
+                iconUrl = u.iconUrl,
+                gameAndPlatform = "${u.gameTitle} · ${platformLabel(u.game.platform)}",
+                pointsText = pointsText(u.game.platform, u.tier, u.points),
+                agoText = "hace ${syncAgo(u.at, now)}",
+            )
+        },
+        platforms = ordered.map { acc ->
+            val mean = meanCompletion(games.filter { it.game.key.platform == acc.platform }.map { it.base })
+            PlatformSummaryUi(
+                acc.platform, acc.username, acc.avatarUrl, profileLine(acc, games),
+                ((mean ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f),
+            )
+        },
+        nextGoal = nextGoal(games, art),
+        greeting = identity?.let { "Hola, ${it.username}" },
     )
 }

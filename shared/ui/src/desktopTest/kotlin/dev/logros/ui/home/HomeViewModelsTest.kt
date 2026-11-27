@@ -1,18 +1,22 @@
 package dev.logros.ui.home
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.ui.profile.ProfileViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -23,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -53,7 +58,7 @@ class HomeViewModelsTest {
     fun homeReactsToNewGameAndError() = runTest {
         val repo = newRepo()
         repo.upsertAccount(account(Platform.PSN))
-        val vm = HomeViewModel(repo, backgroundScope, FakeClock(t0), tick = 1.hours)
+        val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
         val first = vm.state.await { it != null }!!
         assertTrue(first.recent.isEmpty())
         assertTrue(first.alerts.isEmpty())
@@ -71,7 +76,7 @@ class HomeViewModelsTest {
         repo.upsertAccount(account(Platform.PSN))
         repo.setSyncState(Platform.PSN, t0)
         val clock = FakeClock(t0)
-        val vm = HomeViewModel(repo, backgroundScope, clock, tick = 20.milliseconds)
+        val vm = HomeViewModel(repo, null, backgroundScope, clock, tick = 20.milliseconds)
         val before = vm.state.await { it != null && it.statusText.contains("sincronizado") }!!.statusText
         clock.current = t0 + 5.minutes
         val after = vm.state.await { it?.statusText != before }!!.statusText
@@ -109,5 +114,30 @@ class HomeViewModelsTest {
         repo.saveGameSummary(game(Platform.XBOX, "2", "Ajeno"), null, t0, Progress(1, 4))
         val s = vm.state.await { it?.recent?.isNotEmpty() == true }!!
         assertEquals(listOf("Mio"), s.recent.map { it.title })
+    }
+
+    private class FakeArt(val map: Map<GameKey, GameArt>) : GameArtRepository {
+        override fun observeArt(): Flow<Map<GameKey, GameArt>> = flowOf(map)
+        override suspend fun gamesNeedingArt(now: Instant, retryNotFoundAfter: Duration, limit: Int) = emptyList<Game>()
+        override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant) = Unit
+        override suspend fun saveNotFound(key: GameKey, at: Instant) = Unit
+        override suspend fun saveFailed(key: GameKey, at: Instant) = Unit
+    }
+
+    @Test
+    fun stateIncludesArtAndActivity() = runTest {
+        val repo = newRepo()
+        repo.upsertAccount(account(Platform.PSN, "Juan"))
+        val g = game(Platform.PSN, "1", "Mio")
+        repo.saveGameSummary(g, null, t0, Progress(1, 4))
+        val art = GameArt(7, "hero", "logo", "portrait", "thumb")
+        val vm = HomeViewModel(repo, FakeArt(mapOf(g.key to art)), backgroundScope, FakeClock(t0), tick = 1.hours, zone = TimeZone.UTC)
+        val s = vm.state.await { it?.featured?.isNotEmpty() == true }!!
+        assertEquals("hero", s.featured.single().heroUrl)
+        assertEquals("logo", s.featured.single().logoUrl)
+        assertEquals("thumb", s.recent.single().portraitUrl)
+        assertEquals("Hola, Juan", s.greeting)
+        assertEquals(12, s.weeklyActivity.size)
+        assertTrue(s.activity.isEmpty())
     }
 }

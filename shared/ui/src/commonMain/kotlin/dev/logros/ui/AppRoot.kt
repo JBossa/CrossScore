@@ -50,6 +50,7 @@ import dev.logros.connectors.xbox.XboxAuth
 import dev.logros.connectors.xbox.XboxConnector
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
@@ -138,6 +139,7 @@ fun AppRoot() {
         appScope = remember { koin.get<AppScope>() },
         cache = remember { koin.getOrNull<VideoCache>() },
         navigator = navigator,
+        artRepo = remember { koin.getOrNull<GameArtRepository>() },
     )
 }
 
@@ -152,6 +154,7 @@ fun AppContent(
     appScope: CoroutineScope,
     cache: VideoCache?,
     navigator: Navigator,
+    artRepo: GameArtRepository? = null,
 ) {
     val dest by navigator.current.collectAsState()
     val section by navigator.section.collectAsState()
@@ -162,7 +165,7 @@ fun AppContent(
     val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
     val syncErrors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val now by rememberNow()
-    val homeViewModel = remember { HomeViewModel(repo, appScope) }
+    val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope) }
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()

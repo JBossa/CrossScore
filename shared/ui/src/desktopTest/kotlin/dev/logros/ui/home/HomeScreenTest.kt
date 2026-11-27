@@ -76,7 +76,7 @@ class HomeScreenTest {
     ) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val vm = HomeViewModel(repo, scope)
+            val vm = HomeViewModel(repo, null, scope)
             setContent { LogrosTheme { HomeScreen(vm, null, onOpenProfile, onOpenGame, onRelink, onGoToAccounts) } }
             block()
         } finally {
@@ -198,7 +198,7 @@ class HomeScreenTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var went = 0
         try {
-            val vm = HomeViewModel(newRepo(), scope)
+            val vm = HomeViewModel(newRepo(), null, scope)
             lateinit var focus: FocusManager
             setContent {
                 LogrosTheme {
@@ -234,7 +234,7 @@ class HomeScreenTest {
     @Test fun shortScreenMovingBackUpToProfilesShowsTheBanner() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val vm = HomeViewModel(seeded(), scope)
+            val vm = HomeViewModel(seeded(), null, scope)
             lateinit var focus: FocusManager
             setContent {
                 LogrosTheme {

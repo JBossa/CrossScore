@@ -1,5 +1,6 @@
 package dev.logros.ui.home
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Game
@@ -7,6 +8,9 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
+import dev.logros.core.model.Tier
+import dev.logros.data.repo.RecentUnlock
+import kotlinx.datetime.TimeZone
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
@@ -191,5 +195,112 @@ class HomeLogicTest {
         assertEquals(Platform.PSN, mainIdentity(listOf(account(Platform.STEAM), account(Platform.PSN)))?.platform)
         assertEquals(Platform.XBOX, mainIdentity(listOf(account(Platform.XBOX)))?.platform)
         assertNull(mainIdentity(emptyList()))
+    }
+
+    private fun art(hero: String) = GameArt(1, hero, "logo-$hero", "por-$hero", "thumb-$hero")
+
+    @Test
+    fun weeklyCountsGroupsByMondayWeeks() {
+        val zone = TimeZone.UTC
+        // 2026-11-26 es jueves; su semana empieza el lunes 2026-11-23.
+        val nowT = Instant.parse("2026-11-26T12:00:00Z")
+        val sunday = Instant.parse("2026-11-22T23:00:00Z")
+        val monday = Instant.parse("2026-11-23T00:30:00Z")
+        val counts = weeklyCounts(listOf(sunday, monday, monday, nowT), nowT, zone)
+        assertEquals(12, counts.size)
+        assertEquals(1, counts[10])
+        assertEquals(3, counts[11])
+        assertEquals(4, counts.sum())
+        // Fuera de las 12 semanas: no cuenta.
+        assertEquals(0, weeklyCounts(listOf(Instant.parse("2026-01-01T00:00:00Z")), nowT, zone).sum())
+    }
+
+    @Test
+    fun featuredTakesFiveMostRecentWithArt() {
+        val games = (1..7).map { entry("g$it", Platform.STEAM, Progress(it, 20), lastActivityAt = now - it.seconds) }
+        val artMap = mapOf(games[0].game.key to art("a"), games[2].game.key to art("c"))
+        val f = buildHomeUi(emptyList(), games, emptyMap(), emptyMap(), now, artMap).featured
+        assertEquals(listOf("g1", "g2", "g3", "g4", "g5"), f.map { it.title })
+        assertEquals("a", f[0].heroUrl)
+        assertNull(f[1].heroUrl)
+        assertEquals("c", f[2].heroUrl)
+        assertEquals("logo-c", f[2].logoUrl)
+        assertEquals("5 % · 1/20", f[0].progressText)
+    }
+
+    @Test
+    fun featuredProgressTextWithoutTotal() {
+        val games = listOf(entry("g", base = Progress(3, 0), lastActivityAt = now))
+        assertEquals("3 logros", build(games = games).featured.single().progressText)
+    }
+
+    @Test
+    fun nextGoalPicksFewestRemaining() {
+        val games = listOf(
+            entry("Dieciocho", base = Progress(18, 20), lastActivityAt = now),
+            entry("Nueve", base = Progress(9, 10), lastActivityAt = now - 5.seconds),
+        )
+        val g = nextGoal(games, mapOf(games[1].game.key to art("n")))!!
+        assertEquals("Te falta 1 logro para completar Nueve", g.text)
+        assertEquals(0.9f, g.fraction, 0.001f)
+        assertEquals("thumb-n", g.portraitUrl)
+        assertEquals("Te faltan 2 logros para completar Dieciocho", nextGoal(games.take(1), emptyMap())!!.text)
+    }
+
+    @Test
+    fun nextGoalTieGoesToMostRecent() {
+        val games = listOf(
+            entry("Reciente", base = Progress(8, 10), lastActivityAt = now),
+            entry("Viejo", base = Progress(18, 20), lastActivityAt = now - 9.seconds),
+        )
+        assertEquals("Reciente", nextGoal(games, emptyMap())!!.title)
+    }
+
+    @Test
+    fun nextGoalNoneWhenAllCompleteOrUnstarted() {
+        val games = listOf(entry("lleno", base = Progress(10, 10)), entry("nada", base = Progress(0, 10)))
+        assertNull(nextGoal(games, emptyMap()))
+        assertNull(build(games = games).nextGoal)
+    }
+
+    @Test
+    fun pointsTextPerPlatform() {
+        assertEquals("+50 G", pointsText(Platform.XBOX, null, 50))
+        assertEquals("+10 pts", pointsText(Platform.RETROACHIEVEMENTS, null, 10))
+        assertEquals("Oro", pointsText(Platform.PSN, Tier.GOLD, null))
+        assertEquals("Platino", pointsText(Platform.PSN, Tier.PLATINUM, null))
+        assertNull(pointsText(Platform.STEAM, null, 5))
+    }
+
+    @Test
+    fun platformSummaryOrderAndCompletion() {
+        val accounts = listOf(
+            account(Platform.XBOX), account(Platform.RETROACHIEVEMENTS), account(Platform.STEAM), account(Platform.PSN),
+        )
+        val games = listOf(
+            entry("a", Platform.STEAM, Progress(5, 10)),
+            entry("b", Platform.STEAM, Progress(10, 10)),
+            entry("c", Platform.PSN, Progress(1, 4)),
+        )
+        val p = build(accounts, games).platforms
+        assertEquals(listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX), p.map { it.platform })
+        assertEquals(0.75f, p[1].completion, 0.001f)
+        assertEquals(0.25f, p[0].completion, 0.001f)
+        assertEquals(0f, p[2].completion, 0.001f)
+    }
+
+    @Test
+    fun greetingAndActivity() {
+        assertNull(build().greeting)
+        val key = GameKey(Platform.XBOX, "x")
+        val ui = buildHomeUi(
+            listOf(account(Platform.PSN, "Juan")), emptyList(), emptyMap(), emptyMap(), now,
+            unlocks = listOf(RecentUnlock(key, "Halo", "Logro", "i", null, 50, now - 120.seconds)),
+        )
+        assertEquals("Hola, Juan", ui.greeting)
+        val row = ui.activity.single()
+        assertEquals("+50 G", row.pointsText)
+        assertEquals("hace 2 min", row.agoText)
+        assertEquals("Halo · Xbox", row.gameAndPlatform)
     }
 }
