@@ -1,14 +1,18 @@
 package dev.logros.data.sync
 
+import dev.logros.core.art.ArtSource
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.connector.GameSummary
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Platform
+import dev.logros.data.art.ArtStatus
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameSummaryRow
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
+import dev.logros.data.settings.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +23,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface PlatformSyncResult {
@@ -44,6 +50,9 @@ class SyncEngine(
     private val connectors: suspend () -> List<PlatformConnector>,
     private val repo: AchievementRepository,
     private val clock: Clock = Clock.System,
+    private val artSource: suspend () -> ArtSource? = { null },
+    private val artRepo: GameArtRepository? = null,
+    private val settings: SettingsStore? = null,
     private val sleep: suspend (Duration) -> Unit = { delay(it) },
 ) {
     private val lock = Mutex()
@@ -134,10 +143,54 @@ class SyncEngine(
                     // Un fallo al persistir el estado no debe detener a las demas plataformas.
                 }
             }
+            syncArtSafely()
         } finally {
             _progress.value = SyncProgress(null, 0, 0)
         }
         return results
+    }
+
+    /** La fase de arte nunca afecta a los resultados de las plataformas: solo la cancelación se propaga. */
+    private suspend fun syncArtSafely() {
+        try {
+            syncArt()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Parada (SyncStopped), Network, RateLimited, Unexpected o cualquier otro fallo: se termina la fase
+            // sin marcar nada; los juegos pendientes se reintentan en la siguiente sincronizacion.
+        }
+    }
+
+    private suspend fun syncArt() {
+        val repo = artRepo ?: return
+        if (stopRequested()) return
+        val source = artSource() ?: return
+        val games = repo.gamesNeedingArt(clock.now(), ART_RETRY_NOT_FOUND, ART_LIMIT)
+        var anyOk = false
+        var invalidKey = false
+        try {
+            _progress.value = SyncProgress(null, 0, games.size)
+            for ((index, game) in games.withIndex()) {
+                checkStop()
+                val found = source.find(game)
+                anyOk = true
+                if (found != null) repo.saveFound(game.key, found, clock.now()) else repo.saveNotFound(game.key, clock.now())
+                _progress.value = SyncProgress(null, index + 1, games.size)
+                sleep(ART_PACING)
+            }
+        } catch (e: ConnectorError.Unauthorized) {
+            invalidKey = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Parada, Network, RateLimited, Unexpected u otro fallo: termina la fase sin marcar los juegos
+            // pendientes (se reintentan en la siguiente sincronizacion).
+        }
+        when {
+            invalidKey -> settings?.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name)
+            anyOk -> settings?.put(ArtStatus.SETTING_KEY, ArtStatus.OK.name)
+        }
     }
 
     private suspend fun persistOutcome(platform: Platform, result: PlatformSyncResult) {
@@ -260,5 +313,8 @@ class SyncEngine(
         const val MAX_RETRIES = 3
         const val NETWORK_RETRIES = 2
         val MAX_WAIT = 60.seconds
+        const val ART_LIMIT = 40
+        val ART_RETRY_NOT_FOUND = 30.days
+        val ART_PACING = 250.milliseconds
     }
 }
