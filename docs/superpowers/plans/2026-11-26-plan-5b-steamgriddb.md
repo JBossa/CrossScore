@@ -213,3 +213,28 @@
 
 - [ ] **Step 1:** Todas las suites (`:shared:*:desktopTest`, `:shared:connectors:*:desktopTest`) y `:androidApp:assembleDebug` → PASS.
 - [ ] **Step 2:** La comprobación con la API real necesita la clave del dueño: él la pega en Ajustes y sincroniza. Las pruebas usan `MockEngine`. Anotar aquí el resultado cuando el dueño lo pruebe.
+
+---
+
+## Resultado de la ejecución (2026-11-26)
+
+- Tareas 1–5 hechas y revisadas; revisión del plan completo y una tanda de correcciones:
+  - un juego con respuesta rara ya no bloquea el arte de los demás;
+  - una coincidencia sin imágenes cuenta como «no encontrado» y se reintenta;
+  - se prefiere el resultado de búsqueda con nombre exacto;
+  - los títulos con «/» ya se pueden buscar;
+  - se aceptan más tamaños de portada;
+  - se guarda la miniatura de la portada (migración `4.sqm`, esquema v5);
+  - al cambiar la clave se borra el aviso y se sincroniza en cuanto termina la sincronización en curso.
+- Suites en verde: steamgriddb 25, core 26, data 96, ui 299; `verifyCommonMainLogrosDatabaseMigration` y `:androidApp:assembleDebug` pasan.
+- **Pendiente:** comprobación con la API real cuando el dueño pegue su clave. Atención a qué devuelve un 403 (posible cortafuegos) y a si los títulos con «/» se encuentran.
+
+### Decisiones tomadas durante la ejecución
+1. Cada tarea termina con todas las suites tocadas en verde.
+2. Las pruebas usan respuestas simuladas; no hay llamada real sin la clave del dueño.
+3. Una respuesta con un formato inesperado cuenta como fallo de ese juego (se marca «no encontrado») y la fase solo se corta tras 3 fallos seguidos.
+4. La columna de la miniatura llega por una migración nueva (`4.sqm`) para que ninguna instalación tenga que borrar su base. Quien haya instalado en Android un APK de los commits `1b234fa`–`353e84d` (13 minutos de la rama) tendría que borrar los datos de la app una vez.
+
+### Trasladado al Plan 5c
+- **Caso que aún no funciona:** si la sincronización en curso la lanzó `SyncController` (botón Y o «Sincronizar ahora»), la sincronización tras guardar una clave nueva puede perderse. Hay que esperar también a su indicador `running`. Va en la Tarea 4 del 5c, que toca `AppRoot`.
+- Los fallos por juego durante una caída de SteamGridDB marcan «no encontrado» 30 días. Conviene un reintento corto (≈1 día) para esos fallos. Va en la Tarea 1 del 5c, que toca el repositorio.
