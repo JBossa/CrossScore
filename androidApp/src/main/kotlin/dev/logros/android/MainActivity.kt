@@ -21,7 +21,11 @@ class MainActivity : ComponentActivity() {
         setContent { AppRoot() }
     }
 
-    /** El botón A del mando actúa como confirmar (DPAD_CENTER) en toda la app; acción y repetición se conservan. */
+    /**
+     * El botón A del mando actúa como confirmar (DPAD_CENTER) en toda la app; acción y repetición se conservan.
+     * B (atrás de la app) e Y (sincronizar) llegan a Compose pero nunca a la traducción del sistema (Generic.kcm): sin
+     * consumir, Android los convierte en BACK y, en la raíz o sin nada enfocado, cerrarían la app.
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val trigger = when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L2 -> Trigger.L2
@@ -32,6 +36,10 @@ class MainActivity : ComponentActivity() {
             val duplicate = triggerKeys.onKey(event.deviceId, trigger)
             // La tecla real que llega tras un DOWN ya sintetizado por el eje se consume; el UP siempre pasa.
             if (duplicate && event.action == KeyEvent.ACTION_DOWN) return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BUTTON_Y) {
+            super.dispatchKeyEvent(event)
+            return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             return super.dispatchKeyEvent(
