@@ -47,6 +47,12 @@ import dev.logros.ui.theme.lineOf
 private val CardMaxWidth = 200.dp
 
 /**
+ * Separación entre tarjetas: más que lo que sobresale la enfocada (halo de 8 dp y el 5 % que crece, unos 5 dp), para que
+ * la vecina, que se pinta después, no tape su halo.
+ */
+private val CardGap = 14.dp
+
+/**
  * Resumen por plataforma: una tarjeta de vidrio por cuenta, todas de la misma altura, con el avatar y la insignia de la
  * plataforma, el usuario, su línea de datos y una barra del color de la plataforma con su completado medio.
  * Cada tarjeta es enfocable y A abre el perfil ([onOpen]); [itemModifier] le da (por su posición) el foco y las
@@ -59,7 +65,7 @@ fun PlatformSummary(
     modifier: Modifier = Modifier,
     itemModifier: (Int) -> Modifier = { Modifier },
 ) {
-    Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
         items.forEachIndexed { i, item ->
             key(item.platform) {
                 PlatformCard(

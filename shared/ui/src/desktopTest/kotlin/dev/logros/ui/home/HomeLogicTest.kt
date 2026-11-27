@@ -60,6 +60,7 @@ class HomeLogicTest {
         val k = build(games = games).kpis
         // porcentajes 50, 100, 100 (el de 0 no cuenta) -> 83,33
         assertEquals("83%", k.meanCompletion)
+        assertEquals(83.33, k.meanPercent!!, 0.01)
         assertEquals("3", k.platinumOrFull)
         assertEquals("1", k.completed)
         assertEquals("26", k.totalUnlocks)
@@ -71,6 +72,7 @@ class HomeLogicTest {
         assertNull(ui.name)
         assertNull(ui.avatarUrl)
         assertEquals("—", ui.kpis.meanCompletion)
+        assertNull(ui.kpis.meanPercent)
         assertEquals("0", ui.kpis.platinumOrFull)
         assertEquals("0", ui.kpis.completed)
         assertEquals("0", ui.kpis.totalUnlocks)
@@ -225,7 +227,7 @@ class HomeLogicTest {
         assertNull(f[1].heroUrl)
         assertEquals("c", f[2].heroUrl)
         assertEquals("logo-c", f[2].logoUrl)
-        assertEquals("5 % · 1/20", f[0].progressText)
+        assertEquals("5% · 1/20", f[0].progressText)
     }
 
     @Test
@@ -261,6 +263,20 @@ class HomeLogicTest {
         val games = listOf(entry("lleno", base = Progress(10, 10)), entry("nada", base = Progress(0, 10)))
         assertNull(nextGoal(games, emptyMap()))
         assertNull(build(games = games).nextGoal)
+    }
+
+    /** Un juego ya completo (premio de RA completado o masterizado, o platino) no es un objetivo. */
+    @Test
+    fun nextGoalSkipsCompletedGames() {
+        val games = listOf(
+            entry("Masterizado", Platform.RETROACHIEVEMENTS, Progress(9, 10), raAward = RaGameAward(RaAwardKind.MASTERED, now)),
+            entry("Completado", Platform.RETROACHIEVEMENTS, Progress(8, 10), raAward = RaGameAward(RaAwardKind.COMPLETED, now)),
+            entry("Platino", Platform.PSN, Progress(40, 41), platinumAt = now),
+            entry("Batido", Platform.RETROACHIEVEMENTS, Progress(6, 10), raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, now)),
+            entry("Lejano", Platform.STEAM, Progress(1, 10)),
+        )
+        assertEquals("Batido", nextGoal(games, emptyMap())!!.title)
+        assertNull(nextGoal(games.take(3), emptyMap()))
     }
 
     @Test

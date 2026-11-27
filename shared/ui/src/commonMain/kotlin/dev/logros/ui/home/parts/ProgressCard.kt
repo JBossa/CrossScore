@@ -75,7 +75,7 @@ private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, modifier: Modifi
         val ring = @Composable {
             Box(contentAlignment = Alignment.Center) {
                 ProgressRing(
-                    kpis.meanCompletion.removeSuffix("%").toDoubleOrNull(),
+                    kpis.meanPercent,
                     size = 76.dp,
                     color = p.accentLine,
                     label = null,
@@ -126,7 +126,8 @@ private fun Stat(icon: ImageVector, value: String, label: String, modifier: Modi
     val t = Logros.type
     Row(modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(1.dp).fillMaxHeight(0.7f).background(p.border))
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Poco relleno: justo por encima de [StackBelow] (la Thor, con el margen del Inicio) «Platinos / 100%» aún cabe.
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(24.dp))
             Spacer(Modifier.height(6.dp))
             Text(value, style = t.number.copy(fontSize = 22.sp), color = p.text, maxLines = 1)

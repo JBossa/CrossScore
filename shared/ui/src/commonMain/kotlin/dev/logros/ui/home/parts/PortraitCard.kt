@@ -45,8 +45,9 @@ const val PORTRAIT_ART_TAG = "portrait-art"
 
 /**
  * Portada vertical de un juego reciente (2:3): la portada de SteamGridDB o, si no hay, la carátula de la plataforma
- * entera sobre ella misma recortada y velada (una cabecera apaisada de Steam recortada a 2:3 se queda en un trozo del
- * centro). Debajo, el título en una línea, la barra del acento y «<plataforma> · <p>%». El ancho lo da [modifier].
+ * entera sobre ella misma recortada y velada. Las carátulas de Steam ya son verticales (600×900) y apenas cambian; el caso
+ * apaisado es el icono de PS4 de PSN (~1,8:1), que recortado a 2:3 se quedaría en un trozo del centro. Debajo, el título
+ * en una línea, la barra del acento y «<plataforma> · <p>%». El ancho lo da [modifier].
  */
 @Composable
 fun PortraitCard(tile: RecentTileUi, onClick: () -> Unit, modifier: Modifier = Modifier) {

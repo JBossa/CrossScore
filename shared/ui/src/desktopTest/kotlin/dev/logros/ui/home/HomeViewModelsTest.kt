@@ -83,6 +83,25 @@ class HomeViewModelsTest {
         assertTrue(after.contains("5 min"), after)
     }
 
+    /** L1/R1: el destacado no da la vuelta, y si la lista encoge se sigue desde el último que queda. */
+    @Test
+    fun featuredStepsWithinTheList() = runTest {
+        val repo = newRepo()
+        repo.upsertAccount(account(Platform.PSN))
+        (1..3).forEach { repo.saveGameSummary(game(Platform.PSN, "$it", "J$it"), null, t0 - it.hours, Progress(1, 4)) }
+        val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
+        vm.state.await { it?.featured?.size == 3 }
+        assertEquals(0, vm.featuredIndex.value)
+        vm.stepFeatured(-1)
+        assertEquals(0, vm.featuredIndex.value)
+        repeat(5) { vm.stepFeatured(1) }
+        assertEquals(2, vm.featuredIndex.value)
+        vm.stepFeatured(-1)
+        assertEquals(1, vm.featuredIndex.value)
+        vm.resetFeatured()
+        assertEquals(0, vm.featuredIndex.value)
+    }
+
     @Test
     fun profileNullWhenUnlinked() = runTest {
         val repo = newRepo()

@@ -25,7 +25,14 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 
-data class HomeKpis(val meanCompletion: String, val platinumOrFull: String, val completed: String, val totalUnlocks: String)
+/** [meanCompletion] es el texto («60%», «—»); [meanPercent], el mismo dato en número (0..100) para el anillo. */
+data class HomeKpis(
+    val meanCompletion: String,
+    val platinumOrFull: String,
+    val completed: String,
+    val totalUnlocks: String,
+    val meanPercent: Double?,
+)
 
 data class ProfileCardUi(val platform: Platform, val username: String, val avatarUrl: String?, val line: String)
 
@@ -139,9 +146,14 @@ fun pointsText(platform: Platform, tier: Tier?, points: Int?): String? = when (p
 
 private fun GameArt.tile(): String? = portraitThumbUrl ?: portraitUrl
 
-/** Entre los juegos empezados y sin terminar, el que menos logros tiene por ganar; empate: el más reciente (primero). */
+/**
+ * Entre los juegos empezados y sin terminar, el que menos logros tiene por ganar; empate: el más reciente (primero).
+ * Un juego ya completo ([isCompleted]: premio de RA completado o masterizado, o platino) no cuenta aunque le falten.
+ */
 fun nextGoal(games: List<GameListEntry>, art: Map<GameKey, GameArt>): NextGoalUi? {
-    val e = games.filter { it.base.earned > 0 && it.base.earned < it.base.total }
+    val e = games
+        .filter { it.base.earned > 0 && it.base.earned < it.base.total }
+        .filterNot { isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) }
         .minByOrNull { it.base.total - it.base.earned } ?: return null
     val left = e.base.total - e.base.earned
     val text = if (left == 1) "Te falta 1 logro para completar ${e.game.title}"
@@ -207,6 +219,7 @@ private fun kpis(games: List<GameListEntry>): HomeKpis {
         platinumOrFull = formatThousands(platinumOrFull),
         completed = formatThousands(completed),
         totalUnlocks = formatThousands(unlocks),
+        meanPercent = mean,
     )
 }
 
@@ -282,7 +295,7 @@ fun buildHomeUi(
                 logoUrl = a?.logoUrl,
                 percent = e.base.percent,
                 progressText = if (e.base.total > 0) {
-                    "${e.base.percent?.roundToInt()} % · ${e.base.earned}/${e.base.total}"
+                    "${percentLabel(e.base.percent)} · ${e.base.earned}/${e.base.total}"
                 } else {
                     "${e.base.earned} logros"
                 },

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -21,6 +22,13 @@ class SyncController(
 ) {
     private val running = MutableStateFlow(false)
     private val _status = MutableStateFlow<SyncNotice?>(null)
+
+    /**
+     * `true` desde [syncNow] hasta que acaba del todo, aviso final incluido: un rato más que `SyncEngine.isSyncing`.
+     * Mientras tanto otro [syncNow] no hace nada; quien quiera sincronizar otra vez después espera a que los dos estén
+     * en `false`.
+     */
+    val busy: StateFlow<Boolean> = running.asStateFlow()
 
     /** [syncProgressText] mientras sincroniza; luego [syncStatus] o, como error, el primer mensaje de error. */
     val status: StateFlow<SyncNotice?> = _status

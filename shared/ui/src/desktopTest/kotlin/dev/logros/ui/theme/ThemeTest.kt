@@ -149,13 +149,20 @@ class ThemeTest {
         assertEquals(t.body.fontFamily, t.display.fontFamily)
     }
 
-    /** Las barras del color de la plataforma (resumen del Inicio) se distinguen (≥ 3:1) del fondo y del vidrio. */
+    /**
+     * Las barras del color de la plataforma (resumen del Inicio) se distinguen (≥ 3:1) del fondo, del vidrio y de la
+     * pista sobre la que se pintan.
+     */
     @Test
     fun platformLinesAreVisible() {
         for (dark in listOf(false, true)) {
             for (accent in AccentColor.entries) {
                 val pal = paletteFor(dark, accent)
-                val backs = mapOf("bg" to pal.background, "surface" to pal.surface.compositeOver(pal.background))
+                val backs = mapOf(
+                    "bg" to pal.background,
+                    "surface" to pal.surface.compositeOver(pal.background),
+                    "track" to pal.track,
+                )
                 for (pl in dev.logros.core.model.Platform.entries) {
                     backs.forEach { (name, on) ->
                         val r = contrastRatio(pal.lineOf(pl), on)

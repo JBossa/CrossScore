@@ -41,7 +41,7 @@ class HomePartsTest {
     private val key = GameKey(Platform.STEAM, "43110")
     private val title = "Metro 2033 Redux"
 
-    private fun featured() = FeaturedUi(key, title, Platform.STEAM, null, null, 37.0, "37 % · 19/51")
+    private fun featured() = FeaturedUi(key, title, Platform.STEAM, null, null, 37.0, "37% · 19/51")
 
     private fun ComposeUiTest.hero(
         dark: Boolean = true,
@@ -71,7 +71,7 @@ class HomePartsTest {
         hero(onOpen = { opened++ })
         onNodeWithText(title).assertIsDisplayed()
         onNodeWithText("Sigue jugando").assertIsDisplayed()
-        onNodeWithText("37 % · 19/51").assertIsDisplayed()
+        onNodeWithText("37% · 19/51").assertIsDisplayed()
         onNodeWithText("Hola, JBossa100").assertIsDisplayed()
         onNodeWithText("4 plataformas · sincronizado hace 3 min").assertIsDisplayed()
         onNodeWithText("Ver logros").assertIsDisplayed().assertHasClickAction().performClick()
@@ -130,7 +130,7 @@ class HomePartsTest {
     fun progressCardShowsKpis() = runComposeUiTest {
         setContent {
             LogrosTheme(dark = true) {
-                ProgressCard(HomeKpis("60%", "113", "99", "6.038"), List(12) { it }, Modifier.width(1100.dp))
+                ProgressCard(HomeKpis("60%", "113", "99", "6.038", meanPercent = 60.0), List(12) { it }, Modifier.width(1100.dp))
             }
         }
         listOf("Completado medio", "Platinos / 100%", "Completados", "Logros totales").forEach {

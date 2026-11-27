@@ -44,8 +44,15 @@ import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
 import dev.logros.ui.games.gameRowTag
+import dev.logros.ui.home.HOME_ADD_PROFILE_TAG
+import dev.logros.ui.home.HOME_FEATURED_OPEN_TAG
+import dev.logros.ui.home.HOME_FEATURED_TAG
 import dev.logros.ui.home.homeProfileTag
 import dev.logros.ui.home.homeRecentTag
+import dev.logros.ui.settings.SETTINGS_SYNC_NOW_TAG
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import dev.logros.ui.profile.profileActivityTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -195,11 +202,19 @@ class AppNavigationTest {
         waitUntil(timeoutMillis = 10_000) { navigator.section.value == Section.PROFILES }
     }
 
+    /** Como con el mando: la tarjeta de la plataforma en el Inicio (más abajo, en el resumen) enfocada y A. */
     private fun ComposeUiTest.openProfile(navigator: Navigator, p: Platform) {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeProfileTag(p)).fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag(homeProfileTag(p)).performClick()
+        onNodeWithTag(homeProfileTag(p)).performScrollTo().requestFocus()
+        waitFocused(homeProfileTag(p))
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
         waitDest(navigator, Dest.Profile(p))
         waitAnyFocus()
+    }
+
+    /** El destacado del Inicio muestra [title] (sin logo, el título va en texto). */
+    private fun ComposeUiTest.waitFeatured(title: String) = waitUntil(timeoutMillis = 10_000) {
+        onAllNodes(hasText(title) and hasAnyAncestor(hasTestTag(HOME_FEATURED_TAG))).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test fun savingNewSgdbKeyClearsInvalidStatus() {
@@ -267,9 +282,62 @@ class AppNavigationTest {
         }
     }
 
+    /**
+     * Como [newSgdbKeyDuringASyncSyncsAgainWhenItEnds], pero con la sincronización lanzada con «Sincronizar ahora»: la
+     * de la clave nueva espera también a que acabe la del controlador (su aviso final), no solo la del motor, para no
+     * perderse.
+     */
+    @Test fun newSgdbKeyDuringSyncNowSyncsAgainWhenItEnds() {
+        val settings = InMemorySettingsStore()
+        val gate = CompletableDeferred<Unit>()
+        val runs = AtomicInteger()
+        val secrets = InMemorySecretStore()
+        withApp(
+            settings = settings,
+            secrets = secrets,
+            engineOf = { repo -> SyncEngine({ if (runs.incrementAndGet() == 1) gate.await(); emptyList() }, repo) },
+        ) { _, nav ->
+            openSection(Section.SETTINGS)
+            waitDest(nav, Dest.Settings)
+            onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { runs.get() == 1 }
+            onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
+            onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
+            // Margen para que el aviso de clave cambiada llegue a esperar mientras la otra sigue.
+            Thread.sleep(300)
+            assertEquals(1, runs.get())
+            gate.complete(Unit)
+            waitUntil(timeoutMillis = 10_000) { runs.get() == 2 }
+        }
+    }
+
     @Test fun startsOnHome() = withApp { _, nav ->
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Tus perfiles").fetchSemanticsNodes().isNotEmpty() }
+        waitFocused(HOME_FEATURED_OPEN_TAG)
         assertEquals(Dest.Home, nav.current.value)
+    }
+
+    /** R1 cambia el destacado, A lo abre y B vuelve: el destacado sigue siendo el segundo y el foco, en «Ver logros». */
+    @Test fun backFromGameRestoresFocusAndFeatured() = withApp { _, nav ->
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        waitFeatured("Alfa")
+        onNode(isFocused()).performKeyInput { pressKey(Key.PageDown) }
+        waitFeatured("Beta")
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitDest(nav, Dest.GameDetail(beta))
+        waitAnyFocus()
+        pressBack()
+        waitDest(nav, Dest.Home)
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        waitFeatured("Beta")
+    }
+
+    /** Sin cuentas, «Agregar perfil» del Inicio lleva a Ajustes con el foco en Cuentas. */
+    @Test fun addProfileOnHomeOpensSettingsAtAccounts() = withApp(accounts = emptyList()) { _, nav ->
+        waitFocused(HOME_ADD_PROFILE_TAG)
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitDest(nav, Dest.Settings)
+        waitFocusOnAccounts()
     }
 
     @Test fun profileCardOpensProfileAndBackReturnsHome() = withApp { _, nav ->
@@ -345,7 +413,7 @@ class AppNavigationTest {
 
     @Test fun backFromGameOpenedOnHomeReturnsFocusToItsTile() = withApp { _, nav ->
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(homeRecentTag(beta)).fetchSemanticsNodes().isNotEmpty() }
-        waitFocused(homeProfileTag(Platform.PSN))
+        waitFocused(HOME_FEATURED_OPEN_TAG)
         onNodeWithTag(homeRecentTag(beta)).performScrollTo().requestFocus()
         waitFocused(homeRecentTag(beta))
         onNodeWithTag(homeRecentTag(beta)).performClick()
@@ -358,9 +426,7 @@ class AppNavigationTest {
     }
 
     @Test fun backFromProfileReturnsFocusToItsCard() = withApp { _, nav ->
-        waitFocused(homeProfileTag(Platform.PSN))
-        onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
-        waitFocused(homeProfileTag(Platform.STEAM))
+        waitFocused(HOME_FEATURED_OPEN_TAG)
         openProfile(nav, Platform.STEAM)
         pressBack()
         waitDest(nav, Dest.Home)
@@ -385,8 +451,8 @@ class AppNavigationTest {
     }
 
     @Test fun switchingSectionsKeepsHomeFocus() = withApp { _, nav ->
-        waitFocused(homeProfileTag(Platform.PSN))
-        onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        onNodeWithTag(homeProfileTag(Platform.STEAM)).performScrollTo().requestFocus()
         waitFocused(homeProfileTag(Platform.STEAM))
         nextSection()
         waitDest(nav, Dest.Games)

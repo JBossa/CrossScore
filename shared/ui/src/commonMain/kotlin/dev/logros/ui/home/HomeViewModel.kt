@@ -14,8 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -43,6 +46,9 @@ private class Extras(val art: Map<GameKey, GameArt>, val unlocks: List<RecentUnl
 /**
  * Estado del Inicio: combina cuentas, lista de juegos, sincronizaciones, errores, arte y actividad del repositorio.
  * Un ticker vuelve a calcular el "hace X" cada [tick] aunque los datos no cambien. Sin [artRepo], el arte queda vacío.
+ *
+ * También guarda qué destacado se ve ([featuredIndex], L1/R1): el ViewModel vive en `AppContent`, así que al volver de
+ * un juego el Inicio sigue en el mismo.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
@@ -81,4 +87,24 @@ class HomeViewModel(
             extras,
         ) { c, x -> buildHomeUi(c.accounts, c.games, c.states, c.errors, c.now, x.art, x.unlocks, x.weekly) as HomeUi? }
             .stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val _featuredIndex = MutableStateFlow(0)
+
+    /** Posición del destacado que se ve en [HomeUi.featured]; quien lo pinta la acota a la lista que tenga. */
+    val featuredIndex: StateFlow<Int> = _featuredIndex.asStateFlow()
+
+    /**
+     * L1/R1: el destacado anterior ([by] = -1) o el siguiente (+1), sin dar la vuelta. Si la lista encogió, se cuenta
+     * desde el último que queda.
+     */
+    fun stepFeatured(by: Int) {
+        val count = state.value?.featured?.size ?: 0
+        if (count == 0) return
+        _featuredIndex.update { (it.coerceIn(0, count - 1) + by).coerceIn(0, count - 1) }
+    }
+
+    /** Vuelve al primer destacado (el Inicio empieza de nuevo). */
+    fun resetFeatured() {
+        _featuredIndex.value = 0
+    }
 }

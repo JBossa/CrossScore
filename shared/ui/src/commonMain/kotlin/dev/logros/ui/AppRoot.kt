@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -188,7 +189,10 @@ fun AppContent(
     // que ya es la raíz de Perfiles (ver openProfileRow).
     fun switchTo(d: Dest) {
         val target = sectionOf(d)
-        if (target == Section.HOME) homeFocus.clear()
+        if (target == Section.HOME) {
+            homeFocus.clear()
+            homeViewModel.resetFeatured()
+        }
         profileFocus.filterKeys { it.first == target }.values.forEach { it.clear() }
         navigator.switchTo(d)
     }
@@ -215,7 +219,7 @@ fun AppContent(
         focusAccounts = true
         navigator.push(d)
     }
-    // «Agregar perfil» de la barra e «Ir a Cuentas» del Inicio: Ajustes con el foco en Cuentas.
+    // «Agregar perfil» de la barra y del Inicio (sin cuentas): Ajustes con el foco en Cuentas.
     fun goToAccounts() {
         lastLink = null
         focusAccounts = true
@@ -369,9 +373,13 @@ fun AppContent(
                             // El estado viejo ya no aplica a una clave nueva (o ausente): una clave mala lo vuelve a
                             // marcar en su primer 401. Con clave se busca arte en cuanto no haya otra sincronización en
                             // curso (la que corre puede haber empezado su fase de arte sin la clave nueva); la clave se
-                            // mira al terminar la espera, por si se ha quitado mientras tanto.
+                            // mira al terminar la espera, por si se ha quitado mientras tanto. Se espera también al
+                            // controlador: una lanzada con Y o «Sincronizar ahora» sigue ocupada un poco después de que
+                            // el motor acabe (su aviso final), y un syncNow en ese rato no haría nada.
                             settings.put(ArtStatus.SETTING_KEY, null)
-                            engine.isSyncing.first { !it }
+                            combine(engine.isSyncing, syncController.busy) { engineBusy, controllerBusy ->
+                                engineBusy || controllerBusy
+                            }.first { !it }
                             if (!secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()) syncController.syncNow()
                         }
                     },
@@ -397,7 +405,7 @@ fun AppContent(
                 onOpenProfile = { p -> navigator.push(Dest.Profile(p)) },
                 onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
                 onRelink = { p -> openLink(p, linkDest(p)) },
-                onGoToAccounts = ::goToAccounts,
+                onAddProfile = ::goToAccounts,
                 focus = homeFocus,
             )
             is Dest.Profile -> key(d.platform) {
@@ -444,9 +452,9 @@ fun AppContent(
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
         Box(Modifier.fillMaxSize().leavingSection(!active)) {
-            // Ajustes ya es una pantalla nueva; las demás van en el panel oscuro heredado (cada una el suyo: las dos
-            // del deslizamiento pueden ser de distinto tipo).
-            if (d == Dest.Settings) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
+            // Ajustes y el Inicio ya son pantallas nuevas; las demás van en el panel oscuro heredado (cada una el suyo:
+            // las dos del deslizamiento pueden ser de distinto tipo).
+            if (d == Dest.Settings || d == Dest.Home) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
         }
     }
 
