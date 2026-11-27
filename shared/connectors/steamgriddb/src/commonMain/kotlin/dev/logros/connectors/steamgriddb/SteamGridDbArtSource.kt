@@ -6,17 +6,25 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.Platform
 
 class SteamGridDbArtSource(private val api: SteamGridDbApi) : ArtSource {
+    /**
+     * Steam prueba primero el appId (no depende del título); luego, o en las demás plataformas, se busca por el título
+     * limpio, si no queda vacío. Un juego encontrado pero sin ninguna imagen cuenta como no encontrado: así se
+     * reintenta pasado un tiempo, cuando quizá alguien ya ha subido arte.
+     */
     override suspend fun find(game: Game): GameArt? {
-        val clean = cleanTitleForSearch(game.title)
-        if (clean.isEmpty()) return null
         val id = (if (game.key.platform == Platform.STEAM) api.gameIdForSteamApp(game.key.externalId) else null)
-            ?: api.searchGameId(clean)
+            ?: cleanTitleForSearch(game.title).takeIf { it.isNotEmpty() }?.let { api.searchGameId(it) }
             ?: return null
+        val hero = api.heroUrl(id)
+        val logo = api.logoUrl(id)
+        val portrait = api.portrait(id)
+        if (hero == null && logo == null && portrait == null) return null
         return GameArt(
             sgdbId = id,
-            heroUrl = api.heroUrl(id),
-            logoUrl = api.logoUrl(id),
-            portraitUrl = api.portraitUrl(id),
+            heroUrl = hero,
+            logoUrl = logo,
+            portraitUrl = portrait?.url,
+            portraitThumbUrl = portrait?.thumbUrl,
         )
     }
 }

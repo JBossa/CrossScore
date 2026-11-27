@@ -74,8 +74,38 @@ class SteamGridDbArtSourceTest {
 
     @Test
     fun blankCleanTitleIsNotFound() = runTest {
-        assertNull(source(emptyMap()).find(game(Platform.STEAM, "620", "™")))
+        assertNull(source(emptyMap()).find(game(Platform.PSN, "NPWR1", "™")))
         assertTrue(paths.isEmpty())
+    }
+
+    /** En Steam el appId no depende del título: un título que queda vacío al limpiarlo no impide probarlo. */
+    @Test
+    fun steamWithBlankCleanTitleStillTriesAppId() = runTest {
+        val art = source(artRoutes + ("/games/steam/620" to """{"success":true,"data":{"id":9}}"""))
+            .find(game(Platform.STEAM, "620", "™"))
+        assertEquals(9L, art?.sgdbId)
+        paths.clear()
+        assertNull(source(emptyMap()).find(game(Platform.STEAM, "620", "™")))
+        assertEquals(listOf("/games/steam/620"), paths)
+    }
+
+    /** Un juego encontrado pero sin ninguna imagen cuenta como «no encontrado» (se reintenta pasado un tiempo). */
+    @Test
+    fun noImagesIsNotFound() = runTest {
+        assertNull(
+            source(mapOf("/search/autocomplete/X" to """{"success":true,"data":[{"id":9}]}"""))
+                .find(game(Platform.XBOX, "1", "X")),
+        )
+    }
+
+    @Test
+    fun portraitThumbIsKept() = runTest {
+        val routes = mapOf(
+            "/search/autocomplete/X" to """{"success":true,"data":[{"id":9}]}""",
+            "/grids/game/9" to """{"success":true,"data":[{"id":1,"url":"https://cdn/p.png","thumb":"https://cdn/p_t.png"}]}""",
+        )
+        val art = source(routes).find(game(Platform.XBOX, "1", "X"))
+        assertEquals(GameArt(9, null, null, "https://cdn/p.png", "https://cdn/p_t.png"), art)
     }
 
     @Test

@@ -8,6 +8,7 @@ data class GameArt(
     val heroUrl: String?,
     val logoUrl: String?,
     val portraitUrl: String?,
+    val portraitThumbUrl: String? = null,
 )
 
 interface ArtSource {

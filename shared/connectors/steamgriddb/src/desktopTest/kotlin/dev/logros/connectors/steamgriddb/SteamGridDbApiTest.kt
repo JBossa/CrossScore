@@ -48,14 +48,16 @@ class SteamGridDbApiTest {
     }
 
     @Test
-    fun portraitAsksPortraitFilters() = runTest {
+    fun portraitAsksPortraitFiltersAndKeepsThumb() = runTest {
         val seen = mutableListOf<HttpRequestData>()
-        val url = api(seen = seen, body = """{"success":true,"data":[{"id":1,"url":"https://cdn/x.png"},{"id":2,"url":"https://cdn/y.png"}]}""")
-            .portraitUrl(5254)
-        assertEquals("https://cdn/x.png", url)
+        val portrait = api(
+            seen = seen,
+            body = """{"success":true,"data":[{"id":1,"url":"https://cdn/x.png","thumb":"https://cdn/x_t.png"},{"id":2,"url":"https://cdn/y.png"}]}""",
+        ).portrait(5254)
+        assertEquals(SgdbImage("https://cdn/x.png", "https://cdn/x_t.png"), portrait)
         val u = seen.single().url
         assertEquals("/api/v2/grids/game/5254", u.encodedPath)
-        assertEquals("600x900", u.parameters["dimensions"])
+        assertEquals("600x900,342x482,660x930", u.parameters["dimensions"])
         assertEquals("static", u.parameters["types"])
         assertEquals("false", u.parameters["nsfw"])
         assertEquals("false", u.parameters["humor"])
@@ -75,7 +77,9 @@ class SteamGridDbApiTest {
 
     @Test
     fun emptyListAndNotFoundAreNull() = runTest {
-        assertNull(api(body = """{"success":true,"data":[]}""").portraitUrl(1))
+        assertNull(api(body = """{"success":true,"data":[]}""").portrait(1))
+        assertNull(api(body = """{"success":true,"data":[{"id":1,"thumb":"https://cdn/t.png"}]}""").portrait(1))
+        assertEquals(SgdbImage("https://cdn/x.png", null), api(body = """{"success":true,"data":[{"id":1,"url":"https://cdn/x.png"}]}""").portrait(1))
         assertNull(api(body = """{"success":false,"errors":["x"]}""").gameIdForSteamApp("1"))
         assertNull(api(status = HttpStatusCode.NotFound, body = """{"success":false}""").gameIdForSteamApp("1"))
         assertNull(api(status = HttpStatusCode.NotFound, body = "").heroUrl(1))
@@ -141,10 +145,13 @@ class SteamGridDbApiTest {
             """{"success":true,"data":[{"url":5}]}""",
             """{"success":true,"data":[5]}""",
             """{"success":true,"data":{"id":1}}""",
+            """{"success":true,"data":[{"id":1,"name":5}]}""",
+            """{"success":true,"data":[{"id":1,"thumb":5}]}""",
         )
         bodies.forEach { body ->
             assertFailsWith<ConnectorError.Unexpected>(body) { api(body = body).searchGameId("x") }
             assertFailsWith<ConnectorError.Unexpected>(body) { api(body = body).heroUrl(1) }
+            assertFailsWith<ConnectorError.Unexpected>(body) { api(body = body).portrait(1) }
         }
         assertFailsWith<ConnectorError.Unexpected> {
             api(body = """{"success":true,"data":[{"id":1}]}""").gameIdForSteamApp("1")
@@ -153,5 +160,45 @@ class SteamGridDbApiTest {
             api(body = """{"success":true,"data":{"id":"abc"}}""").gameIdForSteamApp("1")
         }
         assertNull(api(body = """{"success":false,"data":5}""").searchGameId("x"))
+    }
+
+    /** Un elemento mal formado que no es el primero no impide tomar el primero (solo se lee lo necesario). */
+    @Test
+    fun malformedLaterItemDoesNotBreakTakingTheFirst() = runTest {
+        val body = """{"success":true,"data":[{"id":1,"name":"X","url":"https://cdn/x.png","thumb":"https://cdn/t.png"},{"id":"abc","url":5,"thumb":7,"name":8},7,null]}"""
+        assertEquals("https://cdn/x.png", api(body = body).heroUrl(1))
+        assertEquals("https://cdn/x.png", api(body = body).logoUrl(1))
+        assertEquals(SgdbImage("https://cdn/x.png", "https://cdn/t.png"), api(body = body).portrait(1))
+        assertEquals(1L, api(body = body).searchGameId("Otro"))
+        assertEquals(1L, api(body = body).searchGameId("X"))
+    }
+
+    @Test
+    fun searchPrefersTheExactName() = runTest {
+        val body = """{"success":true,"data":[{"id":11,"name":"Metro: Last Light"},{"id":12,"name":"Metro 2033 Redux"}]}"""
+        assertEquals(12L, api(body = body).searchGameId("Metro 2033 Redux"))
+    }
+
+    @Test
+    fun searchWithoutExactNameTakesTheFirst() = runTest {
+        val body = """{"success":true,"data":[{"id":11,"name":"Metro: Last Light"},{"id":12,"name":"Metro Exodus"}]}"""
+        assertEquals(11L, api(body = body).searchGameId("Metro 2033"))
+    }
+
+    /** Mayúsculas, tildes, puntuación, «&» y espacios no cuentan al comparar el nombre. */
+    @Test
+    fun searchNameMatchIsNormalized() = runTest {
+        val pokemon = """{"success":true,"data":[{"id":1,"name":"Pokemon Ranger"},{"id":2,"name":"Pokémon: Mystery  Dungeon!"}]}"""
+        assertEquals(2L, api(body = pokemon).searchGameId("pokemon mystery dungeon"))
+        val ratchet = """{"success":true,"data":[{"id":1,"name":"Ratchet"},{"id":2,"name":"Ratchet & Clank"}]}"""
+        assertEquals(2L, api(body = ratchet).searchGameId("Ratchet and Clank"))
+        val fate = """{"success":true,"data":[{"id":1,"name":"Fate/Extra"},{"id":2,"name":"Fate/stay night"}]}"""
+        assertEquals(2L, api(body = fate).searchGameId("Fate Stay Night"))
+    }
+
+    @Test
+    fun exactNameWithoutIdIsSkipped() = runTest {
+        val body = """{"success":true,"data":[{"id":11,"name":"Otro"},{"name":"Metro 2033"},{"id":13,"name":"Metro 2033"}]}"""
+        assertEquals(13L, api(body = body).searchGameId("Metro 2033"))
     }
 }

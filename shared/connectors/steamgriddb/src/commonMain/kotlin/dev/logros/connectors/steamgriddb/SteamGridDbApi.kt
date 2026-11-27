@@ -20,6 +20,9 @@ import kotlinx.serialization.json.longOrNull
 
 private const val SGDB_SERVICE = "SteamGridDB"
 
+/** Imagen de una lista de SteamGridDB: la URL completa y, si la hay, su miniatura. */
+data class SgdbImage(val url: String, val thumbUrl: String?)
+
 /**
  * Cliente mínimo de la API v2 de SteamGridDB. Devuelve `null` cuando no hay resultado
  * (404, lista vacía o `success = false`); 401/403 → Unauthorized, 429 → RateLimited,
@@ -33,32 +36,42 @@ class SteamGridDbApi(
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun gameIdForSteamApp(appId: String): Long? =
-        get("/games/steam/${appId.encodeURLPathPart()}")
-            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.single()?.id
+        envelope("/games/steam/${appId.encodeURLPathPart()}")?.single()?.id
 
-    suspend fun searchGameId(term: String): Long? =
-        get("/search/autocomplete/${term.encodeURLPathPart()}")
-            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.items()?.firstOrNull()?.id
+    /**
+     * Id del primer resultado cuyo nombre coincide con [term] sin contar mayúsculas, tildes, puntuación ni espacios
+     * («&» vale «and»); si ninguno coincide, el del primer resultado. Solo el primero tiene que estar bien formado:
+     * los demás que no lo estén se saltan al buscar la coincidencia.
+     */
+    suspend fun searchGameId(term: String): Long? {
+        val envelope = envelope("/search/autocomplete/${term.encodeURLPathPart()}") ?: return null
+        val wanted = normalizeForMatch(term)
+        return envelope.elements().firstNotNullOfOrNull { element ->
+            SgdbItem.parseOrNull(element)?.takeIf { it.name != null && normalizeForMatch(it.name) == wanted }?.id
+        } ?: envelope.first()?.id
+    }
 
-    suspend fun portraitUrl(gameId: Long): String? =
-        firstUrl("/grids/game/$gameId") { parameter("dimensions", "600x900") }
+    /** Portada vertical (600x900 o sus variantes de la misma proporción), con su miniatura. */
+    suspend fun portrait(gameId: Long): SgdbImage? =
+        firstImage("/grids/game/$gameId") { parameter("dimensions", PORTRAIT_DIMENSIONS) }
 
-    suspend fun heroUrl(gameId: Long): String? = firstUrl("/heroes/game/$gameId")
+    suspend fun heroUrl(gameId: Long): String? = firstImage("/heroes/game/$gameId")?.url
 
-    suspend fun logoUrl(gameId: Long): String? = firstUrl("/logos/game/$gameId")
+    suspend fun logoUrl(gameId: Long): String? = firstImage("/logos/game/$gameId")?.url
 
-    private suspend fun firstUrl(path: String, extra: HttpRequestBuilder.() -> Unit = {}): String? =
-        get(path) {
+    /** Solo se lee el primer elemento de la lista: uno mal formado más adelante no estorba. */
+    private suspend fun firstImage(path: String, extra: HttpRequestBuilder.() -> Unit = {}): SgdbImage? =
+        envelope(path) {
             extra()
             parameter("types", "static")
             parameter("nsfw", "false")
             parameter("humor", "false")
             parameter("epilepsy", "false")
-        }
-            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.items()?.firstOrNull()?.url
+        }?.first()?.let { item -> item.url?.let { SgdbImage(it, item.thumb) } }
+
+    /** Sobre decodificado de una respuesta 2xx con `success = true`; null si es 404 o `success = false`. */
+    private suspend fun envelope(path: String, block: HttpRequestBuilder.() -> Unit = {}): SgdbEnvelope? =
+        get(path, block)?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }?.takeIf { it.success }
 
     /** Cuerpo de una respuesta 2xx, o null si es 404. */
     private suspend fun get(path: String, block: HttpRequestBuilder.() -> Unit = {}): String? {
@@ -91,25 +104,42 @@ internal data class SgdbEnvelope(val success: Boolean = false, val data: JsonEle
         else -> throw unexpected()
     }
 
-    fun items(): List<SgdbItem> = when (data) {
+    /** Elementos de la lista, sin interpretar. */
+    fun elements(): List<JsonElement> = when (data) {
         null, JsonNull -> emptyList()
-        is JsonArray -> data.map { SgdbItem.from(it as? JsonObject ?: throw unexpected()) }
+        is JsonArray -> data
         else -> throw unexpected()
+    }
+
+    /** Primer elemento de la lista; Unexpected si no tiene la forma esperada. Los demás no se leen. */
+    fun first(): SgdbItem? = elements().firstOrNull()?.let(SgdbItem::from)
+}
+
+internal data class SgdbItem(val id: Long?, val name: String?, val url: String?, val thumb: String?) {
+    companion object {
+        /** Unexpected si [e] no es un objeto o algún campo conocido tiene otro tipo. */
+        fun from(e: JsonElement): SgdbItem {
+            val o = e as? JsonObject ?: throw unexpected()
+            val id = o.field("id")?.let { it.takeIf { p -> !p.isString }?.longOrNull ?: throw unexpected() }
+            return SgdbItem(id, o.string("name"), o.string("url"), o.string("thumb"))
+        }
+
+        /** Como [from], pero null en vez de Unexpected. */
+        fun parseOrNull(e: JsonElement): SgdbItem? = try {
+            from(e)
+        } catch (e: ConnectorError.Unexpected) {
+            null
+        }
+
+        /** Primitivo de [key]; null si falta o es null; Unexpected si es un objeto o una lista. */
+        private fun JsonObject.field(key: String): JsonPrimitive? =
+            this[key]?.takeIf { it !is JsonNull }?.let { it as? JsonPrimitive ?: throw unexpected() }
+
+        private fun JsonObject.string(key: String): String? =
+            field(key)?.let { it.takeIf { p -> p.isString }?.content ?: throw unexpected() }
     }
 }
 
-internal data class SgdbItem(val id: Long?, val url: String?) {
-    companion object {
-        fun from(o: JsonObject): SgdbItem {
-            val id = o["id"]?.takeIf { it !is JsonNull }?.let {
-                (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull ?: throw unexpected()
-            }
-            val url = o["url"]?.takeIf { it !is JsonNull }?.let {
-                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw unexpected()
-            }
-            return SgdbItem(id, url)
-        }
-    }
-}
+private const val PORTRAIT_DIMENSIONS = "600x900,342x482,660x930"
 
 private fun unexpected() = ConnectorError.Unexpected("Respuesta de SteamGridDB con un formato inesperado")

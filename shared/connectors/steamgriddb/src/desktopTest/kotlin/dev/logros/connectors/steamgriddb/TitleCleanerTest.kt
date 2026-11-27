@@ -14,6 +14,10 @@ class TitleCleanerTest {
             "  Metro   2033  " to "Metro 2033",
             "Some Game PS5" to "Some Game",
             "™" to "",
+            "Fate/Stay Night" to "Fate Stay Night",
+            "Doom / Doom II" to "Doom Doom II",
+            "Half-Life 2 (PC)" to "Half-Life 2",
+            "Some Game™ (PC)" to "Some Game",
         )
         cases.forEach { (input, expected) -> assertEquals(expected, cleanTitleForSearch(input), input) }
     }
