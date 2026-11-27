@@ -61,8 +61,8 @@ private const val FOCUS_FALLBACK_RETRY_MS = 250L
  * Armazón de la app: el fondo, la barra lateral a la izquierda (expandida desde [SIDEBAR_EXPANDED_MIN_WIDTH_DP] dp de
  * ancho; si no, riel de iconos) y, a su derecha, el contenido con la línea de pistas abajo a la derecha.
  *
- * La fila de un perfil se marca si [section] es Perfiles y [currentProfile] es su plataforma. Con [legacyContent] el
- * contenido va en un panel oscuro heredado, para las pantallas aún sin rediseñar (temporal, hasta los planes 5c–5e).
+ * La fila de un perfil se marca si [section] es Perfiles y [currentProfile] es su plataforma. Las pantallas aún sin
+ * rediseñar van cada una en su [LegacyPanel].
  */
 @Composable
 fun AppShell(
@@ -76,7 +76,6 @@ fun AppShell(
     sync: SidebarSync,
     onSync: () -> Unit,
     hints: List<Hint>,
-    legacyContent: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val sidebarFocus = remember { SidebarFocus() }
@@ -108,17 +107,9 @@ fun AppShell(
             Layout(
                 content = {
                     Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            if (legacyContent) {
-                                // Las pantallas viejas son oscuras: tema oscuro dentro del panel aunque la app esté en
-                                // claro (con el acento de la app).
-                                val accent = Logros.palette.accent
-                                val panel = Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background)
-                                Box(panel) { LogrosTheme(dark = true, accent = accent) { content() } }
-                            } else {
-                                content()
-                            }
-                        }
+                        // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
+                        // secciones) no se rehace al cambiar de pantalla.
+                        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                         HintLine(hints, Modifier.align(Alignment.End).padding(top = 8.dp))
                     }
                     Sidebar(
@@ -149,5 +140,18 @@ fun AppShell(
                 }
             }
         }
+    }
+}
+
+/**
+ * Panel oscuro heredado para una pantalla aún sin rediseñar (temporal, hasta los planes 5c–5e): las pantallas viejas
+ * son oscuras, así que llevan tema oscuro aunque la app esté en claro (con el acento de la app). Va dentro de cada
+ * pantalla, no en el armazón: así el contenido del armazón no cambia de sitio al pasar a una pantalla nueva.
+ */
+@Composable
+fun LegacyPanel(content: @Composable () -> Unit) {
+    val accent = Logros.palette.accent
+    Box(Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background)) {
+        LogrosTheme(dark = true, accent = accent) { content() }
     }
 }

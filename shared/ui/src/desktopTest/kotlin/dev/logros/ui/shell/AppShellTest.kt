@@ -97,31 +97,25 @@ class AppShellTest {
     }
 
     /**
-     * Las pantallas heredadas van en el panel oscuro aunque el tema de la app sea claro, con el acento elegido; las
-     * nuevas, con el tema de la app.
+     * Las pantallas heredadas van en el panel oscuro aunque el tema de la app sea claro, con el acento elegido; el
+     * contenido del armazón, con el tema de la app.
      */
-    @Test fun legacyContentGetsDarkPalette() = runComposeUiTest {
+    @Test fun legacyPanelGetsDarkPalette() = runComposeUiTest {
         var legacyDark: Boolean? = null
         var legacyAccent: AccentColor? = null
         var newDark: Boolean? = null
         setContent {
             LogrosTheme(dark = false, accent = AccentColor.VERDE) {
-                Box {
-                    AppShell(
-                        section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
-                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
-                        hints = emptyList(), legacyContent = true,
-                    ) {
+                AppShell(
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                    currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
+                    hints = emptyList(),
+                ) {
+                    newDark = Logros.palette.isDark
+                    LegacyPanel {
                         legacyDark = Logros.palette.isDark
                         legacyAccent = Logros.palette.accent
                     }
-                }
-                Box {
-                    AppShell(
-                        section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
-                        currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
-                        hints = emptyList(), legacyContent = false,
-                    ) { newDark = Logros.palette.isDark }
                 }
             }
         }

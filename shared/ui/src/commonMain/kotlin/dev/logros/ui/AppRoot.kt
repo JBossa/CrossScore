@@ -28,6 +28,7 @@ import dev.logros.ui.media.VideoCache
 import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
+import dev.logros.ui.shell.LegacyPanel
 import dev.logros.ui.shell.neighbourProfile
 import dev.logros.ui.shell.leavingSection
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -422,7 +423,11 @@ fun AppContent(
         val top = remember(s, dest, section) { navigator.stackOf(s).lastOrNull() }
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
-        Box(Modifier.fillMaxSize().leavingSection(!active)) { DestScreen(s, d) }
+        Box(Modifier.fillMaxSize().leavingSection(!active)) {
+            // Ajustes ya es una pantalla nueva; las demás van en el panel oscuro heredado (cada una el suyo: las dos
+            // del deslizamiento pueden ser de distinto tipo).
+            if (d == Dest.Settings) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
+        }
     }
 
     // El tema envuelve solo la interfaz: el navegador, los ViewModels y las memorias de foco viven por encima, así que
@@ -450,7 +455,6 @@ fun AppContent(
                 ),
                 onSync = { syncController.syncNow() },
                 hints = hints,
-                legacyContent = dest != Dest.Settings,
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

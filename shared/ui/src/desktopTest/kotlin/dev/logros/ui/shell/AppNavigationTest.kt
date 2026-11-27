@@ -602,6 +602,26 @@ class AppNavigationTest {
         }
     }
 
+    /**
+     * De Juegos (pantalla heredada, en el panel oscuro) a Ajustes (pantalla nueva) también se desliza: a mitad del
+     * deslizamiento se ven las dos pantallas.
+     */
+    @Test fun switchingFromGamesToSettingsSlides() = withApp { _, nav ->
+        openSection(Section.GAMES)
+        waitDest(nav, Dest.Games)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(alfa)).fetchSemanticsNodes().isNotEmpty() }
+        waitAnyFocus()
+        mainClock.autoAdvance = false
+        onNodeWithTag(sidebarTag(Section.SETTINGS)).performClick()
+        mainClock.advanceTimeBy(100)
+        assertEquals(Dest.Settings, nav.current.value)
+        assertTrue(onAllNodesWithTag(settingsModeTag(ThemeMode.SYSTEM)).fetchSemanticsNodes().isNotEmpty(), "sin Ajustes")
+        assertTrue(onAllNodesWithTag(gameRowTag(alfa)).fetchSemanticsNodes().isNotEmpty(), "Juegos no se desliza")
+        mainClock.autoAdvance = true
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(alfa)).fetchSemanticsNodes().isEmpty() }
+        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+    }
+
     @Test fun sectionKeysSkipProfilesWithoutAccounts() = withApp(accounts = emptyList()) { _, nav ->
         openSection(Section.GAMES)
         waitDest(nav, Dest.Games)
