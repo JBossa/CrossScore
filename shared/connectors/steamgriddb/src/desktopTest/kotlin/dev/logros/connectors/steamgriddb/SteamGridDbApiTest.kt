@@ -14,7 +14,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class SteamGridDbApiTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
@@ -112,6 +111,23 @@ class SteamGridDbApiTest {
         val e3 = assertFailsWith<ConnectorError.Network> { failing.heroUrl(1) }
         assertFalse(e3.message.orEmpty().contains(key))
         assertFalse(e3.cause?.message.orEmpty().contains(key))
-        assertTrue(true)
+    }
+
+    @Test
+    fun searchEncodesReservedAndNonAsciiCharacters() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val a = api(seen = seen, body = """{"success":true,"data":[{"id":1}]}""")
+        a.searchGameId("Fate/Stay Night")
+        a.searchGameId("Pokémon #1?")
+        assertEquals("/api/v2/search/autocomplete/Fate%2FStay%20Night", seen[0].url.encodedPath)
+        assertEquals("/api/v2/search/autocomplete/Pok%C3%A9mon%20%231%3F", seen[1].url.encodedPath)
+    }
+
+    @Test
+    fun nullOrEmptyDataIsNullNotError() = runTest {
+        assertNull(api(body = """{"success":true,"data":null}""").gameIdForSteamApp("1"))
+        assertNull(api(body = """{"success":true,"data":[]}""").gameIdForSteamApp("1"))
+        assertNull(api(body = """{"success":true,"data":null}""").searchGameId("x"))
+        assertNull(api(body = """{"success":true,"data":null}""").heroUrl(1))
     }
 }

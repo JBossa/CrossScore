@@ -11,6 +11,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 private const val SGDB_SERVICE = "SteamGridDB"
 
@@ -24,17 +29,17 @@ class SteamGridDbApi(
     private val apiKey: String,
     private val baseUrl: String = "https://www.steamgriddb.com/api/v2",
 ) {
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun gameIdForSteamApp(appId: String): Long? =
         get("/games/steam/${appId.encodeURLPathPart()}")
-            ?.let { json.decodeOrUnexpected<SgdbGameEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.data?.id
+            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
+            ?.takeIf { it.success }?.single()?.id
 
     suspend fun searchGameId(term: String): Long? =
         get("/search/autocomplete/${term.encodeURLPathPart()}")
-            ?.let { json.decodeOrUnexpected<SgdbListEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.data?.firstOrNull()?.id
+            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
+            ?.takeIf { it.success }?.items()?.firstOrNull()?.id
 
     suspend fun portraitUrl(gameId: Long): String? =
         firstUrl("/grids/game/$gameId") { parameter("dimensions", "600x900") }
@@ -51,8 +56,8 @@ class SteamGridDbApi(
             parameter("humor", "false")
             parameter("epilepsy", "false")
         }
-            ?.let { json.decodeOrUnexpected<SgdbListEnvelope>(SGDB_SERVICE, it) }
-            ?.takeIf { it.success }?.data?.firstOrNull()?.url
+            ?.let { json.decodeOrUnexpected<SgdbEnvelope>(SGDB_SERVICE, it) }
+            ?.takeIf { it.success }?.items()?.firstOrNull()?.url
 
     /** Cuerpo de una respuesta 2xx, o null si es 404. */
     private suspend fun get(path: String, block: HttpRequestBuilder.() -> Unit = {}): String? {
@@ -71,11 +76,20 @@ class SteamGridDbApi(
     override fun toString(): String = "SteamGridDbApi(baseUrl=$baseUrl)"
 }
 
+/** `data` puede venir como objeto, lista (incluso vacía) o null según el endpoint; se interpreta a mano. */
 @Serializable
-internal data class SgdbGameEnvelope(val success: Boolean = false, val data: SgdbItem? = null)
+internal data class SgdbEnvelope(val success: Boolean = false, val data: JsonElement? = null) {
+    fun single(): SgdbItem? = (data as? JsonObject)?.let(SgdbItem::from)
 
-@Serializable
-internal data class SgdbListEnvelope(val success: Boolean = false, val data: List<SgdbItem> = emptyList())
+    fun items(): List<SgdbItem> =
+        (data as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(SgdbItem::from) }
+}
 
-@Serializable
-internal data class SgdbItem(val id: Long? = null, val url: String? = null)
+internal data class SgdbItem(val id: Long?, val url: String?) {
+    companion object {
+        fun from(o: JsonObject) = SgdbItem(
+            id = (o["id"] as? JsonPrimitive)?.longOrNull,
+            url = (o["url"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+        )
+    }
+}
