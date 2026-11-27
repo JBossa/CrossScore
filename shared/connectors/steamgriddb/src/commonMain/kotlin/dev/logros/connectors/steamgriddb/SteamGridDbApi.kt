@@ -51,7 +51,7 @@ class SteamGridDbApi(
         } ?: envelope.first()?.id
     }
 
-    /** Portada vertical (600x900 o sus variantes de la misma proporción), con su miniatura. */
+    /** Portada vertical (600x900, 342x482 o 660x930), con su miniatura. */
     suspend fun portrait(gameId: Long): SgdbImage? =
         firstImage("/grids/game/$gameId") { parameter("dimensions", PORTRAIT_DIMENSIONS) }
 
