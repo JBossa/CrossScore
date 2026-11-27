@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 
 /** Barra de progreso; [fraction] en 0..1. */
@@ -18,7 +19,7 @@ import dev.logros.ui.theme.LogrosColors
 fun ProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
-    color: Color = LogrosColors.Accent,
+    color: Color = Logros.palette.accentLine,
     height: Dp = 6.dp,
 ) {
     val shape = RoundedCornerShape(height / 2)

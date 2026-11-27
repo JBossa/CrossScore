@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 
 /** Anillo de progreso; [percent] en 0..100 o null si no hay logros. */
@@ -24,7 +25,7 @@ fun ProgressRing(
     percent: Double?,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    color: Color = LogrosColors.Accent,
+    color: Color = Logros.palette.accentLine,
     label: String? = percent?.let { "${it.toInt()}%" } ?: "—",
 ) {
     val stroke = size / 8

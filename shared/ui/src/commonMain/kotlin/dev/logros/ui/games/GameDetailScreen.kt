@@ -55,6 +55,7 @@ import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 import kotlinx.coroutines.delay
 
@@ -341,7 +342,7 @@ private fun LeftColumn(ui: DetailUi) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         h.completionText?.let {
-                            Text(it, color = LogrosColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(it, color = Logros.palette.accentLine, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         h.datesText?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 11.sp) }
                     }
@@ -380,7 +381,7 @@ private fun RarestCard(r: AchievementRowUi) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(r.rarityText, color = LogrosColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(r.rarityText, color = Logros.palette.accentLine, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

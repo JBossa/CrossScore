@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import dev.logros.ui.theme.Logros
 
-val ChartLineColor = Color(0xFF4DA3FF)
 val ChartEndColor = Color(0xFF9FD3FF)
 
 /**
@@ -29,10 +29,11 @@ internal fun chartPositions(points: List<ChartPoint>): List<Pair<Float, Float>> 
     }
 }
 
-/** Avance acumulado de logros en el tiempo: línea de 2 dp y punto final destacado. */
+/** Avance acumulado de logros en el tiempo: línea de 2 dp en el acento y punto final destacado. */
 @Composable
 fun ProgressChart(points: List<ChartPoint>, modifier: Modifier = Modifier) {
     val positions = chartPositions(points)
+    val line = Logros.palette.accentLine
     Canvas(modifier) {
         if (positions.isEmpty()) return@Canvas
         val pad = 6.dp.toPx()
@@ -45,7 +46,7 @@ fun ProgressChart(points: List<ChartPoint>, modifier: Modifier = Modifier) {
             if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
         }
         drawPath(
-            path, ChartLineColor,
+            path, line,
             style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
         drawCircle(ChartEndColor, radius = 4.dp.toPx(), center = at(positions.last()))

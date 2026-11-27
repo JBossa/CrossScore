@@ -20,9 +20,6 @@ object LogrosColors {
     val Track = Color(0xFF2A2C33)
     val Text = Color(0xFFE9EAEE)
     val TextMuted = Color(0xFF9AA0AD)
-    val Accent = Color(0xFF4DA3FF)
-    val FocusRing = Color.White
-    val FocusHalo = Color(0xFF4DA3FF).copy(alpha = 0.35f)
 
     val Platinum = Color(0xFF9FD3FF)
     val Gold = Color(0xFFE8B84A)

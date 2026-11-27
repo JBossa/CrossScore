@@ -49,6 +49,7 @@ import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.onPadAction
+import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosColors
 
 val GAME_LIST_HINTS: List<Hint> = listOf(
@@ -250,7 +251,7 @@ private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Un
                 )
             }
             row.pointsText?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 11.sp) }
-            row.completionText?.let { Text(it, color = LogrosColors.Accent, fontSize = 10.sp) }
+            row.completionText?.let { Text(it, color = Logros.palette.accentLine, fontSize = 10.sp) }
             row.dlcText?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 10.sp) }
         }
         row.rank?.let {
