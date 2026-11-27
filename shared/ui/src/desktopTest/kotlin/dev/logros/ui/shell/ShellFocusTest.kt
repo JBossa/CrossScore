@@ -2,6 +2,8 @@ package dev.logros.ui.shell
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Platform
 import dev.logros.ui.input.onRootPadAction
 import dev.logros.ui.nav.Section
@@ -193,6 +196,49 @@ class ShellFocusTest {
      * A la izquierda del contenido el D-pad entra en la barra por el elemento de la sección actual, no por el más
      * cercano. En escritorio las flechas no mueven el foco: se mueve como lo hace el D-pad en Android, con `moveFocus`.
      */
+    /** Contenido con dos botones: «Primero» arriba (a la altura de Inicio) y «Segundo» más abajo. */
+    private fun ComposeUiTest.shellWithTwoButtons() = setContent {
+        focus = LocalFocusManager.current
+        LogrosTheme {
+            AppShell(
+                section = Section.HOME, enabled = Section.entries.toSet(), onSection = {},
+                profiles = listOf(SidebarProfile(Platform.PSN, "user-psn", null)), currentProfile = null,
+                onProfile = {}, onAddProfile = {}, sync = SidebarSync("Sin sincronizar", SyncDot.NEVER),
+                onSync = {}, hints = emptyList(),
+            ) {
+                Column {
+                    Button(onClick = {}) { Text("Primero") }
+                    Spacer(Modifier.height(200.dp))
+                    Button(onClick = {}) { Text("Segundo") }
+                }
+            }
+        }
+    }
+
+    /** Izquierda a la barra y derecha de vuelta: el foco vuelve al elemento del contenido que lo tenía, no al más cercano. */
+    @Test fun dpadRightFromSidebarReturnsToLastContentElement() = runComposeUiTest {
+        shellWithTwoButtons()
+        onNodeWithText("Segundo").requestFocus()
+        waitFocusedText("Segundo")
+        runOnIdle { focus.moveFocus(FocusDirection.Left) }
+        waitFocusedTag(sidebarTag(Section.HOME))
+        runOnIdle { focus.moveFocus(FocusDirection.Right) }
+        waitFocusedText("Segundo")
+    }
+
+    /** Volver al contenido pidiendo el foco de un elemento concreto (el foco inicial de otra pantalla) no se desvía. */
+    @Test fun focusRequestIntoContentIsNotRedirected() = runComposeUiTest {
+        shellWithTwoButtons()
+        onNodeWithText("Segundo").requestFocus()
+        waitFocusedText("Segundo")
+        runOnIdle { focus.moveFocus(FocusDirection.Left) }
+        waitFocusedTag(sidebarTag(Section.HOME))
+        onNodeWithText("Primero").requestFocus()
+        waitFocusedText("Primero")
+        waitForIdle()
+        onNodeWithText("Primero").assertIsFocused()
+    }
+
     @Test fun dpadLeftFromContentLandsOnSelectedItem() = runComposeUiTest {
         val c = Counts()
         rootWithSettingsLikeScreen(c, section = Section.GAMES)

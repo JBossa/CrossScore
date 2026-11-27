@@ -1,6 +1,7 @@
 package dev.logros.ui.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -109,7 +113,7 @@ fun AppShell(
                     Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
                         // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
                         // secciones) no se rehace al cambiar de pantalla.
-                        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                        Box(Modifier.weight(1f).fillMaxWidth().restoresFocusOnReturn()) { content() }
                         HintLine(hints, Modifier.align(Alignment.End).padding(top = 8.dp))
                     }
                     Sidebar(
@@ -154,4 +158,20 @@ fun LegacyPanel(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background)) {
         LogrosTheme(dark = true, accent = accent) { content() }
     }
+}
+
+/**
+ * Al volver al grupo con el D-pad (o `moveFocus`), el foco vuelve al elemento que lo tenía al salir, si sigue ahí; si
+ * no, el de siempre (el más cercano). Pedir el foco de un elemento concreto (el foco inicial de una pantalla nueva) no
+ * se desvía: `focusRestorer()` también lo desviaría, y durante el deslizamiento al elemento de la pantalla que sale.
+ */
+@Composable
+private fun Modifier.restoresFocusOnReturn(): Modifier {
+    val group = remember { FocusRequester() }
+    return focusRequester(group)
+        .focusProperties {
+            onExit = { group.saveFocusedChild() }
+            onEnter = { if (requestedFocusDirection != FocusDirection.Enter) group.restoreFocusedChild() }
+        }
+        .focusGroup()
 }
