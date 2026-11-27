@@ -26,9 +26,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.input.key.Key
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.data.art.ArtStatus
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
-import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
@@ -44,6 +44,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -107,12 +108,13 @@ class SettingsScreenTest {
         setContent {
             LogrosTheme {
                 SettingsScreen(
-                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore(),
+                    appearance = Appearance(), onMode = {}, onAccent = {}, secrets = InMemorySecretStore().also { runBlocking { it.put(SecretKeys.SGDB_API_KEY, "k") } },
                     appScope = rememberCoroutineScope(), lastSyncText = "Nunca", onSyncNow = {}, accounts = {},
                     sgdbStatus = ArtStatus.INVALID_KEY, onSgdbKeyChanged = {},
                 )
             }
         }
+        waitUntil(timeoutMillis = 2_000) { onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Clave no válida").assertExists()
     }
 
@@ -129,7 +131,7 @@ class SettingsScreenTest {
         }
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
         onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
-        waitUntil(timeoutMillis = 2_000) { changed == 1 }
+        waitUntil(timeoutMillis = 2_000) { changed >= 1 }
         waitForIdle()
         assertEquals(1, changed)
     }

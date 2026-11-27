@@ -28,7 +28,13 @@ import dev.logros.core.model.Account
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.data.art.ArtStatus
 import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.secrets.SecretKeys
+import dev.logros.ui.settings.SETTINGS_SGDB_FIELD_TAG
+import dev.logros.ui.settings.SETTINGS_SGDB_REMOVE_TAG
+import dev.logros.ui.settings.SETTINGS_SGDB_SAVE_TAG
+import androidx.compose.ui.test.performTextInput
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
@@ -87,6 +93,7 @@ class AppNavigationTest {
         withAlert: Boolean = false,
         settings: SettingsStore = InMemorySettingsStore(),
         accounts: List<Platform> = listOf(Platform.PSN, Platform.STEAM),
+        secrets: InMemorySecretStore = InMemorySecretStore(),
         block: ComposeUiTest.(SqlAchievementRepository, Navigator) -> Unit,
     ) = runComposeUiTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -104,7 +111,7 @@ class AppNavigationTest {
         try {
             setContent {
                 AppContent(
-                    repo = repo, engine = SyncEngine({ emptyList() }, repo), secrets = InMemorySecretStore(),
+                    repo = repo, engine = SyncEngine({ emptyList() }, repo), secrets = secrets,
                     settings = settings, http = http, appScope = scope, cache = null, navigator = navigator,
                 )
             }
@@ -189,6 +196,36 @@ class AppNavigationTest {
         onNodeWithTag(homeProfileTag(p)).performClick()
         waitDest(navigator, Dest.Profile(p))
         waitAnyFocus()
+    }
+
+    @Test fun savingNewSgdbKeyClearsInvalidStatus() {
+        val settings = InMemorySettingsStore()
+        runBlocking { settings.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name) }
+        val secrets = InMemorySecretStore()
+        withApp(settings = settings, secrets = secrets) { _, _ ->
+            openSection(Section.SETTINGS)
+            onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
+            onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test fun removingSgdbKeyClearsStatusAndShowsNothing() {
+        val settings = InMemorySettingsStore()
+        runBlocking { settings.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name) }
+        val secrets = InMemorySecretStore().also { runBlocking { it.put(SecretKeys.SGDB_API_KEY, "vieja") } }
+        withApp(settings = settings, secrets = secrets) { _, _ ->
+            openSection(Section.SETTINGS)
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
+            waitForIdle()
+            assertTrue(onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isEmpty())
+            assertTrue(onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isEmpty())
+            assertEquals(null, runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
+        }
     }
 
     @Test fun startsOnHome() = withApp { _, nav ->

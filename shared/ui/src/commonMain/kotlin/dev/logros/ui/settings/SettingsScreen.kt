@@ -278,7 +278,7 @@ private fun SteamGridDbPart(
             },
         )
     }
-    if (status == ArtStatus.INVALID_KEY) {
+    if (saved && status == ArtStatus.INVALID_KEY) {
         Text("Clave no válida", style = Logros.type.body, color = p.danger)
     } else if (saved) {
         Text("Clave guardada", style = Logros.type.body, color = p.textMuted)
