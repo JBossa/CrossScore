@@ -157,11 +157,18 @@ class SyncEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Parada (SyncStopped), Network, RateLimited, Unexpected o cualquier otro fallo: se termina la fase
-            // sin marcar nada; los juegos pendientes se reintentan en la siguiente sincronizacion.
+            // Parada (SyncStopped), Network, RateLimited o cualquier otro fallo que escape de syncArt: se termina la
+            // fase; los juegos pendientes se reintentan en la siguiente sincronizacion.
         }
     }
 
+    /**
+     * Busca el arte de los juegos pendientes, en serie. Un fallo inesperado de un juego (Unexpected o cualquier otra
+     * excepción de la fuente) lo marca como «no encontrado» (se reintenta a los 30 días) y se sigue con el siguiente:
+     * un juego «envenenado» no bloquea a los demás. [ART_MAX_FAILURES_IN_A_ROW] fallos seguidos indican que falla
+     * SteamGridDB, no el juego: se corta la fase sin marcar el último. Network y RateLimited cortan la fase sin
+     * marcar nada; Unauthorized la corta y guarda [ArtStatus.INVALID_KEY].
+     */
     private suspend fun syncArt() {
         val repo = artRepo ?: return
         if (stopRequested()) return
@@ -169,12 +176,31 @@ class SyncEngine(
         val games = repo.gamesNeedingArt(clock.now(), ART_RETRY_NOT_FOUND, ART_LIMIT)
         var anyOk = false
         var invalidKey = false
+        var failuresInARow = 0
         try {
             _progress.value = SyncProgress(null, 0, games.size)
             for ((index, game) in games.withIndex()) {
                 checkStop()
-                val found = source.find(game)
-                if (found != null) repo.saveFound(game.key, found, clock.now()) else repo.saveNotFound(game.key, clock.now())
+                val found = try {
+                    source.find(game)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ConnectorError.Unauthorized) {
+                    throw e
+                } catch (e: ConnectorError.Network) {
+                    throw e
+                } catch (e: ConnectorError.RateLimited) {
+                    throw e
+                } catch (e: Exception) {
+                    if (++failuresInARow >= ART_MAX_FAILURES_IN_A_ROW) break
+                    repo.saveNotFound(game.key, clock.now())
+                    _progress.value = SyncProgress(null, index + 1, games.size)
+                    sleep(ART_PACING)
+                    continue
+                }
+                failuresInARow = 0
+                val now = clock.now()
+                if (found != null) repo.saveFound(game.key, found, now) else repo.saveNotFound(game.key, now)
                 anyOk = true
                 _progress.value = SyncProgress(null, index + 1, games.size)
                 sleep(ART_PACING)
@@ -184,7 +210,7 @@ class SyncEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Parada, Network, RateLimited, Unexpected u otro fallo: termina la fase sin marcar los juegos
+            // Parada, Network, RateLimited u otro fallo (p. ej. al guardar): termina la fase sin marcar los juegos
             // pendientes (se reintentan en la siguiente sincronizacion).
         }
         when {
@@ -316,5 +342,6 @@ class SyncEngine(
         const val ART_LIMIT = 40
         val ART_RETRY_NOT_FOUND = 30.days
         val ART_PACING = 250.milliseconds
+        const val ART_MAX_FAILURES_IN_A_ROW = 3
     }
 }

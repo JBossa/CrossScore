@@ -37,7 +37,7 @@ class SqlGameArtRepository(
         q.selectFoundArt().asFlow().mapToList(dispatcher).map { rows ->
             rows.associate {
                 GameKey(Platform.valueOf(it.platform), it.game_id) to
-                    GameArt(it.sgdb_id, it.hero_url, it.logo_url, it.portrait_url)
+                    GameArt(it.sgdb_id, it.hero_url, it.logo_url, it.portrait_url, it.portrait_thumb_url)
             }
         }
 
@@ -54,14 +54,14 @@ class SqlGameArtRepository(
 
     override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant): Unit = withContext(dispatcher) {
         q.upsertGameArt(
-            key.platform.name, key.externalId, art.sgdbId, art.heroUrl, art.logoUrl, art.portraitUrl,
+            key.platform.name, key.externalId, art.sgdbId, art.heroUrl, art.logoUrl, art.portraitUrl, art.portraitThumbUrl,
             at.toEpochMilliseconds(), 1L,
         )
         Unit
     }
 
     override suspend fun saveNotFound(key: GameKey, at: Instant): Unit = withContext(dispatcher) {
-        q.upsertGameArt(key.platform.name, key.externalId, null, null, null, null, at.toEpochMilliseconds(), 0L)
+        q.upsertGameArt(key.platform.name, key.externalId, null, null, null, null, null, at.toEpochMilliseconds(), 0L)
         Unit
     }
 }

@@ -95,6 +95,8 @@ CREATE TABLE game_art (
     hero_url TEXT,
     logo_url TEXT,
     portrait_url TEXT,
+    -- Miniatura de la portada (el `thumb` de SteamGridDB).
+    portrait_thumb_url TEXT,
     fetched_at INTEGER NOT NULL,
     -- 1 = encontrado; 0 = SteamGridDB no lo tiene (se reintenta pasado un tiempo).
     found INTEGER NOT NULL,
@@ -102,7 +104,7 @@ CREATE TABLE game_art (
 );
 
 selectFoundArt:
-SELECT platform, game_id, sgdb_id, hero_url, logo_url, portrait_url FROM game_art WHERE found = 1;
+SELECT platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, portrait_thumb_url FROM game_art WHERE found = 1;
 
 selectGamesNeedingArt:
 SELECT g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform, g.last_played_at, g.playtime_minutes
@@ -113,8 +115,8 @@ ORDER BY (g.last_activity_at IS NULL), g.last_activity_at DESC, (g.last_played_a
 LIMIT :limit;
 
 upsertGameArt:
-INSERT OR REPLACE INTO game_art(platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, fetched_at, found)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO game_art(platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, portrait_thumb_url, fetched_at, found)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteGameArtOf:
 DELETE FROM game_art WHERE platform = ?;

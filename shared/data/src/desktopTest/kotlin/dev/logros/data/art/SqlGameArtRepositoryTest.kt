@@ -34,7 +34,7 @@ class SqlGameArtRepositoryTest {
     private fun game(p: Platform, id: String, played: Instant? = null) =
         Game(GameKey(p, id), "Juego $id", null, null, null, played, null)
 
-    private val someArt = GameArt(7L, "h", "l", "p")
+    private val someArt = GameArt(7L, "h", "l", "p", "pt")
 
     @Test
     fun savedArtIsObserved() = runBlocking {
@@ -71,6 +71,19 @@ class SqlGameArtRepositoryTest {
         e.art.saveNotFound(recent.key, now - 10.days)
         e.art.saveNotFound(stale.key, now - 31.days)
         assertEquals(listOf("stale"), e.art.gamesNeedingArt(now, retry, 10).map { it.key.externalId })
+    }
+
+    /** Un «no encontrado» viejo que se vuelve a buscar y ahora sí está se guarda como encontrado y ya no se reintenta. */
+    @Test
+    fun notFoundThenFoundIsUpdated() = runBlocking {
+        val e = Env()
+        val g = game(Platform.STEAM, "1")
+        e.games.saveGameSummary(g, null, null, null)
+        e.art.saveNotFound(g.key, now - 31.days)
+        assertEquals(listOf(g.key), e.art.gamesNeedingArt(now, retry, 10).map { it.key })
+        e.art.saveFound(g.key, someArt, now)
+        assertEquals(mapOf(g.key to someArt), e.art.observeArt().first())
+        assertTrue(e.art.gamesNeedingArt(now + 400.days, retry, 10).isEmpty())
     }
 
     @Test
@@ -111,6 +124,7 @@ class SqlGameArtRepositoryTest {
         ).value
         assertEquals(4L, LogrosDatabase.Schema.version)
         assertEquals(1L, count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'game_art'"))
+        assertEquals(1L, count("SELECT COUNT(*) FROM pragma_table_info('game_art') WHERE name = 'portrait_thumb_url'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM account"))
         assertEquals(1L, count("SELECT COUNT(*) FROM app_setting"))
         driver.close()

@@ -161,14 +161,66 @@ class SyncEngineArtTest {
         failureLeavesPlatformsAndMarksNothing(ConnectorError.RateLimited(null))
     }
 
+    private fun key(id: String) = GameKey(Platform.STEAM, id)
+
+    /** Fuente que lanza [error] para los juegos de [failing] y encuentra arte para los demás. */
+    private fun failingFor(failing: Set<String>, error: Exception, calls: MutableList<String>) = object : ArtSource {
+        override suspend fun find(game: Game): GameArt? {
+            calls += game.key.externalId
+            if (game.key.externalId in failing) throw error
+            return art
+        }
+    }
+
+    private suspend fun poisonedGameIsMarkedAndTheRestContinue(error: Exception) {
+        val repo = FakeArtRepo(listOf(game("1"), game("2"), game("3")))
+        val settings = InMemorySettingsStore()
+        val calls = mutableListOf<String>()
+        val sleeps = mutableListOf<Duration>()
+        val result = engine(failingFor(setOf("1"), error, calls), repo, settings, sleeps).syncAll()
+        assertEquals(okPlatforms, result)
+        assertEquals(listOf("1", "2", "3"), calls)
+        assertEquals(listOf(key("1")), repo.notFound)
+        assertEquals(setOf(key("2"), key("3")), repo.found.keys)
+        assertEquals(3, sleeps.size)
+        assertEquals("OK", settings.observe(ArtStatus.SETTING_KEY).first())
+    }
+
+    /** Un juego «envenenado» (respuesta rara solo para él) se marca como no encontrado y los demás siguen. */
     @Test
-    fun unexpectedEndsPhaseWithoutMarking() = runTest {
-        failureLeavesPlatformsAndMarksNothing(ConnectorError.Unexpected("5xx"))
+    fun onePoisonedGameIsMarkedAndTheRestContinue() = runTest {
+        poisonedGameIsMarkedAndTheRestContinue(ConnectorError.Unexpected("formato"))
     }
 
     @Test
-    fun anyOtherExceptionEndsPhaseWithoutMarking() = runTest {
-        failureLeavesPlatformsAndMarksNothing(IllegalStateException("boom"))
+    fun anyOtherExceptionIsAPoisonedGame() = runTest {
+        poisonedGameIsMarkedAndTheRestContinue(IllegalStateException("boom"))
+    }
+
+    /** Tres fallos seguidos: el que falla es SteamGridDB; se corta la fase sin marcar el tercero ni los siguientes. */
+    @Test
+    fun threeUnexpectedInARowEndPhase() = runTest {
+        val repo = FakeArtRepo((1..5).map { game(it.toString()) })
+        val settings = InMemorySettingsStore()
+        val calls = mutableListOf<String>()
+        val source = failingFor((1..5).map { it.toString() }.toSet(), ConnectorError.Unexpected("5xx"), calls)
+        assertEquals(okPlatforms, engine(source, repo, settings).syncAll())
+        assertEquals(listOf("1", "2", "3"), calls)
+        assertEquals(listOf(key("1"), key("2")), repo.notFound)
+        assertEquals(0, repo.found.size)
+        assertNull(settings.observe(ArtStatus.SETTING_KEY).first())
+    }
+
+    /** La cuenta de fallos seguidos vuelve a cero con cada juego que responde bien. */
+    @Test
+    fun failuresInARowResetAfterASuccess() = runTest {
+        val repo = FakeArtRepo((1..6).map { game(it.toString()) })
+        val calls = mutableListOf<String>()
+        val source = failingFor(setOf("1", "2", "4", "5"), ConnectorError.Unexpected("formato"), calls)
+        engine(source, repo, InMemorySettingsStore()).syncAll()
+        assertEquals((1..6).map { it.toString() }, calls)
+        assertEquals(listOf("1", "2", "4", "5").map(::key), repo.notFound)
+        assertEquals(setOf(key("3"), key("6")), repo.found.keys)
     }
 
     @Test
