@@ -1,6 +1,11 @@
 package dev.logros.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -10,6 +15,8 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppRoot
 import dev.logros.ui.di.desktopModule
 import dev.logros.ui.di.sharedModule
+import dev.logros.ui.media.BackgroundVideo
+import dev.logros.ui.media.LocalBackgroundVideoEnabled
 import kotlinx.coroutines.delay
 import org.koin.core.context.startKoin
 import org.koin.mp.KoinPlatform
@@ -19,8 +26,16 @@ import kotlin.time.Duration.Companion.hours
 fun main() {
     startKoin { modules(sharedModule, desktopModule()) }
     application {
+        var closing by remember { mutableStateOf(false) }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = {
+                // Al cerrar, primero se apaga el video de fondo (no se crea ningún reproductor más) y se espera a que
+                // los que hay queden parados y liberados; luego se sale. Salir con un fotograma a medio leer tumba la
+                // JVM en NativeVideoPlayer.dll.
+                closing = true
+                BackgroundVideo.releaseAll()
+                exitApplication()
+            },
             title = "logros",
             state = rememberWindowState(size = DpSize(1280.dp, 720.dp)),
         ) {
@@ -33,7 +48,7 @@ fun main() {
                     delay(2.hours)
                 }
             }
-            AppRoot()
+            CompositionLocalProvider(LocalBackgroundVideoEnabled provides !closing) { AppRoot() }
         }
     }
 }
