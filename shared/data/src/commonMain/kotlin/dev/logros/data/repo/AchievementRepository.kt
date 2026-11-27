@@ -77,6 +77,17 @@ data class DetailState(
     val earned: Int? = counts?.earned,
 )
 
+/** Un desbloqueo con fecha conocida, para la actividad reciente del Inicio. */
+data class RecentUnlock(
+    val game: GameKey,
+    val gameTitle: String,
+    val name: String,
+    val iconUrl: String?,
+    val tier: Tier?,
+    val points: Int?,
+    val at: Instant,
+)
+
 enum class SyncErrorKind { UNAUTHORIZED, NETWORK, RATE_LIMITED, UNEXPECTED }
 
 /** [message] solo para UNAUTHORIZED (texto propio, sin datos de la API). */
@@ -130,6 +141,12 @@ interface AchievementRepository {
 
     /** null si el juego no existe. Se vuelve a emitir cuando cambian el juego, su premio de RA o la cuenta. */
     fun observeGameDetail(key: GameKey): Flow<GameDetailData?>
+
+    /** Los [limit] desbloqueos más recientes de todas las plataformas (sin los de fecha desconocida), de más nuevo a más viejo. */
+    fun observeRecentUnlocks(limit: Int): Flow<List<RecentUnlock>>
+
+    /** Fechas de desbloqueo conocidas posteriores a [since], de más vieja a más nueva; el agrupado por semanas lo hace la UI. */
+    fun observeUnlockTimes(since: Instant): Flow<List<Instant>>
 
     suspend fun syncState(p: Platform): Instant?
     suspend fun setSyncState(p: Platform, lastSuccessAt: Instant)

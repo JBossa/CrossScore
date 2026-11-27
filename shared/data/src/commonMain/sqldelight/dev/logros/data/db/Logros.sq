@@ -234,6 +234,19 @@ SELECT last_success_at FROM sync_state WHERE platform = ?;
 upsertSyncState:
 INSERT OR REPLACE INTO sync_state(platform, last_success_at) VALUES (?, ?);
 
+-- Actividad: UNKNOWN_UNLOCK_TIME se guarda como 0 y no cuenta.
+selectRecentUnlocks:
+SELECT u.platform, u.game_id, g.title AS game_title, a.name, a.icon_url, a.tier, a.points, u.unlocked_at
+FROM unlock u
+JOIN achievement a ON a.platform = u.platform AND a.game_id = u.game_id AND a.external_id = u.achievement_id
+JOIN game g ON g.platform = u.platform AND g.external_id = u.game_id
+WHERE u.unlocked_at > 0
+ORDER BY u.unlocked_at DESC
+LIMIT :limit;
+
+selectUnlockTimesSince:
+SELECT unlocked_at FROM unlock WHERE unlocked_at > 0 AND unlocked_at > :since ORDER BY unlocked_at;
+
 selectSyncStates:
 SELECT platform, last_success_at FROM sync_state;
 

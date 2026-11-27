@@ -92,6 +92,21 @@ class SqlAchievementRepository(
         Unit
     }
 
+    override fun observeRecentUnlocks(limit: Int): Flow<List<RecentUnlock>> =
+        q.selectRecentUnlocks(limit.toLong()).asFlow().mapToList(dispatcher).map { rows ->
+            rows.map {
+                RecentUnlock(
+                    GameKey(Platform.valueOf(it.platform), it.game_id), it.game_title, it.name, it.icon_url,
+                    it.tier?.let(Tier::valueOf), it.points?.toInt(), it.unlocked_at.instant(),
+                )
+            }
+        }
+
+    override fun observeUnlockTimes(since: Instant): Flow<List<Instant>> =
+        q.selectUnlockTimesSince(since.toEpochMilliseconds()).asFlow().mapToList(dispatcher).map { rows ->
+            rows.map { it.instant() }
+        }
+
     override fun observeSyncStates(): Flow<Map<Platform, Instant>> =
         q.selectSyncStates().asFlow().mapToList(dispatcher).map { rows ->
             rows.associate { Platform.valueOf(it.platform) to it.last_success_at.instant() }
