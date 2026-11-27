@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 class SqlGameArtRepositoryTest {
@@ -71,6 +72,26 @@ class SqlGameArtRepositoryTest {
         e.art.saveNotFound(recent.key, now - 10.days)
         e.art.saveNotFound(stale.key, now - 31.days)
         assertEquals(listOf("stale"), e.art.gamesNeedingArt(now, retry, 10).map { it.key.externalId })
+    }
+
+    /** Un fallo puntual no es un «no encontrado»: se reintenta al día siguiente, no a los 30 días. */
+    @Test
+    fun failureIsRetriedAfterOneDayWhileNotFoundWaits30() = runBlocking {
+        val e = Env()
+        val failed = game(Platform.STEAM, "failed")
+        val missing = game(Platform.STEAM, "missing")
+        e.games.saveGameSummary(failed, null, null, null)
+        e.games.saveGameSummary(missing, null, null, null)
+        e.art.saveFailed(failed.key, now)
+        e.art.saveNotFound(missing.key, now)
+        assertTrue(e.art.gamesNeedingArt(now, retry, 10).isEmpty())
+        assertTrue(e.art.gamesNeedingArt(now + 23.hours, retry, 10).isEmpty())
+        assertEquals(listOf("failed"), e.art.gamesNeedingArt(now + 25.hours, retry, 10).map { it.key.externalId })
+        assertEquals(
+            setOf("failed", "missing"),
+            e.art.gamesNeedingArt(now + 31.days, retry, 10).map { it.key.externalId }.toSet(),
+        )
+        assertTrue(e.art.observeArt().first().isEmpty())
     }
 
     /** Un «no encontrado» viejo que se vuelve a buscar y ahora sí está se guarda como encontrado y ya no se reintenta. */

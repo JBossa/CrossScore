@@ -13,7 +13,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+
+/** Cada cuánto se vuelve a buscar un juego «no encontrado». */
+val ART_RETRY_NOT_FOUND = 30.days
+
+/** Cada cuánto se vuelve a buscar un juego cuya búsqueda falló. */
+val ART_RETRY_FAILED = 1.days
 
 /** Arte (SteamGridDB) guardado por juego, con reintento de los «no encontrados». */
 interface GameArtRepository {
@@ -25,6 +32,11 @@ interface GameArtRepository {
 
     suspend fun saveFound(key: GameKey, art: GameArt, at: Instant)
     suspend fun saveNotFound(key: GameKey, at: Instant)
+    /**
+     * Un fallo puntual de ese juego (no un «no encontrado»): se reintenta a los [ART_RETRY_FAILED], no a los
+     * [ART_RETRY_NOT_FOUND]. Sin cambio de esquema: guarda found = 0 con una fecha adelantada.
+     */
+    suspend fun saveFailed(key: GameKey, at: Instant)
 }
 
 class SqlGameArtRepository(
@@ -64,4 +76,7 @@ class SqlGameArtRepository(
         q.upsertGameArt(key.platform.name, key.externalId, null, null, null, null, null, at.toEpochMilliseconds(), 0L)
         Unit
     }
+
+    override suspend fun saveFailed(key: GameKey, at: Instant): Unit =
+        saveNotFound(key, at - (ART_RETRY_NOT_FOUND - ART_RETRY_FAILED))
 }

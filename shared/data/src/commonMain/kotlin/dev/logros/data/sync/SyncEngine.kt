@@ -7,6 +7,8 @@ import dev.logros.core.connector.PlatformConnector
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Platform
 import dev.logros.data.art.ArtStatus
+import dev.logros.data.art.ART_RETRY_FAILED
+import dev.logros.data.art.ART_RETRY_NOT_FOUND
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameSummaryRow
@@ -164,7 +166,7 @@ class SyncEngine(
 
     /**
      * Busca el arte de los juegos pendientes, en serie. Un fallo inesperado de un juego (Unexpected o cualquier otra
-     * excepción de la fuente) lo marca como «no encontrado» (se reintenta a los 30 días) y se sigue con el siguiente:
+     * excepción de la fuente) lo marca como fallido (se reintenta a los [ART_RETRY_FAILED], 1 día) y se sigue con el siguiente:
      * un juego «envenenado» no bloquea a los demás. [ART_MAX_FAILURES_IN_A_ROW] fallos seguidos indican que falla
      * SteamGridDB, no el juego: se corta la fase sin marcar el último. Network y RateLimited cortan la fase sin
      * marcar nada; Unauthorized la corta y guarda [ArtStatus.INVALID_KEY].
@@ -193,7 +195,7 @@ class SyncEngine(
                     throw e
                 } catch (e: Exception) {
                     if (++failuresInARow >= ART_MAX_FAILURES_IN_A_ROW) break
-                    repo.saveNotFound(game.key, clock.now())
+                    repo.saveFailed(game.key, clock.now())
                     _progress.value = SyncProgress(null, index + 1, games.size)
                     sleep(ART_PACING)
                     continue
@@ -340,7 +342,6 @@ class SyncEngine(
         const val NETWORK_RETRIES = 2
         val MAX_WAIT = 60.seconds
         const val ART_LIMIT = 40
-        val ART_RETRY_NOT_FOUND = 30.days
         val ART_PACING = 250.milliseconds
         const val ART_MAX_FAILURES_IN_A_ROW = 3
     }

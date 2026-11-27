@@ -49,6 +49,7 @@ class SyncEngineArtTest {
         var asked: Triple<Instant, Duration, Int>? = null
         val found = mutableMapOf<GameKey, GameArt>()
         val notFound = mutableListOf<GameKey>()
+        val failed = mutableListOf<GameKey>()
         override fun observeArt(): Flow<Map<GameKey, GameArt>> = flowOf(found)
         override suspend fun gamesNeedingArt(now: Instant, retryNotFoundAfter: Duration, limit: Int): List<Game> {
             asked = Triple(now, retryNotFoundAfter, limit)
@@ -56,6 +57,7 @@ class SyncEngineArtTest {
         }
         override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant) { found[key] = art }
         override suspend fun saveNotFound(key: GameKey, at: Instant) { notFound += key }
+        override suspend fun saveFailed(key: GameKey, at: Instant) { failed += key }
     }
 
     private class OkConnector : PlatformConnector {
@@ -90,6 +92,7 @@ class SyncEngineArtTest {
         assertEquals(okPlatforms, result)
         assertEquals(mapOf(GameKey(Platform.STEAM, "1") to art), repo.found)
         assertEquals(listOf(GameKey(Platform.STEAM, "2")), repo.notFound)
+        assertEquals(emptyList(), repo.failed)
         assertEquals(Triple(FixedClock.now(), 30.days, 40), repo.asked)
         assertEquals("OK", settings.observe(ArtStatus.SETTING_KEY).first())
     }
@@ -117,7 +120,7 @@ class SyncEngineArtTest {
         engine(source, repo, settings).syncAll()
         assertEquals(1, calls)
         assertEquals("INVALID_KEY", settings.observe(ArtStatus.SETTING_KEY).first())
-        assertEquals(0, repo.found.size + repo.notFound.size)
+        assertEquals(0, repo.found.size + repo.notFound.size + repo.failed.size)
     }
 
     @Test
@@ -147,7 +150,7 @@ class SyncEngineArtTest {
         }
         assertEquals(okPlatforms, engine(source, repo, settings).syncAll())
         assertEquals(1, calls)
-        assertEquals(0, repo.found.size + repo.notFound.size)
+        assertEquals(0, repo.found.size + repo.notFound.size + repo.failed.size)
         assertNull(settings.observe(ArtStatus.SETTING_KEY).first())
     }
 
@@ -180,7 +183,8 @@ class SyncEngineArtTest {
         val result = engine(failingFor(setOf("1"), error, calls), repo, settings, sleeps).syncAll()
         assertEquals(okPlatforms, result)
         assertEquals(listOf("1", "2", "3"), calls)
-        assertEquals(listOf(key("1")), repo.notFound)
+        assertEquals(listOf(key("1")), repo.failed)
+        assertEquals(emptyList(), repo.notFound)
         assertEquals(setOf(key("2"), key("3")), repo.found.keys)
         assertEquals(3, sleeps.size)
         assertEquals("OK", settings.observe(ArtStatus.SETTING_KEY).first())
@@ -206,7 +210,8 @@ class SyncEngineArtTest {
         val source = failingFor((1..5).map { it.toString() }.toSet(), ConnectorError.Unexpected("5xx"), calls)
         assertEquals(okPlatforms, engine(source, repo, settings).syncAll())
         assertEquals(listOf("1", "2", "3"), calls)
-        assertEquals(listOf(key("1"), key("2")), repo.notFound)
+        assertEquals(listOf(key("1"), key("2")), repo.failed)
+        assertEquals(emptyList(), repo.notFound)
         assertEquals(0, repo.found.size)
         assertNull(settings.observe(ArtStatus.SETTING_KEY).first())
     }
@@ -219,7 +224,7 @@ class SyncEngineArtTest {
         val source = failingFor(setOf("1", "2", "4", "5"), ConnectorError.Unexpected("formato"), calls)
         engine(source, repo, InMemorySettingsStore()).syncAll()
         assertEquals((1..6).map { it.toString() }, calls)
-        assertEquals(listOf("1", "2", "4", "5").map(::key), repo.notFound)
+        assertEquals(listOf("1", "2", "4", "5").map(::key), repo.failed)
         assertEquals(setOf(key("3"), key("6")), repo.found.keys)
     }
 
