@@ -58,7 +58,8 @@ fun PortraitCard(tile: RecentTileUi, onClick: () -> Unit, modifier: Modifier = M
             .focusGlow(TileShape)
             .glass(TileShape)
             .clip(TileShape)
-            .clickable(onClick = onClick),
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         PortraitArt(tile, Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag(PORTRAIT_ART_TAG))
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 11.dp)) {

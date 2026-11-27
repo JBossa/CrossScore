@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -52,11 +53,15 @@ private val CardMaxWidth = 200.dp
  */
 private val CardGap = 14.dp
 
+/** Por debajo de este ancho por tarjeta (cuatro en una fila de la Thor) van de dos en dos: el usuario no se recorta. */
+private val CardMinWidth = 120.dp
+
 /**
  * Resumen por plataforma: una tarjeta de vidrio por cuenta, todas de la misma altura, con el avatar y la insignia de la
  * plataforma, el usuario, su línea de datos y una barra del color de la plataforma con su completado medio.
- * Cada tarjeta es enfocable y A abre el perfil ([onOpen]); [itemModifier] le da (por su posición) el foco y las
- * etiquetas de la pantalla.
+ * Van en una fila; si así cada una quedaría más estrecha que [CardMinWidth], en filas de dos. Cada tarjeta es enfocable
+ * y A abre el perfil ([onOpen]); [itemModifier] le da (por su posición) el foco y las etiquetas de la pantalla. No debe
+ * ir dentro de algo que pida medidas intrínsecas (usa `BoxWithConstraints`).
  */
 @Composable
 fun PlatformSummary(
@@ -65,18 +70,27 @@ fun PlatformSummary(
     modifier: Modifier = Modifier,
     itemModifier: (Int) -> Modifier = { Modifier },
 ) {
-    Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
-        items.forEachIndexed { i, item ->
-            key(item.platform) {
-                PlatformCard(
-                    item,
-                    Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = CardMaxWidth)
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .then(itemModifier(i)),
-                ) { onOpen(item.platform) }
+    BoxWithConstraints(modifier) {
+        val inOneRow = items.size.coerceAtLeast(1)
+        val oneRowWidth = (maxWidth - CardGap * (inOneRow - 1)) / inOneRow
+        val perRow = if (items.size > 2 && oneRowWidth < CardMinWidth) 2 else inOneRow
+        Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+            items.chunked(perRow).forEachIndexed { row, chunk ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                    chunk.forEachIndexed { column, item ->
+                        key(item.platform) {
+                            PlatformCard(
+                                item,
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .widthIn(max = CardMaxWidth)
+                                    .fillMaxWidth()
+                                    .fillMaxHeight()
+                                    .then(itemModifier(row * perRow + column)),
+                            ) { onOpen(item.platform) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -91,7 +105,8 @@ private fun PlatformCard(item: PlatformSummaryUi, modifier: Modifier, onClick: (
             .focusGlow(TileShape)
             .glass(TileShape)
             .clip(TileShape)
-            .clickable(onClick = onClick)
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

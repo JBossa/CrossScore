@@ -69,14 +69,13 @@ class HomeLogicTest {
     @Test
     fun noAccounts() {
         val ui = build()
-        assertNull(ui.name)
-        assertNull(ui.avatarUrl)
+        assertNull(ui.greeting)
         assertEquals("—", ui.kpis.meanCompletion)
         assertNull(ui.kpis.meanPercent)
         assertEquals("0", ui.kpis.platinumOrFull)
         assertEquals("0", ui.kpis.completed)
         assertEquals("0", ui.kpis.totalUnlocks)
-        assertEquals(emptyList(), ui.profiles)
+        assertEquals(emptyList(), ui.platforms)
         assertEquals(emptyList(), ui.recent)
         assertEquals(emptyList(), ui.alerts)
         assertEquals("0 plataformas · sin sincronizar", ui.statusText)
@@ -85,16 +84,16 @@ class HomeLogicTest {
     @Test
     fun identityPrefersPsn() {
         val ui = build(accounts = listOf(account(Platform.XBOX, "x"), account(Platform.PSN, "p"), account(Platform.STEAM, "s")))
-        assertEquals("p", ui.name)
-        assertEquals("avatar-p", ui.avatarUrl)
-        assertEquals(listOf(Platform.PSN, Platform.STEAM, Platform.XBOX), ui.profiles.map { it.platform })
+        assertEquals("Hola, p", ui.greeting)
+        assertEquals("avatar-p", ui.platforms.first().avatarUrl)
+        assertEquals(listOf(Platform.PSN, Platform.STEAM, Platform.XBOX), ui.platforms.map { it.platform })
     }
 
     @Test
     fun identityFallsBackInOrder() {
-        assertEquals("s", build(accounts = listOf(account(Platform.XBOX, "x"), account(Platform.RETROACHIEVEMENTS, "r"), account(Platform.STEAM, "s"))).name)
-        assertEquals("r", build(accounts = listOf(account(Platform.XBOX, "x"), account(Platform.RETROACHIEVEMENTS, "r"))).name)
-        assertEquals("x", build(accounts = listOf(account(Platform.XBOX, "x"))).name)
+        assertEquals("Hola, s", build(accounts = listOf(account(Platform.XBOX, "x"), account(Platform.RETROACHIEVEMENTS, "r"), account(Platform.STEAM, "s"))).greeting)
+        assertEquals("Hola, r", build(accounts = listOf(account(Platform.XBOX, "x"), account(Platform.RETROACHIEVEMENTS, "r"))).greeting)
+        assertEquals("Hola, x", build(accounts = listOf(account(Platform.XBOX, "x"))).greeting)
     }
 
     @Test
@@ -122,13 +121,13 @@ class HomeLogicTest {
             repeat(4) { add(entry("r$it", Platform.RETROACHIEVEMENTS, Progress(5, 10), raAward = RaGameAward(RaAwardKind.MASTERED, now))) }
             repeat(9) { add(entry("x$it", Platform.XBOX, Progress(10, 10))) }
         }
-        val lines = build(accounts, games).profiles.associate { it.platform to it.line }
+        val lines = build(accounts, games).platforms.associate { it.platform to it.line }
         assertEquals("Nivel 393 · ◆ 90", lines[Platform.PSN])
         assertEquals("Nivel 18 · 11 al 100%", lines[Platform.STEAM])
         assertEquals("2.140 pts · 4 masterizados", lines[Platform.RETROACHIEVEMENTS])
         assertEquals("18.611 G · 9 completos", lines[Platform.XBOX])
 
-        val empty = build(Platform.entries.map { account(it) }, games).profiles.associate { it.platform to it.line }
+        val empty = build(Platform.entries.map { account(it) }, games).platforms.associate { it.platform to it.line }
         assertEquals("", empty[Platform.PSN])
         assertEquals("11 al 100%", empty[Platform.STEAM])
         assertEquals("4 masterizados", empty[Platform.RETROACHIEVEMENTS])

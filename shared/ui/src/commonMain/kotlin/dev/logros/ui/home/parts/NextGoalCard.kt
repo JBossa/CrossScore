@@ -63,7 +63,8 @@ fun NextGoalCard(goal: NextGoalUi?, onOpen: () -> Unit, modifier: Modifier = Mod
             .focusGlow(PanelShape, grow = false)
             .glass()
             .clip(PanelShape)
-            .clickable(onClick = onOpen)
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            .clickable(interactionSource = null, indication = null, onClick = onOpen)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

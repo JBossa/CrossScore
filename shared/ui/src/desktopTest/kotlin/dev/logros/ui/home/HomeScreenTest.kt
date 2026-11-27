@@ -9,6 +9,10 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -141,6 +145,145 @@ class HomeScreenTest {
         waitFocused(tag)
         press(Key.Enter)
         waitForIdle()
+    }
+
+    /** El Inicio solo, en una caja de [width]×[height] (lo que le deja el armazón a esa ventana). */
+    private fun withSizedScreen(
+        repo: SqlAchievementRepository,
+        width: Dp,
+        height: Dp,
+        block: ComposeUiTest.(FocusManager) -> Unit,
+    ) = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val vm = HomeViewModel(repo, null, scope)
+            lateinit var focus: FocusManager
+            setContent {
+                LogrosTheme {
+                    focus = LocalFocusManager.current
+                    Box(Modifier.size(width, height)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+                }
+            }
+            block(focus)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** Cuatro cuentas con usuarios largos, seis juegos recientes y un desbloqueo (las dos columnas de abajo). */
+    private fun crowded() = seeded().also { repo ->
+        runBlocking {
+            repo.upsertAccount(Account(Platform.PSN, "id-PSN", "JBossa100PSN", null, emptyMap()))
+            repo.upsertAccount(Account(Platform.STEAM, "id-STEAM", "JBøssSteam", null, emptyMap()))
+            repo.upsertAccount(Account(Platform.RETROACHIEVEMENTS, "id-RA", "JBossRetro", null, emptyMap()))
+            repo.upsertAccount(Account(Platform.XBOX, "id-XBOX", "JBoss5144XB", null, emptyMap()))
+            (4..6).forEach {
+                val k = GameKey(Platform.XBOX, "$it")
+                repo.saveGameSummary(Game(k, "Juego $it", null, null, null, null, null), null, t0 - it.hours, Progress(1, 10))
+            }
+        }
+        repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
+    }
+
+    /**
+     * 640×360 (el Inicio en 532×306): el destacado y la tarjeta de progreso no caben juntos, así que la tarjeta es una
+     * parada del D-pad justo después de «Ver logros», y al llegar a ella se ve entera, con la gráfica.
+     */
+    @Test fun progressCardIsAStopWhenItDoesNotFitWithTheHero() = withSizedScreen(seeded(), 532.dp, 306.dp) { focus ->
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(HOME_PROGRESS_TAG)
+        val root = onNodeWithTag(HOME_ROOT_TAG).getUnclippedBoundsInRoot()
+        waitUntil(timeoutMillis = 5_000) {
+            val card = onNodeWithTag(HOME_PROGRESS_TAG).getUnclippedBoundsInRoot()
+            card.top >= root.top && card.bottom <= root.bottom
+        }
+        repeat(12) { onNodeWithTag("activity-bar-$it", useUnmergedTree = true).assertIsDisplayed() }
+        // A no hace nada en ella; abajo, las portadas.
+        press(Key.Enter)
+        waitFocused(HOME_PROGRESS_TAG)
+        // Abajo, una portada (la más cercana al centro de la tarjeta, que ocupa todo el ancho).
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        val covers = listOf(alfa, beta, gamma).map { hasTestTag(homeRecentTag(it)) }.reduce { a, b -> a or b }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(covers and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** A 960×540 (el Inicio en 852×486) las cuatro tarjetas de plataforma enseñan el usuario entero. */
+    @Test fun platformUsernamesAreWholeOnTheThor() = withSizedScreen(crowded(), 852.dp, 486.dp) { _ ->
+        val names = mapOf(
+            Platform.PSN to "JBossa100PSN", Platform.STEAM to "JBøssSteam",
+            Platform.RETROACHIEVEMENTS to "JBossRetro", Platform.XBOX to "JBoss5144XB",
+        )
+        waitForTag(homeProfileTag(Platform.XBOX))
+        for ((p, name) in names) {
+            val matcher = hasText(name) and hasAnyAncestor(hasTestTag(homeProfileTag(p)))
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val node = onNode(matcher, useUnmergedTree = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            assertTrue(layouts.isNotEmpty(), "sin texto medido para $name")
+            // Recortado = puntos suspensivos en su única línea. (hasVisualOverflow no sirve aquí: con Ellipsis el párrafo
+            // se mide a todo el ancho disponible y el texto ocupa menos, así que siempre «desborda» en ancho.)
+            val text = layouts.single()
+            assertTrue(!text.multiParagraph.didExceedMaxLines && !text.isLineEllipsized(0), "el usuario $name se recorta")
+        }
+    }
+
+    /**
+     * A dos columnas (1280×720, el Inicio en 1016×666), el D-pad llega a la columna derecha: desde una portada de la
+     * derecha, abajo va a una tarjeta de plataforma y luego al próximo objetivo; desde una fila de actividad, a la
+     * derecha va a esa columna.
+     */
+    @Test fun dpadReachesTheRightColumn() = withSizedScreen(crowded(), 1016.dp, 666.dp) { focus ->
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        val cards = Platform.entries.map { hasTestTag(homeProfileTag(it)) }.reduce { a, b -> a or b }
+        fun cardFocused() = onAllNodes(cards and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        // La quinta portada queda encima de la columna derecha.
+        val fifth = GameKey(Platform.XBOX, "5")
+        waitForTag(homeRecentTag(fifth))
+        val cover = onNodeWithTag(homeRecentTag(fifth)).getUnclippedBoundsInRoot()
+        val column = onNodeWithTag(homeProfileTag(Platform.PSN)).getUnclippedBoundsInRoot()
+        assertTrue(cover.left >= column.left, "la portada $cover no queda sobre la columna derecha $column")
+        onNodeWithTag(homeRecentTag(fifth)).requestFocus()
+        waitFocused(homeRecentTag(fifth))
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitUntil(timeoutMillis = 5_000) { cardFocused() }
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        // Con cuatro cuentas el resumen puede ir en dos filas: la segunda está también en la columna.
+        if (cardFocused()) runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(HOME_NEXT_GOAL_TAG)
+
+        onNodeWithTag(homeActivityTag(0)).performScrollTo().requestFocus()
+        waitFocused(homeActivityTag(0))
+        runOnIdle { focus.moveFocus(FocusDirection.Right) }
+        waitUntil(timeoutMillis = 5_000) {
+            cardFocused() || runCatching { onNodeWithTag(HOME_NEXT_GOAL_TAG).assertIsFocused() }.isSuccess
+        }
+    }
+
+    /**
+     * Lo enfocado solo lleva el halo del acento, sin el velo gris de Material encima: un punto de la fila de actividad
+     * lejos del halo y del contenido es igual con y sin foco.
+     */
+    @Test fun focusedRowHasNoGreyStateLayer() {
+        val repo = seeded()
+        repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
+        withSizedScreen(repo, 1016.dp, 666.dp) { focus ->
+            waitFocused(HOME_FEATURED_OPEN_TAG)
+            onNodeWithTag(homeActivityTag(0)).performScrollTo().requestFocus()
+            waitFocused(homeActivityTag(0))
+            waitForIdle()
+            val focused = snapshot(homeActivityTag(0))
+            runOnIdle { focus.clearFocus() }
+            waitForIdle()
+            val unfocused = snapshot(homeActivityTag(0))
+            // Entre la línea de tiempo (x = 14 dp) y el icono (x = 30 dp), por encima del punto: a 24 × 12 dp.
+            val x = (24 * density.density).toInt()
+            val y = (12 * density.density).toInt()
+            assertEquals(unfocused[x, y], focused[x, y], "la fila enfocada lleva un velo encima")
+        }
     }
 
     @Test fun hintsAreOpenFeaturedAndSync() {
@@ -353,6 +496,7 @@ class HomeScreenTest {
     /**
      * En una pantalla baja, bajar a las portadas desplaza el destacado fuera de la vista con el halo de la portada
      * entero a la vista; volver a subir a «Ver logros» enseña el destacado entero (saludo incluido), no solo el botón.
+     * Aquí el destacado y la tarjeta de progreso caben juntos: la tarjeta no es una parada y abajo van las portadas.
      */
     @Test fun shortScreenKeepsHaloInViewAndShowsWholeHeroGoingUp() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -362,7 +506,7 @@ class HomeScreenTest {
             setContent {
                 LogrosTheme {
                     focus = LocalFocusManager.current
-                    Box(Modifier.size(960.dp, 360.dp)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+                    Box(Modifier.size(960.dp, 400.dp)) { HomeScreen(vm, null, {}, {}, {}, {}) }
                 }
             }
             waitForTag(homeRecentTag(alfa))

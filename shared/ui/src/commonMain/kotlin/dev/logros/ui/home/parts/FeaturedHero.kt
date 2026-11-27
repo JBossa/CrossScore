@@ -350,7 +350,8 @@ private fun OpenButton(onOpen: () -> Unit, openModifier: Modifier, compact: Bool
             .shadow(glow, ButtonShape, clip = false, ambientColor = p.accentFill, spotColor = p.accentFill)
             .background(p.accentFill, ButtonShape)
             .clip(ButtonShape)
-            .clickable(role = Role.Button, onClick = onOpen)
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
             .padding(start = 18.dp, end = 24.dp, top = if (compact) 8.dp else 12.dp, bottom = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

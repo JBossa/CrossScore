@@ -2,6 +2,7 @@ package dev.logros.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,8 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,6 +61,7 @@ import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
+import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.home.parts.ActivityList
 import dev.logros.ui.home.parts.FEATURED_HEIGHT_FRACTION
@@ -92,6 +96,7 @@ const val HOME_NEXT_GOAL_TITLE = "Próximo objetivo"
 const val HOME_ROOT_TAG = "home-root"
 const val HOME_FEATURED_TAG = "home-featured"
 const val HOME_FEATURED_OPEN_TAG = "home-featured-open"
+const val HOME_PROGRESS_TAG = "home-progress"
 const val HOME_NEXT_GOAL_TAG = "home-next-goal"
 const val HOME_ADD_PROFILE_TAG = "home-add-profile"
 
@@ -108,22 +113,21 @@ private const val FEATURED_OPEN_ID = "featured-open"
 private fun recentId(k: GameKey) = "recent:${k.platform.name}:${k.externalId}"
 private fun activityId(row: ActivityRowUi) = "activity:${row.id}"
 private fun profileId(p: Platform) = "profile:${p.name}"
+private const val PROGRESS_ID = "progress"
 private const val NEXT_GOAL_ID = "next-goal"
 private const val ADD_PROFILE_ID = "add-profile"
 
 /**
- * Orden del D-pad (y de la memoria de foco): avisos, «Ver logros», portadas, filas de actividad, tarjetas de plataforma
- * y próximo objetivo. Sin cuentas, solo «Agregar perfil». La tarjeta de progreso no es enfocable.
+ * Orden del D-pad (y de la memoria de foco) con alguna cuenta: avisos, «Ver logros», la tarjeta de progreso (solo si es
+ * parada, [progressStop]), portadas, filas de actividad, tarjetas de plataforma y próximo objetivo.
  */
-private fun focusIds(u: HomeUi): List<String> {
-    if (u.platforms.isEmpty()) return listOf(ADD_PROFILE_ID)
-    return u.alerts.map { alertId(it.platform) } +
-        (if (u.featured.isNotEmpty()) listOf(FEATURED_OPEN_ID) else emptyList()) +
+private fun focusIds(u: HomeUi, progressStop: Boolean): List<String> =
+    u.alerts.map { alertId(it.platform) } +
+        listOfNotNull(FEATURED_OPEN_ID.takeIf { u.featured.isNotEmpty() }, PROGRESS_ID.takeIf { progressStop }) +
         u.recent.map { recentId(it.key) } +
         u.activity.map(::activityId) +
         u.platforms.map { profileId(it.platform) } +
         listOfNotNull(u.nextGoal?.let { NEXT_GOAL_ID })
-}
 
 /** Margen del contenido: el halo del foco (8 dp) y lo que crece lo enfocado (~5 dp) caben sin recortarse. */
 private val EdgeRoom = 14.dp
@@ -136,6 +140,12 @@ private val TitleRoom = 52.dp
 
 /** Desde este ancho de contenido, la actividad va a la izquierda y el resumen y el objetivo a la derecha. */
 private val TwoColumnsMinWidth = 720.dp
+
+/**
+ * Peso de la columna derecha frente a la de la actividad (1): a 1280×720 caben las cuatro tarjetas de plataforma en una
+ * fila sin bajar de su ancho mínimo; más estrecho, van de dos en dos.
+ */
+private const val RightColumnWeight = 1.2f
 
 /** Mínimo del destacado (también lo pide él); por encima, [FEATURED_HEIGHT_FRACTION] de la altura disponible. */
 private val FeaturedMinHeight = 200.dp
@@ -152,6 +162,9 @@ private val PortraitGap = 14.dp
  * «Resumen por plataforma» y «Próximo objetivo» a la derecha (una sola columna si no cabe). Todo va en una columna
  * desplazable que trae a la vista lo enfocado con su halo. Sin cuentas, solo la tarjeta para vincular la primera.
  *
+ * La tarjeta de progreso no es enfocable mientras quepa a la vista junto al destacado (se ve al subir a «Ver logros»); si
+ * no cabe (640×360), es una parada del D-pad sin acción, justo después de «Ver logros», para poder verla entera.
+ *
  * [focus] recuerda el último elemento enfocado fuera de la pantalla: al volver con B de un juego o de un perfil, el foco
  * vuelve a ese elemento (la pantalla sale de composición mientras tanto). Si no hay nada recordado, el foco empieza en
  * el primer aviso o, sin avisos, en «Ver logros».
@@ -167,30 +180,16 @@ fun HomeScreen(
     focus: FocusMemory? = null,
 ) {
     val ui by vm.state.collectAsState()
-    val featuredIndex by vm.featuredIndex.collectAsState()
+    val featuredAt by vm.featuredIndex.collectAsState()
     val restorer = rememberFocusRestorer(focus)
     val recentState = rememberLazyListState()
+    // Alto medido del bloque de arriba (destacado y tarjeta de progreso); null hasta la primera medida.
+    var topBlockHeight by remember { mutableStateOf<Int?>(null) }
+    // Los estados se leen aquí y no dentro de BoxWithConstraints (una subcomposición): leídos solo ahí, a veces la
+    // primera emisión del ViewModel no llegaba a recomponerla y el Inicio se quedaba vacío y sin foco.
     val current = ui
-    val ids: List<String>? = current?.let(::focusIds)
-
-    // Enfoca un id. Una portada fuera de la vista de la fila perezosa aún no está compuesta: se pide llevarla a la vista
-    // y el siguiente intento la enfoca.
-    fun focusId(id: String): Boolean {
-        if (restorer.request(id)) return true
-        val i = current?.recent?.indexOfFirst { recentId(it.key) == id } ?: -1
-        if (i >= 0) recentState.requestScrollToItem(i)
-        return false
-    }
-
-    LaunchedEffect(ids) {
-        val list = ids ?: return@LaunchedEffect
-        if (!restorer.initialDone) {
-            restorer.initial(list, list.firstOrNull(), ::focusId)
-            return@LaunchedEffect
-        }
-        // Si lo enfocado desapareció (un aviso resuelto, la primera cuenta vinculada), al que ocupa su posición.
-        restorer.restore(list, ::focusId)
-    }
+    val featuredIndex = featuredAt
+    val blockHeight = topBlockHeight
 
     BoxWithConstraints(
         Modifier
@@ -206,6 +205,33 @@ fun HomeScreen(
             .then(restorer.rootModifier)
             .testTag(HOME_ROOT_TAG),
     ) {
+        val room = with(LocalDensity.current) { HaloRoom.roundToPx() }
+        val progressStop = blockHeight?.let { it + 2 * room > constraints.maxHeight }
+        // Con cuentas, hasta medir el bloque de arriba no se sabe si la tarjeta de progreso es parada: el orden (y con él
+        // el foco inicial, que puede ser ella al volver) espera a esa medida.
+        val ids: List<String>? = current?.let { u ->
+            if (u.platforms.isEmpty()) listOf(ADD_PROFILE_ID) else progressStop?.let { focusIds(u, it) }
+        }
+
+        // Enfoca un id. Una portada fuera de la vista de la fila perezosa aún no está compuesta: se pide llevarla a la
+        // vista y el siguiente intento la enfoca.
+        fun focusId(id: String): Boolean {
+            if (restorer.request(id)) return true
+            val i = current?.recent?.indexOfFirst { recentId(it.key) == id } ?: -1
+            if (i >= 0) recentState.requestScrollToItem(i)
+            return false
+        }
+
+        LaunchedEffect(ids) {
+            val list = ids ?: return@LaunchedEffect
+            if (!restorer.initialDone) {
+                restorer.initial(list, list.firstOrNull(), ::focusId)
+                return@LaunchedEffect
+            }
+            // Si lo enfocado desapareció (un aviso resuelto, la primera cuenta vinculada), al que ocupa su posición.
+            restorer.restore(list, ::focusId)
+        }
+
         val u = current ?: return@BoxWithConstraints
         val order = ids.orEmpty().withIndex().associate { (i, id) -> id to i }
         val focusables = Focusables(restorer, order)
@@ -213,8 +239,8 @@ fun HomeScreen(
             LinkCard(onAddProfile, Modifier.testTag(HOME_ADD_PROFILE_TAG).then(focusables.item(ADD_PROFILE_ID)))
         } else {
             HomeContent(
-                u, featuredIndex, maxWidth, maxHeight, focusables, recentState, cache,
-                onOpenProfile, onOpenGame, onRelink,
+                u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
+                focusables, recentState, cache, onOpenProfile, onOpenGame, onRelink,
             )
         }
     }
@@ -240,6 +266,8 @@ private fun HomeContent(
     featuredIndex: Int,
     width: Dp,
     viewport: Dp,
+    progressStop: Boolean,
+    onTopBlockHeight: (Int) -> Unit,
     focusables: Focusables,
     recentState: LazyListState,
     cache: VideoCache?,
@@ -252,14 +280,13 @@ private fun HomeContent(
     val sizes = remember { TopBlockSizes() }
     val density = LocalDensity.current
     val room = with(density) { HaloRoom.toPx() }
-    val viewportPx = with(density) { viewport.toPx() }
 
     // Al llegar a «Ver logros» se ve el destacado entero (saludo y estado incluidos, que no son enfocables) y, si cabe,
-    // también la tarjeta de progreso, que no lo es: el botón solo se traería a sí mismo.
+    // también la tarjeta de progreso (si no cabe, es la parada siguiente): el botón solo se traería a sí mismo.
     fun revealTop() {
         scope.launch {
             val s = sizes
-            val bottom = if (s.block.height + 2 * room <= viewportPx) s.block.height else s.hero
+            val bottom = if (progressStop) s.hero else s.block.height
             topRequester.bringIntoView(Rect(0f, -room, s.block.width.toFloat(), bottom + room))
         }
     }
@@ -272,7 +299,10 @@ private fun HomeContent(
             AlertCard(a, focusables.item(alertId(a.platform))) { onRelink(a.platform) }
         }
         Column(
-            Modifier.bringIntoViewRequester(topRequester).onSizeChanged { sizes.block = it },
+            Modifier.bringIntoViewRequester(topRequester).onSizeChanged {
+                sizes.block = it
+                onTopBlockHeight(it.height)
+            },
             verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
             val shown = featuredIndex.coerceIn(0, u.featured.lastIndex.coerceAtLeast(0))
@@ -300,7 +330,20 @@ private fun HomeContent(
             } else {
                 Greeting(u)
             }
-            ProgressCard(u.kpis, u.weeklyActivity)
+            ProgressCard(
+                u.kpis,
+                u.weeklyActivity,
+                if (progressStop) {
+                    // Parada sin acción (A no hace nada): solo para traerla entera a la vista con el D-pad.
+                    Modifier
+                        .testTag(HOME_PROGRESS_TAG)
+                        .then(focusables.item(PROGRESS_ID))
+                        .focusGlow(PanelShape, grow = false)
+                        .focusable()
+                } else {
+                    Modifier.testTag(HOME_PROGRESS_TAG)
+                },
+            )
         }
         if (u.recent.isNotEmpty()) {
             RecentSection(u.recent, viewport, focusables, recentState, onOpenGame)
@@ -317,7 +360,7 @@ private fun HomeContent(
         if (u.activity.isNotEmpty() && width - EdgeRoom * 2 >= TwoColumnsMinWidth) {
             Row(horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
                 activity(Modifier.weight(1f))
-                right(Modifier.weight(1f))
+                right(Modifier.weight(RightColumnWeight))
             }
         } else {
             activity(Modifier.fillMaxWidth())

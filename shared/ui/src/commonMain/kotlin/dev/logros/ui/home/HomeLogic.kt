@@ -34,8 +34,6 @@ data class HomeKpis(
     val meanPercent: Double?,
 )
 
-data class ProfileCardUi(val platform: Platform, val username: String, val avatarUrl: String?, val line: String)
-
 data class RecentTileUi(
     val key: GameKey,
     val title: String,
@@ -80,13 +78,10 @@ data class NextGoalUi(val key: GameKey, val title: String, val portraitUrl: Stri
 data class SyncAlertUi(val platform: Platform, val message: String)
 
 data class HomeUi(
-    val name: String?,
-    val avatarUrl: String?,
     val statusText: String,
     val backgroundVideoUrl: String?,
     val backgroundImageUrl: String?,
     val kpis: HomeKpis,
-    val profiles: List<ProfileCardUi>,
     val recent: List<RecentTileUi>,
     val alerts: List<SyncAlertUi>,
     val featured: List<FeaturedUi> = emptyList(),
@@ -266,13 +261,10 @@ fun buildHomeUi(
     val identity = mainIdentity(accounts)
     val steam = ordered.firstOrNull { it.platform == Platform.STEAM }
     return HomeUi(
-        name = identity?.username,
-        avatarUrl = identity?.avatarUrl,
         statusText = statusText(ordered.size, syncStates.values.maxOrNull(), now),
         backgroundVideoUrl = steam?.nativeStats?.get("backgroundMp4"),
         backgroundImageUrl = steam?.nativeStats?.get("backgroundImage"),
         kpis = kpis(games),
-        profiles = ordered.map { ProfileCardUi(it.platform, it.username, it.avatarUrl, profileLine(it, games)) },
         recent = games.filter { it.lastActivityAt != null }.take(RECENT_LIMIT).map { e ->
             RecentTileUi(
                 key = e.game.key,

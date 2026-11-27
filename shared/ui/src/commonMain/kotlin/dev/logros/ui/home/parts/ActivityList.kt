@@ -77,7 +77,8 @@ private fun ActivityRow(row: ActivityRowUi, first: Boolean, last: Boolean, modif
             .fillMaxWidth()
             .focusGlow(RowShape, grow = false)
             .clip(RowShape)
-            .clickable(onClick = onClick)
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .drawBehind {
                 val x = LineX.toPx()
                 val cy = size.height / 2
