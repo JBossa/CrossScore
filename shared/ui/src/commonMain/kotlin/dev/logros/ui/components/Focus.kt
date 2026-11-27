@@ -6,17 +6,12 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.logros.ui.design.focusGlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.delay
 
-val FocusBorderWidth: Dp = 3.dp
-val FocusHaloWidth: Dp = 7.dp
-
 /**
- * Foco visible para el mando (borde con degradado y halo, sin crecer), solo con foco.
+ * Foco visible para el mando (borde del acento y halo, sin crecer), solo con foco.
  * Debe ir antes de `clickable`/`focusable` en la cadena para observar su foco.
  */
 @Composable
