@@ -1,8 +1,8 @@
 package dev.logros.ui.games
 
-import dev.logros.core.model.Platform
 import dev.logros.core.art.GameArt
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import kotlinx.coroutines.CoroutineScope

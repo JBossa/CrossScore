@@ -1,6 +1,7 @@
 package dev.logros.ui.games
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
@@ -10,15 +11,18 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Unlock
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Instant
@@ -210,5 +214,72 @@ class GameViewModelsTest {
         assertEquals(AchievementSort.RARITY, ui.sort)
         vm.setFocused(AchievementKey(k, "b"))
         assertEquals(AchievementKey(k, "b"), vm.options.value.focused)
+    }
+
+    private class FakeArtRepo : GameArtRepository {
+        val art = MutableStateFlow<Map<GameKey, GameArt>>(emptyMap())
+        override fun observeArt() = art
+        override suspend fun gamesNeedingArt(now: Instant, retryNotFoundAfter: kotlin.time.Duration, limit: Int) = emptyList<Game>()
+        override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant) = Unit
+        override suspend fun saveNotFound(key: GameKey, at: Instant) = Unit
+        override suspend fun saveFailed(key: GameKey, at: Instant) = Unit
+    }
+
+    private fun detailVm(repo: SqlAchievementRepository, k: GameKey, scope: kotlinx.coroutines.CoroutineScope, art: GameArtRepository? = null, builds: java.util.concurrent.atomic.AtomicInteger) =
+        GameDetailViewModel(repo, k, scope, TimeZone.UTC, gamepad = true, artRepo = art, build = { d, o, z, g, a ->
+            builds.incrementAndGet()
+            buildDetailUi(d, o, z, g, a)
+        })
+
+    @Test
+    fun settingFocusDoesNotRebuild() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, listOf("a"))
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        val vm = detailVm(repo, k, backgroundScope, builds = builds)
+        val first = vm.state.await { it != null }
+        val before = builds.get()
+        vm.setFocused(AchievementKey(k, "b"))
+        vm.setFocused(AchievementKey(k, "a"))
+        kotlinx.coroutines.delay(100)
+        withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+        assertEquals(before, builds.get())
+        assertTrue(first === vm.state.value)
+        assertEquals(AchievementKey(k, "a"), vm.options.value.focused)
+    }
+
+    @Test
+    fun focusAndRevealSurviveDataRefresh() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, listOf("a"))
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        val vm = detailVm(repo, k, backgroundScope, builds = builds)
+        vm.state.await { it != null }
+        vm.setFocused(AchievementKey(k, "c"))
+        vm.toggleReveal(AchievementKey(k, "d"))
+        val before = builds.get()
+        repo.seedTwoTabs(k, listOf("a", "b"))
+        withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(10_000) { while (builds.get() == before) kotlinx.coroutines.delay(20) } }
+        assertEquals(AchievementKey(k, "c"), vm.options.value.focused)
+        assertEquals(setOf(AchievementKey(k, "d")), vm.options.value.revealed)
+    }
+
+    @Test
+    fun otherGamesArtDoesNotRebuild() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, listOf("a"))
+        val fake = FakeArtRepo()
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        val vm = detailVm(repo, k, backgroundScope, fake, builds)
+        vm.state.await { it != null }
+        val before = builds.get()
+        fake.art.value = mapOf(key("2") to GameArt(1, "h", null, null))
+        withContext(Dispatchers.Default) { kotlinx.coroutines.delay(300) }
+        assertEquals(before, builds.get())
+        fake.art.value = mapOf(k to GameArt(2, "mine", null, null))
+        assertEquals("mine", vm.state.await { it?.header?.heroUrl != null }!!.header.heroUrl)
     }
 }
