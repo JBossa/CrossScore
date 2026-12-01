@@ -1,7 +1,6 @@
 package dev.logros.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,7 +60,6 @@ import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.rememberFocusRestorer
 import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.LogrosIcons
-import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
@@ -115,7 +114,6 @@ fun homeRecentTag(key: GameKey): String = "home-recent-${key.platform.name}-${ke
 /** Fila [i] de «Actividad reciente». */
 fun homeActivityTag(i: Int): String = "home-activity-$i"
 
-private fun alertId(p: Platform) = "alert:${p.name}"
 private const val FEATURED_OPEN_ID = "featured-open"
 private fun recentId(k: GameKey) = "recent:${k.platform.name}:${k.externalId}"
 private fun activityId(row: ActivityRowUi) = "activity:${row.id}"
@@ -125,12 +123,11 @@ private const val NEXT_GOAL_ID = "next-goal"
 private const val ADD_PROFILE_ID = "add-profile"
 
 /**
- * Orden del D-pad (y de la memoria de foco) con alguna cuenta: avisos, «Ver logros», la tarjeta de progreso (solo si es
- * parada, [progressStop]), portadas, filas de actividad, tarjetas de plataforma y próximo objetivo.
+ * Orden del D-pad (y de la memoria de foco) con alguna cuenta: «Ver logros», la tarjeta de progreso (solo si es parada,
+ * [progressStop]), portadas, filas de actividad, tarjetas de plataforma y próximo objetivo.
  */
 private fun focusIds(u: HomeUi, progressStop: Boolean): List<String> =
-    u.alerts.map { alertId(it.platform) } +
-        listOfNotNull(FEATURED_OPEN_ID.takeIf { u.featured.isNotEmpty() }, PROGRESS_ID.takeIf { progressStop }) +
+    listOfNotNull(FEATURED_OPEN_ID.takeIf { u.featured.isNotEmpty() }, PROGRESS_ID.takeIf { progressStop }) +
         u.recent.map { recentId(it.key) } +
         u.activity.map(::activityId) +
         u.platforms.map { profileId(it.platform) } +
@@ -263,7 +260,7 @@ fun HomeScreen(
         } else {
             HomeContent(
                 u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
-                focusables, recentState, cache, onOpenProfile, onOpenGame, onRelink,
+                focusables, recentState, cache, onOpenProfile, onOpenGame,
             )
         }
     }
@@ -302,7 +299,6 @@ private fun HomeContent(
     cache: VideoCache?,
     onOpenProfile: (Platform) -> Unit,
     onOpenGame: (GameKey) -> Unit,
-    onRelink: (Platform) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val topRequester = remember { BringIntoViewRequester() }
@@ -328,9 +324,6 @@ private fun HomeContent(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(EdgeRoom),
         verticalArrangement = Arrangement.spacedBy(SectionGap),
     ) {
-        u.alerts.forEach { a ->
-            AlertCard(a, focusables.item(alertId(a.platform))) { onRelink(a.platform) }
-        }
         Column(
             Modifier.bringIntoViewRequester(topRequester).onSizeChanged {
                 sizes.block = it
@@ -385,20 +378,41 @@ private fun HomeContent(
         val activity = @Composable { mod: Modifier ->
             if (u.activity.isNotEmpty()) ActivitySection(u.activity, focusables, onOpenGame, mod)
         }
-        val right = @Composable { mod: Modifier ->
-            Column(mod, verticalArrangement = Arrangement.spacedBy(SectionGap)) {
+        val right = @Composable { mod: Modifier, matchHeight: Boolean ->
+            Column(
+                mod,
+                verticalArrangement = if (matchHeight) Arrangement.SpaceBetween else Arrangement.spacedBy(SectionGap),
+            ) {
                 PlatformsSection(u.platforms, focusables, onOpenProfile)
                 NextGoalSection(u.nextGoal, focusables, onOpenGame)
             }
         }
         if (u.activity.isNotEmpty() && width - EdgeRoom * 2 >= TwoColumnsMinWidth) {
-            Row(horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-                activity(Modifier.weight(1f))
-                right(Modifier.weight(RightColumnWeight))
+            // Igualamos la altura de ambas columnas sin IntrinsicSize (PlatformSummary usa BoxWithConstraints).
+            var leftNaturalPx by remember(u.activity.size, width) { mutableIntStateOf(0) }
+            var rightNaturalPx by remember(u.platforms.size, u.nextGoal != null, width) { mutableIntStateOf(0) }
+            val matchedMinHeight = with(density) { maxOf(leftNaturalPx, rightNaturalPx).toDp() }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SectionGap),
+            ) {
+                activity(
+                    Modifier
+                        .weight(1f)
+                        .onSizeChanged { if (leftNaturalPx == 0) leftNaturalPx = it.height }
+                        .then(if (matchedMinHeight > 0.dp) Modifier.heightIn(min = matchedMinHeight) else Modifier),
+                )
+                right(
+                    Modifier
+                        .weight(RightColumnWeight)
+                        .onSizeChanged { if (rightNaturalPx == 0) rightNaturalPx = it.height }
+                        .then(if (matchedMinHeight > 0.dp) Modifier.heightIn(min = matchedMinHeight) else Modifier),
+                    matchedMinHeight > 0.dp,
+                )
             }
         } else {
             activity(Modifier.fillMaxWidth())
-            right(Modifier.fillMaxWidth())
+            right(Modifier.fillMaxWidth(), false)
         }
     }
 }
@@ -517,27 +531,6 @@ private fun NextGoalSection(goal: NextGoalUi?, focusables: Focusables, onOpenGam
                 Modifier.testTag(HOME_NEXT_GOAL_TAG).then(focusables.item(NEXT_GOAL_ID, top = TitleRoom))
             },
         )
-    }
-}
-
-/** Aviso de sincronización: la plataforma, el mensaje y «Volver a vincular», sobre un vidrio con el tono de peligro. */
-@Composable
-private fun AlertCard(alert: SyncAlertUi, buttonModifier: Modifier, onRelink: () -> Unit) {
-    val p = Logros.palette
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .testTag(homeAlertTag(alert.platform))
-            .glass()
-            .background(p.danger.copy(alpha = 0.10f), PanelShape)
-            .border(1.dp, p.danger.copy(alpha = 0.55f), PanelShape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlatformTag(alert.platform, size = 26.dp)
-        Text(alert.message, style = Logros.type.body, color = p.text, modifier = Modifier.weight(1f))
-        PadButton(HOME_RELINK_TEXT, onRelink, buttonModifier)
     }
 }
 

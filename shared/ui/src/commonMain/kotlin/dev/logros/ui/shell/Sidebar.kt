@@ -71,6 +71,7 @@ data class SidebarSync(val text: String, val dot: SyncDot)
 fun sidebarProfileTag(p: Platform): String = "sidebar-profile-${p.name}"
 const val SIDEBAR_ADD_PROFILE_TAG = "sidebar-add-profile"
 const val SIDEBAR_SYNC_TAG = "sidebar-sync"
+const val SIDEBAR_SETTINGS_ALERT_TAG = "sidebar-settings-alert"
 
 /** Desde este ancho (dp) la barra va expandida; por debajo (la Thor) es un riel de iconos. */
 const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
@@ -124,6 +125,7 @@ internal fun Sidebar(
     onSync: () -> Unit,
     focus: SidebarFocus,
     modifier: Modifier = Modifier,
+    settingsAlert: Boolean = false,
 ) {
     val p = Logros.palette
     val selected = focus.selected(section, currentProfile, profiles)
@@ -182,7 +184,7 @@ internal fun Sidebar(
         )
         SyncItem(sync, expanded, onSync)
         Spacer(Modifier.height(4.dp))
-        SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus)
+        SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus, alertDot = settingsAlert)
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -231,6 +233,7 @@ private fun SectionItem(
     enabled: Set<Section>,
     onSection: (Section) -> Unit,
     focus: SidebarFocus,
+    alertDot: Boolean = false,
 ) {
     val p = Logros.palette
     val isSelected = s == section
@@ -245,7 +248,19 @@ private fun SectionItem(
         requester = focus.of(s),
         leading = {
             val tint = if (isSelected) p.text else p.textMuted
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(22.dp)) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                if (alertDot) {
+                    Box(
+                        Modifier
+                            .testTag(SIDEBAR_SETTINGS_ALERT_TAG)
+                            .align(Alignment.TopEnd)
+                            .offset(x = 3.dp, y = (-2).dp)
+                            .size(8.dp)
+                            .background(p.danger, CircleShape),
+                    )
+                }
+            }
         },
     ) {
         val style = Logros.type.body.let { if (isSelected) it.copy(fontWeight = FontWeight.SemiBold) else it }

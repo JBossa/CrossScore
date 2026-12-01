@@ -102,7 +102,7 @@ private val PLATFORM_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETRO
 private const val RECENT_LIMIT = 12
 private const val FEATURED_LIMIT = 5
 const val WEEKS = 12
-const val ACTIVITY_LIMIT = 8
+const val ACTIVITY_LIMIT = 6
 
 /** Desbloqueos por semana (lunes a domingo, en [zone]); el último valor es la semana de [now]. */
 fun weeklyCounts(times: List<Instant>, now: Instant, zone: TimeZone, weeks: Int = WEEKS): List<Int> {

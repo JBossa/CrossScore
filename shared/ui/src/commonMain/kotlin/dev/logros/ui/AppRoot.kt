@@ -518,6 +518,7 @@ fun AppContent(
                 ),
                 onSync = { syncController.syncNow() },
                 hints = hints,
+                settingsAlert = syncErrors.isNotEmpty(),
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

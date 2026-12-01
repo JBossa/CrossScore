@@ -390,22 +390,16 @@ class AppNavigationTest {
         waitDest(nav, Dest.Home)
     }
 
-    @Test fun relinkAlertOpensLinkScreen() = withApp(withAlert = true) { _, nav ->
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Volver a vincular").performScrollTo().performClick()
-        waitDest(nav, Dest.LinkPsn)
-    }
-
-    /** Tras vincular desde el Inicio la app salta a Ajustes (como onLinked); al volver al Inicio no queda el formulario. */
-    @Test fun relinkFromHomeThenLinkedLeavesHomeOnRoot() = withApp(withAlert = true) { _, nav ->
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Volver a vincular").performScrollTo().performClick()
-        waitDest(nav, Dest.LinkPsn)
-        runOnIdle { nav.switchTo(Dest.Settings) }
-        waitDest(nav, Dest.Settings)
-        openSection(Section.HOME)
-        waitUntil(timeoutMillis = 10_000) { nav.section.value == Section.HOME }
-        assertEquals(Dest.Home, nav.current.value)
+    @Test fun syncErrorShowsIndicatorOnSettingsNotOnHome() {
+        val secrets = InMemorySecretStore().also { runBlocking { it.put(SecretKeys.PSN_TOKENS, "token") } }
+        withApp(withAlert = true, secrets = secrets) { _, nav ->
+            waitFocused(HOME_FEATURED_OPEN_TAG)
+            assertTrue(onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isEmpty())
+            onNodeWithTag(SIDEBAR_SETTINGS_ALERT_TAG, useUnmergedTree = true).assertExists()
+            openSection(Section.SETTINGS)
+            waitDest(nav, Dest.Settings)
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Sesión caducada").fetchSemanticsNodes().isNotEmpty() }
+        }
     }
 
     /** Un juego de una plataforma desvinculada se quita de las pilas: al volver a esa sección se ve su raíz. */
@@ -504,16 +498,18 @@ class AppNavigationTest {
         waitDest(nav, Dest.GameDetail(alfa))
     }
 
-    @Test fun leavingSectionDiscardsLinkFlow() = withApp(withAlert = true) { _, nav ->
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Volver a vincular").performScrollTo().performClick()
-        waitDest(nav, Dest.LinkPsn)
+    @Test fun leavingSectionDiscardsLinkFlow() = withApp { _, nav ->
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Vincular").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("Vincular")[0].performScrollTo().performClick()
+        waitDest(nav, Dest.LinkRa)
         waitAnyFocus()
-        nextSection()
+        openSection(Section.GAMES)
         waitDest(nav, Dest.Games)
         waitAnyFocus()
-        prevSection()
-        waitDest(nav, Dest.Home)
+        openSection(Section.SETTINGS)
+        waitDest(nav, Dest.Settings)
     }
 
     /** El foco en Cuentas es de un solo uso: otra entrada a Ajustes empieza por el modo elegido. */
@@ -731,19 +727,6 @@ class AppNavigationTest {
         waitUntil(timeoutMillis = 10_000) { nav.section.value == Section.PROFILES }
         assertEquals(Dest.Profile(Platform.STEAM), nav.current.value)
         waitSelected(sidebarProfileTag(Platform.STEAM), true)
-    }
-
-    /** Volver a vincular desde el Inicio y salir con B: la siguiente entrada a Ajustes no va a Cuentas. */
-    @Test fun abandonedRelinkFromHomeDoesNotFocusAccounts() = withApp(withAlert = true) { _, nav ->
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithText("Volver a vincular").performScrollTo().performClick()
-        waitDest(nav, Dest.LinkPsn)
-        waitAnyFocus()
-        pressBack()
-        waitDest(nav, Dest.Home)
-        openSection(Section.SETTINGS)
-        waitDest(nav, Dest.Settings)
-        waitFocused(settingsModeTag(ThemeMode.SYSTEM))
     }
 
     /** Dejar una pantalla de vincular cambiando de sección también la abandona: Ajustes vuelve a empezar por el modo. */

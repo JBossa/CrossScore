@@ -1,9 +1,12 @@
 package dev.logros.ui.accounts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.TileShape
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
@@ -94,14 +98,24 @@ fun AccountsCard(
         rows.forEach { row ->
             val isLinked = row.platform in linked
             val username = accounts.firstOrNull { it.platform == row.platform }?.username
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val error = errors[row.platform]
+            val hasError = isLinked && error != null
+            val rowMod = if (hasError) {
+                Modifier
+                    .fillMaxWidth()
+                    .background(Logros.palette.danger.copy(alpha = 0.08f), TileShape)
+                    .border(1.dp, Logros.palette.danger.copy(alpha = 0.45f), TileShape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PlatformTag(row.platform)
                 Column(Modifier.weight(1f)) {
                     Text(row.label, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold), color = Logros.palette.text)
-                    val error = errors[row.platform]
                     Text(
                         accountStatusText(isLinked, username, error),
-                        style = Logros.type.label, color = if (isLinked && error != null) Logros.palette.danger else Logros.palette.textMuted,
+                        style = Logros.type.label, color = if (hasError) Logros.palette.danger else Logros.palette.textMuted,
                     )
                 }
                 // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).

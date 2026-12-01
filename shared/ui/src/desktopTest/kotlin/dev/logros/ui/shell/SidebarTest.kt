@@ -21,6 +21,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import dev.logros.core.model.Platform
+import dev.logros.ui.design.platformTagTestTag
 import dev.logros.ui.nav.Section
 import dev.logros.ui.theme.LogrosTheme
 import kotlin.test.Test
@@ -101,7 +102,7 @@ class SidebarTest {
     @Test fun longUsernameKeepsBadgeVisible() = runDesktopComposeUiTest(1280, 720) {
         val long = "u".repeat(80)
         shell(profiles = listOf(SidebarProfile(Platform.STEAM, long, null)))
-        val badge = onNodeWithText("ST", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+        val badge = onNodeWithTag(platformTagTestTag(Platform.STEAM), useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
         val row = onNodeWithTag(sidebarProfileTag(Platform.STEAM)).assertIsDisplayed().getBoundsInRoot()
         assertTrue(badge.right <= row.right && badge.left >= row.left, "insignia fuera de su fila: $badge en $row")
         val name = textLayout(onNodeWithText(long, useUnmergedTree = true))

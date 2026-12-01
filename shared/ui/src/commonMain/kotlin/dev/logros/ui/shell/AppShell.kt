@@ -73,6 +73,7 @@ fun AppShell(
     sync: SidebarSync,
     onSync: () -> Unit,
     hints: List<Hint>,
+    settingsAlert: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val sidebarFocus = remember { SidebarFocus() }
@@ -121,6 +122,7 @@ fun AppShell(
                         sync = sync,
                         onSync = onSync,
                         focus = sidebarFocus,
+                        settingsAlert = settingsAlert,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),

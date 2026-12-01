@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,6 +35,7 @@ import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.glass
 import dev.logros.ui.home.HomeKpis
 import dev.logros.ui.theme.Logros
+import kotlin.math.roundToInt
 
 const val KPI_MEAN_LABEL = "Completado medio"
 const val KPI_PLATINUM_LABEL = "Platinos / 100%"
@@ -53,12 +58,12 @@ fun ProgressCard(kpis: HomeKpis, weekly: List<Int>, modifier: Modifier = Modifie
         if (maxWidth < StackBelow) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatsPanel(kpis, labelBelowRing, Modifier.fillMaxWidth())
-                ChartPanel(weekly, Modifier.fillMaxWidth().height(104.dp))
+                ChartPanel(weekly, Modifier.fillMaxWidth().height(128.dp))
             }
         } else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                StatsPanel(kpis, labelBelowRing = false, Modifier.weight(2.3f).fillMaxHeight())
-                ChartPanel(weekly, Modifier.weight(1f).fillMaxHeight())
+                StatsPanel(kpis, labelBelowRing = false, Modifier.weight(2.15f).fillMaxHeight())
+                ChartPanel(weekly, Modifier.weight(1.15f).fillMaxHeight())
             }
         }
     }
@@ -106,16 +111,49 @@ private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, modifier: Modifi
 
 @Composable
 private fun ChartPanel(weekly: List<Int>, modifier: Modifier) {
-    Column(modifier.glass().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp)) {
-        Text(
-            ACTIVITY_CHART_DESCRIPTION,
-            style = Logros.type.label,
-            color = Logros.palette.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    val p = Logros.palette
+    var selectedWeek by remember(weekly.size) { mutableStateOf<Int?>(null) }
+    val total = weekly.sum()
+    val avgTenths = if (weekly.isEmpty()) 0 else ((total * 10.0) / weekly.size).roundToInt()
+    val avgLabel = if (avgTenths % 10 == 0) "${avgTenths / 10}" else "${avgTenths / 10},${avgTenths % 10}"
+    val selected = selectedWeek?.takeIf { it in weekly.indices }
+    val metricText = if (selected != null) {
+        val count = weekly[selected]
+        val plural = if (count == 1) "1 logro" else "$count logros"
+        "$plural · ${weeklyBarLabel(selected, weekly.size)}"
+    } else {
+        "$total · med $avgLabel/sem"
+    }
+
+    Column(modifier.glass().padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                ACTIVITY_CHART_DESCRIPTION,
+                style = Logros.type.label,
+                color = p.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                metricText,
+                style = Logros.type.label.copy(fontSize = 11.sp),
+                color = if (selected != null) p.accentLine else p.text,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        ActivityChart(
+            weekly = weekly,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            selectedIndex = selected,
+            onSelect = { idx -> selectedWeek = if (selectedWeek == idx) null else idx },
         )
-        Spacer(Modifier.height(10.dp))
-        ActivityChart(weekly, Modifier.fillMaxWidth().weight(1f))
     }
 }
 

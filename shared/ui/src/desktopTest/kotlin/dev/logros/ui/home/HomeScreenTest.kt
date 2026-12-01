@@ -472,33 +472,11 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun alertsComeFirstAndRelink() {
-        var relinked: Platform? = null
-        withScreen(seeded(withAlert = true), onRelink = { relinked = it }) {
-            waitForText("Volver a vincular")
-            onNodeWithTag(homeAlertTag(Platform.PSN)).assertExists()
-            waitUntil(timeoutMillis = 10_000) {
-                runCatching { onNodeWithText("Volver a vincular").assertIsFocused() }.isSuccess
-            }
-            // El aviso va encima del destacado.
-            val alert = onNodeWithTag(homeAlertTag(Platform.PSN)).getUnclippedBoundsInRoot()
-            val hero = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot()
-            assertTrue(alert.bottom <= hero.top, "aviso $alert, destacado $hero")
-            press(Key.Enter)
-            waitForIdle()
-            assertEquals(Platform.PSN, relinked)
-        }
-    }
-
-    @Test fun focusMovesToFeaturedWhenFocusedAlertDisappears() {
-        val repo = seeded(withAlert = true)
-        withScreen(repo) {
-            waitUntil(timeoutMillis = 10_000) {
-                runCatching { onNodeWithText("Volver a vincular").assertIsFocused() }.isSuccess
-            }
-            runBlocking { repo.clearSyncError(Platform.PSN) }
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isEmpty() }
+    @Test fun syncErrorsDoNotClutterHomeAndKeepFocusOnFeatured() {
+        withScreen(seeded(withAlert = true)) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
+            onNodeWithTag(homeAlertTag(Platform.PSN)).assertDoesNotExist()
+            assertTrue(onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isEmpty())
         }
     }
 
@@ -508,8 +486,9 @@ class HomeScreenTest {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             onNodeWithTag(homeProfileTag(Platform.STEAM)).performScrollTo().requestFocus()
             waitFocused(homeProfileTag(Platform.STEAM))
-            runBlocking { repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.NETWORK, null, t0)) }
-            waitForText("Volver a vincular")
+            val extra = GameKey(Platform.STEAM, "99")
+            runBlocking { repo.saveGameSummary(Game(extra, "Nuevo", null, null, null, null, null), null, t0 + 1.hours, Progress(1, 5)) }
+            waitForTag(homeRecentTag(extra))
             repeat(10) { mainClock.advanceTimeBy(100); waitForIdle() }
             waitFocused(homeProfileTag(Platform.STEAM))
         }
