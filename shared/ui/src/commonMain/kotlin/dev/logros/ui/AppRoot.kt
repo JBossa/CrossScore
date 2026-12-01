@@ -8,6 +8,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
@@ -67,6 +68,7 @@ import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
 import dev.logros.ui.di.steamConnectorFactory
 import dev.logros.ui.games.GAME_DETAIL_HINTS
+import dev.logros.ui.games.DetailOptions
 import dev.logros.ui.games.GameDetailScreen
 import dev.logros.ui.games.GameDetailViewModel
 import dev.logros.ui.games.GameListScreen
@@ -113,6 +115,11 @@ private const val SECTION_SLIDE_MS = 220
 
 private class GamesFocus {
     var key: GameKey? = null
+}
+
+private class DetailMemory {
+    var options = DetailOptions()
+    var hints by mutableStateOf(GAME_DETAIL_HINTS.filter { it.action != HintAction.CONFIRM })
 }
 
 /** Lo que muestra cada sección del deslizamiento; no es estado: solo cambia mientras la sección es la actual. */
@@ -183,6 +190,8 @@ fun AppContent(
     // raíz de Perfiles recuerdan cada uno el suyo.
     val homeFocus = remember { FocusMemory() }
     val profileFocus = remember { mutableMapOf<Pair<Section, Platform>, FocusMemory>() }
+    val detailMemory = remember { mutableMapOf<Pair<Section, GameKey>, DetailMemory>() }
+    fun detailOf(s: Section, key: GameKey) = detailMemory.getOrPut(s to key) { DetailMemory() }
     val profileViewModels = remember { mutableMapOf<Platform, ProfileViewModel>() }
     fun profileFocusOf(s: Section, p: Platform) = profileFocus.getOrPut(s to p) { FocusMemory() }
     // switchTo deja la sección de [d] en [d] y olvida el foco recordado de esa sección: la pantalla usa su foco inicial
@@ -195,6 +204,7 @@ fun AppContent(
             homeViewModel.resetFeatured()
         }
         profileFocus.filterKeys { it.first == target }.values.forEach { it.clear() }
+        detailMemory.keys.removeAll { it.first == target }
         navigator.switchTo(d)
     }
     // Apariencia elegida en Ajustes: tema de toda la app. Null mientras no se ha leído la guardada (ver más abajo).
@@ -231,6 +241,7 @@ fun AppContent(
     // Al desvincular una plataforma, sus juegos y su perfil salen de todas las pilas (no se vuelve a una pantalla vacía).
     LaunchedEffect(accounts) {
         val list = accounts ?: return@LaunchedEffect
+        detailMemory.keys.removeAll { it.second.platform !in list }
         navigator.prune { d ->
             (d is Dest.GameDetail && d.key.platform !in list) || (d is Dest.Profile && d.platform !in list)
         }
@@ -311,7 +322,7 @@ fun AppContent(
     val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
         Dest.Games -> gameListHints(linkedPlatformChips(linked).size)
-        is Dest.GameDetail -> GAME_DETAIL_HINTS
+        is Dest.GameDetail -> detailOf(section, (dest as Dest.GameDetail).key).hints
         Dest.Settings -> SETTINGS_HINTS
         Dest.Home -> homeHints(homeUi?.featured?.size ?: 0)
         // En la raíz de Perfiles B no hace nada: sin la pista de volver al Inicio.
@@ -342,13 +353,14 @@ fun AppContent(
                     navigator.push(Dest.GameDetail(key))
                 },
             )
-            is Dest.GameDetail -> {
-                // El ámbito se cancela al salir del detalle y con él el ViewModel.
+            is Dest.GameDetail -> key(s, d.key) {
+                val memory = remember { detailOf(s, d.key) }
                 val detailScope = rememberCoroutineScope()
-                val vm = remember(d.key) {
-                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo)
+                val vm = remember {
+                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo, initial = memory.options)
                 }
-                GameDetailScreen(vm, onBack = back)
+                DisposableEffect(vm) { onDispose { memory.options = vm.options.value } }
+                GameDetailScreen(vm, onBack = back, active = s == section, onHints = { memory.hints = it })
             }
             Dest.Settings -> key(accountsVisits) {
                 // El foco de Cuentas es de un solo uso: se toma al entrar y se olvida; las demás entradas a Ajustes
@@ -455,9 +467,7 @@ fun AppContent(
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
         Box(Modifier.fillMaxSize().leavingSection(!active)) {
-            // Ajustes, el Inicio y Juegos ya son pantallas nuevas; las demás van en el panel oscuro heredado (cada una el
-            // suyo: las dos del deslizamiento pueden ser de distinto tipo).
-            val redesigned = d == Dest.Settings || d == Dest.Home || d == Dest.Games
+            val redesigned = d == Dest.Settings || d == Dest.Home || d == Dest.Games || d is Dest.GameDetail
             if (redesigned) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
         }
     }

@@ -25,6 +25,9 @@ import androidx.compose.ui.test.withKeyDown
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
@@ -44,6 +47,7 @@ import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
 import dev.logros.ui.games.gameRowTag
+import dev.logros.ui.games.achievementRowTag
 import dev.logros.ui.home.HOME_ADD_PROFILE_TAG
 import dev.logros.ui.home.HOME_FEATURED_OPEN_TAG
 import dev.logros.ui.home.HOME_FEATURED_TAG
@@ -508,6 +512,36 @@ class AppNavigationTest {
         openSection(Section.SETTINGS)
         waitDest(nav, Dest.Settings)
         waitFocused(settingsModeTag(ThemeMode.SYSTEM))
+    }
+
+    @Test fun detailRemembersTabSortAndFocusAcrossSections() = withApp { repo, nav ->
+        val groups = listOf(AchievementGroup(alfa, "base", "Base", true), AchievementGroup(alfa, "dlc", "Expansión", false))
+        val achievements = (0..4).map { i ->
+            Achievement(AchievementKey(alfa, "$i"), if (i == 0) "base" else "dlc", "Logro $i", "Descripción $i",
+                null, null, null, i.toDouble(), i == 3, i)
+        }
+        runBlocking { repo.saveGameDetail(Game(alfa, "Alfa", null, null, null, null, null), groups, achievements, emptyList(), t0, null) }
+        openSection(Section.GAMES)
+        waitFocused(gameRowTag(alfa))
+        onNodeWithTag(gameRowTag(alfa)).performClick()
+        waitFocused(achievementRowTag(achievements.first().key))
+        onNode(isFocused()).performKeyInput { pressKey(Key.PageDown) }
+        waitFocused(achievementRowTag(achievements[1].key))
+        onNode(isFocused()).performKeyInput { pressKey(Key.F2) }
+        onNodeWithText("Ocultar ganados").performClick()
+        val third = achievementRowTag(achievements[3].key)
+        onNodeWithTag(third).requestFocus()
+        waitFocused(third)
+        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        nextSection()
+        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitFocused(profileActivityTag(alfa))
+        prevSection()
+        waitDest(nav, Dest.GameDetail(alfa))
+        waitFocused(third)
+        onNodeWithText("Orden: Rareza").assertIsDisplayed()
+        waitSelected("detail-hide-earned", true)
+        onNodeWithText("Descripción 3").assertIsDisplayed()
     }
 
     @Test fun gamesSectionRemembersFocusedRow() = withApp { _, nav ->

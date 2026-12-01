@@ -35,6 +35,8 @@ import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.ui.games.parts.DETAIL_PANEL_TAG
+import dev.logros.ui.games.parts.DETAIL_SHEET_TAG
 import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -126,11 +128,10 @@ class GameDetailScreenTest {
         }
     }
 
-    /** [size]: tamaño del área de contenido (Thor a densidad 2: 896×509 dp sin el armazón). */
     private fun withScreen(
         repo: SqlAchievementRepository,
         onBack: () -> Unit = {},
-        size: DpSize? = null,
+        size: DpSize? = DpSize(960.dp, 540.dp),
         inShell: Boolean = false,
         block: ComposeUiTest.() -> Unit,
     ) = runComposeUiTest {
@@ -161,9 +162,6 @@ class GameDetailScreenTest {
     private fun ComposeUiTest.waitForText(text: String) =
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun ComposeUiTest.waitForNoText(text: String) =
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
-
     private fun ComposeUiTest.waitRowFocused(id: String) =
         waitUntil(timeoutMillis = 10_000) {
             runCatching { onNodeWithTag(achievementRowTag(AchievementKey(psn, id))).assertIsFocused() }.isSuccess
@@ -172,66 +170,119 @@ class GameDetailScreenTest {
     private fun ComposeUiTest.waitFocused(text: String) =
         waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(text).assertIsFocused() }.isSuccess }
 
-    @Test fun showsEarnedDateAndRarity() {
+    @Test fun initialFocusFirstAchievementAndPanelFollows() {
         withScreen(seeded()) {
-            waitForText("17/8/2026 · 12:38 p. m.")
-            waitForText("4,1% · Ultra raro")
+            waitRowFocused("plat")
             waitForText("Juego base 3/4")
             waitForText("Artorias 1/2")
+            waitForText("name-plat")
+            waitForText("17/8/2026 · 12:38 p. m.")
+            waitForText("4,1% · Ultra raro")
+
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "gold"))).requestFocus()
+            waitRowFocused("gold")
+            waitForText("name-gold")
+
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "bronze"))).requestFocus()
+            waitRowFocused("bronze")
             waitForText("Fecha desconocida")
         }
     }
 
-    @Test fun pageDownSwitchesToDlcTab() {
+    @Test fun l1r1SwitchTabsAndFocusFirst() {
         withScreen(seeded()) {
-            waitForText("name-gold")
-            onNodeWithText("name-dlc2").assertDoesNotExist()
-            // El foco inicial llega a la primera fila; recién entonces las teclas tienen destino.
             waitRowFocused("plat")
+            waitForText("name-plat")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.PageDown) }
-            waitForText("name-dlc2")
-            waitForNoText("name-gold")
             waitRowFocused("dlc1")
+            waitForText("name-dlc1")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "dlc1"))).performKeyInput { pressKey(Key.PageUp) }
+            waitRowFocused("plat")
+            waitForText("name-plat")
         }
     }
 
-    @Test fun clickingMaskedAchievementRevealsIt() {
-        withScreen(seeded()) {
-            waitForText("Logro oculto")
-            waitForText("Pulsa A para revelarlo")
-            onNodeWithText("Logro oculto").performClick()
-            waitForText("name-silver")
-        }
-    }
-
-    @Test fun hideEarnedEmptyTabKeepsFocus() {
+    @Test fun xCyclesSortAndHideEarned() {
         val all = listOf(plat, gold, silver, bronze).map { unlock(it, goldAt) }
         withScreen(seeded(unlocks = all)) {
-            waitForText("Ocultar ganados")
+            waitForText("Orden: Fecha")
+            onNodeWithText("Orden: Fecha").performClick()
+            waitForText("Orden: Rareza")
+            onNodeWithText("Orden: Rareza").performKeyInput { pressKey(Key.F2) }
+            waitForText("Orden: Tipo")
             onNodeWithText("Ocultar ganados").performClick()
-            waitForText("No quedan logros por ganar.")
+            waitForText(NOTHING_LEFT_TEXT)
             waitFocused("Ocultar ganados")
         }
     }
 
-    @Test fun escapeCallsOnBack() {
+    @Test fun aRevealsMasked() {
+        withScreen(seeded()) {
+            waitRowFocused("plat")
+            val silverTag = achievementRowTag(AchievementKey(psn, "silver"))
+            onNodeWithTag(silverTag).requestFocus()
+            waitRowFocused("silver")
+            waitForText("Logro oculto")
+            onNodeWithText("name-silver").assertDoesNotExist()
+            onNodeWithTag(silverTag).performKeyInput { pressKey(Key.Enter) }
+            waitForText("name-silver")
+            waitForText("desc-silver")
+        }
+    }
+
+    @Test fun detailsSheetOpensWithSelectAndClosesWithB() {
         var backs = 0
         withScreen(seeded(), onBack = { backs++ }) {
             waitRowFocused("plat")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.F3) }
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(DETAIL_SHEET_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("Avance en el tiempo").assertIsDisplayed()
+            onNodeWithText("Primer logro").assertIsDisplayed()
+            onNodeWithText("26/7/2026").assertIsDisplayed()
+            onNodeWithText("17/8/2026").assertIsDisplayed()
+
+            onNodeWithText("Cerrar").assertIsFocused().performKeyInput { pressKey(Key.ButtonB) }
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(DETAIL_SHEET_TAG).fetchSemanticsNodes().isEmpty()
+            }
+            assertEquals(0, backs)
+            waitRowFocused("plat")
+
+            // Fuera de la hoja, Esc vuelve atrás.
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.Escape) }
             waitUntil(timeoutMillis = 10_000) { backs == 1 }
             assertEquals(1, backs)
         }
     }
 
-    @Test fun gameWithoutDetailShowsMessage() {
+    @Test fun noDetailShowsMessage() {
         var backs = 0
         withScreen(seeded(withDetail = false), onBack = { backs++ }) {
-            waitForText("Aún no hay logros sincronizados para este juego.")
-            // Sin filas ni chips el foco cae en la raíz: Esc también vuelve.
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess }
+            waitForText(NO_DETAIL_TEXT)
+            waitUntil(timeoutMillis = 10_000) {
+                runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess
+            }
             onNodeWithTag("game-detail-root").performKeyInput { pressKey(Key.Escape) }
             waitUntil(timeoutMillis = 10_000) { backs == 1 }
+        }
+    }
+
+    @Test fun largeGameKeepsFocusAcrossTabs() {
+        withScreen(manyRows(listOf("base" to 300, "001" to 30)), size = DpSize(896.dp, 509.dp)) {
+            waitRowFocused("base-0")
+            onNode(hasScrollToIndexAction()).performScrollToIndex(249)
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(achievementRowTag(AchievementKey(psn, "base-249"))).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-249"))).requestFocus()
+            waitRowFocused("base-249")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-249"))).performKeyInput { pressKey(Key.PageDown) }
+            waitRowFocused("001-0")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "001-0"))).performKeyInput { pressKey(Key.PageUp) }
+            waitRowFocused("base-0")
+            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-0"))).assertIsDisplayed()
         }
     }
 
@@ -239,12 +290,14 @@ class GameDetailScreenTest {
         var backs = 0
         val repo = seeded(withDetail = false)
         withScreen(repo, onBack = { backs++ }) {
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess }
+            waitUntil(timeoutMillis = 10_000) {
+                runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess
+            }
             saveDetail(repo)
             waitRowFocused("plat")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.PageDown) }
-            waitForText("name-dlc2")
             waitRowFocused("dlc1")
+            waitForText("name-dlc1")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "dlc1"))).performKeyInput { pressKey(Key.Escape) }
             waitUntil(timeoutMillis = 10_000) { backs == 1 }
         }
@@ -257,47 +310,18 @@ class GameDetailScreenTest {
             waitForText("Ocultar ganados")
             onNodeWithText("Ocultar ganados").performClick()
             waitFocused("Ocultar ganados")
-            // Ir y volver de la pestaña DLC deja el foco en la primera fila de la base (la bloqueada "silver").
             onNodeWithText("Ocultar ganados").performKeyInput { pressKey(Key.PageDown) }
             waitRowFocused("dlc1")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "dlc1"))).performKeyInput { pressKey(Key.PageUp) }
             waitRowFocused("silver")
-            // La resincronización gana "silver": su fila desaparece y el foco pasa a la vecina.
             saveDetail(repo, twoEarned + unlock(silver, goldAt))
             waitRowFocused("bronze")
-            // Ganar también "bronze" vacía la pestaña: el foco va al chip.
             saveDetail(repo, twoEarned + unlock(silver, goldAt) + unlock(bronze, goldAt))
-            waitForText("No quedan logros por ganar.")
+            waitForText(NOTHING_LEFT_TEXT)
             waitFocused("Ocultar ganados")
         }
     }
 
-    @Test fun sortChipCyclesOnClickAndKey() {
-        withScreen(seeded()) {
-            waitForText("Orden: Fecha ▾")
-            onNodeWithText("Orden: Fecha ▾").performClick()
-            waitForText("Orden: Rareza ▾")
-            onNodeWithText("Orden: Rareza ▾").performKeyInput { pressKey(Key.F2) }
-            waitForText("Orden: Tipo ▾")
-        }
-    }
-
-    /** Prueba del revisor: base 30 + DLC 30, foco en la fila 25 de la base, AvPág → primera fila del DLC. */
-    @Test fun switchingTabAfterScrollingDownFocusesFirstRowOfNewTab() {
-        withScreen(manyRows(listOf("base" to 30, "001" to 30)), size = DpSize(896.dp, 509.dp)) {
-            waitRowFocused("base-0")
-            onNode(hasScrollToIndexAction()).performScrollToIndex(25)
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).fetchSemanticsNodes().isNotEmpty()
-            }
-            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).requestFocus()
-            waitRowFocused("base-25")
-            onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-25"))).performKeyInput { pressKey(Key.PageDown) }
-            waitRowFocused("001-0")
-        }
-    }
-
-    /** Dos AvPág seguidos (autorrepetición de R1) con 3 pestañas: se llega a la última y su primera fila tiene el foco. */
     @Test fun twoQuickNextTabPressesLandOnTheLastTab() {
         withScreen(manyRows(listOf("base" to 3, "001" to 3, "002" to 3))) {
             waitRowFocused("base-0")
@@ -306,7 +330,6 @@ class GameDetailScreenTest {
                 pressKey(Key.PageDown)
             }
             waitRowFocused("002-0")
-            // Y de vuelta, también seguidos.
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "002-0"))).performKeyInput {
                 pressKey(Key.PageUp)
                 pressKey(Key.PageUp)
@@ -315,49 +338,45 @@ class GameDetailScreenTest {
         }
     }
 
-    /** Juego con solo resumen (4/10): el encabezado muestra esos contadores, como su fila en la lista. */
     @Test fun summaryOnlyHeaderShowsSummaryCounts() {
         val repo = newRepo()
         runBlocking {
-            repo.saveGameSummary(Game(psn, "Dark Souls", null, null, "PS4", null, null), null, Instant.fromEpochMilliseconds(5_000_000), Progress(4, 10))
+            repo.saveGameSummary(
+                Game(psn, "Dark Souls", null, null, "PS4", null, null),
+                null,
+                Instant.fromEpochMilliseconds(5_000_000),
+                Progress(4, 10),
+            )
         }
         withScreen(repo) {
             waitForText(NO_DETAIL_TEXT)
-            waitForText("10")
-            waitForText("4")
             waitForText("40%")
+            waitForText("4/10")
         }
     }
 
-    /** Columna izquierda de 330×485 dp (Thor a densidad 2): la gráfica entra entera, sin desplazarse. */
-    @Test fun leftColumnFitsWithChartFullyVisible() {
-        val all = listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(silver, goldAt), unlock(bronze, goldAt))
-        withScreen(seeded(unlocks = all), size = DpSize(896.dp, 509.dp)) {
-            waitForText("Avance en el tiempo")
-            val column = onNodeWithTag("detail-left").getUnclippedBoundsInRoot()
-            val chart = onNodeWithTag("detail-chart").getUnclippedBoundsInRoot()
-            assertEquals(485f, (column.bottom - column.top).value, 1f)
-            assertTrue(chart.top >= column.top, "gráfica arriba de la columna: $chart en $column")
-            assertTrue(chart.bottom <= column.bottom + 0.5.dp, "gráfica fuera de la columna: $chart en $column")
-            assertTrue(chart.bottom - chart.top >= 100.dp, "gráfica muy baja: $chart")
-            onNodeWithTag("detail-chart").assertIsDisplayed()
+    @Test fun narrowWidthUsesCompactBottomPanel() {
+        withScreen(seeded(), size = DpSize(640.dp, 360.dp)) {
+            waitRowFocused("plat")
+            val root = onNodeWithTag("game-detail-root").getUnclippedBoundsInRoot()
+            val panel = onNodeWithTag(DETAIL_PANEL_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(panel.bottom <= root.bottom + 1.dp, "panel fuera del borde inferior: $panel / $root")
+            assertTrue(panel.left <= root.left + 1.dp && panel.right >= root.right - 1.dp, "panel compacto debe ocupar el ancho: $panel / $root")
         }
     }
 
-    /** Con el foco en la barra lateral (Izquierda desde el detalle), una resincronización que cambia las filas no lo devuelve al detalle. */
     @Test fun resyncDoesNotPullFocusOffTheSidebar() {
         val repo = seeded()
         withScreen(repo, inShell = true) {
             waitRowFocused("plat")
-            // Que termine la restauración lanzada al soltar el foco pendiente: aquí se prueba la de la resincronización.
             mainClock.advanceTimeBy(1_500)
             waitForIdle()
             onNodeWithTag(sidebarTag(Section.GAMES)).requestFocus()
-            waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(sidebarTag(Section.GAMES)).assertIsFocused() }.isSuccess }
-            // "silver" pasa a ganado: cambian las filas y su orden.
+            waitUntil(timeoutMillis = 10_000) {
+                runCatching { onNodeWithTag(sidebarTag(Section.GAMES)).assertIsFocused() }.isSuccess
+            }
             saveDetail(repo, listOf(unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(silver, goldAt)))
-            waitForText("name-silver")
-            // Más que la ventana de la restauración del detalle (~1 s).
+            waitForText("Juego base 4/4")
             mainClock.advanceTimeBy(2_000)
             waitForIdle()
             onNodeWithTag(sidebarTag(Section.GAMES)).assertIsFocused()
