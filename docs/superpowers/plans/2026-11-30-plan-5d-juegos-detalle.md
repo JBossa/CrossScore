@@ -197,6 +197,14 @@ El detalle recuerda pestaña, orden y logro enfocado al volver de otra sección 
 
 ### Task 5: Verificación
 
-- [ ] **Step 1:** Todas las suites y `:androidApp:assembleDebug` → PASS.
+- [x] **Step 1:** Todas las suites y `:androidApp:assembleDebug` → PASS.
 - [ ] **Step 2:** Capturas desechables (prueba no versionada con datos sembrados) de Juegos y del detalle a 1280×720 y 960×540 en oscuro y claro, y a 640×360 en oscuro, más la hoja `Detalles` abierta. Se comparan con el arte conceptual.
 - [ ] **Step 3:** Si el equipo del dueño está desbloqueado, `:desktopApp:run` con sus datos reales y capturas del Inicio, Juegos y un detalle.
+
+---
+
+## Resultado
+
+- Implementado en los commits `322785e`..`5ddebaf`.
+- Verificación en verde (2026-12-01): `:shared:ui:desktopTest`, `:shared:data:desktopTest`, `:shared:core:desktopTest`, `:shared:connectors:steamgriddb:desktopTest` y `:androidApp:assembleDebug`.
+- Pendiente de validación manual con datos reales del dueño (`:desktopApp:run` y AYN Thor).
