@@ -95,6 +95,17 @@ data class SyncError(val kind: SyncErrorKind, val message: String?, val at: Inst
 
 data class GameSummaryRow(val game: Game, val raAward: RaGameAward?, val lastActivityAt: Instant?, val counts: Progress?)
 
+/** Diagnóstico resumido del estado actual de la base de datos local. */
+data class DatabaseStats(
+    val accounts: Int,
+    val gamesTotal: Int,
+    val gamesWithDetail: Int,
+    val gamesWithArt: Int,
+    val achievementsTotal: Int,
+    val unlocksTotal: Int,
+    val unlocksUndated: Int,
+)
+
 interface AchievementRepository {
     /** Deja una sola cuenta por plataforma: borra las otras filas de esa plataforma. */
     suspend fun upsertAccount(a: Account)
@@ -167,4 +178,7 @@ interface AchievementRepository {
 
     /** Borra cuenta, juegos, logros, desbloqueos, premios, sync_state y sync_error de la plataforma. */
     suspend fun clearPlatform(p: Platform)
+
+    /** Conteos globales de la base de datos local; se actualiza ante cualquier escritura relevante. */
+    fun observeDatabaseStats(): Flow<DatabaseStats>
 }

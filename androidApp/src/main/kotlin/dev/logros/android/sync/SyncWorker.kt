@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.logros.data.settings.SyncInterval
 import dev.logros.data.sync.SyncEngine
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -38,12 +39,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val UNIQUE_NAME = "logros-periodic-sync"
 
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS)
+        fun schedule(context: Context) = applySchedule(context, SyncInterval.HOURS_2)
+
+        fun applySchedule(context: Context, interval: SyncInterval) {
+            val workManager = WorkManager.getInstance(context)
+            val minutes = interval.minutes
+            if (minutes == null) {
+                workManager.cancelUniqueWork(UNIQUE_NAME)
+                return
+            }
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(minutes, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            workManager.enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

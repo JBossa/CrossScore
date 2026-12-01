@@ -44,6 +44,39 @@ sealed interface PlatformSyncResult {
 
 data class SyncProgress(val platform: Platform?, val done: Int, val total: Int)
 
+enum class SyncPhase {
+    PENDING,
+    PROFILE,
+    GAMES,
+    DETAILS,
+    DONE,
+    FAILED,
+    STOPPED,
+}
+
+data class PlatformRunProgress(
+    val platform: Platform,
+    val phase: SyncPhase,
+    val done: Int = 0,
+    val total: Int = 0,
+    val gamesUpdated: Int = 0,
+    val skipped: Int = 0,
+    val error: ConnectorError? = null,
+)
+
+data class ArtRunProgress(
+    val active: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+)
+
+data class SyncRunSnapshot(
+    val running: Boolean = false,
+    val activePlatform: Platform? = null,
+    val platforms: Map<Platform, PlatformRunProgress> = emptyMap(),
+    val art: ArtRunProgress = ArtRunProgress(),
+)
+
 /**
  * Debe existir una sola instancia compartida por proceso (singleton en la DI): las llamadas
  * concurrentes a [syncAll] se serializan con un mutex y comparten [progress].
@@ -60,6 +93,8 @@ class SyncEngine(
     private val lock = Mutex()
     private val _progress = MutableStateFlow(SyncProgress(null, 0, 0))
     val progress: StateFlow<SyncProgress> = _progress.asStateFlow()
+    private val _runSnapshot = MutableStateFlow(SyncRunSnapshot())
+    val runSnapshot: StateFlow<SyncRunSnapshot> = _runSnapshot.asStateFlow()
     private val _isSyncing = MutableStateFlow(false)
 
     /** `true` desde que se toma el mutex hasta que termina [syncAll] (worker, ciclo de escritorio y manual). */
@@ -103,8 +138,26 @@ class SyncEngine(
         }
     }
 
+    private fun updatePlatformRun(
+        platform: Platform,
+        active: Boolean = true,
+        transform: (PlatformRunProgress) -> PlatformRunProgress,
+    ) {
+        _runSnapshot.update { snap ->
+            val current = snap.platforms[platform] ?: PlatformRunProgress(platform, SyncPhase.PENDING)
+            val nextPlatforms = LinkedHashMap<Platform, PlatformRunProgress>(snap.platforms.size + 1)
+            nextPlatforms.putAll(snap.platforms)
+            nextPlatforms[platform] = transform(current)
+            snap.copy(
+                activePlatform = if (active) platform else snap.activePlatform,
+                platforms = nextPlatforms,
+            )
+        }
+    }
+
     private suspend fun syncAllLocked(): Map<Platform, PlatformSyncResult> {
         val results = LinkedHashMap<Platform, PlatformSyncResult>()
+        _runSnapshot.update { it.copy(running = true, activePlatform = null, art = ArtRunProgress()) }
         try {
             val list = try {
                 connectors()
@@ -113,11 +166,23 @@ class SyncEngine(
             } catch (e: Exception) {
                 return results
             }
+            val initialPlatforms = LinkedHashMap<Platform, PlatformRunProgress>(list.size)
+            for (c in list) {
+                initialPlatforms[c.platform] = PlatformRunProgress(c.platform, SyncPhase.PENDING)
+            }
+            _runSnapshot.value = SyncRunSnapshot(
+                running = true,
+                activePlatform = null,
+                platforms = initialPlatforms,
+                art = ArtRunProgress(),
+            )
             for (c in list) {
                 if (stopRequested()) {
                     results[c.platform] = PlatformSyncResult.Stopped
+                    updatePlatformRun(c.platform, active = false) { it.copy(phase = SyncPhase.STOPPED, error = null) }
                     continue
                 }
+                _runSnapshot.update { it.copy(activePlatform = c.platform) }
                 val result = try {
                     syncOne(c)
                 } catch (e: CancellationException) {
@@ -125,6 +190,7 @@ class SyncEngine(
                 } catch (e: SyncStopped) {
                     // No se guarda nada más de esta plataforma (ni estado ni error).
                     results[c.platform] = PlatformSyncResult.Stopped
+                    updatePlatformRun(c.platform, active = false) { it.copy(phase = SyncPhase.STOPPED, error = null) }
                     continue
                 } catch (e: ConnectorError) {
                     PlatformSyncResult.Failed(e)
@@ -134,9 +200,26 @@ class SyncEngine(
                 if (result is PlatformSyncResult.Failed && stopRequested()) {
                     // Falló mientras se cambiaba la cuenta: no se guarda un error de la cuenta vieja.
                     results[c.platform] = PlatformSyncResult.Stopped
+                    updatePlatformRun(c.platform, active = false) { it.copy(phase = SyncPhase.STOPPED, error = null) }
                     continue
                 }
                 results[c.platform] = result
+                when (result) {
+                    is PlatformSyncResult.Ok -> updatePlatformRun(c.platform, active = false) {
+                        it.copy(
+                            phase = SyncPhase.DONE,
+                            gamesUpdated = result.gamesUpdated,
+                            skipped = result.skipped,
+                            error = null,
+                        )
+                    }
+                    is PlatformSyncResult.Failed -> updatePlatformRun(c.platform, active = false) {
+                        it.copy(phase = SyncPhase.FAILED, error = result.error)
+                    }
+                    PlatformSyncResult.Stopped -> updatePlatformRun(c.platform, active = false) {
+                        it.copy(phase = SyncPhase.STOPPED, error = null)
+                    }
+                }
                 try {
                     persistOutcome(c.platform, result)
                 } catch (e: CancellationException) {
@@ -145,9 +228,11 @@ class SyncEngine(
                     // Un fallo al persistir el estado no debe detener a las demas plataformas.
                 }
             }
+            _runSnapshot.update { it.copy(activePlatform = null) }
             syncArtSafely()
         } finally {
             _progress.value = SyncProgress(null, 0, 0)
+            _runSnapshot.update { it.copy(running = false, activePlatform = null, art = it.art.copy(active = false)) }
         }
         return results
     }
@@ -181,6 +266,7 @@ class SyncEngine(
         var failuresInARow = 0
         try {
             _progress.value = SyncProgress(null, 0, games.size)
+            _runSnapshot.update { it.copy(art = ArtRunProgress(active = true, done = 0, total = games.size)) }
             for ((index, game) in games.withIndex()) {
                 checkStop()
                 val found = try {
@@ -197,6 +283,7 @@ class SyncEngine(
                     if (++failuresInARow >= ART_MAX_FAILURES_IN_A_ROW) break
                     repo.saveFailed(game.key, clock.now())
                     _progress.value = SyncProgress(null, index + 1, games.size)
+                    _runSnapshot.update { it.copy(art = ArtRunProgress(active = true, done = index + 1, total = games.size)) }
                     sleep(ART_PACING)
                     continue
                 }
@@ -205,6 +292,7 @@ class SyncEngine(
                 if (found != null) repo.saveFound(game.key, found, now) else repo.saveNotFound(game.key, now)
                 anyOk = true
                 _progress.value = SyncProgress(null, index + 1, games.size)
+                _runSnapshot.update { it.copy(art = ArtRunProgress(active = true, done = index + 1, total = games.size)) }
                 sleep(ART_PACING)
             }
         } catch (e: ConnectorError.Unauthorized) {
@@ -214,6 +302,8 @@ class SyncEngine(
         } catch (e: Exception) {
             // Parada, Network, RateLimited u otro fallo (p. ej. al guardar): termina la fase sin marcar los juegos
             // pendientes (se reintentan en la siguiente sincronizacion).
+        } finally {
+            _runSnapshot.update { it.copy(art = it.art.copy(active = false)) }
         }
         when {
             invalidKey -> settings?.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name)
@@ -240,9 +330,11 @@ class SyncEngine(
 
     private suspend fun syncOne(c: PlatformConnector): PlatformSyncResult.Ok {
         val platform = c.platform
+        updatePlatformRun(platform) { it.copy(phase = SyncPhase.PROFILE) }
         val profile = withRetry { c.fetchProfile() }
         checkStop()
         repo.upsertAccount(profile)
+        updatePlatformRun(platform) { it.copy(phase = SyncPhase.GAMES) }
         val summaries = withRetry { c.fetchGames() }
         checkStop()
 
@@ -265,6 +357,9 @@ class SyncEngine(
         repo.saveGameSummaries(rows)
 
         _progress.value = SyncProgress(platform, 0, pending.size)
+        updatePlatformRun(platform) {
+            it.copy(phase = SyncPhase.DETAILS, done = 0, total = pending.size, gamesUpdated = 0, skipped = 0)
+        }
         var done = 0
         var updated = 0
         var skipped = 0
@@ -297,6 +392,9 @@ class SyncEngine(
             }
             done++
             _progress.value = SyncProgress(platform, done, pending.size)
+            updatePlatformRun(platform) {
+                it.copy(phase = SyncPhase.DETAILS, done = done, total = pending.size, gamesUpdated = updated, skipped = skipped)
+            }
         }
         checkStop()
         repo.setSyncState(platform, clock.now())

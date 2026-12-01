@@ -2,7 +2,10 @@ package dev.logros.ui.sync
 
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.model.Platform
+import dev.logros.data.sync.ArtRunProgress
+import dev.logros.data.sync.PlatformRunProgress
 import dev.logros.data.sync.PlatformSyncResult
+import dev.logros.data.sync.SyncPhase
 import dev.logros.data.sync.SyncProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,5 +55,26 @@ class SyncMessagesTest {
     fun progressTextShowsCountWhenKnown() {
         assertEquals("Sincronizando…", syncProgressText(SyncProgress(null, 0, 0)))
         assertEquals("Sincronizando 3/10", syncProgressText(SyncProgress(Platform.STEAM, 3, 10)))
+    }
+
+    @Test
+    fun platformAndArtRunProgressTexts() {
+        assertEquals("En espera", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.PENDING)))
+        assertEquals("Perfil…", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.PROFILE)))
+        assertEquals("Lista de juegos…", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.GAMES)))
+        assertEquals("Detalles 2/5", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.DETAILS, done = 2, total = 5)))
+        assertEquals("Al día", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.DONE)))
+        assertEquals("1 juego actualizado", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.DONE, gamesUpdated = 1)))
+        assertEquals("3 juegos actualizados", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.DONE, gamesUpdated = 3)))
+        assertEquals("Completado (2 omitidos)", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.DONE, skipped = 2)))
+        assertEquals(
+            "Clave inválida",
+            platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.FAILED, error = ConnectorError.Unauthorized("Clave inválida"))),
+        )
+        assertEquals("Detenida", platformRunProgressText(PlatformRunProgress(Platform.PSN, SyncPhase.STOPPED)))
+
+        assertEquals(null, artRunProgressText(ArtRunProgress(active = false, done = 2, total = 2)))
+        assertEquals("Buscando arte…", artRunProgressText(ArtRunProgress(active = true, done = 0, total = 0)))
+        assertEquals("Arte 3/10", artRunProgressText(ArtRunProgress(active = true, done = 3, total = 10)))
     }
 }

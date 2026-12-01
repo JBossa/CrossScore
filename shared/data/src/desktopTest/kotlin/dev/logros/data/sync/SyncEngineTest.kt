@@ -527,4 +527,123 @@ class SyncEngineTest {
         assertIs<PlatformSyncResult.Failed>(result[Platform.PSN])
         assertEquals(PlatformSyncResult.Ok(2), result[Platform.RETROACHIEVEMENTS])
     }
+
+    @Test
+    fun runSnapshotTracksPhasesAcrossTwoPlatforms() = runTest {
+        val repo = newRepo()
+        lateinit var e: SyncEngine
+        val observed = mutableListOf<Pair<Platform, PlatformRunProgress>>()
+        val psnInitialPhases = mutableListOf<SyncPhase?>()
+
+        class ObservingConnector(
+            override val platform: Platform,
+            private val gameSummaries: List<GameSummary>,
+        ) : PlatformConnector {
+            override suspend fun fetchProfile(): Account {
+                observed += platform to e.runSnapshot.value.platforms.getValue(platform)
+                if (platform == Platform.RETROACHIEVEMENTS) {
+                    psnInitialPhases += e.runSnapshot.value.platforms[Platform.PSN]?.phase
+                }
+                assertEquals(platform, e.runSnapshot.value.activePlatform)
+                assertEquals(true, e.runSnapshot.value.running)
+                return Account(platform, "u", "user", null, emptyMap())
+            }
+
+            override suspend fun fetchGames(): List<GameSummary> {
+                observed += platform to e.runSnapshot.value.platforms.getValue(platform)
+                return gameSummaries
+            }
+
+            override suspend fun fetchGameDetail(game: GameKey): GameDetail {
+                observed += platform to e.runSnapshot.value.platforms.getValue(platform)
+                val g = gameSummaries.first { it.game.key == game }.game
+                return GameDetail(g, emptyList(), emptyList(), emptyList())
+            }
+        }
+
+        val ra = ObservingConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 2))
+        val psn = ObservingConnector(Platform.PSN, summaries(Platform.PSN, 1))
+        e = SyncEngine({ listOf(ra, psn) }, repo, FixedClock) { }
+
+        e.syncAll()
+
+        // Mientras RA está en PROFILE, PSN ya existe en el snapshot en PENDING.
+        assertEquals(listOf<SyncPhase?>(SyncPhase.PENDING), psnInitialPhases)
+        val raPhases = observed.filter { it.first == Platform.RETROACHIEVEMENTS }.map { it.second }
+        assertEquals(
+            listOf(SyncPhase.PROFILE, SyncPhase.GAMES, SyncPhase.DETAILS, SyncPhase.DETAILS),
+            raPhases.map { it.phase },
+        )
+        assertEquals(0, raPhases[2].done)
+        assertEquals(2, raPhases[2].total)
+        assertEquals(1, raPhases[3].done)
+        assertEquals(1, raPhases[3].gamesUpdated)
+
+        val psnPhases = observed.filter { it.first == Platform.PSN }.map { it.second }
+        assertEquals(listOf(SyncPhase.PROFILE, SyncPhase.GAMES, SyncPhase.DETAILS), psnPhases.map { it.phase })
+        assertEquals(0, psnPhases[2].done)
+        assertEquals(1, psnPhases[2].total)
+
+        val finalSnap = e.runSnapshot.value
+        assertEquals(false, finalSnap.running)
+        assertNull(finalSnap.activePlatform)
+        assertEquals(listOf(Platform.RETROACHIEVEMENTS, Platform.PSN), finalSnap.platforms.keys.toList())
+        assertEquals(
+            PlatformRunProgress(Platform.RETROACHIEVEMENTS, SyncPhase.DONE, done = 2, total = 2, gamesUpdated = 2),
+            finalSnap.platforms[Platform.RETROACHIEVEMENTS],
+        )
+        assertEquals(
+            PlatformRunProgress(Platform.PSN, SyncPhase.DONE, done = 1, total = 1, gamesUpdated = 1),
+            finalSnap.platforms[Platform.PSN],
+        )
+    }
+
+    @Test
+    fun runSnapshotMarksFailedPlatformWhileSecondCompletes() = runTest {
+        val repo = newRepo()
+        val authError = ConnectorError.Unauthorized("Token vencido")
+        val bad = FakeConnector(Platform.PSN, profileError = authError)
+        val good = FakeConnector(Platform.STEAM, summaries(Platform.STEAM, 2))
+        val e = engine(repo, bad, good)
+
+        e.syncAll()
+
+        val snap = e.runSnapshot.value
+        assertEquals(false, snap.running)
+        assertNull(snap.activePlatform)
+        val psnSnap = assertNotNull(snap.platforms[Platform.PSN])
+        assertEquals(SyncPhase.FAILED, psnSnap.phase)
+        assertEquals(authError, psnSnap.error)
+        val steamSnap = assertNotNull(snap.platforms[Platform.STEAM])
+        assertEquals(SyncPhase.DONE, steamSnap.phase)
+        assertEquals(2, steamSnap.gamesUpdated)
+        assertNull(steamSnap.error)
+    }
+
+    @Test
+    fun runSnapshotMarksActiveAndPendingPlatformsStoppedOnRunExclusive() = runTest {
+        val repo = newRepo()
+        val ra = FakeConnector(Platform.RETROACHIEVEMENTS, summaries(Platform.RETROACHIEVEMENTS, 3))
+        val psn = FakeConnector(Platform.PSN, summaries(Platform.PSN, 1))
+        val gate = CompletableDeferred<Unit>()
+        ra.gate = gate
+        val e = engine(repo, ra, psn)
+
+        val sync = async { e.syncAll() }
+        ra.enteredDetail.await()
+        val exclusive = async { e.runExclusive { } }
+        repeat(10) { yield() }
+        gate.complete(Unit)
+
+        sync.await()
+        exclusive.await()
+
+        val snap = e.runSnapshot.value
+        assertEquals(false, snap.running)
+        assertNull(snap.activePlatform)
+        assertEquals(SyncPhase.STOPPED, snap.platforms[Platform.RETROACHIEVEMENTS]?.phase)
+        assertEquals(SyncPhase.STOPPED, snap.platforms[Platform.PSN]?.phase)
+        assertNull(snap.platforms[Platform.RETROACHIEVEMENTS]?.error)
+        assertNull(snap.platforms[Platform.PSN]?.error)
+    }
 }

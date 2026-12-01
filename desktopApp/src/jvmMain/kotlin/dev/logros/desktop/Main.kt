@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppRoot
 import dev.logros.ui.di.desktopModule
@@ -18,10 +19,11 @@ import dev.logros.ui.di.sharedModule
 import dev.logros.ui.media.BackgroundVideo
 import dev.logros.ui.media.LocalBackgroundVideoEnabled
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import org.koin.core.context.startKoin
 import org.koin.mp.KoinPlatform
 import java.awt.Dimension
-import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 fun main() {
     startKoin { modules(sharedModule, desktopModule()) }
@@ -46,12 +48,22 @@ fun main() {
         ) {
             window.minimumSize = Dimension(1280, 720)
             mainWindow = window
-            // Sincroniza al abrir y luego cada 2 h mientras la ventana siga abierta.
+            // Al abrir la app solo sincroniza automáticamente si el intervalo no es MANUAL; en MANUAL el usuario
+            // dispara la sincronización con F5 / Y. Cambiar el intervalo reprograma la espera de inmediato.
             LaunchedEffect(Unit) {
-                val engine = KoinPlatform.getKoin().get<SyncEngine>()
-                while (true) {
-                    engine.syncAll()
-                    delay(2.hours)
+                val koin = KoinPlatform.getKoin()
+                val engine = koin.get<SyncEngine>()
+                val prefs = koin.get<UserPreferencesRepository>()
+                var initialHandled = false
+                prefs.syncInterval.collectLatest { interval ->
+                    val isInitial = !initialHandled
+                    initialHandled = true
+                    val minutes = interval.minutes ?: return@collectLatest
+                    if (isInitial) engine.syncAll()
+                    while (true) {
+                        delay(minutes.minutes)
+                        engine.syncAll()
+                    }
                 }
             }
             CompositionLocalProvider(LocalBackgroundVideoEnabled provides !closing) { AppRoot() }

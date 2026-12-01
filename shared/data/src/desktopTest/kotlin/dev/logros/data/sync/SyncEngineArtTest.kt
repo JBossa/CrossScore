@@ -261,4 +261,29 @@ class SyncEngineArtTest {
         assertEquals(40, sleeps.size)
         assertEquals(List(40) { 250.milliseconds }, sleeps)
     }
+
+    @Test
+    fun runSnapshotTracksArtProgress() = runTest {
+        val repo = FakeArtRepo(listOf(game("1"), game("2")))
+        val observedArt = mutableListOf<ArtRunProgress>()
+        lateinit var e: SyncEngine
+        val source = object : ArtSource {
+            override suspend fun find(game: Game): GameArt {
+                observedArt += e.runSnapshot.value.art
+                return art
+            }
+        }
+        e = engine(source, repo, InMemorySettingsStore())
+        e.syncAll()
+
+        assertEquals(
+            listOf(
+                ArtRunProgress(active = true, done = 0, total = 2),
+                ArtRunProgress(active = true, done = 1, total = 2),
+            ),
+            observedArt,
+        )
+        assertEquals(ArtRunProgress(active = false, done = 2, total = 2), e.runSnapshot.value.art)
+        assertEquals(false, e.runSnapshot.value.running)
+    }
 }

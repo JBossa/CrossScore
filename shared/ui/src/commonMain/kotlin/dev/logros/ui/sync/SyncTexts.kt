@@ -3,7 +3,10 @@ package dev.logros.ui.sync
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
+import dev.logros.data.sync.ArtRunProgress
+import dev.logros.data.sync.PlatformRunProgress
 import dev.logros.data.sync.PlatformSyncResult
+import dev.logros.data.sync.SyncPhase
 import dev.logros.data.sync.SyncProgress
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
 import kotlin.math.roundToInt
@@ -59,3 +62,26 @@ fun syncStatus(results: Map<Platform, PlatformSyncResult>, gameCount: Int): Stri
 /** Texto mientras se sincroniza; muestra cuántos detalles van si se conoce el total. */
 fun syncProgressText(progress: SyncProgress): String =
     if (progress.total > 0) "Sincronizando ${progress.done}/${progress.total}" else "Sincronizando…"
+
+/** Etiqueta auxiliar del estado detallado de una plataforma durante o tras una sincronización. */
+fun platformRunProgressText(progress: PlatformRunProgress): String = when (progress.phase) {
+    SyncPhase.PENDING -> "En espera"
+    SyncPhase.PROFILE -> "Perfil…"
+    SyncPhase.GAMES -> "Lista de juegos…"
+    SyncPhase.DETAILS -> if (progress.total > 0) "Detalles ${progress.done}/${progress.total}" else "Detalles…"
+    SyncPhase.DONE -> when {
+        progress.skipped > 0 -> "Completado (${progress.skipped} omitidos)"
+        progress.gamesUpdated == 1 -> "1 juego actualizado"
+        progress.gamesUpdated > 1 -> "${progress.gamesUpdated} juegos actualizados"
+        else -> "Al día"
+    }
+    SyncPhase.FAILED -> progress.error?.let(::syncErrorMessage) ?: "Error al sincronizar"
+    SyncPhase.STOPPED -> "Detenida"
+}
+
+/** Etiqueta auxiliar de la fase de descarga de arte. */
+fun artRunProgressText(art: ArtRunProgress): String? = when {
+    !art.active -> null
+    art.total > 0 -> "Arte ${art.done}/${art.total}"
+    else -> "Buscando arte…"
+}

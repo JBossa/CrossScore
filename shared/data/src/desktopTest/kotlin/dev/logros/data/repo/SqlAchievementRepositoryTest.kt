@@ -1,8 +1,10 @@
 package dev.logros.data.repo
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.*
+import dev.logros.data.art.SqlGameArtRepository
 import dev.logros.data.db.LogrosDatabase
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -521,5 +523,62 @@ class SqlAchievementRepositoryTest {
         assertEquals(mapOf(Platform.STEAM to t1), repo.observeSyncStates().first())
         repo.setSyncState(Platform.PSN, t2)
         assertEquals(mapOf(Platform.STEAM to t1, Platform.PSN to t2), repo.observeSyncStates().first())
+    }
+
+    @Test
+    fun observeDatabaseStatsCountsTablesAndUndatedUnlocks() = runTest {
+        val repo = newRepo()
+        val artRepo = SqlGameArtRepository(LogrosDatabase(driver))
+
+        assertEquals(
+            DatabaseStats(0, 0, 0, 0, 0, 0, 0),
+            repo.observeDatabaseStats().first(),
+        )
+
+        repo.upsertAccount(account(Platform.PSN, "p1"))
+        repo.upsertAccount(account(Platform.STEAM, "s1"))
+        val g1 = key("1", Platform.PSN)
+        val g2 = key("2", Platform.STEAM)
+        repo.saveGameSummary(game(g2), null, t1, Progress(1, 5))
+        val a1 = ach(g1, "a1")
+        val a2 = ach(g1, "a2")
+        val a3 = ach(g1, "a3")
+        repo.saveGameDetail(
+            game(g1),
+            listOf(AchievementGroup(g1, BASE_GROUP_ID, "Base", true)),
+            listOf(a1, a2, a3),
+            listOf(Unlock(a1.key, t1, null), Unlock(a2.key, UNKNOWN_UNLOCK_TIME, null)),
+            t2,
+            t1,
+        )
+        artRepo.saveFound(g1, GameArt(1L, "h", "l", "p", "t"), t2)
+        artRepo.saveNotFound(g2, t2)
+
+        assertEquals(
+            DatabaseStats(
+                accounts = 2,
+                gamesTotal = 2,
+                gamesWithDetail = 1,
+                gamesWithArt = 1,
+                achievementsTotal = 3,
+                unlocksTotal = 2,
+                unlocksUndated = 1,
+            ),
+            repo.observeDatabaseStats().first(),
+        )
+
+        repo.clearPlatform(Platform.PSN)
+        assertEquals(
+            DatabaseStats(
+                accounts = 1,
+                gamesTotal = 1,
+                gamesWithDetail = 0,
+                gamesWithArt = 0,
+                achievementsTotal = 0,
+                unlocksTotal = 0,
+                unlocksUndated = 0,
+            ),
+            repo.observeDatabaseStats().first(),
+        )
     }
 }

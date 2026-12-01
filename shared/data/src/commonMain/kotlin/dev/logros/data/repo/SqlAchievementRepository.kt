@@ -2,6 +2,7 @@ package dev.logros.data.repo
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
@@ -334,6 +335,19 @@ class SqlAchievementRepository(
         q.upsertSyncState(p.name, lastSuccessAt.ms())
         Unit
     }
+
+    override fun observeDatabaseStats(): Flow<DatabaseStats> =
+        q.selectDatabaseStats().asFlow().mapToOne(dispatcher).map { r ->
+            DatabaseStats(
+                accounts = r.accounts.toInt(),
+                gamesTotal = r.games_total.toInt(),
+                gamesWithDetail = r.games_with_detail.toInt(),
+                gamesWithArt = r.games_with_art.toInt(),
+                achievementsTotal = r.achievements_total.toInt(),
+                unlocksTotal = r.unlocks_total.toInt(),
+                unlocksUndated = r.unlocks_undated.toInt(),
+            )
+        }
 }
 
 private val WHITESPACE_RUN = Regex("\\s+")

@@ -374,3 +374,13 @@ SELECT * FROM achievement WHERE platform = ? AND game_id = ? ORDER BY display_or
 
 selectUnlocksOf:
 SELECT * FROM unlock WHERE platform = ? AND game_id = ?;
+
+selectDatabaseStats:
+SELECT
+    (SELECT COUNT(*) FROM account) AS accounts,
+    (SELECT COUNT(*) FROM game) AS games_total,
+    (SELECT COUNT(*) FROM game WHERE detail_synced_at IS NOT NULL) AS games_with_detail,
+    (SELECT COUNT(*) FROM game_art WHERE found = 1) AS games_with_art,
+    (SELECT COUNT(*) FROM achievement) AS achievements_total,
+    (SELECT COUNT(*) FROM unlock) AS unlocks_total,
+    (SELECT COUNT(*) FROM unlock WHERE unlocked_at = 0) AS unlocks_undated;
