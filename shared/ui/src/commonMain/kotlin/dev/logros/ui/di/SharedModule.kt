@@ -24,6 +24,7 @@ import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.settings.SqlSettingsStore
+import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import io.ktor.client.HttpClient
 import org.koin.dsl.module
@@ -80,6 +81,7 @@ val sharedModule = module {
     single { LogrosDatabase(get<DriverFactory>().createDriver()) }
     single<AchievementRepository> { SqlAchievementRepository(get<LogrosDatabase>(), Dispatchers.IO) }
     single<SettingsStore> { SqlSettingsStore(get<LogrosDatabase>(), Dispatchers.IO) }
+    single { UserPreferencesRepository(get<SettingsStore>()) }
     single<GameArtRepository> { SqlGameArtRepository(get<LogrosDatabase>(), Dispatchers.IO) }
     single {
         val secrets = get<SecretStore>()
