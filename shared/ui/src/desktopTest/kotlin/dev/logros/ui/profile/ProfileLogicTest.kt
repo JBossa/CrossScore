@@ -1,5 +1,6 @@
 package dev.logros.ui.profile
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Game
@@ -192,5 +193,29 @@ class ProfileLogicTest {
         assertEquals("PS5", psnRow.detail)
         assertEquals("3/10", psnRow.progress)
         assertNull(psnRow.extra)
+        assertEquals(30.0, psnRow.percent)
+    }
+
+    @Test
+    fun artPrefersPortraitThumbAndPrimaryStatMatchesPlatform() {
+        val g1 = entry("done", Platform.STEAM, base = Progress(10, 10), lastActivityAt = t0)
+        val g2 = entry("full", Platform.STEAM, base = Progress(10, 10), lastActivityAt = t0)
+        val art = mapOf(
+            g1.game.key to GameArt(1L, "h1", "l1", "p1", "thumb1"),
+            g2.game.key to GameArt(2L, "h2", "l2", "p2", null),
+        )
+        val steam = buildProfileUi(account(Platform.STEAM, mapOf("level" to "42")), listOf(g1, g2), zone, art) as ProfileUi.Steam
+        assertEquals(StatUi("42", "Nivel de Steam"), steam.primaryStat)
+        assertEquals("thumb1", steam.showcase.first { it.key == g1.game.key }.coverArtUrl)
+        assertEquals("p2", steam.showcase.first { it.key == g2.game.key }.coverArtUrl)
+        assertEquals("thumb1", steam.recent.first { it.key == g1.game.key }.coverArtUrl)
+        assertEquals(100.0, steam.recent.first { it.key == g1.game.key }.percent)
+
+        val psn = buildProfileUi(account(Platform.PSN, mapOf("level" to "393")), emptyList(), zone)
+        assertEquals(StatUi("393", "Nivel de trofeos"), psn.primaryStat)
+        val ra = buildProfileUi(account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "18611")), emptyList(), zone)
+        assertEquals(StatUi("18.611", "Puntos (hardcore)"), ra.primaryStat)
+        val xbox = buildProfileUi(account(Platform.XBOX, mapOf("gamerscore" to "12345")), emptyList(), zone)
+        assertEquals(StatUi("12.345", "Gamerscore"), xbox.primaryStat)
     }
 }
