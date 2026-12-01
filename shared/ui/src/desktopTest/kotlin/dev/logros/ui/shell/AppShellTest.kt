@@ -213,8 +213,9 @@ class AppShellTest {
             }
         }
         val scrolled = listOf(sidebarTag(Section.HOME), sidebarTag(Section.GAMES), sidebarTag(Section.STATS)) +
-            four.map { sidebarProfileTag(it.platform) } + SIDEBAR_ADD_PROFILE_TAG
+            four.map { sidebarProfileTag(it.platform) }
         val fixed = listOf(SIDEBAR_SYNC_TAG, sidebarTag(Section.SETTINGS))
+        onNodeWithTag(SIDEBAR_ADD_PROFILE_TAG).assertDoesNotExist()
         // No cabe: algo de lo desplazable empieza fuera de la vista.
         assertTrue(scrolled.any { runCatching { onNodeWithTag(it).assertIsDisplayed() }.isFailure }, "el riel cabe entero")
         scrolled.forEach { onNodeWithTag(it).performScrollTo().assertIsDisplayed() }

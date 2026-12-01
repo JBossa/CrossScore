@@ -26,6 +26,7 @@ data class StatGameInput(
     val firstUnlockAt: Instant?,
     val lastBaseUnlockAt: Instant?,
     val raAward: RaGameAward?,
+    val coverUrl: String? = null,
 )
 
 /** Entrada mínima por desbloqueo (se mapea trivialmente desde UnlockStatRow). */
@@ -38,6 +39,7 @@ data class StatUnlockInput(
     val globalRarityPercent: Double?,
     val unlockedAt: Instant,
     val hardcoreAt: Instant?,
+    val iconUrl: String? = null,
 )
 
 data class YearMonth(val year: Int, val month: Int) : Comparable<YearMonth> {
@@ -103,6 +105,7 @@ data class CompletionRecord(
     val game: GameKey,
     val title: String,
     val duration: Duration,
+    val coverUrl: String? = null,
 )
 
 data class RareUnlockHighlight(
@@ -111,6 +114,7 @@ data class RareUnlockHighlight(
     val gameTitle: String,
     val rarityPercent: Double,
     val unlockedAt: Instant,
+    val iconUrl: String? = null,
 )
 
 data class StatsHighlights(
@@ -186,7 +190,7 @@ fun buildStatsReport(
         val completedAt = completionInstant(g) ?: return@mapNotNull null
         val firstAt = g.firstUnlockAt?.takeIf { it != UNKNOWN_UNLOCK_TIME } ?: return@mapNotNull null
         if (completedAt < firstAt) return@mapNotNull null
-        CompletionRecord(g.key, g.title, timeToCompletion(firstAt, completedAt))
+        CompletionRecord(g.key, g.title, timeToCompletion(firstAt, completedAt), g.coverUrl)
     }
     val fastest = completionRecords.minWithOrNull(
         compareBy<CompletionRecord> { it.duration }.thenBy { it.title }.thenBy { it.game.externalId },
@@ -211,6 +215,7 @@ fun buildStatsReport(
                 gameTitle = u.gameTitle,
                 rarityPercent = u.globalRarityPercent!!,
                 unlockedAt = u.unlockedAt,
+                iconUrl = u.iconUrl,
             )
         }
         .toList()

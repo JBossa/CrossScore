@@ -429,9 +429,8 @@ class SettingsScreenTest {
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertExists()
     }
 
-    @Test fun settingsExposesIntervalPrimaryPlatformAndDatabaseStats() = runComposeUiTest {
+    @Test fun settingsExposesIntervalAndDatabaseStatsWithoutProfilePreferences() = runComposeUiTest {
         var pickedInterval: SyncInterval? = null
-        var pickedPrimary: Platform? = Platform.PSN
         setContent {
             LogrosTheme {
                 SettingsScreen(
@@ -443,18 +442,15 @@ class SettingsScreenTest {
                     lastSyncText = "Hace 1 min",
                     onSyncNow = {},
                     accounts = {},
-                    preferences = UserPreferences(syncInterval = SyncInterval.HOURS_2, primaryPlatform = Platform.PSN),
+                    preferences = UserPreferences(syncInterval = SyncInterval.HOURS_2),
                     onSyncInterval = { pickedInterval = it },
-                    linkedPlatforms = listOf(Platform.PSN, Platform.STEAM),
-                    onPrimaryPlatform = { pickedPrimary = it },
                     dbStats = DatabaseStats(accounts = 2, gamesTotal = 50, gamesWithDetail = 45, gamesWithArt = 40, achievementsTotal = 1200, unlocksTotal = 600, unlocksUndated = 5),
                 )
             }
         }
+        onNodeWithText("Preferencias de perfil").assertDoesNotExist()
         onNodeWithTag(settingsSyncIntervalTag(SyncInterval.MANUAL)).performScrollTo().performClick()
         assertEquals(SyncInterval.MANUAL, pickedInterval)
-        onNodeWithTag(settingsPrimaryPlatformTag(Platform.STEAM)).performScrollTo().performClick()
-        assertEquals(Platform.STEAM, pickedPrimary)
         onNodeWithText("45/50 detalle").performScrollTo().assertExists()
         onNodeWithText("1.200").performScrollTo().assertExists()
     }

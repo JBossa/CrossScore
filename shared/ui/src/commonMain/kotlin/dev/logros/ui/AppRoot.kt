@@ -31,7 +31,6 @@ import dev.logros.ui.media.VideoCache
 import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
-import dev.logros.ui.profile.eligibleSteamShowcaseGames
 import dev.logros.ui.shell.neighbourProfile
 import dev.logros.ui.shell.leavingSection
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -176,7 +175,6 @@ fun AppContent(
 ) {
     val userPrefs = remember(settings, prefs) { prefs ?: UserPreferencesRepository(settings) }
     val userPreferences by userPrefs.preferences.collectAsState(UserPreferences())
-    val primaryPlatform = userPreferences.primaryPlatform
     val dest by navigator.current.collectAsState()
     val section by navigator.section.collectAsState()
     // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
@@ -186,18 +184,16 @@ fun AppContent(
     val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
     val syncErrors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val dbStats by remember(repo) { repo.observeDatabaseStats() }.collectAsState(null)
-    val eligibleSteamGames by remember(repo) {
-        repo.observeGameList().map(::eligibleSteamShowcaseGames)
-    }.collectAsState(emptyList())
     val runSnapshot by engine.runSnapshot.collectAsState()
     val now by rememberNow()
-    val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope, prefs = userPrefs) }
+    // Cuenta principal y expositor de Steam siempre en automático.
+    val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope) }
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()
     val shownNotice = rememberShownNotice(syncNotice, syncing)
     val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope) }
-    val statsViewModel = remember { StatsViewModel(repo, appScope) }
+    val statsViewModel = remember { StatsViewModel(repo, appScope, artRepo = artRepo) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
     // solo al componerse.
@@ -277,7 +273,7 @@ fun AppContent(
         Section.HOME -> Dest.Home
         Section.GAMES -> Dest.Games
         Section.STATS -> Dest.Stats
-        Section.PROFILES -> mainIdentity(accountList.orEmpty(), primaryPlatform)?.let { Dest.Profile(it.platform) }
+        Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
         Section.SETTINGS -> Dest.Settings
     }
     // Vuelve a la pila de la sección (o la crea con su raíz). Elegir la sección actual no hace nada.
@@ -412,10 +408,6 @@ fun AppContent(
                     onDownloadArt = { syncController.syncArtNow() },
                     preferences = userPreferences,
                     onSyncInterval = { interval -> appScope.launch { userPrefs.setSyncInterval(interval) } },
-                    linkedPlatforms = linked,
-                    onPrimaryPlatform = { platform -> appScope.launch { userPrefs.setPrimaryPlatform(platform) } },
-                    eligibleSteamGames = eligibleSteamGames,
-                    onSteamShowcase = { ids -> appScope.launch { userPrefs.setSteamShowcase(ids) } },
                     runSnapshot = runSnapshot,
                     dbStats = dbStats,
                     onSgdbKeyChanged = {
@@ -459,7 +451,7 @@ fun AppContent(
                 // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
                 // cargado (no se queda vacío y sin foco mientras carga).
                 val vm = profileViewModels.getOrPut(d.platform) {
-                    ProfileViewModel(repo, d.platform, appScope, artRepo = artRepo, prefs = userPrefs)
+                    ProfileViewModel(repo, d.platform, appScope, artRepo = artRepo)
                 }
                 // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
                 LaunchedEffect(accounts, d.platform) {

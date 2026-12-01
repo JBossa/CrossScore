@@ -1,10 +1,13 @@
 package dev.logros.ui.stats
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.StatGameInput
 import dev.logros.core.metrics.StatUnlockInput
 import dev.logros.core.metrics.StatsReport
 import dev.logros.core.metrics.buildStatsReport
+import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.UnlockStatRow
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -39,6 +43,7 @@ class StatsViewModel(
     scope: CoroutineScope,
     clock: Clock = Clock.System,
     zone: TimeZone = TimeZone.currentSystemDefault(),
+    artRepo: GameArtRepository? = null,
 ) {
     private val _selectedPlatform = MutableStateFlow<Platform?>(null)
     val selectedPlatform: StateFlow<Platform?> = _selectedPlatform.asStateFlow()
@@ -71,10 +76,11 @@ class StatsViewModel(
             combine(
                 repo.observeGameList(),
                 repo.observeUnlockStats(platform),
-            ) { games, unlocks ->
+                artRepo?.observeArt() ?: flowOf(emptyMap<GameKey, GameArt>()),
+            ) { games, unlocks, art ->
                 buildStatsReport(
                     filter = platform,
-                    games = games.map(::toStatGameInput),
+                    games = games.map { toStatGameInput(it, art[it.game.key]) },
                     unlocks = unlocks.map(::toStatUnlockInput),
                     now = clock.now(),
                     zone = zone,
@@ -90,7 +96,7 @@ class StatsViewModel(
     }
 }
 
-internal fun toStatGameInput(e: GameListEntry): StatGameInput = StatGameInput(
+internal fun toStatGameInput(e: GameListEntry, art: GameArt? = null): StatGameInput = StatGameInput(
     key = e.game.key,
     title = e.game.title,
     subPlatform = e.game.subPlatform,
@@ -100,6 +106,7 @@ internal fun toStatGameInput(e: GameListEntry): StatGameInput = StatGameInput(
     firstUnlockAt = e.firstUnlockAt,
     lastBaseUnlockAt = e.lastBaseUnlockAt,
     raAward = e.raAward,
+    coverUrl = art?.portraitThumbUrl ?: art?.portraitUrl ?: e.game.coverUrl,
 )
 
 internal fun toStatUnlockInput(r: UnlockStatRow): StatUnlockInput = StatUnlockInput(
@@ -111,4 +118,5 @@ internal fun toStatUnlockInput(r: UnlockStatRow): StatUnlockInput = StatUnlockIn
     globalRarityPercent = r.globalRarityPercent,
     unlockedAt = r.unlockedAt,
     hardcoreAt = r.hardcoreAt,
+    iconUrl = r.iconUrl,
 )

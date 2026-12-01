@@ -98,6 +98,13 @@ class SidebarTest {
         Platform.entries.forEach { onAllNodesWithTag(sidebarProfileTag(it)).assertCountEquals(0) }
     }
 
+    @Test fun allFourProfilesLinkedHidesAddProfileButton() = runDesktopComposeUiTest(1280, 720) {
+        val allFour = Platform.entries.map { SidebarProfile(it, "user-${it.name}", null) }
+        shell(profiles = allFour)
+        onAllNodesWithTag(SIDEBAR_ADD_PROFILE_TAG).assertCountEquals(0)
+        onAllNodesWithText("Agregar perfil").assertCountEquals(0)
+    }
+
     /** Un usuario larguísimo se corta con «…» dentro de su fila y la insignia de la plataforma se sigue viendo. */
     @Test fun longUsernameKeepsBadgeVisible() = runDesktopComposeUiTest(1280, 720) {
         val long = "u".repeat(80)

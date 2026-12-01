@@ -401,7 +401,7 @@ SELECT
     (SELECT COUNT(*) FROM unlock) AS unlocks_total,
     (SELECT COUNT(*) FROM unlock WHERE unlocked_at = 0) AS unlocks_undated;
 
--- Fila proyectada ligera para estadísticas: evita cargar descripciones ni iconos innecesarios.
+-- Fila proyectada ligera para estadísticas: incluye icono del logro para mostrarlo en récords y logros raros.
 selectUnlockStats:
 SELECT
     u.platform,
@@ -409,6 +409,7 @@ SELECT
     u.achievement_id,
     g.title AS game_title,
     a.name AS achievement_name,
+    a.icon_url,
     a.tier,
     a.points,
     a.global_rarity_percent,

@@ -364,6 +364,7 @@ class SqlAchievementRepository(
                     globalRarityPercent = r.global_rarity_percent,
                     unlockedAt = r.unlocked_at.instant(),
                     hardcoreAt = r.hardcore_at?.instant(),
+                    iconUrl = r.icon_url,
                 )
             }
         }

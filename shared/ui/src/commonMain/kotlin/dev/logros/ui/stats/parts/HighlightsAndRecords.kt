@@ -10,21 +10,30 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import dev.logros.core.metrics.PlatformSpecificBreakdown
 import dev.logros.core.metrics.StatsHighlights
 import dev.logros.core.metrics.formatDurationEs
@@ -168,6 +177,8 @@ fun RecordsCard(
                     title = fast.title,
                     detail = formatDurationEs(fast.duration),
                     platform = fast.game.platform,
+                    imageUrl = fast.coverUrl,
+                    fallbackIcon = LogrosIcons.Games,
                     onClick = { onOpenGame(fast.game) },
                 )
             }
@@ -177,6 +188,8 @@ fun RecordsCard(
                     title = slow.title,
                     detail = formatDurationEs(slow.duration),
                     platform = slow.game.platform,
+                    imageUrl = slow.coverUrl,
+                    fallbackIcon = LogrosIcons.Games,
                     onClick = { onOpenGame(slow.game) },
                 )
             }
@@ -193,6 +206,8 @@ fun RecordsCard(
                         title = rare.achievementName,
                         detail = rare.gameTitle,
                         platform = rare.key.game.platform,
+                        imageUrl = rare.iconUrl,
+                        fallbackIcon = LogrosIcons.Trophy,
                         onClick = { onOpenGame(rare.key.game) },
                     )
                 }
@@ -201,15 +216,20 @@ fun RecordsCard(
     }
 }
 
+private val RecordThumbShape = RoundedCornerShape(8.dp)
+
 @Composable
 private fun RecordRow(
     badge: String,
     title: String,
     detail: String,
     platform: Platform,
+    imageUrl: String?,
+    fallbackIcon: ImageVector,
     onClick: () -> Unit,
 ) {
     val p = Logros.palette
+    var imageFailed by remember(imageUrl) { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -222,6 +242,26 @@ private fun RecordRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(RecordThumbShape)
+                .background(p.track)
+                .border(1.dp, p.border, RecordThumbShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (imageUrl != null && !imageFailed) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    onError = { imageFailed = true },
+                )
+            } else {
+                Icon(fallbackIcon, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(20.dp))
+            }
+        }
         PlatformTag(platform, size = 20.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(

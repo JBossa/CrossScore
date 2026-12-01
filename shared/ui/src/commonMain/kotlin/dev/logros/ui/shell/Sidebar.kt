@@ -174,7 +174,9 @@ internal fun Sidebar(
                     ProfileItem(profile, expanded, isSelected, onProfile, focus)
                 }
             }
-            AddProfileItem(expanded, onAddProfile)
+            if (profiles.mapTo(HashSet()) { it.platform }.size < Platform.entries.size) {
+                AddProfileItem(expanded, onAddProfile)
+            }
         }
         Box(
             Modifier

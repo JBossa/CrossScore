@@ -54,10 +54,10 @@ class StatsViewModelTest {
         repo.upsertAccount(Account(Platform.RETROACHIEVEMENTS, "r", "ra-user", null, emptyMap()))
 
         val psnGame = GameKey(Platform.PSN, "psn-1")
-        val psnA1 = Achievement(AchievementKey(psnGame, "t1"), BASE_GROUP_ID, "Platino", "d", null, Tier.PLATINUM, null, 2.5, false, 1)
-        val psnA2 = Achievement(AchievementKey(psnGame, "t2"), BASE_GROUP_ID, "Oro", "d", null, Tier.GOLD, null, 15.0, false, 2)
+        val psnA1 = Achievement(AchievementKey(psnGame, "t1"), BASE_GROUP_ID, "Platino", "d", "https://img.test/plat.png", Tier.PLATINUM, null, 2.5, false, 1)
+        val psnA2 = Achievement(AchievementKey(psnGame, "t2"), BASE_GROUP_ID, "Oro", "d", "https://img.test/oro.png", Tier.GOLD, null, 15.0, false, 2)
         repo.saveGameDetail(
-            Game(psnGame, "Astro", null, null, "PS5", null, null),
+            Game(psnGame, "Astro", "https://img.test/astro.png", null, "PS5", null, null),
             listOf(AchievementGroup(psnGame, BASE_GROUP_ID, "Base", true)),
             listOf(psnA1, psnA2),
             listOf(Unlock(psnA1.key, t2, null), Unlock(psnA2.key, t1, null)),
@@ -107,6 +107,8 @@ class StatsViewModelTest {
         assertEquals(50L, report.platformBreakdown.raHardcorePoints)
         assertEquals(390L, report.platformBreakdown.psnPoints)
         assertNotNull(report.psnLevelTimeline)
+        assertEquals("https://img.test/plat.png", report.highlights.rarestUnlocks.first().iconUrl)
+        assertEquals("https://img.test/astro.png", report.highlights.slowestCompletion?.coverUrl)
     }
 
     @Test

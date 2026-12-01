@@ -46,13 +46,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.logros.core.model.Platform
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.repo.DatabaseStats
-import dev.logros.data.repo.GameListEntry
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
-import dev.logros.data.settings.MAX_STEAM_SHOWCASE
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.settings.UserPreferences
 import dev.logros.data.sync.ArtRunProgress
@@ -90,8 +87,6 @@ const val SGDB_API_KEY_URL = "https://www.steamgriddb.com/profile/preferences/ap
 fun settingsModeTag(m: ThemeMode): String = "settings.mode.${m.name}"
 fun settingsAccentTag(a: AccentColor): String = "settings.accent.${a.name}"
 fun settingsSyncIntervalTag(i: SyncInterval): String = "settings.sync.interval.${i.name}"
-fun settingsPrimaryPlatformTag(p: Platform?): String = "settings.profile.primary.${p?.name ?: "AUTO"}"
-fun settingsSteamShowcaseTag(gameId: String): String = "settings.profile.showcase.$gameId"
 const val SETTINGS_SGDB_FIELD_TAG = "settings.sgdb.field"
 const val SETTINGS_SGDB_SAVE_TAG = "settings.sgdb.save"
 const val SETTINGS_SGDB_EDIT_TAG = "settings.sgdb.edit"
@@ -103,7 +98,6 @@ const val SETTINGS_SYNC_NOW_TAG = "settings.sync.now"
 private val SwatchSize = 36.dp
 private val SwatchRingGap = 3.dp
 private val SwatchRingWidth = 2.dp
-private const val SHOWCASE_PICKER_LIMIT = 12
 
 fun syncIntervalLabel(interval: SyncInterval): String = when (interval) {
     SyncInterval.MINUTES_30 -> "30 min"
@@ -115,7 +109,7 @@ fun syncIntervalLabel(interval: SyncInterval): String = when (interval) {
 }
 
 /**
- * Ajustes: columna desplazable de tarjetas de vidrio (Apariencia, Cuentas, Preferencias de perfil,
+ * Ajustes: columna desplazable de tarjetas de vidrio (Apariencia, Cuentas,
  * SteamGridDB, Sincronización y Base de datos local).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -136,10 +130,6 @@ fun SettingsScreen(
     onDownloadArt: () -> Unit = {},
     preferences: UserPreferences = UserPreferences(),
     onSyncInterval: (SyncInterval) -> Unit = {},
-    linkedPlatforms: List<Platform> = emptyList(),
-    onPrimaryPlatform: (Platform?) -> Unit = {},
-    eligibleSteamGames: List<GameListEntry> = emptyList(),
-    onSteamShowcase: (List<String>) -> Unit = {},
     runSnapshot: SyncRunSnapshot = SyncRunSnapshot(),
     dbStats: DatabaseStats? = null,
 ) {
@@ -184,17 +174,6 @@ fun SettingsScreen(
                     .focusRequester(accountsRequester)
                     .focusGroup(),
             ) { accounts() }
-        }
-        if (linkedPlatforms.isNotEmpty()) {
-            SettingsCard("Preferencias de perfil", LogrosIcons.Tune) {
-                ProfilePreferencesPart(
-                    preferences = preferences,
-                    linkedPlatforms = linkedPlatforms,
-                    onPrimaryPlatform = onPrimaryPlatform,
-                    eligibleSteamGames = eligibleSteamGames,
-                    onSteamShowcase = onSteamShowcase,
-                )
-            }
         }
         SettingsCard("SteamGridDB (opcional)", LogrosIcons.Key) {
             SteamGridDbPart(
@@ -301,85 +280,6 @@ private fun SelectableChip(text: String, selected: Boolean, tag: String, onClick
             .focusGlow(PillShape, grow = false)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProfilePreferencesPart(
-    preferences: UserPreferences,
-    linkedPlatforms: List<Platform>,
-    onPrimaryPlatform: (Platform?) -> Unit,
-    eligibleSteamGames: List<GameListEntry>,
-    onSteamShowcase: (List<String>) -> Unit,
-) {
-    SectionLabel("Cuenta principal (saludo y perfil inicial)")
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SelectableChip(
-            text = "Automático",
-            selected = preferences.primaryPlatform == null,
-            tag = settingsPrimaryPlatformTag(null),
-            onClick = { onPrimaryPlatform(null) },
-        )
-        linkedPlatforms.forEach { platform ->
-            SelectableChip(
-                text = platformLabel(platform),
-                selected = preferences.primaryPlatform == platform,
-                tag = settingsPrimaryPlatformTag(platform),
-                onClick = { onPrimaryPlatform(platform) },
-            )
-        }
-    }
-
-    if (Platform.STEAM in linkedPlatforms && eligibleSteamGames.isNotEmpty()) {
-        SectionLabel("Expositor de completista de Steam (máx. $MAX_STEAM_SHOWCASE juegos)")
-        Text(
-            "Elige hasta $MAX_STEAM_SHOWCASE juegos al 100% para fijar el orden; si queda vacío se eligen automáticamente por rareza.",
-            style = Logros.type.label,
-            color = Logros.palette.textMuted,
-        )
-        val current = preferences.steamShowcaseGameIds
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SelectableChip(
-                text = "Automático",
-                selected = current.isEmpty(),
-                tag = settingsSteamShowcaseTag("AUTO"),
-                onClick = { onSteamShowcase(emptyList()) },
-            )
-            eligibleSteamGames.take(SHOWCASE_PICKER_LIMIT).forEach { entry ->
-                val id = entry.game.key.externalId
-                val order = current.indexOf(id)
-                val selected = order >= 0
-                val label = if (selected) "${order + 1}. ${entry.game.title}" else entry.game.title
-                Pill(
-                    text = label,
-                    emphasis = if (selected) PillEmphasis.ACCENT else PillEmphasis.GLASS,
-                    modifier = Modifier
-                        .testTag(settingsSteamShowcaseTag(id))
-                        .focusGlow(PillShape, grow = false)
-                        .selectable(
-                            selected = selected,
-                            role = Role.Checkbox,
-                            onClick = {
-                                val next = if (selected) {
-                                    current - id
-                                } else if (current.size < MAX_STEAM_SHOWCASE) {
-                                    current + id
-                                } else {
-                                    current.drop(1) + id
-                                }
-                                onSteamShowcase(next)
-                            },
-                        ),
-                )
-            }
-        }
-    }
 }
 
 @Composable

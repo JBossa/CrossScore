@@ -117,6 +117,7 @@ data class UnlockStatRow(
     /** `UNKNOWN_UNLOCK_TIME` cuando `unlocked_at == 0`. */
     val unlockedAt: Instant,
     val hardcoreAt: Instant?,
+    val iconUrl: String? = null,
 )
 
 data class ProfileSnapshot(

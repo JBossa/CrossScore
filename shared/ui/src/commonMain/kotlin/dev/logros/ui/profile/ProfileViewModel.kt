@@ -42,7 +42,7 @@ class ProfileViewModel(
                 val platformGames = games.filter { it.game.key.platform == platform }
                 val metrics = buildStatsReport(
                     filter = platform,
-                    games = platformGames.map(::toStatGameInput),
+                    games = platformGames.map { toStatGameInput(it, art[it.game.key]) },
                     unlocks = unlocks.map(::toStatUnlockInput),
                     now = clock.now(),
                     zone = zone,
