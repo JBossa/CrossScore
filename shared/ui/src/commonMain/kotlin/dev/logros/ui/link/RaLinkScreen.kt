@@ -1,13 +1,10 @@
 package dev.logros.ui.link
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,11 +21,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.logros.core.model.Platform
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
 import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
+import dev.logros.ui.theme.Logros
 import kotlinx.coroutines.launch
 
 const val RA_SETTINGS_URL = "https://retroachievements.org/settings"
@@ -44,46 +43,43 @@ fun RaLinkScreen(viewModel: RaLinkViewModel, onBack: () -> Unit = {}) {
     val first = remember { FocusRequester() }
     InitialFocus(first)
 
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Vincular RetroAchievements", style = MaterialTheme.typography.headlineSmall)
+    LinkCard(Platform.RETROACHIEVEMENTS, "Vincular RetroAchievements") {
         OutlinedTextField(
             value = username, onValueChange = { username = it }, label = { Text("Usuario") },
-            singleLine = true, modifier = Modifier.widthIn(max = 420.dp).focusRequester(first).fieldFocusHalo(),
+            singleLine = true, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().focusRequester(first).fieldFocusHalo(),
             colors = fieldColors(),
         )
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it }, label = { Text("Clave web") },
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-            modifier = Modifier.widthIn(max = 420.dp).fieldFocusHalo(),
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().fieldFocusHalo(),
             colors = fieldColors(),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Tu clave web está en Configuración → Keys", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tu clave web está en Configuración → Keys", style = Logros.type.label, color = Logros.palette.textMuted)
             PadButton("Abrir configuración", { runCatching { uriHandler.openUri(RA_SETTINGS_URL) } }, style = PadButtonStyle.TEXT)
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        // Mientras valida, los botones siguen enfocables pero no hacen nada (PadButton): el foco no se pierde.
-        PadButton("Volver", onBack, active = !busy, style = PadButtonStyle.TEXT)
-        PadButton(
-            text = "Vincular",
-            active = !busy,
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        val r = viewModel.link(username, apiKey)
-                        if (r is LinkResult.Error) error = r.message
-                    } finally {
-                        busy = false
+        error?.let { Text(it, style = Logros.type.body, color = Logros.palette.danger) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Mientras valida, los botones siguen enfocables pero no hacen nada (PadButton): el foco no se pierde.
+            PadButton("Volver", onBack, active = !busy, style = PadButtonStyle.TEXT)
+            PadButton(
+                text = "Vincular",
+                active = !busy,
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            val r = viewModel.link(username, apiKey)
+                            if (r is LinkResult.Error) error = r.message
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }

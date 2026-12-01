@@ -31,7 +31,6 @@ import dev.logros.ui.media.VideoCache
 import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
-import dev.logros.ui.shell.LegacyPanel
 import dev.logros.ui.shell.neighbourProfile
 import dev.logros.ui.shell.leavingSection
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -426,7 +425,7 @@ fun AppContent(
             is Dest.Profile -> key(d.platform) {
                 // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
                 // cargado (no se queda vacío y sin foco mientras carga).
-                val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope) }
+                val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope, artRepo = artRepo) }
                 // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
                 LaunchedEffect(accounts, d.platform) {
                     val list = accounts
@@ -467,8 +466,7 @@ fun AppContent(
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
         Box(Modifier.fillMaxSize().leavingSection(!active)) {
-            val redesigned = d == Dest.Settings || d == Dest.Home || d == Dest.Games || d is Dest.GameDetail
-            if (redesigned) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
+            DestScreen(s, d)
         }
     }
 

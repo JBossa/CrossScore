@@ -17,11 +17,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.LogrosColors
 
 /**
- * Anillo de progreso; [percent] en 0..100 o null si no hay logros. [trackColor] y [cap]: el carril y el remate del arco
- * (por defecto, los de las pantallas heredadas).
+ * Anillo de progreso; [percent] en 0..100 o null si no hay logros.
  */
 @Composable
 fun ProgressRing(
@@ -30,7 +28,7 @@ fun ProgressRing(
     size: Dp = 48.dp,
     color: Color = Logros.palette.accentLine,
     label: String? = percent?.let { "${it.toInt()}%" } ?: "—",
-    trackColor: Color = LogrosColors.Track,
+    trackColor: Color = Logros.palette.track,
     cap: StrokeCap = StrokeCap.Butt,
 ) {
     val stroke = size / 8
@@ -46,7 +44,7 @@ fun ProgressRing(
             }
         }
         if (label != null) {
-            Text(label, color = LogrosColors.Text, fontSize = (size.value / 4).sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Logros.palette.text, fontSize = (size.value / 4).sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -57,11 +57,10 @@ class ThemeTest {
         }
     }
 
-    /** Fondos sobre los que va texto: el de la app, la superficie de vidrio y, en oscuro, el panel de las pantallas heredadas. */
+    /** Fondos sobre los que va texto: el de la app y la superficie de vidrio. */
     private fun backdrops(p: LogrosPalette): Map<String, Color> = buildMap {
         put("bg", p.background)
         put("surface", p.surface.compositeOver(p.background))
-        if (p.isDark) put("legacyPanel", LogrosColors.Background)
     }
 
     /** El trazo del acento también hace de texto (botones sin relleno, etiqueta del campo enfocado): ≥ 4,5. */

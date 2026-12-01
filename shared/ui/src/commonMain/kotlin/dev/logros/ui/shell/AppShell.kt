@@ -1,6 +1,5 @@
 package dev.logros.ui.shell
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -33,10 +31,6 @@ import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.design.LogrosBackground
 import dev.logros.ui.input.Hint
 import dev.logros.ui.nav.Section
-import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.LogrosColors
-import dev.logros.ui.theme.LogrosTheme
-import dev.logros.ui.theme.PanelShape
 import kotlinx.coroutines.delay
 
 private val PROFILE_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
@@ -65,8 +59,7 @@ private const val FOCUS_FALLBACK_RETRY_MS = 250L
  * Armazón de la app: el fondo, la barra lateral a la izquierda (expandida desde [SIDEBAR_EXPANDED_MIN_WIDTH_DP] dp de
  * ancho; si no, riel de iconos) y, a su derecha, el contenido con la línea de pistas abajo a la derecha.
  *
- * La fila de un perfil se marca si [section] es Perfiles y [currentProfile] es su plataforma. Las pantallas aún sin
- * rediseñar van cada una en su [LegacyPanel].
+ * La fila de un perfil se marca si [section] es Perfiles y [currentProfile] es su plataforma.
  */
 @Composable
 fun AppShell(
@@ -144,19 +137,6 @@ fun AppShell(
                 }
             }
         }
-    }
-}
-
-/**
- * Panel oscuro heredado para una pantalla aún sin rediseñar (temporal, hasta los planes 5c–5e): las pantallas viejas
- * son oscuras, así que llevan tema oscuro aunque la app esté en claro (con el acento de la app). Va dentro de cada
- * pantalla, no en el armazón: así el contenido del armazón no cambia de sitio al pasar a una pantalla nueva.
- */
-@Composable
-fun LegacyPanel(content: @Composable () -> Unit) {
-    val accent = Logros.palette.accent
-    Box(Modifier.fillMaxSize().clip(PanelShape).background(LogrosColors.Background)) {
-        LogrosTheme(dark = true, accent = accent) { content() }
     }
 }
 

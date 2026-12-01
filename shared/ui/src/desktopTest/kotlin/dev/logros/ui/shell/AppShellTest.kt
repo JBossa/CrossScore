@@ -44,8 +44,6 @@ import dev.logros.ui.games.GAME_DETAIL_HINTS
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.nav.Section
-import dev.logros.ui.theme.AccentColor
-import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,35 +98,6 @@ class AppShellTest {
             .performClick()
         waitForIdle()
         assertNull(clicked)
-    }
-
-    /**
-     * Las pantallas heredadas van en el panel oscuro aunque el tema de la app sea claro, con el acento elegido; el
-     * contenido del armazón, con el tema de la app.
-     */
-    @Test fun legacyPanelGetsDarkPalette() = runComposeUiTest {
-        var legacyDark: Boolean? = null
-        var legacyAccent: AccentColor? = null
-        var newDark: Boolean? = null
-        setContent {
-            LogrosTheme(dark = false, accent = AccentColor.VERDE) {
-                AppShell(
-                    section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
-                    currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
-                    hints = emptyList(),
-                ) {
-                    newDark = Logros.palette.isDark
-                    LegacyPanel {
-                        legacyDark = Logros.palette.isDark
-                        legacyAccent = Logros.palette.accent
-                    }
-                }
-            }
-        }
-        waitForIdle()
-        assertEquals(true, legacyDark)
-        assertEquals(AccentColor.VERDE, legacyAccent)
-        assertEquals(false, newDark)
     }
 
     /** Un estado de sincronización largo se corta con «…» dentro de la barra y no aparta Ajustes. */
