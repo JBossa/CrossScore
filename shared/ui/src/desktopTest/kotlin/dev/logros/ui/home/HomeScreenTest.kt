@@ -29,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
@@ -50,6 +52,7 @@ import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.ui.design.GlowHaloWidth
+import dev.logros.ui.home.parts.HOME_HERO_VIDEO_TAG
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.theme.LogrosTheme
@@ -291,6 +294,68 @@ class HomeScreenTest {
             listOf(Hint(HintAction.CONFIRM, "Abrir"), Hint(HintAction.TABS, "Destacado"), Hint(HintAction.SYNC, "Sincronizar")),
             HOME_HINTS,
         )
+    }
+
+    @Test fun featuredHintShowsOnlyWithMoreThanOneFeatured() {
+        assertEquals(HOME_HINTS, homeHints(2))
+        val single = homeHints(1)
+        assertEquals(listOf(HintAction.CONFIRM, HintAction.SYNC), single.map { it.action })
+        assertEquals(single, homeHints(0))
+    }
+
+    /** Primera sincronización: con cuentas sin juegos el foco empieza en una tarjeta; al llegar el destacado, pasa a «Ver logros». */
+    @Test fun firstSyncMovesFocusToFeaturedOpenOnce() {
+        val repo = newRepo()
+        runBlocking { repo.upsertAccount(account(Platform.PSN)) }
+        withScreen(repo) {
+            waitFocused(homeProfileTag(Platform.PSN))
+            runBlocking {
+                repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+            }
+            waitFocused(HOME_FEATURED_OPEN_TAG)
+        }
+    }
+
+    /** Si el usuario ya movió el foco antes de llegar el primer destacado, no se le quita. */
+    @Test fun firstSyncDoesNotStealFocusWhenTheUserMovedIt() {
+        val repo = newRepo()
+        runBlocking {
+            repo.upsertAccount(account(Platform.PSN))
+            repo.upsertAccount(account(Platform.STEAM))
+        }
+        withScreen(repo) {
+            waitFocused(homeProfileTag(Platform.PSN))
+            onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
+            waitFocused(homeProfileTag(Platform.STEAM))
+            runBlocking {
+                repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+            }
+            waitFeatured("Alfa")
+            waitForIdle()
+            onNodeWithTag(homeProfileTag(Platform.STEAM)).assertIsFocused()
+        }
+    }
+
+    /** El video del destacado no se mantiene mientras el destacado está fuera de la pantalla. */
+    @Test fun heroVideoStopsWhenScrolledOffScreen() {
+        val repo = newRepo()
+        runBlocking {
+            repo.upsertAccount(account(Platform.PSN))
+            repo.upsertAccount(
+                Account(Platform.STEAM, "id-STEAM", "user-STEAM", null, mapOf("backgroundMp4" to "https://cdn/v.mp4")),
+            )
+            repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+        }
+        withScreen(repo) {
+            waitForTag(HOME_HERO_VIDEO_TAG)
+            repeat(3) {
+                onNodeWithTag(HOME_ROOT_TAG).performTouchInput { swipeUp() }
+                waitForIdle()
+            }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(HOME_HERO_VIDEO_TAG).fetchSemanticsNodes().isEmpty() }
+            onNodeWithTag(HOME_FEATURED_OPEN_TAG).performScrollTo()
+            waitForTag(HOME_HERO_VIDEO_TAG)
+        }
     }
 
     @Test fun initialFocusIsFeaturedOpen() {

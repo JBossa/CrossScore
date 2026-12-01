@@ -190,7 +190,7 @@ class SyncEngineArtTest {
         assertEquals("OK", settings.observe(ArtStatus.SETTING_KEY).first())
     }
 
-    /** Un juego «envenenado» (respuesta rara solo para él) se marca como no encontrado y los demás siguen. */
+    /** Un juego «envenenado» (respuesta rara solo para él) se marca como fallido y los demás siguen. */
     @Test
     fun onePoisonedGameIsMarkedAndTheRestContinue() = runTest {
         poisonedGameIsMarkedAndTheRestContinue(ConnectorError.Unexpected("formato"))

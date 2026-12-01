@@ -27,6 +27,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.testTag
+import dev.logros.ui.media.LocalBackgroundVideoEnabled
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +70,8 @@ import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.paletteFor
 
 /** Parte de la altura disponible que ocupa el destacado: la aplica quien lo coloca (con `Modifier.height`). */
+/** Marca (de tamaño cero) de que el video del destacado está permitido: ausente si el destacado está fuera de pantalla. */
+const val HOME_HERO_VIDEO_TAG = "home-hero-video"
 const val FEATURED_HEIGHT_FRACTION = 0.44f
 
 const val FEATURED_PILL_TEXT = "Sigue jugando"
@@ -110,6 +114,7 @@ fun FeaturedHero(
     shape: Shape = PanelShape,
     position: Int = 0,
     count: Int = 1,
+    videoPlaying: Boolean = true,
 ) {
     val accent = Logros.palette.accent
     val stage = remember(accent) { paletteFor(dark = true, accent = accent) }
@@ -124,7 +129,7 @@ fun FeaturedHero(
         ) {
             val compact = maxHeight < CompactHeight
             val textWidth = (maxWidth * if (compact) 0.68f else 0.5f).coerceIn(300.dp, 580.dp).coerceAtMost(maxWidth)
-            HeroArt(item.heroUrl, fallbackVideoUrl, fallbackImageUrl, cache)
+            HeroArt(item.heroUrl, fallbackVideoUrl, fallbackImageUrl, cache, videoPlaying)
             Scrim(textWidth / maxWidth)
             HeroText(item, greeting, status, compact, onOpen, openModifier, Modifier.width(textWidth))
             if (count > 1) {
@@ -139,7 +144,13 @@ fun FeaturedHero(
 }
 
 @Composable
-private fun BoxScope.HeroArt(heroUrl: String?, videoUrl: String?, imageUrl: String?, cache: VideoCache?) {
+private fun BoxScope.HeroArt(
+    heroUrl: String?,
+    videoUrl: String?,
+    imageUrl: String?,
+    cache: VideoCache?,
+    videoPlaying: Boolean,
+) {
     // Al cambiar de destacado (L1/R1) el arte se funde; el texto y el botón no se rehacen (el foco sigue en su sitio).
     Crossfade(heroUrl, Modifier.matchParentSize(), animationSpec = tween(400), label = "hero-art") { url ->
         var failed by remember(url) { mutableStateOf(false) }
@@ -155,8 +166,15 @@ private fun BoxScope.HeroArt(heroUrl: String?, videoUrl: String?, imageUrl: Stri
                     onError = { failed = true },
                 )
                 // Sin imagen, mientras llega el video se ve el degradado de debajo.
-                videoUrl != null || imageUrl != null ->
+                // Con el destacado fuera de pantalla (videoPlaying = false) la capa de video sale de la composición: no se
+                // sigue decodificando lo que no se ve. Al volver se vuelve a componer.
+                videoUrl != null || imageUrl != null -> CompositionLocalProvider(
+                    LocalBackgroundVideoEnabled provides (LocalBackgroundVideoEnabled.current && videoPlaying),
+                ) {
                     AnimatedBackground(videoUrl, imageUrl, cache, art, gradient = SolidColor(Color.Transparent))
+                    // Marca observable de que el video del destacado está permitido (no de que ya se reproduzca).
+                    if (videoUrl != null && videoPlaying) Box(Modifier.size(0.dp).testTag(HOME_HERO_VIDEO_TAG))
+                }
             }
         }
     }
@@ -326,6 +344,7 @@ private fun Progress(item: FeaturedUi) {
             style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold),
             color = p.text,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         item.percent?.let {
             ProgressBar(

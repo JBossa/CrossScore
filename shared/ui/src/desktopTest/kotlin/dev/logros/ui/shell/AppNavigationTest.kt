@@ -271,7 +271,9 @@ class AppNavigationTest {
                 onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
                 onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
-                // Margen para que el aviso de clave cambiada llegue a pedir la sincronización mientras la otra sigue.
+                // Margen para que el aviso de clave cambiada llegue a pedir la sincronización mientras la otra sigue. Es
+                // una prueba de que NO pasa nada (no hay segunda sincronización mientras la primera no acabe): no hay
+                // condición que esperar, solo tiempo real (los hilos son reales; el reloj virtual no los adelanta).
                 Thread.sleep(300)
                 assertEquals(1, runs.get())
                 gate.complete(Unit)
@@ -304,7 +306,8 @@ class AppNavigationTest {
             onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
             onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
             waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
-            // Margen para que el aviso de clave cambiada llegue a esperar mientras la otra sigue.
+            // Margen para que el aviso de clave cambiada llegue a esperar mientras la otra sigue. Prueba de que NO pasa
+            // nada aún (sin condición que esperar): tiempo real, porque los hilos son reales.
             Thread.sleep(300)
             assertEquals(1, runs.get())
             gate.complete(Unit)

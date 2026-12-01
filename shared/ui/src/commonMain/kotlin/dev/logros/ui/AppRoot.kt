@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import dev.logros.ui.home.HOME_HINTS
+import dev.logros.ui.home.homeHints
 import dev.logros.ui.home.HomeScreen
 import dev.logros.ui.home.HomeViewModel
 import dev.logros.ui.home.mainIdentity
@@ -307,11 +307,12 @@ fun AppContent(
     val currentProfile = remember(dest, section) {
         (navigator.stackOf(Section.PROFILES).lastOrNull { it is Dest.Profile } as? Dest.Profile)?.platform
     }
+    val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
         Dest.Games -> GAME_LIST_HINTS
         is Dest.GameDetail -> GAME_DETAIL_HINTS
         Dest.Settings -> SETTINGS_HINTS
-        Dest.Home -> HOME_HINTS
+        Dest.Home -> homeHints(homeUi?.featured?.size ?: 0)
         // En la raíz de Perfiles B no hace nada: sin la pista de volver al Inicio.
         is Dest.Profile -> if (navigator.canGoBack) PROFILE_HINTS else PROFILE_HINTS.filter { it.action != HintAction.BACK }
         else -> LINK_HINTS

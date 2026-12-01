@@ -4,6 +4,12 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.BASE_GROUP_ID
+import dev.logros.core.model.Tier
+import dev.logros.core.model.Unlock
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
@@ -28,6 +34,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -93,13 +100,55 @@ class HomeViewModelsTest {
         vm.state.await { it?.featured?.size == 3 }
         assertEquals(0, vm.featuredIndex.value)
         vm.stepFeatured(-1)
-        assertEquals(0, vm.featuredIndex.value)
+        assertEquals(0, vm.featuredIndex.await { it == 0 })
         repeat(5) { vm.stepFeatured(1) }
-        assertEquals(2, vm.featuredIndex.value)
+        assertEquals(2, vm.featuredIndex.await { it == 2 })
         vm.stepFeatured(-1)
-        assertEquals(1, vm.featuredIndex.value)
+        assertEquals(1, vm.featuredIndex.await { it == 1 })
         vm.resetFeatured()
-        assertEquals(0, vm.featuredIndex.value)
+        assertEquals(0, vm.featuredIndex.await { it == 0 })
+    }
+
+    /** El destacado es un juego, no una posición: si una sincronización reordena la actividad, no cambia. */
+    @Test
+    fun featuredFollowsTheGameWhenTheListIsReordered() = runTest {
+        val repo = newRepo()
+        repo.upsertAccount(account(Platform.PSN))
+        (1..3).forEach { repo.saveGameSummary(game(Platform.PSN, "$it", "J$it"), null, t0 - it.hours, Progress(1, 4)) }
+        val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
+        vm.state.await { it?.featured?.size == 3 }
+        vm.stepFeatured(1)
+        assertEquals(1, vm.featuredIndex.await { it == 1 })
+        val second = vm.state.value!!.featured[1].key
+        // J2 pasa a ser el más reciente: ahora es el primero de la lista.
+        repo.saveGameSummary(game(Platform.PSN, "2", "J2"), null, t0 + 1.hours, Progress(2, 4))
+        vm.state.await { it?.featured?.first()?.key == second }
+        assertEquals(0, vm.featuredIndex.await { it == 0 })
+        vm.stepFeatured(1)
+        assertEquals(1, vm.featuredIndex.await { it == 1 })
+        assertEquals(1, vm.featuredIndex.value)
+    }
+
+    /** De punta a punta: un desbloqueo de ayer cae en la última semana de la gráfica. */
+    @Test
+    fun weeklyActivityCountsYesterdayInTheLastBucket() = runTest {
+        val repo = newRepo()
+        repo.upsertAccount(account(Platform.PSN))
+        // Miércoles 2024-01-10 12:00 UTC: ayer (martes) es de la misma semana.
+        val now = Instant.parse("2024-01-10T12:00:00Z")
+        val g = game(Platform.PSN, "1", "J1")
+        val key = AchievementKey(g.key, "a1")
+        repo.saveGameDetail(
+            g,
+            listOf(AchievementGroup(g.key, BASE_GROUP_ID, "Base", true)),
+            listOf(Achievement(key, BASE_GROUP_ID, "a1", "d", null, Tier.GOLD, 10, null, false, 0)),
+            listOf(Unlock(key, now - 1.days, null)),
+            now, now,
+        )
+        val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(now), tick = 1.hours, zone = TimeZone.UTC)
+        val weekly = vm.state.await { it != null && it.weeklyActivity.sum() > 0 }!!.weeklyActivity
+        assertEquals(1, weekly.last())
+        assertEquals(1, weekly.sum())
     }
 
     @Test

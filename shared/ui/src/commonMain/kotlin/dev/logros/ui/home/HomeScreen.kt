@@ -30,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,6 +79,7 @@ import dev.logros.ui.input.onPadAction
 import dev.logros.ui.media.VideoCache
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val HOME_HINTS: List<Hint> = listOf(
@@ -84,6 +87,10 @@ val HOME_HINTS: List<Hint> = listOf(
     Hint(HintAction.TABS, "Destacado"),
     Hint(HintAction.SYNC, "Sincronizar"),
 )
+
+/** Pistas del Inicio: «Destacado» (L1/R1) solo si hay más de un destacado entre los que elegir. */
+fun homeHints(featuredCount: Int): List<Hint> =
+    if (featuredCount > 1) HOME_HINTS else HOME_HINTS.filter { it.action != HintAction.TABS }
 
 const val HOME_LINK_TEXT = "Vincula una cuenta para empezar"
 const val HOME_ADD_PROFILE_TEXT = "Agregar perfil"
@@ -222,10 +229,27 @@ fun HomeScreen(
             return false
         }
 
+        // Primera sincronización: con cuentas pero sin juegos, el foco inicial cae en la primera tarjeta de plataforma.
+        // Cuando llega el primer destacado y el foco sigue ahí (nadie lo movió), pasa una vez a «Ver logros».
+        val firstSync = remember { FirstSyncFocus() }
         LaunchedEffect(ids) {
             val list = ids ?: return@LaunchedEffect
+            val hasFeatured = FEATURED_OPEN_ID in list
+            val hadFeatured = firstSync.hadFeatured
+            firstSync.hadFeatured = hasFeatured
             if (!restorer.initialDone) {
                 restorer.initial(list, list.firstOrNull(), ::focusId)
+                if (!hasFeatured) firstSync.defaultId = restorer.memory.id
+                return@LaunchedEffect
+            }
+            if (hadFeatured == false && hasFeatured && firstSync.defaultId != null &&
+                restorer.memory.id == firstSync.defaultId
+            ) {
+                firstSync.defaultId = null
+                repeat(20) {
+                    if (focusId(FEATURED_OPEN_ID)) return@LaunchedEffect
+                    delay(50)
+                }
                 return@LaunchedEffect
             }
             // Si lo enfocado desapareció (un aviso resuelto, la primera cuenta vinculada), al que ocupa su posición.
@@ -246,6 +270,12 @@ fun HomeScreen(
     }
 }
 
+/** Memoria de la primera sincronización: si había destacado en la última lista y qué se enfocó por defecto sin él. */
+private class FirstSyncFocus {
+    var hadFeatured: Boolean? = null
+    var defaultId: String? = null
+}
+
 /** Modificadores de foco de cada elemento: memoria (por id y posición) y traerlo a la vista con su halo. */
 private class Focusables(val restorer: FocusRestorer, private val order: Map<String, Int>) {
     fun memory(id: String): Modifier = restorer.item(id, order[id] ?: 0)
@@ -257,7 +287,7 @@ private class Focusables(val restorer: FocusRestorer, private val order: Map<Str
 /** Tamaños del bloque de arriba (destacado y progreso), para traerlo a la vista al enfocar «Ver logros». */
 private class TopBlockSizes {
     var block = IntSize.Zero
-    var hero = 0
+    var hero by mutableIntStateOf(0)
 }
 
 @Composable
@@ -291,8 +321,12 @@ private fun HomeContent(
         }
     }
 
+    val scroll = rememberScrollState()
+    // El video del destacado solo corre mientras el destacado se ve: con el desplazamiento más allá de su alto, no.
+    val heroVisible by remember { derivedStateOf { sizes.hero == 0 || scroll.value < sizes.hero } }
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(EdgeRoom),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(EdgeRoom),
         verticalArrangement = Arrangement.spacedBy(SectionGap),
     ) {
         u.alerts.forEach { a ->
@@ -326,6 +360,7 @@ private fun HomeContent(
                         .onSizeChanged { sizes.hero = it.height },
                     position = shown,
                     count = u.featured.size,
+                    videoPlaying = heroVisible,
                 )
             } else {
                 Greeting(u)
