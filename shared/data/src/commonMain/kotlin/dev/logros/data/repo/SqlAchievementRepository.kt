@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 import kotlin.time.Instant
 
 class SqlAchievementRepository(
@@ -141,6 +142,7 @@ class SqlAchievementRepository(
             q.deleteAccountsOf(n)
             q.deleteSyncState(n)
             q.deleteSyncError(n)
+            q.deleteProfileSnapshotsOf(n)
         }
     }
 
@@ -348,6 +350,70 @@ class SqlAchievementRepository(
                 unlocksUndated = r.unlocks_undated.toInt(),
             )
         }
+
+    override fun observeUnlockStats(platform: Platform?): Flow<List<UnlockStatRow>> =
+        q.selectUnlockStats(platform?.name).asFlow().mapToList(dispatcher).map { rows ->
+            rows.map { r ->
+                val gameKey = GameKey(Platform.valueOf(r.platform), r.game_id)
+                UnlockStatRow(
+                    key = AchievementKey(gameKey, r.achievement_id),
+                    gameTitle = r.game_title,
+                    achievementName = r.achievement_name,
+                    tier = r.tier?.let(Tier::valueOf),
+                    points = r.points?.toInt(),
+                    globalRarityPercent = r.global_rarity_percent,
+                    unlockedAt = r.unlocked_at.instant(),
+                    hardcoreAt = r.hardcore_at?.instant(),
+                )
+            }
+        }
+
+    override suspend fun saveProfileSnapshotIfChanged(snapshot: ProfileSnapshot): Unit = withContext(dispatcher) {
+        db.transaction {
+            val latest = q.selectLatestProfileSnapshot(snapshot.platform.name).executeAsOneOrNull()
+            val changed = latest == null ||
+                latest.games_count.toInt() != snapshot.gamesCount ||
+                latest.completed_count.toInt() != snapshot.completedCount ||
+                latest.unlocks_count.toInt() != snapshot.unlocksCount ||
+                latest.native_level?.toInt() != snapshot.nativeLevel ||
+                latest.native_points?.toInt() != snapshot.nativePoints ||
+                meanCompletionChanged(latest.mean_completion, snapshot.meanCompletion)
+            if (changed) {
+                q.insertProfileSnapshot(
+                    platform = snapshot.platform.name,
+                    at = snapshot.at.ms(),
+                    games_count = snapshot.gamesCount.toLong(),
+                    completed_count = snapshot.completedCount.toLong(),
+                    unlocks_count = snapshot.unlocksCount.toLong(),
+                    mean_completion = snapshot.meanCompletion,
+                    native_level = snapshot.nativeLevel?.toLong(),
+                    native_points = snapshot.nativePoints?.toLong(),
+                )
+            }
+        }
+    }
+
+    override fun observeProfileSnapshots(platform: Platform?): Flow<List<ProfileSnapshot>> =
+        q.selectProfileSnapshots(platform?.name).asFlow().mapToList(dispatcher).map { rows ->
+            rows.map { r ->
+                ProfileSnapshot(
+                    platform = Platform.valueOf(r.platform),
+                    at = r.at.instant(),
+                    gamesCount = r.games_count.toInt(),
+                    completedCount = r.completed_count.toInt(),
+                    unlocksCount = r.unlocks_count.toInt(),
+                    meanCompletion = r.mean_completion,
+                    nativeLevel = r.native_level?.toInt(),
+                    nativePoints = r.native_points?.toInt(),
+                )
+            }
+        }
+
+    private fun meanCompletionChanged(previous: Double?, current: Double?): Boolean = when {
+        previous == null && current == null -> false
+        previous == null || current == null -> true
+        else -> abs(previous - current) >= 0.05 - 1e-9
+    }
 }
 
 private val WHITESPACE_RUN = Regex("\\s+")

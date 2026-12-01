@@ -103,6 +103,22 @@ CREATE TABLE game_art (
     PRIMARY KEY (platform, game_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_unlock_unlocked_at ON unlock(unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_unlock_platform_unlocked_at ON unlock(platform, unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_achievement_platform_game ON achievement(platform, game_id);
+
+CREATE TABLE IF NOT EXISTS profile_snapshot (
+    platform TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    games_count INTEGER NOT NULL,
+    completed_count INTEGER NOT NULL,
+    unlocks_count INTEGER NOT NULL,
+    mean_completion REAL,
+    native_level INTEGER,
+    native_points INTEGER,
+    PRIMARY KEY (platform, at)
+);
+
 selectFoundArt:
 SELECT platform, game_id, sgdb_id, hero_url, logo_url, portrait_url, portrait_thumb_url FROM game_art WHERE found = 1;
 
@@ -384,3 +400,39 @@ SELECT
     (SELECT COUNT(*) FROM achievement) AS achievements_total,
     (SELECT COUNT(*) FROM unlock) AS unlocks_total,
     (SELECT COUNT(*) FROM unlock WHERE unlocked_at = 0) AS unlocks_undated;
+
+-- Fila proyectada ligera para estadísticas: evita cargar descripciones ni iconos innecesarios.
+selectUnlockStats:
+SELECT
+    u.platform,
+    u.game_id,
+    u.achievement_id,
+    g.title AS game_title,
+    a.name AS achievement_name,
+    a.tier,
+    a.points,
+    a.global_rarity_percent,
+    u.unlocked_at,
+    u.hardcore_at
+FROM unlock u
+JOIN achievement a
+    ON a.platform = u.platform AND a.game_id = u.game_id AND a.external_id = u.achievement_id
+JOIN game g
+    ON g.platform = u.platform AND g.external_id = u.game_id
+WHERE (:platform IS NULL OR u.platform = :platform);
+
+insertProfileSnapshot:
+INSERT OR REPLACE INTO profile_snapshot(
+    platform, at, games_count, completed_count, unlocks_count, mean_completion, native_level, native_points
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectLatestProfileSnapshot:
+SELECT * FROM profile_snapshot WHERE platform = ? ORDER BY at DESC LIMIT 1;
+
+selectProfileSnapshots:
+SELECT * FROM profile_snapshot
+WHERE (:platform IS NULL OR platform = :platform)
+ORDER BY at ASC;
+
+deleteProfileSnapshotsOf:
+DELETE FROM profile_snapshot WHERE platform = ?;

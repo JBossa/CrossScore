@@ -143,7 +143,7 @@ class SqlGameArtRepositoryTest {
         fun count(sql: String) = driver.executeQuery(
             null, sql, { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
         ).value
-        assertEquals(5L, LogrosDatabase.Schema.version)
+        assertEquals(6L, LogrosDatabase.Schema.version)
         assertEquals(1L, count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'game_art'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM pragma_table_info('game_art') WHERE name = 'portrait_thumb_url'"))
         assertEquals(1L, count("SELECT COUNT(*) FROM account"))
@@ -170,7 +170,7 @@ class SqlGameArtRepositoryTest {
         fun count(sql: String) = driver.executeQuery(
             null, sql, { c -> QueryResult.Value(if (c.next().value) c.getLong(0) else null) }, 0,
         ).value
-        assertEquals(5L, count("PRAGMA user_version"))
+        assertEquals(6L, count("PRAGMA user_version"))
         assertEquals(2L, count("SELECT COUNT(*) FROM game_art"))
         assertEquals(1L, count("SELECT COUNT(*) FROM game_art WHERE found = 0 AND platform = 'PSN'"))
         val art = SqlGameArtRepository(LogrosDatabase(driver), Dispatchers.Unconfined)

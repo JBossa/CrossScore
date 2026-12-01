@@ -106,6 +106,30 @@ data class DatabaseStats(
     val unlocksUndated: Int,
 )
 
+/** Proyección ligera de un desbloqueo para agregaciones estadísticas (incluye los de fecha desconocida). */
+data class UnlockStatRow(
+    val key: AchievementKey,
+    val gameTitle: String,
+    val achievementName: String,
+    val tier: Tier?,
+    val points: Int?,
+    val globalRarityPercent: Double?,
+    /** `UNKNOWN_UNLOCK_TIME` cuando `unlocked_at == 0`. */
+    val unlockedAt: Instant,
+    val hardcoreAt: Instant?,
+)
+
+data class ProfileSnapshot(
+    val platform: Platform,
+    val at: Instant,
+    val gamesCount: Int,
+    val completedCount: Int,
+    val unlocksCount: Int,
+    val meanCompletion: Double?,
+    val nativeLevel: Int?,
+    val nativePoints: Int?,
+)
+
 interface AchievementRepository {
     /** Deja una sola cuenta por plataforma: borra las otras filas de esa plataforma. */
     suspend fun upsertAccount(a: Account)
@@ -181,4 +205,13 @@ interface AchievementRepository {
 
     /** Conteos globales de la base de datos local; se actualiza ante cualquier escritura relevante. */
     fun observeDatabaseStats(): Flow<DatabaseStats>
+
+    /** Desbloqueos proyectados para estadísticas; incluye fecha desconocida (`UNKNOWN_UNLOCK_TIME`). */
+    fun observeUnlockStats(platform: Platform? = null): Flow<List<UnlockStatRow>>
+
+    /** Guarda la instantánea solo si no hay previa o si cambió algún valor relevante. */
+    suspend fun saveProfileSnapshotIfChanged(snapshot: ProfileSnapshot)
+
+    /** Instantáneas guardadas de perfil ordenadas cronológicamente (`at ASC`). */
+    fun observeProfileSnapshots(platform: Platform? = null): Flow<List<ProfileSnapshot>>
 }

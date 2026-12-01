@@ -5,6 +5,9 @@ import dev.logros.core.connector.ConnectorError
 import dev.logros.core.connector.GameSummary
 import dev.logros.core.connector.PlatformConnector
 import dev.logros.core.metrics.Progress
+import dev.logros.core.metrics.isCompleted
+import dev.logros.core.metrics.meanCompletion
+import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.art.ART_RETRY_FAILED
@@ -12,6 +15,7 @@ import dev.logros.data.art.ART_RETRY_NOT_FOUND
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameSummaryRow
+import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.settings.SettingsStore
@@ -20,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -397,8 +402,42 @@ class SyncEngine(
             }
         }
         checkStop()
-        repo.setSyncState(platform, clock.now())
+        val syncedAt = clock.now()
+        repo.setSyncState(platform, syncedAt)
+        recordProfileSnapshotSafely(profile, syncedAt)
         return PlatformSyncResult.Ok(updated, skipped)
+    }
+
+    private suspend fun recordProfileSnapshotSafely(profile: Account, at: kotlin.time.Instant) {
+        try {
+            val games = repo.observeGameList().first().filter { it.game.key.platform == profile.platform }
+            val nativeLevel = when (profile.platform) {
+                Platform.PSN, Platform.STEAM -> profile.nativeStats["level"]?.toIntOrNull()
+                Platform.RETROACHIEVEMENTS, Platform.XBOX -> null
+            }
+            val nativePoints = when (profile.platform) {
+                Platform.PSN -> null
+                Platform.STEAM -> profile.nativeStats["xp"]?.toIntOrNull()
+                Platform.RETROACHIEVEMENTS -> profile.nativeStats["TotalPoints"]?.toIntOrNull()
+                Platform.XBOX -> profile.nativeStats["gamerscore"]?.toIntOrNull()
+            }
+            repo.saveProfileSnapshotIfChanged(
+                ProfileSnapshot(
+                    platform = profile.platform,
+                    at = at,
+                    gamesCount = games.size,
+                    completedCount = games.count { isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) },
+                    unlocksCount = games.sumOf { it.base.earned + it.dlc.earned },
+                    meanCompletion = meanCompletion(games.map { it.base }),
+                    nativeLevel = nativeLevel,
+                    nativePoints = nativePoints,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Registrar la instantánea no debe invalidar una sincronización exitosa.
+        }
     }
 
     private fun counts(s: GameSummary): Progress? {
