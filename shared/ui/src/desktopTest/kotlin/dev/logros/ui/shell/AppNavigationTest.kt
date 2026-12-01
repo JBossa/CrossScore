@@ -51,6 +51,7 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
 import dev.logros.ui.games.gameRowTag
 import dev.logros.ui.games.achievementRowTag
+import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
 import dev.logros.ui.home.HOME_ADD_PROFILE_TAG
 import dev.logros.ui.home.HOME_FEATURED_OPEN_TAG
 import dev.logros.ui.home.HOME_FEATURED_TAG
@@ -549,7 +550,10 @@ class AppNavigationTest {
         val third = achievementRowTag(achievements[3].key)
         onNodeWithTag(third).requestFocus()
         waitFocused(third)
-        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        onNodeWithTag(DETAIL_REVEAL_BUTTON_TAG).performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Descripción 3").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(third).requestFocus()
+        waitFocused(third)
         nextSection()
         waitDest(nav, Dest.Profile(Platform.PSN))
         waitFocused(profileActivityTag(alfa))

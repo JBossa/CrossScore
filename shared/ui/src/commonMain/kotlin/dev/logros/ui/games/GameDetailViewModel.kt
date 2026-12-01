@@ -95,5 +95,15 @@ class GameDetailViewModel internal constructor(
     fun toggleHideEarned() = _options.update { it.copy(hideEarned = !it.hideEarned) }
     fun toggleReveal(key: AchievementKey) =
         _options.update { it.copy(revealed = if (key in it.revealed) it.revealed - key else it.revealed + key) }
+
+    /** Revela todos los logros ocultos pendientes o los vuelve a ocultar si ya estaban todos revelados. */
+    fun toggleRevealAll(keys: Collection<AchievementKey>) = _options.update { o ->
+        if (keys.isNotEmpty() && keys.all { it in o.revealed }) {
+            o.copy(revealed = o.revealed - keys.toSet())
+        } else {
+            o.copy(revealed = o.revealed + keys)
+        }
+    }
+
     fun setFocused(key: AchievementKey?) { _focused.value = key }
 }

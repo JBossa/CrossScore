@@ -127,14 +127,31 @@ class DetailPartsTest {
         var revealed = false
         setContent {
             LogrosTheme(dark = true) {
-                AchievementPanel(gold.copy(masked = true, earned = false), Modifier.size(300.dp, 310.dp), onReveal = { revealed = true })
+                AchievementPanel(gold.copy(masked = true, earned = false, hidden = true), Modifier.size(300.dp, 310.dp), onReveal = { revealed = true })
             }
         }
         onNodeWithText("Logro oculto").assertIsDisplayed()
         onNodeWithText(gold.name).assertDoesNotExist()
         onNodeWithText(gold.description).assertDoesNotExist()
-        onNodeWithText("Revelar").performClick()
+        onNodeWithTag(DETAIL_REVEAL_BUTTON_TAG).performClick()
         assertTrue(revealed)
+    }
+
+    @Test
+    fun revealedHiddenUnearnedAchievementOffersHideButton() = runComposeUiTest {
+        var toggled = false
+        setContent {
+            LogrosTheme(dark = true) {
+                AchievementPanel(
+                    gold.copy(masked = false, earned = false, hidden = true, timeText = null),
+                    Modifier.size(300.dp, 310.dp),
+                    onReveal = { toggled = true },
+                )
+            }
+        }
+        onNodeWithText(gold.name).assertIsDisplayed()
+        onNodeWithTag(DETAIL_HIDE_BUTTON_TAG).assertIsDisplayed().performClick()
+        assertTrue(toggled)
     }
 
     @Test

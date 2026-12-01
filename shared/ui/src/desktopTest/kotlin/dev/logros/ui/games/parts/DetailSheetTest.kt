@@ -19,6 +19,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,7 +81,7 @@ class DetailSheetTest {
         var dismissals = 0
         setContent {
             LogrosTheme(dark = true) {
-                DetailsSheet(ui.header, ui.chart, { dismissals++; visible = false }, visible)
+                DetailsSheet(ui.header, ui.chart, { dismissals++; visible = false }, visible, ui.metrics, ui.rarestEarned)
             }
         }
         onNodeWithTag("detail-sheet").assertDoesNotExist()
@@ -89,9 +90,11 @@ class DetailSheetTest {
             onNodeWithText("Avance en el tiempo").assertIsDisplayed()
             onNodeWithText("Primer logro").assertIsDisplayed()
             onNodeWithText("1/8/2026").assertIsDisplayed()
-            onNodeWithText("Platino").assertIsDisplayed()
+            onAllNodesWithText("Platino").onFirst().assertIsDisplayed()
             onNodeWithText("17/8/2026").assertIsDisplayed()
             onNodeWithContentDescription("2 logros con fecha").assertIsDisplayed()
+            onNodeWithText("1 ago").assertIsDisplayed()
+            onNodeWithText("17 ago").assertIsDisplayed()
             onNodeWithText("Cerrar").assertIsFocused().performKeyInput { pressKey(key) }
             onNodeWithTag("detail-sheet").assertDoesNotExist()
         }
@@ -106,13 +109,13 @@ class DetailSheetTest {
         setContent {
             LogrosTheme(dark = false) {
                 Box(Modifier.fillMaxSize().clickable { backgroundClicks++ }) { Text("Fondo") }
-                DetailsSheet(ui.header, ui.chart, { visible = false }, visible)
+                DetailsSheet(ui.header, ui.chart, { visible = false }, visible, ui.metrics, ui.rarestEarned)
             }
         }
         onNodeWithText("Avance en el tiempo").performTouchInput { click() }
         onNodeWithTag("detail-sheet").assertIsDisplayed()
         val dialog = onNode(isDialog())
-        val bounds = onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Detalles")).getUnclippedBoundsInRoot()
+        val bounds = onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Métricas")).getUnclippedBoundsInRoot()
         val window = dialog.getUnclippedBoundsInRoot()
         assertTrue(bounds.height <= window.height * 0.70f + 1.dp)
         assertTrue(bounds.bottom >= window.bottom - 1.dp)

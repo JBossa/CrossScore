@@ -258,4 +258,26 @@ class GameDetailLogicTest {
         assertEquals(0, ui(options = DetailOptions(tab = -2)).selectedTab)
         assertEquals(listOf("dlc1", "dlc2"), ids(ui(options = DetailOptions(tab = 1))))
     }
+
+    @Test
+    fun metricsSummaryComputesBreakdownsAxesAndHiddenState() {
+        val u = ui()
+        assertEquals(listOf(silver.key), u.unearnedHiddenKeys)
+        assertFalse(u.allHiddenRevealed)
+        assertTrue(ui(options = DetailOptions(revealed = setOf(silver.key))).allHiddenRevealed)
+
+        val m = u.metrics
+        assertEquals(4, m.totalEarned)
+        assertEquals(6, m.totalAchievements)
+        assertEquals(3, m.datedUnlocks)
+        assertEquals(1, m.undatedUnlocks)
+        assertEquals("26 jul", m.chartStartLabel)
+        assertEquals("17 ago", m.chartEndLabel)
+        assertEquals(6, m.chartMaxY)
+        assertEquals(1, m.unknownRarityEarned)
+        assertEquals(1, m.unknownRarityTotal)
+        assertEquals(4, m.tierBreakdown.size)
+        assertTrue(m.rarityBreakdown.isNotEmpty())
+        assertTrue(m.paceText != null)
+    }
 }

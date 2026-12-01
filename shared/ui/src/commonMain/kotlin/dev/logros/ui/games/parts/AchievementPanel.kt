@@ -34,6 +34,8 @@ import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 
 const val DETAIL_PANEL_TAG = "detail-panel"
+const val DETAIL_REVEAL_BUTTON_TAG = "detail-reveal-btn"
+const val DETAIL_HIDE_BUTTON_TAG = "detail-hide-btn"
 
 /**
  * Panel del logro enfocado: lateral de vidrio en pantallas anchas, o franja inferior compacta (≥ 68 dp) en pantallas
@@ -73,9 +75,17 @@ private fun FullAchievementPanel(
             AchievementBadge(row, size = iconSize)
             if (row.masked) {
                 Text("Logro oculto", style = Logros.type.title, color = p.text)
+                if (!tight) {
+                    Text(
+                        "Contenido oculto para evitar spoilers.",
+                        style = Logros.type.body,
+                        color = p.textMuted,
+                    )
+                }
                 Pill(
-                    "Revelar",
+                    "Revelar logro",
                     Modifier
+                        .testTag(DETAIL_REVEAL_BUTTON_TAG)
                         .focusGlow(PillShape, grow = false)
                         .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onReveal),
                     emphasis = PillEmphasis.ACCENT,
@@ -102,6 +112,16 @@ private fun FullAchievementPanel(
                     Text(it, style = Logros.type.label, color = p.textMuted)
                 }
                 RarityBlock(row)
+                if (row.hidden && !row.earned) {
+                    Pill(
+                        "Ocultar logro",
+                        Modifier
+                            .testTag(DETAIL_HIDE_BUTTON_TAG)
+                            .focusGlow(PillShape, grow = false)
+                            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onReveal),
+                        emphasis = PillEmphasis.GLASS,
+                    )
+                }
             }
         }
     }
@@ -133,8 +153,9 @@ private fun CompactAchievementPanel(
                 overflow = TextOverflow.Ellipsis,
             )
             Pill(
-                "Revelar",
+                "Revelar logro",
                 Modifier
+                    .testTag(DETAIL_REVEAL_BUTTON_TAG)
                     .focusGlow(PillShape, grow = false)
                     .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onReveal),
                 emphasis = PillEmphasis.ACCENT,
@@ -186,6 +207,16 @@ private fun CompactAchievementPanel(
                         maxLines = 1,
                     )
                 }
+            }
+            if (row.hidden && !row.earned) {
+                Pill(
+                    "Ocultar",
+                    Modifier
+                        .testTag(DETAIL_HIDE_BUTTON_TAG)
+                        .focusGlow(PillShape, grow = false)
+                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onReveal),
+                    emphasis = PillEmphasis.GLASS,
+                )
             }
         }
     }

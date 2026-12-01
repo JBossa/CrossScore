@@ -35,7 +35,9 @@ import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.ui.games.parts.DETAIL_HIDE_BUTTON_TAG
 import dev.logros.ui.games.parts.DETAIL_PANEL_TAG
+import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
 import dev.logros.ui.games.parts.DETAIL_SHEET_TAG
 import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
@@ -216,17 +218,31 @@ class GameDetailScreenTest {
         }
     }
 
-    @Test fun aRevealsMasked() {
+    @Test fun hiddenAchievementRequiresExplicitRevealAndGlobalToggle() {
         withScreen(seeded()) {
             waitRowFocused("plat")
             val silverTag = achievementRowTag(AchievementKey(psn, "silver"))
-            onNodeWithTag(silverTag).requestFocus()
+            // Hacer clic o activar el logro oculto solo lo selecciona, sin hacer spoiler.
+            onNodeWithTag(silverTag).performClick()
             waitRowFocused("silver")
             waitForText("Logro oculto")
             onNodeWithText("name-silver").assertDoesNotExist()
-            onNodeWithTag(silverTag).performKeyInput { pressKey(Key.Enter) }
+
+            // Botón explícito en el panel revela y permite volver a ocultar.
+            onNodeWithTag(DETAIL_REVEAL_BUTTON_TAG).performClick()
             waitForText("name-silver")
             waitForText("desc-silver")
+            onNodeWithTag(DETAIL_HIDE_BUTTON_TAG).performClick()
+            waitForText("Logro oculto")
+            onNodeWithText("name-silver").assertDoesNotExist()
+
+            // Botón global «Revelar ocultos» / «Ocultar spoilers».
+            onNodeWithTag(DETAIL_TOGGLE_HIDDEN_TAG).performClick()
+            waitForText("name-silver")
+            waitForText("Ocultar spoilers")
+            onNodeWithTag(DETAIL_TOGGLE_HIDDEN_TAG).performClick()
+            waitForText("Logro oculto")
+            waitForText("Revelar ocultos")
         }
     }
 

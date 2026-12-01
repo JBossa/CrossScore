@@ -54,13 +54,14 @@ import kotlinx.coroutines.delay
 val GAME_DETAIL_HINTS = listOf(
     Hint(HintAction.TABS, "Base / DLC"),
     Hint(HintAction.SORT, "Ordenar"),
-    Hint(HintAction.DETAILS, "Detalles"),
-    Hint(HintAction.CONFIRM, "Revelar"),
+    Hint(HintAction.DETAILS, "Métricas"),
     Hint(HintAction.BACK, "Atrás"),
 )
 
 const val NO_DETAIL_TEXT = "Aún no hay logros sincronizados para este juego."
 const val NOTHING_LEFT_TEXT = "No quedan logros por ganar."
+const val DETAIL_TOGGLE_HIDDEN_TAG = "detail-toggle-hidden"
+const val DETAIL_METRICS_BUTTON_TAG = "detail-metrics-btn"
 
 fun achievementRowTag(key: AchievementKey): String = "achievement-row-${key.externalId}"
 
@@ -90,7 +91,6 @@ fun GameDetailScreen(
     val grid = key(model.tabs.getOrNull(model.selectedTab)?.groupId) { rememberLazyGridState() }
     var requestedTab by remember { mutableStateOf<Int?>(null) }
     var sheetOpen by remember { mutableStateOf(false) }
-    var gridFocused by remember { mutableStateOf(false) }
 
     fun focusRow(index: Int): Boolean {
         if (restorer.request(ids[index])) return true
@@ -129,12 +129,10 @@ fun GameDetailScreen(
                 abort = { requestedTab != null || sheetOpen })
         }
     }
-    val showReveal = selected?.masked == true && gridFocused
-    LaunchedEffect(showReveal, model.hasDetail, model.tabs.size, sheetOpen, active) {
+    LaunchedEffect(model.hasDetail, model.tabs.size, sheetOpen, active) {
         if (active) onHints(GAME_DETAIL_HINTS.filter {
             when (it.action) {
                 HintAction.BACK -> true
-                HintAction.CONFIRM -> !sheetOpen && showReveal
                 HintAction.TABS -> !sheetOpen && model.tabs.size > 1
                 HintAction.SORT -> !sheetOpen && model.hasDetail
                 else -> !sheetOpen
@@ -171,12 +169,21 @@ fun GameDetailScreen(
                 if (model.hasDetail) {
                     DetailTabs(model.tabs, model.selectedTab, { changeTab(vm.selectTab(it)) }, Modifier.weight(1f))
                     ActionPill(sortChipText(model.sort), onClick = vm::cycleSort)
+                    if (model.unearnedHiddenKeys.isNotEmpty()) {
+                        ActionPill(
+                            text = if (model.allHiddenRevealed) "Ocultar spoilers" else "Revelar ocultos",
+                            modifier = Modifier.testTag(DETAIL_TOGGLE_HIDDEN_TAG),
+                            selected = model.allHiddenRevealed,
+                        ) {
+                            vm.toggleRevealAll(model.unearnedHiddenKeys)
+                        }
+                    }
                     ActionPill("Ocultar ganados", Modifier.focusRequester(hide).testTag("detail-hide-earned"), model.hideEarned) {
                         restorer.request(hide)
                         vm.toggleHideEarned()
                     }
                 }
-                ActionPill("Detalles") { sheetOpen = true }
+                ActionPill("Métricas", Modifier.testTag(DETAIL_METRICS_BUTTON_TAG)) { sheetOpen = true }
             }
             if (!model.hasDetail) {
                 EmptyDetail(NO_DETAIL_TEXT, Modifier.fillMaxSize())
@@ -190,27 +197,36 @@ fun GameDetailScreen(
                                 .onFocusChanged { if (it.isFocused) vm.setFocused(row.key) }
                         },
                         onActivate = { row ->
-                            // Un toque también selecciona la insignia para el panel.
+                            // Un toque/Enter selecciona la insignia para el panel sin revelar spoilers automáticamente.
                             restorer.request(row.key.externalId)
                             vm.setFocused(row.key)
-                            if (row.masked) vm.toggleReveal(row.key)
                         },
-                        modifier = modifier.onFocusChanged { gridFocused = it.hasFocus },
+                        modifier = modifier,
                     )
                 }
-                val reveal = { selected?.takeIf { it.masked }?.let { vm.toggleReveal(it.key) }; Unit }
+                val toggleSelectedReveal = {
+                    selected?.takeIf { it.masked || (it.hidden && !it.earned) }?.let { vm.toggleReveal(it.key) }
+                    Unit
+                }
                 if (compact) {
                     cells(Modifier.weight(1f).fillMaxWidth())
-                    if (selected != null) AchievementPanel(selected, Modifier.fillMaxWidth().height(panelHeight), compact = true, onReveal = reveal)
+                    if (selected != null) AchievementPanel(selected, Modifier.fillMaxWidth().height(panelHeight), compact = true, onReveal = toggleSelectedReveal)
                 } else {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         cells(Modifier.weight(1f).fillMaxHeight())
-                        if (selected != null) AchievementPanel(selected, Modifier.width(300.dp).fillMaxHeight(), onReveal = reveal)
+                        if (selected != null) AchievementPanel(selected, Modifier.width(300.dp).fillMaxHeight(), onReveal = toggleSelectedReveal)
                     }
                 }
             }
         }
-        DetailsSheet(model.header, model.chart, onDismiss = { sheetOpen = false }, visible = active && sheetOpen)
+        DetailsSheet(
+            header = model.header,
+            chart = model.chart,
+            onDismiss = { sheetOpen = false },
+            visible = active && sheetOpen,
+            metrics = model.metrics,
+            rarestEarned = model.rarestEarned,
+        )
     }
 }
 

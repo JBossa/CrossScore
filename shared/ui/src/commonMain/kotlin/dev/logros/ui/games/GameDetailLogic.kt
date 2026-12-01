@@ -3,7 +3,10 @@ package dev.logros.ui.games
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
+import dev.logros.core.metrics.Rarity
+import dev.logros.core.metrics.formatDurationEs
 import dev.logros.core.metrics.rank
+import dev.logros.core.metrics.rarity
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
@@ -13,6 +16,7 @@ import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.repo.GameDetailData
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 enum class AchievementSort {
@@ -48,6 +52,33 @@ data class AchievementRowUi(
     /** Oculto, sin ganar y sin revelar. */
     val masked: Boolean,
     val rarityPercent: Double? = null,
+    /** Marcado como secreto por la plataforma (conservado aunque se revele manualmente para poder volver a ocultarlo). */
+    val hidden: Boolean = false,
+)
+
+/** Conteo de ganados/totales para una banda de rareza en el juego. */
+data class RarityCount(val rarity: Rarity, val earned: Int, val total: Int)
+
+/** Conteo de ganados/totales para un tipo de trofeo PSN en el juego. */
+data class TierCount(val tier: Tier, val earned: Int, val total: Int)
+
+/** Resumen analítico del juego para la hoja «Métricas». */
+data class GameMetricsSummary(
+    val totalEarned: Int = 0,
+    val totalAchievements: Int = 0,
+    val datedUnlocks: Int = 0,
+    val undatedUnlocks: Int = 0,
+    val lastUnlockText: String? = null,
+    val activeSpanText: String? = null,
+    val paceText: String? = null,
+    val rarityBreakdown: List<RarityCount> = emptyList(),
+    val unknownRarityEarned: Int = 0,
+    val unknownRarityTotal: Int = 0,
+    val tierBreakdown: List<TierCount> = emptyList(),
+    val chartStartLabel: String? = null,
+    val chartMidLabel: String? = null,
+    val chartEndLabel: String? = null,
+    val chartMaxY: Int = 1,
 )
 
 /** Hito de completado para la hoja Detalles (Platino, Masterizado, Completado o 100%). */
@@ -87,6 +118,9 @@ data class DetailUi(
     val rows: List<AchievementRowUi>,
     val rarestEarned: AchievementRowUi?,
     val chart: List<ChartPoint>,
+    val unearnedHiddenKeys: List<AchievementKey> = emptyList(),
+    val allHiddenRevealed: Boolean = false,
+    val metrics: GameMetricsSummary = GameMetricsSummary(),
 )
 
 private const val BASE_TAB_TITLE = "Juego base"
@@ -137,6 +171,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             rarityText = rarityLabel(a.globalRarityPercent),
             masked = masked,
             rarityPercent = a.globalRarityPercent,
+            hidden = a.hidden,
         )
     }
 
@@ -252,6 +287,63 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         firstUnlockText = firstUnlockText,
         milestone = milestone,
     )
+    val unearnedHiddenKeys = achievements.filter { it.hidden && !isEarned(it) }.map { it.key }
+    val allHiddenRevealed = unearnedHiddenKeys.isNotEmpty() && unearnedHiddenKeys.all { it in options.revealed }
+
+    val totalEarnedAll = achievements.count(::isEarned)
+    val totalAchievementsAll = achievements.size
+    val datedCount = knownTimes.size
+    val undatedCount = (totalEarnedAll - datedCount).coerceAtLeast(0)
+    val lastUnlockAt = knownTimes.lastOrNull()
+    val activeSpan = if (firstUnlockAt != null && lastUnlockAt != null && lastUnlockAt > firstUnlockAt) {
+        lastUnlockAt - firstUnlockAt
+    } else {
+        null
+    }
+    val paceText = if (datedCount >= 2 && activeSpan != null) {
+        val spanDays = (activeSpan.inWholeHours / 24.0).coerceAtLeast(1.0)
+        val perDay = datedCount / spanDays
+        if (perDay >= 1.0) "${formatOneDecimal(perDay)} / día" else "${formatOneDecimal(perDay * 7.0)} / sem."
+    } else {
+        null
+    }
+    val rarityBreakdown = Rarity.entries.mapNotNull { r ->
+        val matching = achievements.filter { it.globalRarityPercent != null && rarity(it.globalRarityPercent!!) == r }
+        if (matching.isEmpty()) null else RarityCount(r, matching.count(::isEarned), matching.size)
+    }
+    val unknownRarity = achievements.filter { it.globalRarityPercent == null }
+    val tierBreakdown = listOf(Tier.PLATINUM, Tier.GOLD, Tier.SILVER, Tier.BRONZE).mapNotNull { tier ->
+        val matching = achievements.filter { it.tier == tier }
+        if (matching.isEmpty()) null else TierCount(tier, matching.count(::isEarned), matching.size)
+    }
+    val spansMultipleYears = firstUnlockAt != null && lastUnlockAt != null &&
+        firstUnlockAt.toLocalDateTime(zone).year != lastUnlockAt.toLocalDateTime(zone).year
+    val chartStartLabel = firstUnlockAt?.let { formatAxisDate(it, zone, spansMultipleYears) }
+    val chartEndLabel = if (knownTimes.size >= 2) lastUnlockAt?.let { formatAxisDate(it, zone, spansMultipleYears) } else null
+    val chartMidLabel = if (knownTimes.size >= 3 && firstUnlockAt != null && lastUnlockAt != null) {
+        val midMs = firstUnlockAt.toEpochMilliseconds() + (lastUnlockAt.toEpochMilliseconds() - firstUnlockAt.toEpochMilliseconds()) / 2
+        formatAxisDate(Instant.fromEpochMilliseconds(midMs), zone, spansMultipleYears)
+    } else {
+        null
+    }
+    val metrics = GameMetricsSummary(
+        totalEarned = totalEarnedAll,
+        totalAchievements = totalAchievementsAll,
+        datedUnlocks = datedCount,
+        undatedUnlocks = undatedCount,
+        lastUnlockText = lastUnlockAt?.let { formatDate(it, zone) },
+        activeSpanText = activeSpan?.let(::formatDurationEs),
+        paceText = paceText,
+        rarityBreakdown = rarityBreakdown,
+        unknownRarityEarned = unknownRarity.count(::isEarned),
+        unknownRarityTotal = unknownRarity.size,
+        tierBreakdown = tierBreakdown,
+        chartStartLabel = chartStartLabel,
+        chartMidLabel = chartMidLabel,
+        chartEndLabel = chartEndLabel,
+        chartMaxY = totalAchievementsAll.coerceAtLeast(datedCount).coerceAtLeast(1),
+    )
+
     return DetailUi(
         header = header,
         hasDetail = data.hasDetail,
@@ -262,5 +354,8 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         rows = rows,
         rarestEarned = rarestEarned,
         chart = chart,
+        unearnedHiddenKeys = unearnedHiddenKeys,
+        allHiddenRevealed = allHiddenRevealed,
+        metrics = metrics,
     )
 }
