@@ -11,8 +11,10 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
@@ -33,6 +35,8 @@ object LogrosIcons {
     val Key: ImageVector get() = Icons.Outlined.Key
     val ChevronRight: ImageVector get() = Icons.Outlined.ChevronRight
     val CheckCircle: ImageVector get() = Icons.Outlined.CheckCircle
+    val Sort: ImageVector get() = Icons.Outlined.SwapVert
+    val NoMatch: ImageVector get() = Icons.Outlined.SearchOff
     /** Rellenos: el triángulo del botón principal y la estrella de la pastilla del destacado. */
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
     val Star: ImageVector get() = Icons.Rounded.Star

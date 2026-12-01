@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -65,6 +64,7 @@ import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
+import dev.logros.ui.design.widenBy
 import dev.logros.ui.home.parts.ActivityList
 import dev.logros.ui.home.parts.FEATURED_HEIGHT_FRACTION
 import dev.logros.ui.home.parts.FeaturedHero
@@ -465,19 +465,6 @@ private fun RecentSection(
             }
         }
     }
-}
-
-/** Ensancha el elemento [extra] a cada lado, sobre el margen de su contenedor, sin moverlo. */
-private fun Modifier.widenBy(extra: Dp): Modifier = layout { measurable, constraints ->
-    if (!constraints.hasBoundedWidth) {
-        val placeable = measurable.measure(constraints)
-        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
-    val e = extra.roundToPx()
-    val placeable = measurable.measure(
-        constraints.copy(minWidth = constraints.minWidth + 2 * e, maxWidth = constraints.maxWidth + 2 * e),
-    )
-    layout(placeable.width - 2 * e, placeable.height) { placeable.place(-e, 0) }
 }
 
 @Composable

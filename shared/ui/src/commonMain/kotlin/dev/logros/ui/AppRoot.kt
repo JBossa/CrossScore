@@ -67,11 +67,12 @@ import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.raConnectorFactory
 import dev.logros.ui.di.steamConnectorFactory
 import dev.logros.ui.games.GAME_DETAIL_HINTS
-import dev.logros.ui.games.GAME_LIST_HINTS
 import dev.logros.ui.games.GameDetailScreen
 import dev.logros.ui.games.GameDetailViewModel
 import dev.logros.ui.games.GameListScreen
 import dev.logros.ui.games.GameListViewModel
+import dev.logros.ui.games.gameListHints
+import dev.logros.ui.games.linkedPlatformChips
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PlatformBackHandler
@@ -309,7 +310,7 @@ fun AppContent(
     }
     val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
-        Dest.Games -> GAME_LIST_HINTS
+        Dest.Games -> gameListHints(linkedPlatformChips(linked).size)
         is Dest.GameDetail -> GAME_DETAIL_HINTS
         Dest.Settings -> SETTINGS_HINTS
         Dest.Home -> homeHints(homeUi?.featured?.size ?: 0)
@@ -333,6 +334,7 @@ fun AppContent(
         when (d) {
             Dest.Games -> GameListScreen(
                 vm = gameListViewModel,
+                linked = linked,
                 focusKey = gamesFocus.key,
                 onFocused = { key -> gamesFocus.key = key },
                 onOpen = { key ->
@@ -453,9 +455,10 @@ fun AppContent(
         if (active || shown.dest == null) shown.dest = top
         val d = shown.dest ?: return
         Box(Modifier.fillMaxSize().leavingSection(!active)) {
-            // Ajustes y el Inicio ya son pantallas nuevas; las demás van en el panel oscuro heredado (cada una el suyo:
-            // las dos del deslizamiento pueden ser de distinto tipo).
-            if (d == Dest.Settings || d == Dest.Home) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
+            // Ajustes, el Inicio y Juegos ya son pantallas nuevas; las demás van en el panel oscuro heredado (cada una el
+            // suyo: las dos del deslizamiento pueden ser de distinto tipo).
+            val redesigned = d == Dest.Settings || d == Dest.Home || d == Dest.Games
+            if (redesigned) DestScreen(s, d) else LegacyPanel { DestScreen(s, d) }
         }
     }
 

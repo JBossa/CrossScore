@@ -1,69 +1,108 @@
 package dev.logros.ui.games
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.logros.core.metrics.Rank
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
-import dev.logros.core.model.Tier
-import dev.logros.ui.components.Cover
-import dev.logros.ui.components.PlatformBadge
-import dev.logros.ui.components.ProgressBar
-import dev.logros.ui.components.TierCounts
-import dev.logros.ui.components.focusHalo
+import dev.logros.ui.components.rememberFocusRestorer
+import dev.logros.ui.design.CoverCard
+import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.Pill
+import dev.logros.ui.design.PillEmphasis
+import dev.logros.ui.design.bringIntoViewWithHalo
+import dev.logros.ui.design.focusGlow
+import dev.logros.ui.design.glass
+import dev.logros.ui.design.widenBy
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.LogrosColors
+import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.paletteFor
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlinx.coroutines.delay
 
 val GAME_LIST_HINTS: List<Hint> = listOf(
     Hint(HintAction.CONFIRM, "Abrir"),
+    Hint(HintAction.TABS, "Plataforma"),
     Hint(HintAction.SORT, "Ordenar"),
     Hint(HintAction.SYNC, "Sincronizar"),
 )
 
-const val EMPTY_LIBRARY_TEXT = "Aún no hay juegos. Vincula una cuenta en Cuentas."
+/** Pistas de Juegos: «Plataforma» (L1/R1) solo si hay más de una pastilla de plataforma entre las que elegir. */
+fun gameListHints(platformChips: Int): List<Hint> =
+    if (platformChips > 1) GAME_LIST_HINTS else GAME_LIST_HINTS.filter { it.action != HintAction.TABS }
+
+const val GAMES_TITLE = "Juegos"
+const val EMPTY_LIBRARY_TEXT = "Aún no hay juegos. Vincula una cuenta en Ajustes."
 const val NO_MATCH_TEXT = "Ningún juego coincide con este filtro."
 
+/** Texto «<n> juegos» de la cabecera. */
+const val GAMES_COUNT_TAG = "games-count"
+
+/** Portada de un juego en la cuadrícula. */
 fun gameRowTag(key: GameKey): String = "game-row-${key.platform.name}-${key.externalId}"
 
-private val ChipOnText = Color(0xFF111111)
+/** Pastilla de plataforma ([p] null: «Todas»). */
+fun gamesChipTag(p: Platform?): String = "games-chip-${p?.name ?: "ALL"}"
+
+/** «1 juego», «3 juegos», «1.204 juegos». */
+fun gamesCountText(n: Int): String = if (n == 1) "1 juego" else "${formatThousands(n)} juegos"
 
 private fun platformChipText(p: Platform?): String = when (p) {
     null -> "Todas"
@@ -83,110 +122,310 @@ private fun filterChipText(f: GameFilter): String = when (f) {
 private fun sortChipText(s: GameSort): String = "Orden: " + when (s) {
     GameSort.RECENT -> "Reciente"
     GameSort.PERCENT -> "% completado"
-    GameSort.ALPHA -> "A–Z"
-} + " ▾"
+    GameSort.ALPHA -> "Alfabético"
+}
 
-private val PLATFORM_OPTIONS: List<Platform?> =
-    listOf(null, Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
+private fun cardKey(key: GameKey): String = "${key.platform.name}:${key.externalId}"
 
-/** Lista de juegos. El foco inicial va a la fila de [focusKey] (o a la primera); [onFocused] avisa de cada fila enfocada. */
+/** Margen del contenido: el halo del foco (8 dp) y lo que crece lo enfocado caben sin recortarse (como en el Inicio). */
+private val EdgeRoom = 14.dp
+
+/** Lo que se trae a la vista alrededor de lo enfocado: su halo crecido. */
+private val HaloRoom = 16.dp
+
+/** Ancho mínimo de una portada: la cuadrícula es `GridCells.Adaptive(CoverMinWidth)`. */
+private val CoverMinWidth = 150.dp
+
+/** Alto del pie de una portada (título, barra y «<plataforma> · <p>%»), para saber si cabe entera en la vista. */
+private val CoverFooterHeight = 70.dp
+
+private val ColumnGap = 16.dp
+private val RowGap = 18.dp
+private val HeaderGap = 12.dp
+/** Entre grupos y entre pastillas: a 960×540 caben todas en una fila sin desplazarla. */
+private val GroupGap = 12.dp
+private val PillGap = 6.dp
+
+/** Columnas de la cuadrícula, cómo pedirlas a `LazyVerticalGrid` y el alto (px) de una portada. */
+private class CoverGrid(val columns: Int, val cells: GridCells, val cardHeight: Int)
+
+/**
+ * Cuadrícula para [available] px de ancho (sin márgenes) y [viewport] px de alto: `GridCells.Adaptive(150.dp)`; si en esa
+ * altura una portada (2:3 más su pie) no cabe entera con su halo, más columnas, más estrechas, hasta que quepa (la Thor y
+ * las ventanas bajas).
+ */
+private fun Density.coverGrid(available: Int, viewport: Int): CoverGrid {
+    val gap = ColumnGap.roundToPx()
+    val footer = CoverFooterHeight.roundToPx()
+    // Lo mismo que calcula GridCells.Adaptive.
+    val adaptive = max((available + gap) / (CoverMinWidth.roundToPx() + gap), 1)
+    val maxWidth = ((viewport - 2 * HaloRoom.roundToPx() - footer) / 1.5f).toInt().coerceAtLeast(1)
+    val fitting = ceil((available + gap).toFloat() / (maxWidth + gap)).toInt()
+    val columns = max(adaptive, fitting)
+    val cellWidth = (available - gap * (columns - 1)) / columns
+    val cells = if (columns > adaptive) GridCells.Fixed(columns) else GridCells.Adaptive(CoverMinWidth)
+    return CoverGrid(columns, cells, (cellWidth * 1.5f).toInt() + footer)
+}
+
+/**
+ * Juegos: la cabecera (`Juegos` y `<n> juegos`), las pastillas (plataformas vinculadas a la izquierda, estado en el
+ * centro y el orden a la derecha) y la cuadrícula de portadas ([CoverCard]) con el rango en una esquina. Todo se
+ * desplaza junto, como en el Inicio: en pantallas bajas la cuadrícula aprovecha toda la altura.
+ *
+ * Mando: L1/R1 cambian de plataforma (sin dar la vuelta) y X el orden; con el foco en la cuadrícula, el foco pasa a la
+ * primera portada de la lista nueva (o, sin portadas, a la pastilla de la plataforma elegida). El D-pad sube de la
+ * cuadrícula a las pastillas.
+ *
+ * Foco inicial: la portada de [focusKey] (o la primera); sin portadas, la pastilla de la plataforma elegida. Se decide
+ * una vez, con la primera lista no vacía. [onFocused] avisa de cada portada enfocada. Si la portada enfocada desaparece
+ * (una sincronización), el foco va a la primera.
+ */
 @Composable
 fun GameListScreen(
     vm: GameListViewModel,
+    linked: List<Platform>,
     focusKey: GameKey?,
     onOpen: (GameKey) -> Unit,
     onFocused: (GameKey) -> Unit = {},
 ) {
-    val rows by vm.rows.collectAsState()
+    val listing by vm.listing.collectAsState()
     val query by vm.query.collectAsState()
-    val firstChip = remember { FocusRequester() }
-    val rowRequesters = remember { mutableMapOf<GameKey, FocusRequester>() }
-    var chipsFocused by remember { mutableStateOf(false) }
-    // Se decide una sola vez, con la primera lista no vacía: la lista nace ya posicionada en la fila a enfocar
-    // (sin scrollToItem, que depende de un diseño previo) y esa fila pide el foco al componerse.
-    val initial = remember { InitialFocus() }
-    if (initial.listState == null && rows.isNotEmpty()) {
-        val index = rows.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
-        initial.listState = LazyListState(firstVisibleItemIndex = index)
-        initial.pending = rows[index].key
-    }
-    val listState = initial.listState ?: LazyListState()
+    // Leídos aquí y no solo dentro de BoxWithConstraints (una subcomposición), como en el Inicio.
+    val shown = listing
+    val rows = shown?.rows.orEmpty()
+    val chips = remember(linked) { linkedPlatformChips(linked) }
+    val restorer = rememberFocusRestorer()
+    val cardRequesters = remember { mutableMapOf<GameKey, FocusRequester>() }
+    val chipRequesters = remember { mutableMapOf<Platform?, FocusRequester>() }
+    val state = remember { ScreenFocus() }
+    val metrics = remember { GridMetrics() }
 
-    // Foco inicial en la fila de focusKey (o la primera); sin filas, en el primer chip.
-    LaunchedEffect(rows.isEmpty()) {
-        if (rows.isEmpty()) {
-            if (!chipsFocused) runCatching { firstChip.requestFocus() }
+    fun cardRequester(k: GameKey) = cardRequesters.getOrPut(k) { FocusRequester() }
+    fun chipRequester(p: Platform?) = chipRequesters.getOrPut(p) { FocusRequester() }
+
+    // La plataforma elegida se ha desvinculado: vuelve a Todas.
+    LaunchedEffect(chips, query.platform) {
+        if (query.platform !in chips) vm.setPlatform(null)
+    }
+
+    // Se decide una sola vez, con la primera lista no vacía: la cuadrícula nace ya posicionada en la portada a enfocar
+    // (sin scrollToItem, que depende de un diseño previo) y esa portada pide el foco al componerse.
+    val initial = remember { InitialFocus() }
+
+    // Cambia plataforma, filtro u orden. Con el foco en una portada, el foco irá a la primera de la lista nueva.
+    fun changeQuery(change: () -> Unit) {
+        val fromCard = state.inScreen && state.onCard
+        val before = vm.query.value
+        change()
+        state.untouched = false
+        if (vm.query.value != before) state.refocusFor = if (fromCard) vm.query.value else null
+    }
+
+    fun stepPlatform(by: Int) {
+        // De lo pedido al ViewModel, no del estado compuesto: con L1/R1 en autorrepetición puede ir atrasado.
+        val i = chips.indexOf(vm.query.value.platform) + by
+        // (No getOrNull: la primera pastilla, Todas, es null.)
+        if (i !in chips.indices) return
+        changeQuery { vm.setPlatform(chips[i]) }
+    }
+
+    fun chipFocused(platform: Platform?, isPlatform: Boolean) {
+        state.onCard = false
+        if (!isPlatform || platform != state.autoChip) state.untouched = false
+    }
+
+    suspend fun retry(request: () -> Boolean): Boolean {
+        repeat(40) {
+            if (request()) return true
+            delay(50)
+        }
+        return false
+    }
+
+    // Sin portadas al entrar (biblioteca vacía o un filtro sin resultados): a la pastilla de la plataforma elegida. Si
+    // luego llegan portadas (primera sincronización) y nadie ha movido el foco, pasa una vez a la primera.
+    LaunchedEffect(shown != null && rows.isEmpty()) {
+        if (shown == null || rows.isNotEmpty() || initial.state != null) return@LaunchedEffect
+        val platform = vm.query.value.platform
+        var requested = false
+        retry { state.inScreen || restorer.request(chipRequester(platform)).also { requested = it } }
+        if (requested && state.autoChip === UNSET) {
+            state.autoChip = platform
+            state.untouched = true
         }
     }
 
-    Column(
+    // Primera portada de [list] (llevando la cuadrícula al principio) o, sin portadas, la pastilla de la plataforma.
+    suspend fun focusFirst(list: List<GameRowUi>, grid: LazyGridState) {
+        if (list.isEmpty()) {
+            retry { restorer.request(chipRequester(vm.query.value.platform)) }
+        } else {
+            grid.scrollToItem(0)
+            retry { restorer.request(cardRequester(list.first().key)) }
+        }
+    }
+
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .onPadAction { a ->
-                if (a == PadAction.SORT) {
-                    vm.cycleSort()
-                    true
-                } else {
-                    false
+                when (a) {
+                    PadAction.PREV_TAB -> stepPlatform(-1)
+                    PadAction.NEXT_TAB -> stepPlatform(1)
+                    PadAction.SORT -> changeQuery { vm.cycleSort() }
+                    else -> return@onPadAction false
                 }
+                true
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .onFocusChanged { state.inScreen = it.hasFocus }
+            .then(restorer.rootModifier),
     ) {
-        // Plataformas y filtros se desplazan en horizontal cuando no caben (Thor a densidad alta: ~576 dp); el chip
-        // enfocado se trae a la vista solo (clickable lo hace al recibir el foco). El orden queda fijo a la derecha.
-        Row(
-            Modifier.fillMaxWidth().onFocusChanged { chipsFocused = it.hasFocus },
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        val density = LocalDensity.current
+        val shape = with(density) { coverGrid(constraints.maxWidth - 2 * EdgeRoom.roundToPx(), constraints.maxHeight) }
+        val columns = shape.columns
+
+        if (initial.state == null && rows.isNotEmpty()) {
+            val index = rows.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+            // En la primera fila, la cuadrícula empieza arriba del todo (con la cabecera y las pastillas a la vista).
+            initial.state = LazyGridState(firstVisibleItemIndex = if (index < columns) 0 else TOP_ITEMS + index)
+            // Con el foco ya en las pastillas, movido por alguien, no se le quita.
+            initial.pending = if (!state.inScreen || state.untouched) rows[index].key else null
+        }
+        val grid = initial.state ?: initial.empty
+
+        LaunchedEffect(shown) {
+            val l = shown ?: return@LaunchedEffect
+            val target = state.refocusFor
+            if (target != null) {
+                // Hasta que llegan las filas de lo pedido, nada (una lista intermedia puede no tener la portada enfocada).
+                if (l.query != target) return@LaunchedEffect
+                state.refocusFor = null
+                focusFirst(l.rows, grid)
+                return@LaunchedEffect
+            }
+            if (initial.state == null || initial.pending != null) return@LaunchedEffect
+            // Restauración: si nada tiene el foco (la portada enfocada desapareció, o la pastilla de una plataforma
+            // desvinculada), a la primera portada o a la pastilla de la plataforma. Nunca se roba el foco.
+            restorer.restore(
+                ids = listOf(FIRST_ID),
+                focus = {
+                    val first = l.rows.firstOrNull()
+                    if (first != null && state.onCard) {
+                        restorer.request(cardRequester(first.key)).also { ok -> if (!ok) grid.requestScrollToItem(0) }
+                    } else {
+                        restorer.request(chipRequester(vm.query.value.platform))
+                    }
+                },
+                abort = { state.refocusFor != null },
+            )
+        }
+
+        val viewportDp = with(density) { constraints.maxHeight.toDp() }
+        // La primera fila trae a la vista también la cabecera y las pastillas, si caben con la portada entera.
+        val firstRowTop = with(density) {
+            val above = (metrics.top + RowGap.roundToPx() + EdgeRoom.roundToPx()).toDp()
+            val fits = viewportDp - shape.cardHeight.toDp() - HaloRoom
+            minOf(above, fits).coerceAtLeast(HaloRoom)
+        }
+        val chipsTop = with(density) { (metrics.header + HeaderGap.roundToPx() + EdgeRoom.roundToPx()).toDp() }
+        val contentWidth = with(density) { (constraints.maxWidth - 2 * EdgeRoom.roundToPx()).toDp() }
+
+        LazyVerticalGrid(
+            columns = shape.cells,
+            modifier = Modifier.fillMaxSize(),
+            state = grid,
+            contentPadding = PaddingValues(EdgeRoom),
+            horizontalArrangement = Arrangement.spacedBy(ColumnGap),
+            verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
-            Row(
-                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PLATFORM_OPTIONS.forEachIndexed { i, p ->
-                    Chip(
-                        text = platformChipText(p),
-                        selected = query.platform == p,
-                        onClick = { vm.setPlatform(p) },
-                        modifier = if (i == 0) Modifier.focusRequester(firstChip) else Modifier,
+            item(key = TOP_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = TOP_KEY) {
+                Column(Modifier.fillMaxWidth().onSizeChanged { metrics.top = it.height }) {
+                    Header(shown?.rows?.size, Modifier.onSizeChanged { metrics.header = it.height })
+                    Spacer(Modifier.height(HeaderGap))
+                    PillGroups(
+                        available = contentWidth,
+                        modifier = Modifier.fillMaxWidth().widenBy(EdgeRoom).horizontalScroll(rememberScrollState())
+                            .padding(horizontal = EdgeRoom),
+                        start = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
+                                chips.forEach { p ->
+                                    FilterPill(
+                                        text = platformChipText(p),
+                                        selected = query.platform == p,
+                                        top = chipsTop,
+                                        onFocused = { chipFocused(p, isPlatform = true) },
+                                        onClick = { changeQuery { vm.setPlatform(p) } },
+                                        modifier = Modifier.testTag(gamesChipTag(p)).focusRequester(chipRequester(p)),
+                                    )
+                                }
+                            }
+                        },
+                        center = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
+                                GameFilter.entries.forEach { f ->
+                                    FilterPill(
+                                        text = filterChipText(f),
+                                        selected = query.filter == f,
+                                        top = chipsTop,
+                                        onFocused = { chipFocused(null, isPlatform = false) },
+                                        onClick = { changeQuery { vm.setFilter(f) } },
+                                    )
+                                }
+                            }
+                        },
+                        end = {
+                            FilterPill(
+                                text = sortChipText(query.sort),
+                                selected = null,
+                                top = chipsTop,
+                                onFocused = { chipFocused(null, isPlatform = false) },
+                                onClick = { changeQuery { vm.cycleSort() } },
+                                leading = {
+                                    Icon(
+                                        LogrosIcons.Sort,
+                                        contentDescription = null,
+                                        tint = Logros.palette.accentLine,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                },
+                            )
+                        },
                     )
                 }
-                Box(Modifier.width(10.dp))
-                GameFilter.entries.forEach { f ->
-                    Chip(filterChipText(f), query.filter == f, { vm.setFilter(f) })
+            }
+            if (shown != null && rows.isEmpty()) {
+                item(key = EMPTY_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = EMPTY_KEY) {
+                    val libraryEmpty = query.platform == null && query.filter == GameFilter.ALL
+                    EmptyCard(if (libraryEmpty) EMPTY_LIBRARY_TEXT else NO_MATCH_TEXT, libraryEmpty)
                 }
             }
-            Box(Modifier.width(10.dp))
-            Chip(sortChipText(query.sort), selected = false, onClick = { vm.cycleSort() })
-        }
-        Box(Modifier.size(10.dp))
-        if (rows.isEmpty()) {
-            val libraryEmpty = query.platform == null && query.filter == GameFilter.ALL
-            Text(
-                if (libraryEmpty) EMPTY_LIBRARY_TEXT else NO_MATCH_TEXT,
-                color = LogrosColors.TextMuted,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 24.dp),
-            )
-        } else {
-            LazyColumn(Modifier.fillMaxSize().testTag("gameList"), state = listState) {
-                items(rows, key = { "${it.key.platform.name}:${it.key.externalId}" }) { row ->
-                    val requester = rowRequesters.getOrPut(row.key) { FocusRequester() }
-                    GameRow(row, requester, onClick = { onOpen(row.key) }, onFocused = { onFocused(row.key) })
-                    if (initial.pending == row.key) {
-                        // La fila ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
-                        LaunchedEffect(row.key) {
-                            repeat(40) {
-                                if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
-                                    initial.pending = null
-                                    return@LaunchedEffect
-                                }
-                                delay(50)
+            itemsIndexed(rows, key = { _, row -> cardKey(row.key) }, contentType = { _, _ -> CARD_TYPE }) { index, row ->
+                val requester = cardRequester(row.key)
+                CoverCard(
+                    title = row.title,
+                    imageUrl = row.coverArtUrl,
+                    fallbackCoverUrl = row.coverUrl,
+                    caption = row.platformCaption,
+                    percent = row.percent,
+                    badge = row.rank?.let { rank -> { RankBadge(rank) } },
+                    onClick = { onOpen(row.key) },
+                    modifier = Modifier
+                        .testTag(gameRowTag(row.key))
+                        .focusRequester(requester)
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                state.onCard = true
+                                onFocused(row.key)
                             }
-                            // Sin éxito tampoco se reintenta después (al volver a componerse la fila robaría el foco).
-                            initial.pending = null
                         }
+                        .bringIntoViewWithHalo(top = if (index < columns) firstRowTop else HaloRoom, bottom = HaloRoom),
+                )
+                if (initial.pending == row.key) {
+                    // La portada ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
+                    LaunchedEffect(row.key) {
+                        retry { restorer.request(requester) }
+                        // Con o sin éxito, no se reintenta después (al volver a componerse robaría el foco).
+                        initial.pending = null
                     }
                 }
             }
@@ -194,74 +433,171 @@ fun GameListScreen(
     }
 }
 
+private const val TOP_KEY = "top"
+private const val EMPTY_KEY = "empty"
+private const val CARD_TYPE = "card"
+private const val FIRST_ID = "first"
+
+/** Elementos de la cuadrícula antes de la primera portada (cabecera y pastillas). */
+private const val TOP_ITEMS = 1
+
+/** Estado de foco inicial, decidido una vez; no es estado observable a propósito (se lee al componer cada portada). */
+private class InitialFocus {
+    var state: LazyGridState? = null
+    val empty = LazyGridState()
+    var pending: GameKey? = null
+}
+
+/** Marca de [ScreenFocus.autoChip] mientras la pantalla no ha enfocado sola ninguna pastilla. */
+private object UNSET
+
+/**
+ * Dónde está el foco de la pantalla; la consulta cuya lista, al llegar, lleva el foco a la primera portada; y la pastilla
+ * que enfocó la pantalla sola (sin portadas al entrar), con [untouched] mientras nadie mueve el foco ni cambia la consulta.
+ */
+private class ScreenFocus {
+    var inScreen = false
+    var onCard = false
+    var refocusFor: GameListQuery? = null
+    var autoChip: Any? = UNSET
+    var untouched = false
+}
+
+/** Altos medidos (px): el bloque de arriba (cabecera y pastillas) y la cabecera sola. */
+private class GridMetrics {
+    var top by mutableIntStateOf(0)
+    var header by mutableIntStateOf(0)
+}
+
 @Composable
-private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(20.dp)
-    Box(
-        modifier
-            .focusHalo(shape)
-            .background(if (selected) LogrosColors.Text else LogrosColors.Card, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-    ) {
+private fun Header(count: Int?, modifier: Modifier = Modifier) {
+    val p = Logros.palette
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
         Text(
-            text,
-            color = if (selected) ChipOnText else LogrosColors.TextMuted,
-            fontSize = 11.sp,
+            GAMES_TITLE,
+            style = Logros.type.display.copy(lineHeight = 36.sp),
+            color = p.text,
             maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            // Mientras se lee la lista, sin número (no «0 juegos» un instante).
+            count?.let(::gamesCountText).orEmpty(),
+            style = Logros.type.body,
+            color = p.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.alignByBaseline().testTag(GAMES_COUNT_TAG),
         )
     }
 }
 
+/**
+ * Tres grupos de pastillas: [start] a la izquierda, [center] centrado y [end] a la derecha en [available] de ancho. Si no
+ * caben, van seguidos (con [GroupGap] entre ellos) y la fila, desplazable, se hace más ancha.
+ */
 @Composable
-private fun GameRow(row: GameRowUi, requester: FocusRequester, onClick: () -> Unit, onFocused: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 7.dp)
-            .testTag(gameRowTag(row.key))
-            .focusRequester(requester)
-            .onFocusChanged { if (it.isFocused) onFocused() }
-            .focusHalo(shape)
-            .background(LogrosColors.Card, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cover(row.coverUrl, null, Modifier.size(width = 64.dp, height = 40.dp))
-        PlatformBadge(row.platform, size = 26.dp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                row.title, color = LogrosColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            row.subPlatform?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 10.sp, maxLines = 1) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { ProgressBar(((row.percent ?: 0.0) / 100.0).toFloat()) }
-                Text(row.progressText, color = LogrosColors.TextMuted, fontSize = 10.sp)
-            }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            if (row.platform == Platform.PSN) {
-                TierCounts(
-                    row.earnedByTier[Tier.PLATINUM], row.earnedByTier[Tier.GOLD],
-                    row.earnedByTier[Tier.SILVER], row.earnedByTier[Tier.BRONZE],
-                )
-            }
-            row.pointsText?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 11.sp) }
-            row.completionText?.let { Text(it, color = Logros.palette.accentLine, fontSize = 10.sp) }
-            row.dlcText?.let { Text(it, color = LogrosColors.TextMuted, fontSize = 10.sp) }
-        }
-        row.rank?.let {
-            Text(it.name, color = LogrosColors.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+private fun PillGroups(
+    available: Dp,
+    modifier: Modifier,
+    start: @Composable () -> Unit,
+    center: @Composable () -> Unit,
+    end: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(start, center, end), modifier = modifier) { (s, c, e), constraints ->
+        val loose = constraints.copy(minWidth = 0, maxWidth = Int.MAX_VALUE)
+        val ps = s.first().measure(loose)
+        val pc = c.first().measure(loose)
+        val pe = e.first().measure(loose)
+        val gap = GroupGap.roundToPx()
+        val needed = ps.width + gap + pc.width + gap + pe.width
+        val width = max(needed, available.roundToPx())
+        val height = maxOf(ps.height, pc.height, pe.height)
+        val endX = width - pe.width
+        val centerX = ((width - pc.width) / 2).coerceIn(ps.width + gap, (endX - gap - pc.width).coerceAtLeast(ps.width + gap))
+        layout(width, height) {
+            ps.place(0, (height - ps.height) / 2)
+            pc.place(centerX, (height - pc.height) / 2)
+            pe.place(endX, (height - pe.height) / 2)
         }
     }
 }
 
-/** Estado de foco inicial, decidido una vez; no es estado observable a propósito (se lee al componer cada fila). */
-private class InitialFocus {
-    var listState: LazyListState? = null
-    var pending: GameKey? = null
+/**
+ * Pastilla de filtro: [selected] true va en el acento, false en vidrio; null (el orden) no es una opción a elegir. El foco
+ * trae a la vista también lo de encima ([top]: la cabecera).
+ */
+@Composable
+private fun FilterPill(
+    text: String,
+    selected: Boolean?,
+    top: Dp,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val interaction = Modifier
+        .onFocusChanged { if (it.isFocused) onFocused() }
+        .bringIntoViewWithHalo(horizontal = EdgeRoom, top = top, bottom = HaloRoom)
+        .focusGlow(PillShape, grow = false)
+        .then(
+            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
+            if (selected != null) {
+                Modifier.selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
+            } else {
+                Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            },
+        )
+    Pill(
+        text,
+        modifier = modifier.then(interaction),
+        emphasis = if (selected == true) PillEmphasis.ACCENT else PillEmphasis.GLASS,
+        leading = leading,
+    )
+}
+
+/**
+ * Rango S–F en un círculo pequeño sobre la portada. Va siempre en la paleta oscura (sobre el arte, como el destacado):
+ * casi opaco para leerse sobre cualquier portada; el S en oro.
+ */
+@Composable
+private fun RankBadge(rank: Rank) {
+    val accent = Logros.palette.accent
+    val stage = remember(accent) { paletteFor(dark = true, accent = accent) }
+    val ink = if (rank == Rank.S) stage.gold else stage.text
+    Box(
+        Modifier
+            .size(26.dp)
+            .background(stage.surfaceRaised.copy(alpha = 0.92f), CircleShape)
+            .border(1.dp, if (rank == Rank.S) stage.gold.copy(alpha = 0.7f) else stage.border, CircleShape)
+            .clearAndSetSemantics { contentDescription = "Rango ${rank.name}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(rank.name, style = Logros.type.label.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = ink)
+    }
+}
+
+/** Sin portadas: un vidrio centrado con el aviso (biblioteca vacía o filtro sin resultados). */
+@Composable
+private fun EmptyCard(text: String, libraryEmpty: Boolean) {
+    val p = Logros.palette
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().glass().padding(horizontal = 28.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(Modifier.size(56.dp).background(p.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (libraryEmpty) LogrosIcons.Games else LogrosIcons.NoMatch,
+                    contentDescription = null,
+                    tint = p.accentLine,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(text, style = Logros.type.body, color = p.text, textAlign = TextAlign.Center)
+        }
+    }
 }

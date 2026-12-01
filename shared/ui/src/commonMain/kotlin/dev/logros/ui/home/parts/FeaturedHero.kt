@@ -69,9 +69,10 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.paletteFor
 
-/** Parte de la altura disponible que ocupa el destacado: la aplica quien lo coloca (con `Modifier.height`). */
 /** Marca (de tamaño cero) de que el video del destacado está permitido: ausente si el destacado está fuera de pantalla. */
 const val HOME_HERO_VIDEO_TAG = "home-hero-video"
+
+/** Parte de la altura disponible que ocupa el destacado: la aplica quien lo coloca (con `Modifier.height`). */
 const val FEATURED_HEIGHT_FRACTION = 0.44f
 
 const val FEATURED_PILL_TEXT = "Sigue jugando"

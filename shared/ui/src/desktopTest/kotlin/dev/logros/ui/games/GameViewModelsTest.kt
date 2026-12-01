@@ -71,6 +71,23 @@ class GameViewModelsTest {
         assertEquals(Platform.PSN, vm.query.value.platform)
     }
 
+    /**
+     * La lista llega con la consulta con la que se calculó: cambiar de plataforma sin que cambien las filas (todas son de
+     * esa plataforma) también da una lista nueva, y antes de leer el repositorio no hay lista (null, no vacía).
+     */
+    @Test
+    fun listingCarriesItsQuery() = runTest {
+        val repo = newRepo()
+        repo.saveGameSummary(game(key("1"), "Zeta"), null, t1, Progress(5, 10))
+        val vm = GameListViewModel(repo, null, backgroundScope)
+        val first = vm.listing.await { it != null }!!
+        assertEquals(GameListQuery(), first.query)
+        assertEquals(listOf("Zeta"), first.rows.map { it.title })
+        vm.setPlatform(Platform.PSN)
+        val psn = vm.listing.await { it?.query?.platform == Platform.PSN }!!
+        assertEquals(first.rows, psn.rows)
+    }
+
     @Test
     fun listUpdatesWhenSyncSavesAGame() = runTest {
         val repo = newRepo()

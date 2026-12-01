@@ -747,10 +747,7 @@ class AppNavigationTest {
         }
     }
 
-    /**
-     * De Juegos (pantalla heredada, en el panel oscuro) a Ajustes (pantalla nueva) también se desliza: a mitad del
-     * deslizamiento se ven las dos pantallas.
-     */
+    /** De Juegos a Ajustes también se desliza: a mitad del deslizamiento se ven las dos pantallas. */
     @Test fun switchingFromGamesToSettingsSlides() = withApp { _, nav ->
         openSection(Section.GAMES)
         waitDest(nav, Dest.Games)

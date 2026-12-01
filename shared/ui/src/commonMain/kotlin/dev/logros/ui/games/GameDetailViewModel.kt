@@ -20,8 +20,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.plus
 import kotlinx.datetime.TimeZone
 
-/** Detalle de un juego: los datos guardados más las opciones de pantalla, que sobreviven a las resincronizaciones. */
-class GameDetailViewModel(
+/**
+ * Detalle de un juego: los datos guardados más las opciones de pantalla, que sobreviven a las resincronizaciones.
+ * [build] solo lo cambian las pruebas (para contar reconstrucciones); el constructor público usa [buildDetailUi].
+ */
+class GameDetailViewModel internal constructor(
     repo: AchievementRepository,
     key: GameKey,
     scope: CoroutineScope,
@@ -29,8 +32,18 @@ class GameDetailViewModel(
     gamepad: Boolean,
     artRepo: GameArtRepository? = null,
     initial: DetailOptions = DetailOptions(),
-    private val build: (GameDetailData, DetailOptions, TimeZone, Boolean, GameArt?) -> DetailUi = ::buildDetailUi,
+    private val build: (GameDetailData, DetailOptions, TimeZone, Boolean, GameArt?) -> DetailUi,
 ) {
+    constructor(
+        repo: AchievementRepository,
+        key: GameKey,
+        scope: CoroutineScope,
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+        gamepad: Boolean,
+        artRepo: GameArtRepository? = null,
+        initial: DetailOptions = DetailOptions(),
+    ) : this(repo, key, scope, zone, gamepad, artRepo, initial, ::buildDetailUi)
+
     // El foco va aparte: moverlo (cada paso del D-pad) no debe reconstruir toda la pantalla.
     private val _options = MutableStateFlow(initial.copy(focused = null))
     private val _focused = MutableStateFlow(initial.focused)
