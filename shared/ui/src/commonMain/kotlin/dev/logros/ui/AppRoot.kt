@@ -42,6 +42,7 @@ import dev.logros.ui.shell.sidebarProfiles
 import dev.logros.ui.shell.stepSection
 import dev.logros.ui.shell.syncDotOf
 import coil3.ImageLoader
+import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import dev.logros.connectors.psn.PsnAuth
@@ -128,6 +129,7 @@ private class ShownDest {
 }
 
 /** Requiere que Koin ya esté iniciado por la app anfitriona. */
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 fun AppRoot() {
     val koin = remember { KoinPlatform.getKoin() }

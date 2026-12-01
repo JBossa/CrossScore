@@ -86,54 +86,58 @@ class HomeViewModel(
         prefs?.primaryPlatform ?: flowOf(null),
     ) { art, unlocks, counts, primary -> Extras(art, unlocks, counts, primary) }
 
-    val state: StateFlow<HomeUi?> =
+    // Qué juego se ve de destacado (null = el primero de la lista). Se guarda el juego y no la posición: una
+    // sincronización que reordene la actividad no cambia el destacado bajo los dedos.
+    private val selectedFeaturedKey = MutableStateFlow<GameKey?>(null)
+
+    val state: StateFlow<HomeUi?> = run {
+        var lastIndex = 0
         combine(
             combine(
                 repo.observeAccounts(), repo.observeGameList(), repo.observeSyncStates(), repo.observeSyncErrors(), now,
                 ::Core,
             ),
             extras,
-        ) { c, x ->
-            buildHomeUi(
+            selectedFeaturedKey,
+        ) { c, x, selectedKey ->
+            val base = buildHomeUi(
                 c.accounts, c.games, c.states, c.errors, c.now,
                 x.art, x.unlocks, x.weekly, x.preferredPrimary,
+            )
+            val list = base.featured
+            val at = selectedKey?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
+            val index = (at ?: if (selectedKey == null) 0 else lastIndex).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+            lastIndex = index
+            base.copy(
+                featuredIndex = index,
+                featuredKey = list.getOrNull(index)?.key,
             ) as HomeUi?
-        }
-            .stateIn(scope, SharingStarted.Eagerly, null)
-
-    // Qué juego se ve de destacado (null = el primero de la lista). Se guarda el juego y no la posición: una
-    // sincronización que reordene la actividad no cambia el destacado bajo los dedos.
-    private val featuredKey = MutableStateFlow<GameKey?>(null)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
 
     /**
-     * Posición del destacado que se ve en [HomeUi.featured], derivada del juego elegido. Si ese juego desaparece de la
-     * lista, se queda en la última posición que tenía, acotada a la lista nueva.
+     * Posición del destacado que se ve en [HomeUi.featured], derivada atómicamente de [state].
      */
-    val featuredIndex: StateFlow<Int> = run {
-        var last = 0
-        combine(state, featuredKey) { ui, key ->
-            val list = ui?.featured.orEmpty()
-            val at = key?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
-            val index = (at ?: if (key == null) 0 else last).coerceIn(0, list.lastIndex.coerceAtLeast(0))
-            last = index
-            index
-        }.stateIn(scope, SharingStarted.Eagerly, 0)
-    }
+    val featuredIndex: StateFlow<Int> = state
+        .map { it?.featuredIndex ?: 0 }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, 0)
 
     /**
      * L1/R1: el destacado anterior ([by] = -1) o el siguiente (+1), sin dar la vuelta. Si la lista encogió, se cuenta
      * desde el último que queda.
      */
     fun stepFeatured(by: Int) {
-        val list = state.value?.featured.orEmpty()
+        val ui = state.value ?: return
+        val list = ui.featured
         if (list.isEmpty()) return
-        val current = featuredKey.value?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
-            ?: (if (featuredKey.value == null) 0 else featuredIndex.value).coerceIn(0, list.lastIndex)
-        featuredKey.value = list[(current + by).coerceIn(0, list.lastIndex)].key
+        val current = selectedFeaturedKey.value?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
+            ?: ui.featuredIndex.coerceIn(0, list.lastIndex)
+        selectedFeaturedKey.value = list[(current + by).coerceIn(0, list.lastIndex)].key
     }
 
     /** Vuelve al primer destacado (el Inicio empieza de nuevo). */
     fun resetFeatured() {
-        featuredKey.value = null
+        selectedFeaturedKey.value = null
     }
 }

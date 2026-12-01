@@ -90,6 +90,10 @@ data class HomeUi(
     val platforms: List<PlatformSummaryUi> = emptyList(),
     val nextGoal: NextGoalUi? = null,
     val greeting: String? = null,
+    /** Posición del destacado activo dentro de [featured], sincronizada atómicamente con la lista. */
+    val featuredIndex: Int = 0,
+    /** Clave del juego destacado activo; `null` si [featured] está vacía. */
+    val featuredKey: GameKey? = featured.getOrNull(featuredIndex)?.key,
 )
 
 /** Orden de plataformas en el Inicio. */

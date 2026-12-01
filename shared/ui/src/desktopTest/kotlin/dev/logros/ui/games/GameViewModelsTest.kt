@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 class GameViewModelsTest {
@@ -298,5 +299,27 @@ class GameViewModelsTest {
         assertEquals(before, builds.get())
         fake.art.value = mapOf(k to GameArt(2, "mine", null, null))
         assertEquals("mine", vm.state.await { it?.header?.heroUrl != null }!!.header.heroUrl)
+    }
+
+    @Test
+    fun gameListDebouncesRapidArtBurstsAndEmitsInitialImmediately() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.saveGameSummary(game(k, "Uno"), null, t1, Progress(1, 4))
+        val fakeArt = FakeArtRepo()
+        val vm = GameListViewModel(repo, fakeArt, backgroundScope, artDebounce = 80.milliseconds)
+
+        // Primera lectura llega de inmediato sin esperar al debounce.
+        val initial = vm.listing.await { it != null }!!
+        assertEquals(1, initial.rows.size)
+        assertNull(initial.rows.single().coverArtUrl)
+
+        // Ráfaga rápida de arte: al terminar el debounce queda el último valor.
+        fakeArt.art.value = mapOf(k to GameArt(1, "h1", null, "p1", "thumb1"))
+        fakeArt.art.value = mapOf(k to GameArt(2, "h2", null, "p2", "thumb2"))
+        fakeArt.art.value = mapOf(k to GameArt(3, "h3", null, "p3", "thumb3"))
+
+        val updated = vm.rows.await { it.singleOrNull()?.coverArtUrl == "thumb3" }
+        assertEquals("thumb3", updated.single().coverArtUrl)
     }
 }

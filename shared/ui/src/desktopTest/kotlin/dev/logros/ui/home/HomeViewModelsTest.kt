@@ -123,9 +123,11 @@ class HomeViewModelsTest {
         vm.stepFeatured(1)
         assertEquals(1, vm.featuredIndex.await { it == 1 })
         val second = vm.state.value!!.featured[1].key
-        // J2 pasa a ser el más reciente: ahora es el primero de la lista.
+        // J2 pasa a ser el más reciente: ahora es el primero de la lista y state lo refleja atómicamente.
         repo.saveGameSummary(game(Platform.PSN, "2", "J2"), null, t0 + 1.hours, Progress(2, 4))
-        vm.state.await { it?.featured?.first()?.key == second }
+        val reordered = vm.state.await { it?.featured?.first()?.key == second }!!
+        assertEquals(0, reordered.featuredIndex)
+        assertEquals(second, reordered.featuredKey)
         assertEquals(0, vm.featuredIndex.await { it == 0 })
         vm.stepFeatured(1)
         assertEquals(1, vm.featuredIndex.await { it == 1 })

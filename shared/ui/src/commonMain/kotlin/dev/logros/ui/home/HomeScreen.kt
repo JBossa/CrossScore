@@ -187,7 +187,6 @@ fun HomeScreen(
     focus: FocusMemory? = null,
 ) {
     val ui by vm.state.collectAsState()
-    val featuredAt by vm.featuredIndex.collectAsState()
     val restorer = rememberFocusRestorer(focus)
     val recentState = rememberLazyListState()
     // Alto medido del bloque de arriba (destacado y tarjeta de progreso); null hasta la primera medida.
@@ -195,7 +194,7 @@ fun HomeScreen(
     // Los estados se leen aquí y no dentro de BoxWithConstraints (una subcomposición): leídos solo ahí, a veces la
     // primera emisión del ViewModel no llegaba a recomponerla y el Inicio se quedaba vacío y sin foco.
     val current = ui
-    val featuredIndex = featuredAt
+    val featuredIndex = current?.featuredIndex ?: 0
     val blockHeight = topBlockHeight
 
     BoxWithConstraints(
