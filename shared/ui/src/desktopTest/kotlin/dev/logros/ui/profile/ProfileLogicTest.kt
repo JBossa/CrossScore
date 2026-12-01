@@ -218,4 +218,54 @@ class ProfileLogicTest {
         val xbox = buildProfileUi(account(Platform.XBOX, mapOf("gamerscore" to "12345")), emptyList(), zone)
         assertEquals(StatUi("12.345", "Gamerscore"), xbox.primaryStat)
     }
+
+    @Test
+    fun eligibleSteamShowcaseGamesFiltersAndSorts() {
+        val games = listOf(
+            entry("common", Platform.STEAM, base = Progress(10, 10), meanRarity = 40.0),
+            entry("unknown", Platform.STEAM, base = Progress(10, 10), meanRarity = null),
+            entry("rare", Platform.STEAM, base = Progress(10, 10), meanRarity = 5.0),
+            entry("partial", Platform.STEAM, base = Progress(9, 10), meanRarity = 1.0),
+            entry("empty", Platform.STEAM, base = Progress(0, 0), meanRarity = 2.0),
+            entry("psn", Platform.PSN, base = Progress(10, 10), meanRarity = 1.0),
+        )
+        assertEquals(
+            listOf("rare", "common", "unknown"),
+            eligibleSteamShowcaseGames(games).map { it.game.title },
+        )
+    }
+
+    @Test
+    fun steamShowcaseUsesPreferredOrderAndIgnoresInvalidOrIncomplete() {
+        val games = listOf(
+            entry("common", base = Progress(10, 10), meanRarity = 40.0),
+            entry("rare", base = Progress(10, 10), meanRarity = 5.0),
+            entry("mid", base = Progress(10, 10), meanRarity = 20.0),
+            entry("partial", base = Progress(9, 10), meanRarity = 1.0),
+            entry("extra", base = Progress(10, 10), meanRarity = 50.0),
+            entry("fifth", base = Progress(10, 10), meanRarity = 60.0),
+        )
+        val ui = buildProfileUi(
+            account(Platform.STEAM),
+            games,
+            zone,
+            preferredShowcaseIds = listOf("common", "missing", "partial", "extra", "mid", "rare", "fifth"),
+        ) as ProfileUi.Steam
+        assertEquals(listOf("common", "extra", "mid", "rare"), ui.showcase.map { it.title })
+    }
+
+    @Test
+    fun steamShowcaseFallsBackToAutoWhenPreferredEmptyOrGone() {
+        val games = listOf(
+            entry("common", base = Progress(10, 10), meanRarity = 40.0),
+            entry("rare", base = Progress(10, 10), meanRarity = 5.0),
+            entry("partial", base = Progress(5, 10), meanRarity = 1.0),
+        )
+        val autoEmpty = buildProfileUi(account(Platform.STEAM), games, zone, preferredShowcaseIds = emptyList()) as ProfileUi.Steam
+        val autoGone = buildProfileUi(
+            account(Platform.STEAM), games, zone, preferredShowcaseIds = listOf("deleted", "partial"),
+        ) as ProfileUi.Steam
+        assertEquals(listOf("rare", "common"), autoEmpty.showcase.map { it.title })
+        assertEquals(listOf("rare", "common"), autoGone.showcase.map { it.title })
+    }
 }

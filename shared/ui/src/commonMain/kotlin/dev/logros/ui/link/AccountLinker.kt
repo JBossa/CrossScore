@@ -4,6 +4,8 @@ import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.settings.UserPreferencesRepository
+import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -17,8 +19,15 @@ class AccountLinker(
     private val secrets: SecretStore,
     private val repo: AchievementRepository,
     private val runExclusive: suspend (suspend () -> LinkResult) -> LinkResult,
+    private val prefs: UserPreferencesRepository? = null,
     private val onLinked: suspend () -> Unit,
 ) {
+    constructor(
+        secrets: SecretStore,
+        repo: AchievementRepository,
+        runExclusive: suspend (suspend () -> LinkResult) -> LinkResult,
+        onLinked: suspend () -> Unit,
+    ) : this(secrets, repo, runExclusive, prefs = null, onLinked = onLinked)
     /**
      * Se llama con un perfil ya validado. Guarda los secretos (si algo falla, los quita todos y devuelve
      * [SAVE_ERROR_MESSAGE] sin borrar datos ni llamar a `onLinked`). Si la cuenta guardada de esa plataforma
@@ -36,7 +45,10 @@ class AccountLinker(
             newSecrets.forEach { (key, value) -> secrets.put(key, value) }
             // Si el borrado falla, no dejar secretos nuevos sobre los datos de la cuenta anterior.
             val stored = repo.accountOf(account.platform)
-            if (stored != null && stored.externalId != account.externalId) repo.clearPlatform(account.platform)
+            if (stored != null && stored.externalId != account.externalId) {
+                repo.clearPlatform(account.platform)
+                if (account.platform == Platform.STEAM) clearSteamShowcaseSafely()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -82,7 +94,35 @@ class AccountLinker(
         } catch (e: Exception) {
             failed = true
         }
+        clearPreferencesOnUnlink(platform)
         if (failed) LinkResult.Error(UNLINK_ERROR_MESSAGE) else LinkResult.Ok
+    }
+
+    private suspend fun clearSteamShowcaseSafely() {
+        val repository = prefs ?: return
+        try {
+            repository.clearSteamShowcase()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // La preferencia queda invalidada automáticamente si los juegos ya no existen.
+        }
+    }
+
+    private suspend fun clearPreferencesOnUnlink(platform: Platform) {
+        val repository = prefs ?: return
+        try {
+            if (platform == Platform.STEAM) {
+                repository.clearSteamShowcase()
+            }
+            if (repository.primaryPlatform.first() == platform) {
+                repository.setPrimaryPlatform(null)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Limpieza auxiliar: mainIdentity y el expositor ya hacen fallback si la plataforma no existe.
+        }
     }
 }
 

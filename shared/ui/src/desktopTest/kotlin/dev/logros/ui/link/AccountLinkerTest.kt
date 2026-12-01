@@ -16,6 +16,8 @@ import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.InMemorySecretStore
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.settings.InMemorySettingsStore
+import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
 import kotlinx.coroutines.CompletableDeferred
@@ -218,5 +220,41 @@ class AccountLinkerTest {
         assertEquals(LinkResult.Ok, AccountLinker(secrets, repo, direct) {}.complete(acc("A"), secretsMap))
         assertEquals(emptyMap(), repo.observeSyncErrors().first())
         assertEquals(1, repo.observeGames(ra).first().size)
+    }
+
+    @Test
+    fun unlinkClearsPrimaryPlatformAndSteamShowcaseWhenMatching() = runTest {
+        val repo = newRepo()
+        val secrets = InMemorySecretStore()
+        val prefs = UserPreferencesRepository(InMemorySettingsStore())
+        prefs.setPrimaryPlatform(Platform.STEAM)
+        prefs.setSteamShowcase(listOf("620", "400"))
+
+        val linker = AccountLinker(secrets, repo, direct, prefs = prefs) {}
+
+        // Desvincular RA no toca ni el expositor de Steam ni la plataforma principal (que es Steam).
+        assertEquals(LinkResult.Ok, linker.unlink(Platform.RETROACHIEVEMENTS, listOf(SecretKeys.RA_USERNAME)))
+        assertEquals(Platform.STEAM, prefs.primaryPlatform.first())
+        assertEquals(listOf("620", "400"), prefs.steamShowcaseGameIds.first())
+
+        // Desvincular Steam limpia ambos.
+        assertEquals(LinkResult.Ok, linker.unlink(Platform.STEAM, listOf(SecretKeys.STEAM_ID, SecretKeys.STEAM_API_KEY)))
+        assertNull(prefs.primaryPlatform.first())
+        assertEquals(emptyList(), prefs.steamShowcaseGameIds.first())
+    }
+
+    @Test
+    fun relinkingDifferentSteamAccountClearsSteamShowcase() = runTest {
+        val repo = newRepo()
+        val secrets = InMemorySecretStore()
+        val prefs = UserPreferencesRepository(InMemorySettingsStore())
+        val steamA = Account(Platform.STEAM, "steamA", "userA", null, emptyMap())
+        val steamB = Account(Platform.STEAM, "steamB", "userB", null, emptyMap())
+        repo.upsertAccount(steamA)
+        prefs.setSteamShowcase(listOf("620"))
+
+        val linker = AccountLinker(secrets, repo, direct, prefs = prefs) {}
+        assertEquals(LinkResult.Ok, linker.complete(steamB, mapOf(SecretKeys.STEAM_ID to "steamB", SecretKeys.STEAM_API_KEY to "k")))
+        assertEquals(emptyList(), prefs.steamShowcaseGameIds.first())
     }
 }

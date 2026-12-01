@@ -57,6 +57,7 @@ import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SettingsStore
+import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
 import dev.logros.ui.settings.AppearanceRepository
@@ -148,6 +149,7 @@ fun AppRoot() {
         cache = remember { koin.getOrNull<VideoCache>() },
         navigator = navigator,
         artRepo = remember { koin.getOrNull<GameArtRepository>() },
+        prefs = remember { koin.getOrNull<UserPreferencesRepository>() },
     )
 }
 
@@ -163,7 +165,10 @@ fun AppContent(
     cache: VideoCache?,
     navigator: Navigator,
     artRepo: GameArtRepository? = null,
+    prefs: UserPreferencesRepository? = null,
 ) {
+    val userPrefs = remember(settings, prefs) { prefs ?: UserPreferencesRepository(settings) }
+    val primaryPlatform by userPrefs.primaryPlatform.collectAsState(null)
     val dest by navigator.current.collectAsState()
     val section by navigator.section.collectAsState()
     // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
@@ -173,7 +178,7 @@ fun AppContent(
     val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
     val syncErrors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val now by rememberNow()
-    val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope) }
+    val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope, prefs = userPrefs) }
     val syncController = remember { SyncController(engine, repo, appScope) }
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()
@@ -256,7 +261,7 @@ fun AppContent(
     fun rootOf(s: Section): Dest? = when (s) {
         Section.HOME -> Dest.Home
         Section.GAMES -> Dest.Games
-        Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
+        Section.PROFILES -> mainIdentity(accountList.orEmpty(), primaryPlatform)?.let { Dest.Profile(it.platform) }
         Section.SETTINGS -> Dest.Settings
     }
     // Vuelve a la pila de la sección (o la crea con su raíz). Elegir la sección actual no hace nada.
@@ -284,6 +289,7 @@ fun AppContent(
             secrets, repo,
             runExclusive = { block -> engine.runExclusive(block) },
             onLinked = onLinkedHandler(appScope, { engine.syncAll() }) { navigator.switchTo(Dest.Settings) },
+            prefs = userPrefs,
         )
     }
     val raViewModel = remember { RaLinkViewModel(raConnectorFactory(http), linker) }
@@ -425,7 +431,9 @@ fun AppContent(
             is Dest.Profile -> key(d.platform) {
                 // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
                 // cargado (no se queda vacío y sin foco mientras carga).
-                val vm = profileViewModels.getOrPut(d.platform) { ProfileViewModel(repo, d.platform, appScope, artRepo = artRepo) }
+                val vm = profileViewModels.getOrPut(d.platform) {
+                    ProfileViewModel(repo, d.platform, appScope, artRepo = artRepo, prefs = userPrefs)
+                }
                 // Desvinculada la plataforma del perfil abierto, no queda nada que mostrar.
                 LaunchedEffect(accounts, d.platform) {
                     val list = accounts

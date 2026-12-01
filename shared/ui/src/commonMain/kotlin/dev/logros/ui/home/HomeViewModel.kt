@@ -9,6 +9,7 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.RecentUnlock
 import dev.logros.data.repo.SyncError
+import dev.logros.data.settings.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,7 +41,12 @@ private class Core(
     val now: Instant,
 )
 
-private class Extras(val art: Map<GameKey, GameArt>, val unlocks: List<RecentUnlock>, val weekly: List<Int>)
+private class Extras(
+    val art: Map<GameKey, GameArt>,
+    val unlocks: List<RecentUnlock>,
+    val weekly: List<Int>,
+    val preferredPrimary: Platform?,
+)
 
 /**
  * Estado del Inicio: combina cuentas, lista de juegos, sincronizaciones, errores, arte y actividad del repositorio.
@@ -57,6 +63,7 @@ class HomeViewModel(
     clock: Clock = Clock.System,
     tick: Duration = 1.minutes,
     zone: TimeZone = TimeZone.currentSystemDefault(),
+    prefs: UserPreferencesRepository? = null,
 ) {
     // Un solo ticker compartido: el estado, la gráfica y su cota lo leen sin crear cada uno el suyo.
     private val now: Flow<Instant> = flow {
@@ -76,7 +83,8 @@ class HomeViewModel(
         artRepo?.observeArt() ?: flowOf(emptyMap()),
         repo.observeRecentUnlocks(ACTIVITY_LIMIT),
         weekly,
-    ) { art, unlocks, counts -> Extras(art, unlocks, counts) }
+        prefs?.primaryPlatform ?: flowOf(null),
+    ) { art, unlocks, counts, primary -> Extras(art, unlocks, counts, primary) }
 
     val state: StateFlow<HomeUi?> =
         combine(
@@ -85,7 +93,12 @@ class HomeViewModel(
                 ::Core,
             ),
             extras,
-        ) { c, x -> buildHomeUi(c.accounts, c.games, c.states, c.errors, c.now, x.art, x.unlocks, x.weekly) as HomeUi? }
+        ) { c, x ->
+            buildHomeUi(
+                c.accounts, c.games, c.states, c.errors, c.now,
+                x.art, x.unlocks, x.weekly, x.preferredPrimary,
+            ) as HomeUi?
+        }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
     // Qué juego se ve de destacado (null = el primero de la lista). Se guarda el juego y no la posición: una

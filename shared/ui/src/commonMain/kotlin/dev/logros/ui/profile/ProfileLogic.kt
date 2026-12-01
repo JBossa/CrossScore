@@ -161,28 +161,49 @@ private fun genericActivity(e: GameListEntry, art: GameArt?): ActivityRowUi {
     )
 }
 
-private fun showcase(games: List<GameListEntry>, artByGame: Map<GameKey, GameArt>): List<ShowcaseUi> =
-    games.filter { it.baseComplete() }
-        .sortedWith(compareBy<GameListEntry> { it.meanRarity == null }.thenBy { it.meanRarity ?: 0.0 })
-        .take(SHOWCASE_LIMIT)
-        .map { e ->
-            val earned = e.allProgress().earned
-            val caption = if (e.rareEarned > 0) "$earned logros · ${raresText(e.rareEarned)}" else "$earned logros"
-            ShowcaseUi(
-                key = e.game.key,
-                title = e.game.title,
-                coverUrl = e.game.coverUrl,
-                caption = caption,
-                coverArtUrl = artByGame[e.game.key].portraitArt(),
-                percent = 100.0,
-            )
-        }
+/** Juegos de Steam completados en base (elegibles para el expositor), ordenados por rareza media ascendente. */
+fun eligibleSteamShowcaseGames(games: List<GameListEntry>): List<GameListEntry> =
+    games.filter { it.game.key.platform == Platform.STEAM && it.baseComplete() }
+        .sortedWith(
+            compareBy<GameListEntry> { it.meanRarity == null }
+                .thenBy { it.meanRarity ?: 0.0 }
+                .thenBy { it.game.title }
+                .thenBy { it.game.key.externalId },
+        )
+
+private fun showcase(
+    games: List<GameListEntry>,
+    artByGame: Map<GameKey, GameArt>,
+    preferredShowcaseIds: List<String>,
+): List<ShowcaseUi> {
+    val eligible = eligibleSteamShowcaseGames(games)
+    val selected = if (preferredShowcaseIds.isNotEmpty()) {
+        val byId = eligible.associateBy { it.game.key.externalId }
+        preferredShowcaseIds.mapNotNull { byId[it] }.distinctBy { it.game.key }.take(SHOWCASE_LIMIT)
+            .ifEmpty { eligible.take(SHOWCASE_LIMIT) }
+    } else {
+        eligible.take(SHOWCASE_LIMIT)
+    }
+    return selected.map { e ->
+        val earned = e.allProgress().earned
+        val caption = if (e.rareEarned > 0) "$earned logros · ${raresText(e.rareEarned)}" else "$earned logros"
+        ShowcaseUi(
+            key = e.game.key,
+            title = e.game.title,
+            coverUrl = e.game.coverUrl,
+            caption = caption,
+            coverArtUrl = artByGame[e.game.key].portraitArt(),
+            percent = 100.0,
+        )
+    }
+}
 
 fun buildProfileUi(
     account: Account,
     games: List<GameListEntry>,
     zone: TimeZone,
     artByGame: Map<GameKey, GameArt> = emptyMap(),
+    preferredShowcaseIds: List<String> = emptyList(),
 ): ProfileUi {
     val recentEntries = recentGames(games)
     return when (account.platform) {
@@ -205,7 +226,7 @@ fun buildProfileUi(
                 badgesText = account.intStat("badgeCount")?.let { "Insignias · $it" },
                 videoUrl = account.nativeStats["backgroundMp4"],
                 imageUrl = account.nativeStats["backgroundImage"],
-                showcase = showcase(games, artByGame),
+                showcase = showcase(games, artByGame, preferredShowcaseIds),
             )
         }
         Platform.PSN -> {

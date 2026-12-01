@@ -18,6 +18,9 @@ import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
+import dev.logros.data.settings.InMemorySettingsStore
+import dev.logros.data.settings.UserPreferencesRepository
+import dev.logros.ui.profile.ProfileUi
 import dev.logros.ui.profile.ProfileViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -207,5 +210,29 @@ class HomeViewModelsTest {
         assertEquals("Hola, Juan", s.greeting)
         assertEquals(12, s.weeklyActivity.size)
         assertTrue(s.activity.isEmpty())
+    }
+
+    @Test
+    fun homeGreetingAndSteamShowcaseReactToUserPreferences() = runTest {
+        val repo = newRepo()
+        val prefs = UserPreferencesRepository(InMemorySettingsStore())
+        repo.upsertAccount(account(Platform.PSN, "JugadorPSN"))
+        repo.upsertAccount(account(Platform.STEAM, "JugadorSteam"))
+        repo.saveGameSummary(game(Platform.STEAM, "10", "Alfa"), null, t0, Progress(10, 10))
+        repo.saveGameSummary(game(Platform.STEAM, "20", "Beta"), null, t0 - 1.hours, Progress(10, 10))
+
+        val homeVm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours, zone = TimeZone.UTC, prefs = prefs)
+        val steamVm = ProfileViewModel(repo, Platform.STEAM, backgroundScope, TimeZone.UTC, prefs = prefs)
+
+        assertEquals("Hola, JugadorPSN", homeVm.state.await { it != null }!!.greeting)
+        prefs.setPrimaryPlatform(Platform.STEAM)
+        assertEquals("Hola, JugadorSteam", homeVm.state.await { it?.greeting == "Hola, JugadorSteam" }!!.greeting)
+
+        val initialShowcase = (steamVm.state.await { it != null } as ProfileUi.Steam).showcase
+        assertEquals(listOf("Alfa", "Beta"), initialShowcase.map { it.title })
+
+        prefs.setSteamShowcase(listOf("20", "10"))
+        val customShowcase = (steamVm.state.await { (it as? ProfileUi.Steam)?.showcase?.firstOrNull()?.title == "Beta" } as ProfileUi.Steam).showcase
+        assertEquals(listOf("Beta", "Alfa"), customShowcase.map { it.title })
     }
 }

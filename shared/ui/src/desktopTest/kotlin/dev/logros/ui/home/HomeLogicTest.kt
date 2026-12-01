@@ -198,6 +198,18 @@ class HomeLogicTest {
         assertNull(mainIdentity(emptyList()))
     }
 
+    @Test
+    fun mainIdentityRespectsPreferredAndFallsBackWhenMissing() {
+        val accounts = listOf(account(Platform.PSN, "psn"), account(Platform.STEAM, "steam"), account(Platform.XBOX, "xbox"))
+        assertEquals(Platform.XBOX, mainIdentity(accounts, preferred = Platform.XBOX)?.platform)
+        assertEquals(Platform.STEAM, mainIdentity(accounts, preferred = Platform.STEAM)?.platform)
+        // Si la preferida no está vinculada, vuelve al orden automático (PSN primero).
+        assertEquals(Platform.PSN, mainIdentity(accounts, preferred = Platform.RETROACHIEVEMENTS)?.platform)
+        assertEquals(Platform.PSN, mainIdentity(accounts, preferred = null)?.platform)
+        val ui = buildHomeUi(accounts, emptyList(), emptyMap(), emptyMap(), now, preferredPrimary = Platform.XBOX)
+        assertEquals("Hola, xbox", ui.greeting)
+    }
+
     private fun art(hero: String) = GameArt(1, hero, "logo-$hero", "por-$hero", "thumb-$hero")
 
     @Test

@@ -178,9 +178,10 @@ private fun activityRows(unlocks: List<RecentUnlock>, now: Instant): List<Activi
     }
 }
 
-/** La cuenta que da nombre y avatar a la app: la primera en el orden PSN, Steam, RA, Xbox. */
-fun mainIdentity(accounts: List<Account>): Account? =
-    PLATFORM_ORDER.firstNotNullOfOrNull { p -> accounts.firstOrNull { it.platform == p } }
+/** La cuenta que da nombre y avatar a la app: la preferida si está vinculada, o la primera en PSN, Steam, RA, Xbox. */
+fun mainIdentity(accounts: List<Account>, preferred: Platform? = null): Account? =
+    preferred?.let { p -> accounts.firstOrNull { it.platform == p } }
+        ?: PLATFORM_ORDER.firstNotNullOfOrNull { p -> accounts.firstOrNull { it.platform == p } }
 
 fun syncAgo(last: Instant?, now: Instant): String {
     if (last == null) return "sin sincronizar"
@@ -256,9 +257,10 @@ fun buildHomeUi(
     art: Map<GameKey, GameArt> = emptyMap(),
     unlocks: List<RecentUnlock> = emptyList(),
     weekly: List<Int> = List(WEEKS) { 0 },
+    preferredPrimary: Platform? = null,
 ): HomeUi {
     val ordered = PLATFORM_ORDER.mapNotNull { p -> accounts.firstOrNull { it.platform == p } }
-    val identity = mainIdentity(accounts)
+    val identity = mainIdentity(accounts, preferredPrimary)
     val steam = ordered.firstOrNull { it.platform == Platform.STEAM }
     return HomeUi(
         statusText = statusText(ordered.size, syncStates.values.maxOrNull(), now),
