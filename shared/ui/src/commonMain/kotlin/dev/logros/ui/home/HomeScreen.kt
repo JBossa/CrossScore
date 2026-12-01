@@ -182,6 +182,7 @@ fun HomeScreen(
     onRelink: (Platform) -> Unit,
     onAddProfile: () -> Unit,
     focus: FocusMemory? = null,
+    onOpenStats: (() -> Unit)? = null,
 ) {
     val ui by vm.state.collectAsState()
     val restorer = rememberFocusRestorer(focus)
@@ -260,7 +261,7 @@ fun HomeScreen(
         } else {
             HomeContent(
                 u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
-                focusables, recentState, cache, onOpenProfile, onOpenGame,
+                focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats,
             )
         }
     }
@@ -299,6 +300,7 @@ private fun HomeContent(
     cache: VideoCache?,
     onOpenProfile: (Platform) -> Unit,
     onOpenGame: (GameKey) -> Unit,
+    onOpenStats: (() -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     val topRequester = remember { BringIntoViewRequester() }
@@ -370,6 +372,7 @@ private fun HomeContent(
                 } else {
                     Modifier.testTag(HOME_PROGRESS_TAG)
                 },
+                onOpenStats = onOpenStats,
             )
         }
         if (u.recent.isNotEmpty()) {

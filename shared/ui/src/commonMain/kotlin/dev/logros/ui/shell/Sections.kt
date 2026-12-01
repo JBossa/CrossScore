@@ -14,6 +14,7 @@ import dev.logros.ui.nav.Section
 fun sectionLabel(s: Section): String = when (s) {
     Section.HOME -> "Inicio"
     Section.GAMES -> "Juegos"
+    Section.STATS -> "Estadísticas"
     Section.PROFILES -> "Perfiles"
     Section.SETTINGS -> "Ajustes"
 }

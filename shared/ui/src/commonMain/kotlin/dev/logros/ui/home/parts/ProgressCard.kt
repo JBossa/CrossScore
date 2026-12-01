@@ -1,6 +1,7 @@
 package dev.logros.ui.home.parts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,8 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,18 +55,23 @@ private val RingLabelBelow = 600.dp
  * al lado (o debajo, si no cabe), en su propio vidrio, la gráfica de actividad. No es enfocable.
  */
 @Composable
-fun ProgressCard(kpis: HomeKpis, weekly: List<Int>, modifier: Modifier = Modifier) {
+fun ProgressCard(
+    kpis: HomeKpis,
+    weekly: List<Int>,
+    modifier: Modifier = Modifier,
+    onOpenStats: (() -> Unit)? = null,
+) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val labelBelowRing = maxWidth < RingLabelBelow
         if (maxWidth < StackBelow) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatsPanel(kpis, labelBelowRing, Modifier.fillMaxWidth())
-                ChartPanel(weekly, Modifier.fillMaxWidth().height(128.dp))
+                ChartPanel(weekly, Modifier.fillMaxWidth().height(128.dp), onOpenStats)
             }
         } else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 StatsPanel(kpis, labelBelowRing = false, Modifier.weight(2.15f).fillMaxHeight())
-                ChartPanel(weekly, Modifier.weight(1.15f).fillMaxHeight())
+                ChartPanel(weekly, Modifier.weight(1.15f).fillMaxHeight(), onOpenStats)
             }
         }
     }
@@ -110,7 +118,7 @@ private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, modifier: Modifi
 }
 
 @Composable
-private fun ChartPanel(weekly: List<Int>, modifier: Modifier) {
+private fun ChartPanel(weekly: List<Int>, modifier: Modifier, onOpenStats: (() -> Unit)?) {
     val p = Logros.palette
     var selectedWeek by remember(weekly.size) { mutableStateOf<Int?>(null) }
     val total = weekly.sum()
@@ -126,8 +134,16 @@ private fun ChartPanel(weekly: List<Int>, modifier: Modifier) {
     }
 
     Column(modifier.glass().padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+        val headerMod = if (onOpenStats != null) {
+            Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false }
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpenStats)
+        } else {
+            Modifier.fillMaxWidth()
+        }
         Row(
-            Modifier.fillMaxWidth(),
+            headerMod,
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

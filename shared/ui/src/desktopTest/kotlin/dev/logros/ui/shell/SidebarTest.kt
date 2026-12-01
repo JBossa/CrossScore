@@ -61,7 +61,7 @@ class SidebarTest {
         val calls = Calls()
         shell(calls)
         listOf(
-            "Logros", "Inicio", "Juegos", "Perfiles", "user-psn", "user-steam", "Agregar perfil",
+            "Logros", "Inicio", "Juegos", "Estadísticas", "Perfiles", "user-psn", "user-steam", "Agregar perfil",
             "Sincronizado hace 3 min", "Ajustes",
         ).forEach { onNodeWithText(it).assertIsDisplayed() }
         onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
@@ -78,10 +78,10 @@ class SidebarTest {
     /** Riel (la Thor): sin rótulos, pero cada elemento con su descripción y alcanzable con el foco. */
     @Test fun railItemsHaveDescriptionsAndAreFocusable() = runDesktopComposeUiTest(960, 540) {
         shell()
-        listOf("Inicio", "Juegos", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
+        listOf("Inicio", "Juegos", "Estadísticas", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
             onAllNodesWithText(it).assertCountEquals(0)
         }
-        listOf("Inicio", "Juegos", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
+        listOf("Inicio", "Juegos", "Estadísticas", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
             .forEach { description ->
                 onNodeWithContentDescription(description).requestFocus()
                 waitUntil(timeoutMillis = 10_000) {
@@ -113,7 +113,7 @@ class SidebarTest {
         shell(section = Section.PROFILES, currentProfile = Platform.STEAM)
         onNodeWithTag(sidebarProfileTag(Platform.STEAM)).assert(selected(true))
         onNodeWithTag(sidebarProfileTag(Platform.PSN)).assert(selected(false))
-        listOf(Section.HOME, Section.GAMES, Section.SETTINGS).forEach {
+        listOf(Section.HOME, Section.GAMES, Section.STATS, Section.SETTINGS).forEach {
             onNodeWithTag(sidebarTag(it)).assert(selected(false))
         }
     }

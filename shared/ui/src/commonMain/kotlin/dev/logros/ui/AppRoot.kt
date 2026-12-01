@@ -99,6 +99,9 @@ import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
 import dev.logros.ui.nav.sectionOf
 import dev.logros.ui.shell.AppShell
+import dev.logros.ui.stats.STATS_HINTS
+import dev.logros.ui.stats.StatsScreen
+import dev.logros.ui.stats.StatsViewModel
 import dev.logros.ui.sync.SyncController
 import dev.logros.ui.theme.LogrosTheme
 import io.ktor.client.HttpClient
@@ -194,6 +197,7 @@ fun AppContent(
     val syncing by engine.isSyncing.collectAsState()
     val shownNotice = rememberShownNotice(syncNotice, syncing)
     val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope) }
+    val statsViewModel = remember { StatsViewModel(repo, appScope) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
     // solo al componerse.
@@ -265,12 +269,14 @@ fun AppContent(
     val enabled = buildSet {
         add(Section.HOME)
         add(Section.GAMES)
+        add(Section.STATS)
         if (linked.isNotEmpty()) add(Section.PROFILES)
         add(Section.SETTINGS)
     }
     fun rootOf(s: Section): Dest? = when (s) {
         Section.HOME -> Dest.Home
         Section.GAMES -> Dest.Games
+        Section.STATS -> Dest.Stats
         Section.PROFILES -> mainIdentity(accountList.orEmpty(), primaryPlatform)?.let { Dest.Profile(it.platform) }
         Section.SETTINGS -> Dest.Settings
     }
@@ -337,6 +343,7 @@ fun AppContent(
     val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
         Dest.Games -> gameListHints(linkedPlatformChips(linked).size)
+        Dest.Stats -> STATS_HINTS
         is Dest.GameDetail -> detailOf(section, (dest as Dest.GameDetail).key).hints
         Dest.Settings -> SETTINGS_HINTS
         Dest.Home -> homeHints(homeUi?.featured?.size ?: 0)
@@ -367,6 +374,10 @@ fun AppContent(
                     gamesFocus.key = key
                     navigator.push(Dest.GameDetail(key))
                 },
+            )
+            Dest.Stats -> StatsScreen(
+                vm = statsViewModel,
+                onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
             )
             is Dest.GameDetail -> key(s, d.key) {
                 val memory = remember { detailOf(s, d.key) }
@@ -442,6 +453,7 @@ fun AppContent(
                 onRelink = { p -> openLink(p, linkDest(p)) },
                 onAddProfile = ::goToAccounts,
                 focus = homeFocus,
+                onOpenStats = { select(Section.STATS) },
             )
             is Dest.Profile -> key(d.platform) {
                 // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está

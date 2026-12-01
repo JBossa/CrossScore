@@ -201,10 +201,10 @@ class AppNavigationTest {
         onNodeWithTag(sidebarTag(s)).performClick()
     }
 
-    /** A la sección Perfiles se llega con L2/R2 (aquí Ctrl+AvPág desde Juegos). */
+    /** A la sección Perfiles se llega con L2/R2 (aquí Ctrl+AvPág desde Estadísticas). */
     private fun ComposeUiTest.openProfilesSection(navigator: Navigator) {
-        openSection(Section.GAMES)
-        waitUntil(timeoutMillis = 10_000) { navigator.section.value == Section.GAMES }
+        openSection(Section.STATS)
+        waitUntil(timeoutMillis = 10_000) { navigator.section.value == Section.STATS }
         waitAnyFocus()
         nextSection()
         waitUntil(timeoutMillis = 10_000) { navigator.section.value == Section.PROFILES }
@@ -493,7 +493,7 @@ class AppNavigationTest {
         waitDest(nav, Dest.GameDetail(alfa))
         waitAnyFocus()
         nextSection()
-        waitDest(nav, Dest.Profile(Platform.PSN))
+        waitDest(nav, Dest.Stats)
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
@@ -555,8 +555,8 @@ class AppNavigationTest {
         onNodeWithTag(third).requestFocus()
         waitFocused(third)
         nextSection()
-        waitDest(nav, Dest.Profile(Platform.PSN))
-        waitFocused(profileActivityTag(alfa))
+        waitDest(nav, Dest.Stats)
+        waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
         waitFocused(third)
@@ -599,6 +599,10 @@ class AppNavigationTest {
         runOnIdle { nav.push(Dest.GameDetail(alfa)) }
         waitDest(nav, Dest.GameDetail(alfa))
         waitSelected(sidebarTag(Section.GAMES), true)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Stats)
+        waitSelected(sidebarTag(Section.STATS), true)
         waitAnyFocus()
         nextSection()
         waitDest(nav, Dest.Profile(Platform.PSN))
@@ -807,8 +811,8 @@ class AppNavigationTest {
     }
 
     @Test fun sectionKeysSkipProfilesWithoutAccounts() = withApp(accounts = emptyList()) { _, nav ->
-        openSection(Section.GAMES)
-        waitDest(nav, Dest.Games)
+        openSection(Section.STATS)
+        waitDest(nav, Dest.Stats)
         waitAnyFocus()
         nextSection()
         waitDest(nav, Dest.Settings)

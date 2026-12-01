@@ -17,11 +17,12 @@ class ShellLogicTest {
         assertNull(stepSection(Section.HOME, all, -1))
         assertNull(stepSection(Section.SETTINGS, all, 1))
         assertEquals(Section.GAMES, stepSection(Section.SETTINGS, setOf(Section.HOME, Section.GAMES, Section.SETTINGS), -1))
-        assertEquals(Section.PROFILES, stepSection(Section.GAMES, all, 1))
+        assertEquals(Section.STATS, stepSection(Section.GAMES, all, 1))
+        assertEquals(Section.PROFILES, stepSection(Section.STATS, all, 1))
     }
 
     @Test fun sectionLabelsAndTags() {
-        assertEquals(listOf("Inicio", "Juegos", "Perfiles", "Ajustes"), Section.entries.map(::sectionLabel))
+        assertEquals(listOf("Inicio", "Juegos", "Estadísticas", "Perfiles", "Ajustes"), Section.entries.map(::sectionLabel))
         assertEquals("sidebar-PROFILES", sidebarTag(Section.PROFILES))
         assertEquals("sidebar-profile-STEAM", sidebarProfileTag(Platform.STEAM))
     }

@@ -84,7 +84,7 @@ private const val DISABLED_ALPHA = 0.38f
 private const val ADD_PROFILE_TEXT = "Agregar perfil"
 
 /** Secciones con elemento propio en la barra; a Perfiles se llega por sus filas o con L2/R2. */
-private val SIDEBAR_SECTIONS = listOf(Section.HOME, Section.GAMES, Section.SETTINGS)
+private val SIDEBAR_SECTIONS = listOf(Section.HOME, Section.GAMES, Section.STATS, Section.SETTINGS)
 
 /** Los `FocusRequester` de los elementos de la barra: para entrar por el seleccionado y para el respaldo de foco. */
 @Stable
@@ -165,6 +165,7 @@ internal fun Sidebar(
         ) {
             SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
             SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
+            SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
             ProfilesHeader(expanded)
             profiles.forEach { profile ->
                 // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
