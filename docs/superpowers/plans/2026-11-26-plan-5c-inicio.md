@@ -185,3 +185,39 @@
 - [ ] **Step 1:** Todas las suites y `:androidApp:assembleDebug` → PASS.
 - [ ] **Step 2:** Capturas con una prueba desechable (no versionada) de `AppContent` con datos sembrados (4 cuentas, juegos con y sin arte, desbloqueos de las últimas semanas): 1280×720 y 960×540 en oscuro y claro, y 640×360 en oscuro. Se guardan en el `scratchpad` y se comparan con el arte conceptual.
 - [ ] **Step 3:** `:desktopApp:run` con los datos reales del dueño y una captura del Inicio.
+
+---
+
+## Resultado de la ejecución (2026-11-30)
+
+- Tareas 1–5 hechas y revisadas. El Inicio nuevo (destacado + panel) sustituye al antiguo y ya no usa el panel heredado.
+- El fallo nativo del video en escritorio se reprodujo y se corrigió: la librería, al liberar desde el hilo de AWT, no espera al lector de fotogramas. Ahora se libera en un hilo propio, y al cerrar la ventana se oculta, se apagan los videos y luego se sale.
+- La revisión del plan completo lo dio por listo. Además se aplicó una tanda de pulido:
+  - el destacado sigue al juego y no a la posición;
+  - el video se pausa fuera de vista;
+  - foco en «Ver logros» tras la primera sincronización;
+  - un solo reloj por minuto;
+  - pista «Destacado» solo con más de un juego;
+  - panorámicas de 1920×620 y logos oficiales o blancos.
+- Suites: ui 346, data 100, core 26, steamgriddb 25; Android y escritorio compilan.
+- **Pendiente:** captura con los datos reales del dueño (el equipo estaba bloqueado) y comprobar en la Thor el ancho real en dp (umbral de 820 dp de la tarjeta de progreso).
+
+### Decisiones tomadas durante la ejecución
+1. Los fallos puntuales de SteamGridDB se reintentan al día siguiente (no a los 30 días).
+2. Tras guardar una clave nueva se espera a que acaben tanto la sincronización del motor como la de `SyncController`.
+3. Porcentajes como «37%» en toda la app.
+4. «Próximo objetivo» excluye juegos ya terminados (incluidos los RA completados o masterizados).
+5. Cada fila de actividad tiene un id único.
+6. **Tarjeta de progreso, tarjetas de plataforma y foco:**
+   - la tarjeta de progreso recibe el foco solo cuando no cabe junto al destacado;
+   - las tarjetas de plataforma pasan a 2×2 si quedarían por debajo de ~120 dp;
+   - en el Inicio se quitó el velo de foco de Material.
+7. Tanda de pulido opcional tras la revisión final (lista arriba).
+8. El destacado se ve siempre oscuro, también en modo claro (logos de SteamGridDB blancos); cambiarlo es una línea.
+
+### Para los planes siguientes
+- Un fotograma con el destacado vecino al reordenarse la lista: exponer la clave del destacado en `HomeUi`.
+- KDoc fuera de sitio en `FeaturedHero.kt` (`HOME_HERO_VIDEO_TAG` entre la KDoc y `FEATURED_HEIGHT_FRACTION`).
+- La prueba del video pausado comprueba el indicador, no que el reproductor salga de composición (usar `BackgroundVideo.liveCount`).
+- `PadButton` (Material) aún pinta su velo gris en Ajustes y en las pantallas de vincular.
+- Sin índice en `unlock(unlocked_at)` (bien con ~6000 filas).
