@@ -64,7 +64,7 @@ class GameListScreenTest {
     ) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val vm = GameListViewModel(repo, scope)
+            val vm = GameListViewModel(repo, null, scope)
             setContent {
                 LogrosTheme { GameListScreen(vm, focusKey, onOpen) }
             }
@@ -134,7 +134,7 @@ class GameListScreenTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val vm = GameListViewModel(repo, scope)
+            val vm = GameListViewModel(repo, null, scope)
             // Orden reciente: el juego "1" es el último (índice 79).
             setContent {
                 LogrosTheme { Box(Modifier.size(width = 1024.dp, height = 400.dp)) { GameListScreen(vm, key("1"), {}) } }
@@ -174,7 +174,7 @@ class GameListScreenTest {
     @Test fun chipRowScrollsAtNarrowWidthAndShowsFocusedChip() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val vm = GameListViewModel(seeded(), scope)
+            val vm = GameListViewModel(seeded(), null, scope)
             setContent {
                 LogrosTheme { Box(Modifier.size(width = 576.dp, height = 400.dp)) { GameListScreen(vm, null, {}) } }
             }

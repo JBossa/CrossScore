@@ -171,7 +171,7 @@ fun AppContent(
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()
     val shownNotice = rememberShownNotice(syncNotice, syncing)
-    val gameListViewModel = remember { GameListViewModel(repo, appScope) }
+    val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
     // solo al componerse.
@@ -344,7 +344,7 @@ fun AppContent(
                 // El ámbito se cancela al salir del detalle y con él el ViewModel.
                 val detailScope = rememberCoroutineScope()
                 val vm = remember(d.key) {
-                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform)
+                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo)
                 }
                 GameDetailScreen(vm, onBack = back)
             }

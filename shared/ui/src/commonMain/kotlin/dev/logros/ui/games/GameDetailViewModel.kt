@@ -1,12 +1,16 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.GameKey
+import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -19,16 +23,25 @@ class GameDetailViewModel(
     scope: CoroutineScope,
     zone: TimeZone = TimeZone.currentSystemDefault(),
     gamepad: Boolean,
+    artRepo: GameArtRepository? = null,
+    initial: DetailOptions = DetailOptions(),
 ) {
-    private val options = MutableStateFlow(DetailOptions())
+    private val _options = MutableStateFlow(initial)
+
+    /** Opciones actuales, para guardarlas fuera y volver a pasarlas como `initial`. */
+    val options: StateFlow<DetailOptions> = _options.asStateFlow()
 
     /** Pestañas de los últimos datos leídos (0 mientras carga o sin detalle); se actualiza antes de emitir [state]. */
     @Volatile private var tabCount = 0
 
     /** Null mientras carga o si el juego no existe. */
     val state: StateFlow<DetailUi?> =
-        combine(repo.observeGameDetail(key), options) { data, o ->
-            data?.let { buildDetailUi(it, o, zone, gamepad) }.also { tabCount = it?.tabs?.size ?: 0 }
+        combine(
+            repo.observeGameDetail(key),
+            _options,
+            artRepo?.observeArt() ?: flowOf(emptyMap<GameKey, GameArt>()),
+        ) { data, o, art ->
+            data?.let { buildDetailUi(it, o, zone, gamepad, art[key]) }.also { tabCount = it?.tabs?.size ?: 0 }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Pestaña a la que se pasó, o null si no se movió (ya estaba en el borde o no hay pestañas). */
@@ -48,16 +61,17 @@ class GameDetailViewModel(
         while (true) {
             val count = tabCount
             if (count == 0) return null
-            val o = options.value
+            val o = _options.value
             val current = o.tab.coerceIn(0, count - 1)
             val t = target(current)
             if (t !in 0 until count || t == current) return null
-            if (options.compareAndSet(o, o.copy(tab = t))) return t
+            if (_options.compareAndSet(o, o.copy(tab = t))) return t
         }
     }
 
-    fun cycleSort() = options.update { it.copy(sort = it.sort.next()) }
-    fun toggleHideEarned() = options.update { it.copy(hideEarned = !it.hideEarned) }
+    fun cycleSort() = _options.update { it.copy(sort = it.sort.next()) }
+    fun toggleHideEarned() = _options.update { it.copy(hideEarned = !it.hideEarned) }
     fun toggleReveal(key: AchievementKey) =
-        options.update { it.copy(revealed = if (key in it.revealed) it.revealed - key else it.revealed + key) }
+        _options.update { it.copy(revealed = if (key in it.revealed) it.revealed - key else it.revealed + key) }
+    fun setFocused(key: AchievementKey?) = _options.update { it.copy(focused = key) }
 }

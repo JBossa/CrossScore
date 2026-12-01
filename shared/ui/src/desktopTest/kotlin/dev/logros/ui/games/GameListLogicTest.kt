@@ -1,5 +1,6 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
 import dev.logros.core.model.Game
@@ -97,5 +98,26 @@ class GameListLogicTest {
         assertNull(toRowUi(entry("x")).dlcText)
         assertEquals("1 DLC · 1/2", toRowUi(entry("x", dlc = Progress(1, 2), dlcGroups = 1)).dlcText)
         assertEquals("2 DLC · 3/6", toRowUi(entry("x", dlc = Progress(3, 6), dlcGroups = 2)).dlcText)
+    }
+
+    private fun art(thumb: String?, portrait: String?) = GameArt(1, null, null, portrait, thumb)
+
+    @Test
+    fun rowUsesThumbThenPortrait() {
+        val e = entry("x")
+        assertEquals("t", toRowUi(e, art("t", "p")).coverArtUrl)
+        assertEquals("p", toRowUi(e, art(null, "p")).coverArtUrl)
+        assertNull(toRowUi(e, null).coverArtUrl)
+    }
+
+    @Test
+    fun platformCaption() {
+        assertEquals("Steam · 37%", toRowUi(entry("x", Progress(37, 100))).platformCaption)
+        assertEquals("Steam", toRowUi(entry("x", Progress(0, 0))).platformCaption)
+    }
+
+    @Test
+    fun chipsOnlyLinked() {
+        assertEquals(listOf(null, Platform.PSN, Platform.STEAM), linkedPlatformChips(listOf(Platform.STEAM, Platform.PSN)))
     }
 }

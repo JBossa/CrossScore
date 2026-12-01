@@ -50,7 +50,7 @@ class GameViewModelsTest {
         repo.saveGameSummary(game(key("1"), "Zeta"), null, t1, Progress(5, 10))
         repo.saveGameSummary(game(key("2"), "Alfa"), null, t2, Progress(0, 10))
         repo.saveGameSummary(game(key("3", Platform.XBOX), "Beta"), null, t3, Progress(10, 10))
-        val vm = GameListViewModel(repo, backgroundScope)
+        val vm = GameListViewModel(repo, null, backgroundScope)
         assertEquals(listOf("Beta", "Alfa", "Zeta"), vm.rows.await { it.size == 3 }.map { it.title })
 
         vm.cycleSort() // RECENT -> PERCENT
@@ -70,7 +70,7 @@ class GameViewModelsTest {
     @Test
     fun listUpdatesWhenSyncSavesAGame() = runTest {
         val repo = newRepo()
-        val vm = GameListViewModel(repo, backgroundScope)
+        val vm = GameListViewModel(repo, null, backgroundScope)
         assertEquals(emptyList(), vm.rows.value)
         repo.saveGameSummary(game(key("9"), "Nuevo"), null, t1, Progress(1, 4))
         assertEquals(listOf("Nuevo"), vm.rows.await { it.isNotEmpty() }.map { it.title })
@@ -197,5 +197,18 @@ class GameViewModelsTest {
         // Si el juego desaparece, el estado vuelve a null (fallaría si un juego ausente se tradujera a un estado no nulo).
         repo.clearPlatform(k.platform)
         assertNull(vm.state.await { it == null })
+    }
+
+    @Test
+    fun detailStartsFromInitialOptions() = runTest {
+        val repo = newRepo()
+        val k = key("1")
+        repo.seedTwoTabs(k, listOf("a"))
+        val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = true, initial = DetailOptions(tab = 1, sort = AchievementSort.RARITY))
+        val ui = vm.state.await { it != null }!!
+        assertEquals(1, ui.selectedTab)
+        assertEquals(AchievementSort.RARITY, ui.sort)
+        vm.setFocused(AchievementKey(k, "b"))
+        assertEquals(AchievementKey(k, "b"), vm.options.value.focused)
     }
 }

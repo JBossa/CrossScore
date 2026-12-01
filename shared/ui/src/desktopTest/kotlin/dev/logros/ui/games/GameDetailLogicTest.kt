@@ -1,5 +1,6 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
 import dev.logros.core.model.Achievement
@@ -163,6 +164,17 @@ class GameDetailLogicTest {
         assertEquals("PS4 · JBossa100", h.subtitle)
         assertEquals(mapOf(Tier.PLATINUM to 1, Tier.GOLD to 1, Tier.BRONZE to 1), h.earnedByTier)
         assertNull(h.pointsText)
+    }
+
+    @Test
+    fun headerCarriesArt() {
+        val h = buildDetailUi(psnData(), DetailOptions(), zone, true, GameArt(1, "h", "l", "p")).header
+        assertEquals("h", h.heroUrl)
+        assertEquals("l", h.logoUrl)
+        assertEquals(75.0, h.percent)
+        val none = ui().header
+        assertNull(none.heroUrl)
+        assertNull(none.logoUrl)
     }
 
     @Test

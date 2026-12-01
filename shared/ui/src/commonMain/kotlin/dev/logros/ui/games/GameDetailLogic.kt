@@ -1,5 +1,6 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
 import dev.logros.core.metrics.rank
@@ -24,6 +25,8 @@ data class DetailOptions(
     val sort: AchievementSort = AchievementSort.DATE,
     val hideEarned: Boolean = false,
     val revealed: Set<AchievementKey> = emptySet(),
+    /** Logro con el foco, para recuperarlo al volver al detalle. */
+    val focused: AchievementKey? = null,
 )
 
 /** Chip de pestaña, p. ej. "Juego base 41/41". */
@@ -50,6 +53,10 @@ data class DetailHeader(
     val platform: Platform,
     val subtitle: String,
     val coverUrl: String?,
+    val heroUrl: String?,
+    val logoUrl: String?,
+    /** Porcentaje del grupo base; null sin total. */
+    val percent: Double?,
     /** Grupo base; sin detalle, los contadores del resumen (los mismos que muestra la fila de la lista). */
     val base: Progress,
     /** "Disponibles": `—` si el total es 0 o desconocido, como en la lista. */
@@ -97,7 +104,7 @@ private fun achievementPointsText(platform: Platform, points: Int?): String? {
 
 private fun knownTime(u: Unlock?): Instant? = u?.unlockedAt?.takeIf { it != UNKNOWN_UNLOCK_TIME }
 
-fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, gamepad: Boolean): DetailUi {
+fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, gamepad: Boolean, art: GameArt? = null): DetailUi {
     val game = data.game
     val platform = game.key.platform
     val groupIds = data.groups.map { it.groupId }.toSet()
@@ -207,6 +214,9 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         platform = platform,
         subtitle = listOfNotNull(game.subPlatform, data.accountName).joinToString(" · "),
         coverUrl = game.coverUrl,
+        heroUrl = art?.heroUrl,
+        logoUrl = art?.logoUrl,
+        percent = base.percent,
         base = base,
         totalText = if (base.total == 0) "—" else base.total.toString(),
         earnedByTier = earnedByTier,
