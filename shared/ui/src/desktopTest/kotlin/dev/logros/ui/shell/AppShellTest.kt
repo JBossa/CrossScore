@@ -71,7 +71,7 @@ class AppShellTest {
                 ) { Text("contenido") }
             }
         }
-        listOf(Section.HOME, Section.GAMES, Section.SETTINGS).forEach { s ->
+        listOf(Section.HOME, Section.GAMES, Section.STATS, Section.SETTINGS).forEach { s ->
             onNodeWithTag(sidebarTag(s)).assertTextEquals(sectionLabel(s))
         }
         onNodeWithText("Sincronizado hace 2 min").assertIsDisplayed()
@@ -168,7 +168,7 @@ class AppShellTest {
         waitFocused(sidebarTag(Section.SETTINGS))
         val upwards = listOf(
             SIDEBAR_SYNC_TAG, SIDEBAR_ADD_PROFILE_TAG, sidebarProfileTag(Platform.STEAM),
-            sidebarProfileTag(Platform.PSN), sidebarTag(Section.GAMES), sidebarTag(Section.HOME),
+            sidebarProfileTag(Platform.PSN), sidebarTag(Section.STATS), sidebarTag(Section.GAMES), sidebarTag(Section.HOME),
         )
         upwards.forEach { tag ->
             runOnIdle { focus.moveFocus(FocusDirection.Up) }
@@ -212,7 +212,7 @@ class AppShellTest {
                 }
             }
         }
-        val scrolled = listOf(sidebarTag(Section.HOME), sidebarTag(Section.GAMES)) +
+        val scrolled = listOf(sidebarTag(Section.HOME), sidebarTag(Section.GAMES), sidebarTag(Section.STATS)) +
             four.map { sidebarProfileTag(it.platform) } + SIDEBAR_ADD_PROFILE_TAG
         val fixed = listOf(SIDEBAR_SYNC_TAG, sidebarTag(Section.SETTINGS))
         // No cabe: algo de lo desplazable empieza fuera de la vista.
