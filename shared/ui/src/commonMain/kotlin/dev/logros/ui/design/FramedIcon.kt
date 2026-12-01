@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.logros.core.model.Platform
-import dev.logros.ui.games.platformBadge
+import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.frameOf
@@ -74,14 +75,20 @@ fun FramedIcon(
                 }
             }
         }
-        Text(
-            platformBadge(platform),
-            style = Logros.type.label,
-            color = p.onFrameOf(platform),
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .background(frame, RoundedCornerShape(bottomEnd = 8.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+                .padding(horizontal = 5.dp, vertical = 3.dp)
+                .semantics { contentDescription = platformLabel(platform) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = platformLogoVector(platform),
+                contentDescription = null,
+                tint = p.onFrameOf(platform),
+                modifier = Modifier.size(13.dp),
+            )
+        }
     }
 }

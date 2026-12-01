@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,9 +60,10 @@ class DetailPartsTest {
     @Test
     fun heroShowsLogoOrTitleAndPills() = runComposeUiTest {
         setContent { LogrosTheme(dark = false) { DetailHero(header, Modifier.size(750.dp, 156.dp)) } }
-        listOf(header.title, "100%", "S", "Platino en 3 días", "● 4").forEach {
+        listOf(header.title, "100%", "S", "Platino en 3 días").forEach {
             onNodeWithText(it).assertIsDisplayed()
         }
+        onNodeWithContentDescription("Oro: 4").assertIsDisplayed()
     }
 
     @Test

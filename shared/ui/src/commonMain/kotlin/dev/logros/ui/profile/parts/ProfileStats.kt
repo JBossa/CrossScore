@@ -20,12 +20,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.core.model.Tier
+import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.glass
+import dev.logros.ui.design.trophyTierLabel
 import dev.logros.ui.profile.ProfileUi
 import dev.logros.ui.profile.StatUi
 import dev.logros.ui.theme.Logros
@@ -119,7 +123,7 @@ private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Mod
         Tier.GOLD to darkChip.gold,
         Tier.SILVER to darkChip.silver,
         Tier.BRONZE to darkChip.bronze,
-    ).mapNotNull { (tier, color) -> trophies[tier]?.let { it to color } }
+    ).mapNotNull { (tier, color) -> trophies[tier]?.let { Triple(tier, it, color) } }
 
     Row(
         modifier
@@ -135,8 +139,8 @@ private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Mod
             Text("—", style = t.label, color = p.textMuted)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                tiers.forEach { (count, color) ->
-                    TrophyChip(count, color, darkChip.surfaceRaised)
+                tiers.forEach { (tier, count, color) ->
+                    TrophyChip(tier, count, color, darkChip.surfaceRaised)
                 }
             }
         }
@@ -144,13 +148,16 @@ private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Mod
 }
 
 @Composable
-private fun TrophyChip(count: Int, color: Color, background: Color) {
-    Box(
+private fun TrophyChip(tier: Tier, count: Int, color: Color, background: Color) {
+    Row(
         Modifier
             .background(background, PillShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${trophyTierLabel(tier)}: $count" },
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("● $count", style = Logros.type.label, color = color, maxLines = 1)
+        TrophyTierIcon(tier, size = 14.dp, tint = color)
+        Text("$count", style = Logros.type.label, color = color, maxLines = 1)
     }
 }

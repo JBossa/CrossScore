@@ -32,6 +32,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +43,9 @@ import dev.logros.core.model.Tier
 import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.glass
+import dev.logros.ui.design.trophyTierLabel
 import dev.logros.ui.games.DetailHeader
 import dev.logros.ui.theme.LocalPalette
 import dev.logros.ui.theme.Logros
@@ -205,15 +209,22 @@ private fun HeroTierCounts(counts: Map<Tier, Int>) {
         Tier.GOLD to p.gold,
         Tier.SILVER to p.silver,
         Tier.BRONZE to p.bronze,
-    ).mapNotNull { (tier, color) -> counts[tier]?.let { it to color } }
+    ).mapNotNull { (tier, color) -> counts[tier]?.let { Triple(tier, it, color) } }
     if (items.isEmpty()) return
     Row(
         Modifier.glass(PillShape).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for ((count, color) in items) {
-            Text("● $count", style = Logros.type.label, color = color)
+        for ((tier, count, color) in items) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "${trophyTierLabel(tier)}: $count" },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TrophyTierIcon(tier, size = 14.dp, tint = color)
+                Text("$count", style = Logros.type.label, color = color)
+            }
         }
     }
 }

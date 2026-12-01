@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -145,8 +146,8 @@ class ProfileScreenTest {
             onNodeWithTag(PROFILE_TROPHIES_TAG).assertExists()
             onNodeWithText("12").assertExists()
             onNodeWithText("40% para el 13").assertExists()
-            onNodeWithText("● 3").assertExists()
-            onNodeWithText("● 9").assertExists()
+            onNodeWithContentDescription("Platino: 3").assertExists()
+            onNodeWithContentDescription("Bronce: 9").assertExists()
             waitForTag(profileActivityTag(psnKey))
         }
     }

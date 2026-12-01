@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,7 @@ import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.TrophyTierBadge
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.AchievementRowUi
@@ -176,6 +178,17 @@ internal fun AchievementBadge(
                 contentDescription = null,
                 tint = (rim ?: p.textMuted).copy(alpha = if (row.earned) 1f else 0.45f),
                 modifier = Modifier.size(size * 0.44f),
+            )
+        }
+        if (!row.masked && row.tier != null) {
+            val badgeSize = (size * 0.34f).coerceIn(16.dp, 24.dp)
+            TrophyTierBadge(
+                tier = row.tier,
+                size = badgeSize,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .alpha(if (row.earned) 1f else 0.78f),
             )
         }
     }

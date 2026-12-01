@@ -13,7 +13,7 @@ class FramedIconTest {
     @Test
     fun showsPlatformTabAndTitleDescription() = runComposeUiTest {
         setContent { LogrosTheme(dark = false) { FramedIcon(Platform.PSN, null, "Hollow Knight") } }
-        onNodeWithText("PS").assertExists()
+        onNodeWithContentDescription("PSN").assertExists()
         onNodeWithContentDescription("Hollow Knight").assertExists()
     }
 
@@ -26,6 +26,6 @@ class FramedIconTest {
     @Test
     fun blankTitleDoesNotCrash() = runComposeUiTest {
         setContent { LogrosTheme(dark = false) { FramedIcon(Platform.XBOX, null, "") } }
-        onNodeWithText("XB").assertExists()
+        onNodeWithContentDescription("Xbox").assertExists()
     }
 }

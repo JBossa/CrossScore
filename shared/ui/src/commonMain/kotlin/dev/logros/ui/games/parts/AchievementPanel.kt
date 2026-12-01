@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -25,28 +24,16 @@ import dev.logros.core.model.Tier
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
+import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
+import dev.logros.ui.design.trophyTierColor
+import dev.logros.ui.design.trophyTierLabel
 import dev.logros.ui.games.AchievementRowUi
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.LogrosPalette
 import dev.logros.ui.theme.PillShape
 
 const val DETAIL_PANEL_TAG = "detail-panel"
-
-private fun tierName(tier: Tier): String = when (tier) {
-    Tier.PLATINUM -> "Platino"
-    Tier.GOLD -> "Oro"
-    Tier.SILVER -> "Plata"
-    Tier.BRONZE -> "Bronce"
-}
-
-private fun tierColor(tier: Tier, p: LogrosPalette): Color = when (tier) {
-    Tier.PLATINUM -> p.platinum
-    Tier.GOLD -> p.gold
-    Tier.SILVER -> p.silver
-    Tier.BRONZE -> p.bronze
-}
 
 /**
  * Panel del logro enfocado: lateral de vidrio en pantallas anchas, o franja inferior compacta (≥ 68 dp) en pantallas
@@ -214,12 +201,15 @@ private fun BadgesRow(row: AchievementRowUi) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         row.tier?.let { tier ->
-            Text(
-                tierName(tier),
-                style = Logros.type.label,
-                color = tierColor(tier, p),
-                modifier = Modifier.background(p.track, PillShape).padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+            val color = trophyTierColor(tier, p)
+            Row(
+                Modifier.background(p.track, PillShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TrophyTierIcon(tier, size = 14.dp, tint = color)
+                Text(trophyTierLabel(tier), style = Logros.type.label, color = color)
+            }
         }
         row.pointsText?.let { Pill(it, emphasis = PillEmphasis.MUTED) }
         if (row.hardcore) {
@@ -237,12 +227,19 @@ private fun BadgesRow(row: AchievementRowUi) {
 private fun CompactBadges(row: AchievementRowUi) {
     val p = Logros.palette
     row.tier?.let { tier ->
-        Text(
-            tierName(tier),
-            style = Logros.type.label.copy(fontSize = 10.sp, lineHeight = 12.sp),
-            color = tierColor(tier, p),
-            modifier = Modifier.background(p.track, PillShape).padding(horizontal = 6.dp, vertical = 1.dp),
-        )
+        val color = trophyTierColor(tier, p)
+        Row(
+            Modifier.background(p.track, PillShape).padding(horizontal = 6.dp, vertical = 1.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrophyTierIcon(tier, size = 11.dp, tint = color)
+            Text(
+                trophyTierLabel(tier),
+                style = Logros.type.label.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                color = color,
+            )
+        }
     }
     row.pointsText?.let {
         Text(
