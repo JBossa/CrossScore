@@ -31,6 +31,7 @@ import dev.logros.ui.media.VideoCache
 import dev.logros.ui.profile.PROFILE_HINTS
 import dev.logros.ui.profile.ProfileScreen
 import dev.logros.ui.profile.ProfileViewModel
+import dev.logros.ui.profile.eligibleSteamShowcaseGames
 import dev.logros.ui.shell.neighbourProfile
 import dev.logros.ui.shell.leavingSection
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
@@ -58,6 +59,7 @@ import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SettingsStore
+import dev.logros.data.settings.UserPreferences
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
@@ -170,7 +172,8 @@ fun AppContent(
     prefs: UserPreferencesRepository? = null,
 ) {
     val userPrefs = remember(settings, prefs) { prefs ?: UserPreferencesRepository(settings) }
-    val primaryPlatform by userPrefs.primaryPlatform.collectAsState(null)
+    val userPreferences by userPrefs.preferences.collectAsState(UserPreferences())
+    val primaryPlatform = userPreferences.primaryPlatform
     val dest by navigator.current.collectAsState()
     val section by navigator.section.collectAsState()
     // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
@@ -179,6 +182,11 @@ fun AppContent(
     val linked = accounts.orEmpty()
     val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
     val syncErrors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
+    val dbStats by remember(repo) { repo.observeDatabaseStats() }.collectAsState(null)
+    val eligibleSteamGames by remember(repo) {
+        repo.observeGameList().map(::eligibleSteamShowcaseGames)
+    }.collectAsState(emptyList())
+    val runSnapshot by engine.runSnapshot.collectAsState()
     val now by rememberNow()
     val homeViewModel = remember { HomeViewModel(repo, artRepo, appScope, prefs = userPrefs) }
     val syncController = remember { SyncController(engine, repo, appScope) }
@@ -390,19 +398,24 @@ fun AppContent(
                     onSyncNow = { syncController.syncNow() },
                     focusPart = entryPart,
                     sgdbStatus = ArtStatus.entries.firstOrNull { it.name == sgdbStatus },
+                    onDownloadArt = { syncController.syncArtNow() },
+                    preferences = userPreferences,
+                    onSyncInterval = { interval -> appScope.launch { userPrefs.setSyncInterval(interval) } },
+                    linkedPlatforms = linked,
+                    onPrimaryPlatform = { platform -> appScope.launch { userPrefs.setPrimaryPlatform(platform) } },
+                    eligibleSteamGames = eligibleSteamGames,
+                    onSteamShowcase = { ids -> appScope.launch { userPrefs.setSteamShowcase(ids) } },
+                    runSnapshot = runSnapshot,
+                    dbStats = dbStats,
                     onSgdbKeyChanged = {
                         appScope.launch {
-                            // El estado viejo ya no aplica a una clave nueva (o ausente): una clave mala lo vuelve a
-                            // marcar en su primer 401. Con clave se busca arte en cuanto no haya otra sincronización en
-                            // curso (la que corre puede haber empezado su fase de arte sin la clave nueva); la clave se
-                            // mira al terminar la espera, por si se ha quitado mientras tanto. Se espera también al
-                            // controlador: una lanzada con Y o «Sincronizar ahora» sigue ocupada un poco después de que
-                            // el motor acabe (su aviso final), y un syncNow en ese rato no haría nada.
+                            // Limpia estado anterior y lanza solo la descarga de arte en cuanto no haya otra sincronización
+                            // activa (evita re-sincronizar todas las cuentas solo por cambiar la clave de SteamGridDB).
                             settings.put(ArtStatus.SETTING_KEY, null)
                             combine(engine.isSyncing, syncController.busy) { engineBusy, controllerBusy ->
                                 engineBusy || controllerBusy
                             }.first { !it }
-                            if (!secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()) syncController.syncNow()
+                            if (!secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()) syncController.syncArtNow()
                         }
                     },
                     accounts = {

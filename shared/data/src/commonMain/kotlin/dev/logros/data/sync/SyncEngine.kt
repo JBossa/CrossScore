@@ -143,6 +143,22 @@ class SyncEngine(
         }
     }
 
+    /**
+     * Descarga solo el arte pendiente de SteamGridDB sin volver a sincronizar las plataformas.
+     * Por defecto procesa toda la biblioteca pendiente (en lugar del lote de 40 de [syncAll]).
+     */
+    suspend fun syncArtOnly(limit: Int = Int.MAX_VALUE) = lock.withLock {
+        _isSyncing.value = true
+        _runSnapshot.update { it.copy(running = true, activePlatform = null, art = ArtRunProgress()) }
+        try {
+            syncArtSafely(limit)
+        } finally {
+            _progress.value = SyncProgress(null, 0, 0)
+            _runSnapshot.update { it.copy(running = false, activePlatform = null, art = it.art.copy(active = false)) }
+            _isSyncing.value = false
+        }
+    }
+
     private fun updatePlatformRun(
         platform: Platform,
         active: Boolean = true,
@@ -243,9 +259,9 @@ class SyncEngine(
     }
 
     /** La fase de arte nunca afecta a los resultados de las plataformas: solo la cancelación se propaga. */
-    private suspend fun syncArtSafely() {
+    private suspend fun syncArtSafely(limit: Int = ART_LIMIT) {
         try {
-            syncArt()
+            syncArt(limit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -261,11 +277,11 @@ class SyncEngine(
      * SteamGridDB, no el juego: se corta la fase sin marcar el último. Network y RateLimited cortan la fase sin
      * marcar nada; Unauthorized la corta y guarda [ArtStatus.INVALID_KEY].
      */
-    private suspend fun syncArt() {
+    private suspend fun syncArt(limit: Int = ART_LIMIT) {
         val repo = artRepo ?: return
         if (stopRequested()) return
         val source = artSource() ?: return
-        val games = repo.gamesNeedingArt(clock.now(), ART_RETRY_NOT_FOUND, ART_LIMIT)
+        val games = repo.gamesNeedingArt(clock.now(), ART_RETRY_NOT_FOUND, limit)
         var anyOk = false
         var invalidKey = false
         var failuresInARow = 0

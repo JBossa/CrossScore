@@ -57,4 +57,35 @@ class SyncController(
             }
         }
     }
+
+    /** Descarga solo el arte pendiente de SteamGridDB sin volver a consultar las plataformas. */
+    fun syncArtNow() {
+        if (engine.isSyncing.value) return
+        if (!running.compareAndSet(false, true)) return
+        _status.value = SyncNotice("Buscando carátulas…")
+        scope.launch {
+            try {
+                val progressJob: Job = launch {
+                    engine.runSnapshot.collect { snap ->
+                        artRunProgressText(snap.art)?.let { _status.value = SyncNotice(it) }
+                    }
+                }
+                try {
+                    engine.syncArtOnly()
+                } finally {
+                    progressJob.cancelAndJoin()
+                }
+                val art = engine.runSnapshot.value.art
+                _status.value = SyncNotice(
+                    when {
+                        art.total == 0 -> "Todas las carátulas están al día."
+                        art.done == 1 -> "Carátula actualizada (1/1)"
+                        else -> "Carátulas actualizadas (${art.done}/${art.total})"
+                    },
+                )
+            } finally {
+                running.value = false
+            }
+        }
+    }
 }

@@ -23,6 +23,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.art.ArtSource
+import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -32,6 +34,7 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.ArtStatus
+import dev.logros.data.art.SqlGameArtRepository
 import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.ui.settings.SETTINGS_SGDB_FIELD_TAG
@@ -253,20 +256,30 @@ class AppNavigationTest {
 
     /**
      * Una clave guardada mientras otra sincronización está en curso (que ya no la usará si su fase de arte empezó sin
-     * clave) no espera a la siguiente periódica: al terminar la que corre se sincroniza otra vez.
+     * clave) no espera a la siguiente periódica: al terminar la que corre lanza la fase dedicada de arte.
      */
     @Test fun newSgdbKeyDuringASyncSyncsAgainWhenItEnds() {
         val settings = InMemorySettingsStore()
         runBlocking { settings.put(ArtStatus.SETTING_KEY, ArtStatus.INVALID_KEY.name) }
         val gate = CompletableDeferred<Unit>()
         val runs = AtomicInteger()
+        val artRuns = AtomicInteger()
         lateinit var engine: SyncEngine
         val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             withApp(
                 settings = settings,
                 engineOf = { repo ->
-                    SyncEngine({ if (runs.incrementAndGet() == 1) gate.await(); emptyList() }, repo).also { engine = it }
+                    val artRepo = SqlGameArtRepository(LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }))
+                    SyncEngine(
+                        connectors = { if (runs.incrementAndGet() == 1) gate.await(); emptyList() },
+                        repo = repo,
+                        artSource = {
+                            artRuns.incrementAndGet()
+                            object : ArtSource { override suspend fun find(game: Game): GameArt? = null }
+                        },
+                        artRepo = artRepo,
+                    ).also { engine = it }
                 },
             ) { _, _ ->
                 background.launch { engine.syncAll() }
@@ -275,13 +288,11 @@ class AppNavigationTest {
                 onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
                 onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
-                // Margen para que el aviso de clave cambiada llegue a pedir la sincronización mientras la otra sigue. Es
-                // una prueba de que NO pasa nada (no hay segunda sincronización mientras la primera no acabe): no hay
-                // condición que esperar, solo tiempo real (los hilos son reales; el reloj virtual no los adelanta).
                 Thread.sleep(300)
-                assertEquals(1, runs.get())
+                assertEquals(0, artRuns.get())
                 gate.complete(Unit)
-                waitUntil(timeoutMillis = 10_000) { runs.get() == 2 }
+                waitUntil(timeoutMillis = 10_000) { artRuns.get() >= 2 }
+                assertEquals(1, runs.get())
             }
         } finally {
             background.cancel()
@@ -290,18 +301,29 @@ class AppNavigationTest {
 
     /**
      * Como [newSgdbKeyDuringASyncSyncsAgainWhenItEnds], pero con la sincronización lanzada con «Sincronizar ahora»: la
-     * de la clave nueva espera también a que acabe la del controlador (su aviso final), no solo la del motor, para no
-     * perderse.
+     * descarga de arte espera también a que acabe la del controlador, sin re-sincronizar las cuentas.
      */
     @Test fun newSgdbKeyDuringSyncNowSyncsAgainWhenItEnds() {
         val settings = InMemorySettingsStore()
         val gate = CompletableDeferred<Unit>()
         val runs = AtomicInteger()
+        val artRuns = AtomicInteger()
         val secrets = InMemorySecretStore()
         withApp(
             settings = settings,
             secrets = secrets,
-            engineOf = { repo -> SyncEngine({ if (runs.incrementAndGet() == 1) gate.await(); emptyList() }, repo) },
+            engineOf = { repo ->
+                val artRepo = SqlGameArtRepository(LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }))
+                SyncEngine(
+                    connectors = { if (runs.incrementAndGet() == 1) gate.await(); emptyList() },
+                    repo = repo,
+                    artSource = {
+                        artRuns.incrementAndGet()
+                        object : ArtSource { override suspend fun find(game: Game): GameArt? = null }
+                    },
+                    artRepo = artRepo,
+                )
+            },
         ) { _, nav ->
             openSection(Section.SETTINGS)
             waitDest(nav, Dest.Settings)
@@ -310,12 +332,11 @@ class AppNavigationTest {
             onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
             onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
             waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
-            // Margen para que el aviso de clave cambiada llegue a esperar mientras la otra sigue. Prueba de que NO pasa
-            // nada aún (sin condición que esperar): tiempo real, porque los hilos son reales.
             Thread.sleep(300)
-            assertEquals(1, runs.get())
+            assertEquals(0, artRuns.get())
             gate.complete(Unit)
-            waitUntil(timeoutMillis = 10_000) { runs.get() == 2 }
+            waitUntil(timeoutMillis = 10_000) { artRuns.get() >= 2 }
+            assertEquals(1, runs.get())
         }
     }
 

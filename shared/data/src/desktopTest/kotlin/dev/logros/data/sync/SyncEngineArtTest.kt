@@ -286,4 +286,31 @@ class SyncEngineArtTest {
         assertEquals(ArtRunProgress(active = false, done = 2, total = 2), e.runSnapshot.value.art)
         assertEquals(false, e.runSnapshot.value.running)
     }
+
+    @Test
+    fun syncArtOnlyDownloadsAllPendingWithoutRunningConnectors() = runTest {
+        val repo = FakeArtRepo((1..55).map { game(it.toString()) })
+        var connectorCalls = 0
+        val source = object : ArtSource {
+            override suspend fun find(game: Game): GameArt = art
+        }
+        val settings = InMemorySettingsStore()
+        val e = SyncEngine(
+            connectors = { connectorCalls++; listOf(OkConnector()) },
+            repo = newRepo(),
+            clock = FixedClock,
+            artSource = { source },
+            artRepo = repo,
+            settings = settings,
+            sleep = { },
+        )
+
+        e.syncArtOnly()
+
+        assertEquals(0, connectorCalls)
+        assertEquals(55, repo.found.size)
+        assertEquals(ArtRunProgress(active = false, done = 55, total = 55), e.runSnapshot.value.art)
+        assertEquals(false, e.runSnapshot.value.running)
+        assertEquals("OK", settings.observe(ArtStatus.SETTING_KEY).first())
+    }
 }

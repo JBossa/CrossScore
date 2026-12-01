@@ -27,10 +27,14 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.input.key.Key
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.logros.core.model.Platform
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.db.LogrosDatabase
+import dev.logros.data.repo.DatabaseStats
 import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.secrets.SecretStore
+import dev.logros.data.settings.SyncInterval
+import dev.logros.data.settings.UserPreferences
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
 import dev.logros.ui.link.AccountLinker
@@ -48,6 +52,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import dev.logros.data.secrets.InMemorySecretStore
@@ -182,8 +187,8 @@ class SettingsScreenTest {
                 )
             }
         }
-        onNodeWithText("Hace 5 min").assertExists()
-        onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performClick()
+        onNodeWithText("Hace 5 min").performScrollTo().assertExists()
+        onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performScrollTo().performClick()
         assertEquals(1, synced)
     }
 
@@ -395,5 +400,62 @@ class SettingsScreenTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test fun sgdbSavedCollapsesFieldShowsLinkAndDownloadButton() = runComposeUiTest {
+        val secrets = InMemorySecretStore().also { runBlocking { it.put(SecretKeys.SGDB_API_KEY, "secreto") } }
+        var downloadCalls = 0
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(),
+                    onMode = {},
+                    onAccent = {},
+                    secrets = secrets,
+                    appScope = rememberCoroutineScope(),
+                    lastSyncText = "Nunca",
+                    onSyncNow = {},
+                    onDownloadArt = { downloadCalls++ },
+                    accounts = {},
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 2_000) { onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(SETTINGS_SGDB_LINK_TAG).assertExists()
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertDoesNotExist()
+        onNodeWithTag(SETTINGS_SGDB_DOWNLOAD_TAG).performScrollTo().performClick()
+        assertEquals(1, downloadCalls)
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertExists()
+    }
+
+    @Test fun settingsExposesIntervalPrimaryPlatformAndDatabaseStats() = runComposeUiTest {
+        var pickedInterval: SyncInterval? = null
+        var pickedPrimary: Platform? = Platform.PSN
+        setContent {
+            LogrosTheme {
+                SettingsScreen(
+                    appearance = Appearance(),
+                    onMode = {},
+                    onAccent = {},
+                    secrets = InMemorySecretStore(),
+                    appScope = rememberCoroutineScope(),
+                    lastSyncText = "Hace 1 min",
+                    onSyncNow = {},
+                    accounts = {},
+                    preferences = UserPreferences(syncInterval = SyncInterval.HOURS_2, primaryPlatform = Platform.PSN),
+                    onSyncInterval = { pickedInterval = it },
+                    linkedPlatforms = listOf(Platform.PSN, Platform.STEAM),
+                    onPrimaryPlatform = { pickedPrimary = it },
+                    dbStats = DatabaseStats(accounts = 2, gamesTotal = 50, gamesWithDetail = 45, gamesWithArt = 40, achievementsTotal = 1200, unlocksTotal = 600, unlocksUndated = 5),
+                )
+            }
+        }
+        onNodeWithTag(settingsSyncIntervalTag(SyncInterval.MANUAL)).performScrollTo().performClick()
+        assertEquals(SyncInterval.MANUAL, pickedInterval)
+        onNodeWithTag(settingsPrimaryPlatformTag(Platform.STEAM)).performScrollTo().performClick()
+        assertEquals(Platform.STEAM, pickedPrimary)
+        onNodeWithText("45/50 detalle").performScrollTo().assertExists()
+        onNodeWithText("1.200").performScrollTo().assertExists()
     }
 }
