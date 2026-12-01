@@ -55,9 +55,13 @@ class SteamGridDbApi(
     suspend fun portrait(gameId: Long): SgdbImage? =
         firstImage("/grids/game/$gameId") { parameter("dimensions", PORTRAIT_DIMENSIONS) }
 
-    suspend fun heroUrl(gameId: Long): String? = firstImage("/heroes/game/$gameId")?.url
+    /** Héroe de 1920x620: el tamaño que usa el Inicio, sin descargar los de 3840x1240. */
+    suspend fun heroUrl(gameId: Long): String? =
+        firstImage("/heroes/game/$gameId") { parameter("dimensions", HERO_DIMENSIONS) }?.url
 
-    suspend fun logoUrl(gameId: Long): String? = firstImage("/logos/game/$gameId")?.url
+    /** Logo oficial o blanco: uno negro no se vería sobre el arte oscuro del destacado. */
+    suspend fun logoUrl(gameId: Long): String? =
+        firstImage("/logos/game/$gameId") { parameter("styles", LOGO_STYLES) }?.url
 
     /** Solo se lee el primer elemento de la lista: uno mal formado más adelante no estorba. */
     private suspend fun firstImage(path: String, extra: HttpRequestBuilder.() -> Unit = {}): SgdbImage? =
@@ -140,6 +144,8 @@ internal data class SgdbItem(val id: Long?, val name: String?, val url: String?,
     }
 }
 
+private const val HERO_DIMENSIONS = "1920x620"
+private const val LOGO_STYLES = "official,white"
 private const val PORTRAIT_DIMENSIONS = "600x900,342x482,660x930"
 
 private fun unexpected() = ConnectorError.Unexpected("Respuesta de SteamGridDB con un formato inesperado")

@@ -71,7 +71,11 @@ class SteamGridDbApiTest {
         assertEquals("https://cdn/h.png", a.heroUrl(7))
         assertEquals("https://cdn/h.png", a.logoUrl(7))
         assertEquals(listOf("/api/v2/heroes/game/7", "/api/v2/logos/game/7"), seen.map { it.url.encodedPath })
-        assertNull(seen[0].url.parameters["dimensions"])
+        // Héroe solo 1920x620 (descarga pequeña); logo oficial o blanco (uno negro no se ve sobre el arte oscuro).
+        assertEquals("1920x620", seen[0].url.parameters["dimensions"])
+        assertNull(seen[0].url.parameters["styles"])
+        assertNull(seen[1].url.parameters["dimensions"])
+        assertEquals("official,white", seen[1].url.parameters["styles"])
         assertEquals("static", seen[1].url.parameters["types"])
     }
 
