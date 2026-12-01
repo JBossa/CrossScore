@@ -90,7 +90,7 @@ class StatsViewModel(
     }
 }
 
-private fun toStatGameInput(e: GameListEntry): StatGameInput = StatGameInput(
+internal fun toStatGameInput(e: GameListEntry): StatGameInput = StatGameInput(
     key = e.game.key,
     title = e.game.title,
     subPlatform = e.game.subPlatform,
@@ -102,7 +102,7 @@ private fun toStatGameInput(e: GameListEntry): StatGameInput = StatGameInput(
     raAward = e.raAward,
 )
 
-private fun toStatUnlockInput(r: UnlockStatRow): StatUnlockInput = StatUnlockInput(
+internal fun toStatUnlockInput(r: UnlockStatRow): StatUnlockInput = StatUnlockInput(
     key = r.key,
     gameTitle = r.gameTitle,
     achievementName = r.achievementName,

@@ -59,6 +59,7 @@ fun ProfileActivity(
     onOpen: (GameKey) -> Unit,
     rowModifier: (Int, ActivityRowUi) -> Modifier,
     modifier: Modifier = Modifier,
+    emptyText: String = PROFILE_EMPTY_ACTIVITY_TEXT,
 ) {
     val p = Logros.palette
     val platformLine = p.lineOf(platform)
@@ -73,7 +74,7 @@ fun ProfileActivity(
         )
         if (rows.isEmpty()) {
             Text(
-                PROFILE_EMPTY_ACTIVITY_TEXT,
+                emptyText,
                 style = Logros.type.body,
                 color = p.textMuted,
                 modifier = Modifier.padding(vertical = 8.dp),

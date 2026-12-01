@@ -123,7 +123,15 @@ class ProfileLogicTest {
         assertEquals(42, ui.levelProgress)
         assertEquals("42% para el 301", ui.progressText)
         assertEquals(mapOf(Tier.PLATINUM to 7, Tier.SILVER to 20, Tier.BRONZE to 3), ui.trophies)
-        assertEquals(listOf(StatUi("2", "Juegos"), StatUi("7", "Platinos")), ui.stats)
+        assertEquals(
+            listOf(
+                StatUi("2", "Juegos"),
+                StatUi("7", "Platinos"),
+                StatUi("30", "Trofeos totales"),
+                StatUi("—", "Media de obtención"),
+            ),
+            ui.stats,
+        )
 
         val bare = buildProfileUi(account(Platform.PSN), games, zone) as ProfileUi.Psn
         assertNull(bare.progressText)
@@ -160,7 +168,15 @@ class ProfileLogicTest {
     fun xboxGamerscoreAndCompleted() {
         val games = listOf(entry("a", Platform.XBOX, Progress(10, 10)), entry("b", Platform.XBOX, Progress(3, 10)))
         val ui = buildProfileUi(account(Platform.XBOX, mapOf("gamerscore" to "12345")), games, zone) as ProfileUi.Xbox
-        assertEquals(listOf(StatUi("12.345", "Gamerscore"), StatUi("1", "Juegos completados")), ui.stats)
+        assertEquals(
+            listOf(
+                StatUi("12.345", "Gamerscore"),
+                StatUi("1", "Juegos completados"),
+                StatUi("2", "Juegos"),
+                StatUi("65%", "Media de obtención"),
+            ),
+            ui.stats,
+        )
         val bare = buildProfileUi(account(Platform.XBOX), games, zone)
         assertEquals("—", bare.stats[0].value)
     }
@@ -267,5 +283,16 @@ class ProfileLogicTest {
         ) as ProfileUi.Steam
         assertEquals(listOf("rare", "common"), autoEmpty.showcase.map { it.title })
         assertEquals(listOf("rare", "common"), autoGone.showcase.map { it.title })
+    }
+
+    @Test
+    fun allGamesIncludesUnplayedAndExceedsRecentLimit() {
+        val games = (1..10).map { entry("g$it", Platform.PSN, lastActivityAt = Instant.fromEpochSeconds(1_000L * it), base = Progress(it, 10)) } +
+            entry("sin-actividad", Platform.PSN, lastActivityAt = null, base = Progress(0, 10))
+        val ui = buildProfileUi(account(Platform.PSN), games, zone)
+        assertEquals(8, ui.recent.size)
+        assertEquals(11, ui.allGames.size)
+        assertEquals("g10", ui.allGames.first().title)
+        assertEquals("sin-actividad", ui.allGames.last().title)
     }
 }

@@ -321,4 +321,30 @@ class ProfileScreenTest {
             scope.cancel()
         }
     }
+
+    @Test fun profileTabsShowPlatformMetricsAndAllGames() {
+        val unplayed = GameKey(Platform.STEAM, "99")
+        val repo = steamRepo().also { r ->
+            runBlocking {
+                r.saveGameSummary(Game(unplayed, "Zelda-like sin jugar", null, null, null, null, null), null, null, Progress(0, 10))
+            }
+        }
+        val opened = mutableListOf<GameKey>()
+        withScreen(repo, Platform.STEAM, onOpenGame = { opened += it }) {
+            waitForTag(profileTabTag(ProfileTab.SUMMARY))
+            onNodeWithText("Juegos (3)").assertExists()
+
+            // Pestaña Métricas: muestra el informe estadístico de la plataforma.
+            onNodeWithTag(profileTabTag(ProfileTab.METRICS)).performScrollTo().performClick()
+            waitForText("Distribución por rareza")
+            onNodeWithText("Rangos de juegos (S–F)").assertExists()
+
+            // Pestaña Juegos: incluye incluso juegos sin actividad reciente y permite abrirlos.
+            onNodeWithTag(profileTabTag(ProfileTab.GAMES)).performScrollTo().performClick()
+            waitForTag(profileGameTag(unplayed))
+            onNodeWithTag(profileGamesSortTag(ProfileGamesSort.ALPHA)).performScrollTo().performClick()
+            onNodeWithTag(profileGameTag(unplayed)).performScrollTo().performClick()
+            assertEquals(listOf(unplayed), opened)
+        }
+    }
 }
