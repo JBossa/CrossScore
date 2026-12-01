@@ -7,6 +7,7 @@ import dev.logros.core.metrics.rank
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
@@ -46,7 +47,11 @@ data class AchievementRowUi(
     val rarityText: String,
     /** Oculto, sin ganar y sin revelar. */
     val masked: Boolean,
+    val rarityPercent: Double? = null,
 )
+
+/** Hito de completado para la hoja Detalles (Platino, Masterizado, Completado o 100%). */
+data class DetailMilestone(val label: String, val dateText: String)
 
 data class DetailHeader(
     val title: String,
@@ -66,6 +71,8 @@ data class DetailHeader(
     val completionText: String?,
     val datesText: String?,
     val rank: Rank?,
+    val firstUnlockText: String? = null,
+    val milestone: DetailMilestone? = null,
 )
 
 data class ChartPoint(val at: Instant, val cumulative: Int)
@@ -129,6 +136,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             timeText = unlock?.let { formatUnlockTime(it.unlockedAt, zone) },
             rarityText = rarityLabel(a.globalRarityPercent),
             masked = masked,
+            rarityPercent = a.globalRarityPercent,
         )
     }
 
@@ -188,11 +196,28 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         Progress(withPoints.filter(::isEarned).sumOf { it.points!! }, withPoints.sumOf { it.points!! }),
     )
     val firstUnlockAt = knownTimes.firstOrNull()
+    val hasAnyUnlock = achievements.any(::isEarned)
+    val firstUnlockText = when {
+        firstUnlockAt != null -> formatDate(firstUnlockAt, zone)
+        hasAnyUnlock -> formatDate(UNKNOWN_UNLOCK_TIME, zone)
+        else -> null
+    }
     val lastBaseUnlockAt = baseEarned.mapNotNull { knownTime(unlocks[it.key]) }.maxOrNull()
-    val platinumAt = achievements
-        .filter { it.tier == Tier.PLATINUM && isEarned(it) }
+    val earnedPlatinums = achievements.filter { it.tier == Tier.PLATINUM && isEarned(it) }
+    val platinumAt = earnedPlatinums
         .mapNotNull { knownTime(unlocks[it.key]) }
         .minOrNull()
+    val milestone = when {
+        data.raAward != null -> when (data.raAward!!.kind) {
+            RaAwardKind.MASTERED -> DetailMilestone("Masterizado", formatDate(data.raAward!!.at, zone))
+            RaAwardKind.COMPLETED -> DetailMilestone("Completado", formatDate(data.raAward!!.at, zone))
+            else -> null
+        }
+        earnedPlatinums.isNotEmpty() -> DetailMilestone("Platino", formatDate(platinumAt ?: UNKNOWN_UNLOCK_TIME, zone))
+        base.total > 0 && base.earned == base.total ->
+            DetailMilestone("100%", formatDate(lastBaseUnlockAt ?: UNKNOWN_UNLOCK_TIME, zone))
+        else -> null
+    }
     val comp = completion(base, platinumAt, data.raAward, firstUnlockAt, lastBaseUnlockAt)
     val datesText = firstUnlockAt?.let { first ->
         val firstTerm = (if (platform == Platform.PSN) "Primer trofeo " else "Primer logro ") + formatDate(first, zone)
@@ -224,6 +249,8 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         completionText = comp?.let(::completionText),
         datesText = datesText,
         rank = base.percent?.let(::rank),
+        firstUnlockText = firstUnlockText,
+        milestone = milestone,
     )
     return DetailUi(
         header = header,

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.SearchOff
@@ -33,6 +34,7 @@ object LogrosIcons {
     val Layers: ImageVector get() = Icons.Outlined.Layers
     val Palette: ImageVector get() = Icons.Outlined.Palette
     val Key: ImageVector get() = Icons.Outlined.Key
+    val Lock: ImageVector get() = Icons.Outlined.Lock
     val ChevronRight: ImageVector get() = Icons.Outlined.ChevronRight
     val CheckCircle: ImageVector get() = Icons.Outlined.CheckCircle
     val Sort: ImageVector get() = Icons.Outlined.SwapVert
