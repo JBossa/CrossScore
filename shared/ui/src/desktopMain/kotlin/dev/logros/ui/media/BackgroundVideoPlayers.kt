@@ -39,7 +39,9 @@ class BackgroundVideoPlayers internal constructor(private val factory: () -> Vid
 
     /** Encola la liberación de [state] (lo para y suelta el reproductor nativo); si ya estaba liberado, nada. */
     internal fun release(state: VideoPlayerState) {
-        if (live.remove(state)) worker.execute { runCatching { state.dispose() } }
+        if (live.remove(state)) worker.execute {
+            runCatching { state.dispose() }.onFailure { System.err.println("logros: no se pudo liberar un reproductor de video") }
+        }
     }
 
     /**
