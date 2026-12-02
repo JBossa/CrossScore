@@ -1,0 +1,311 @@
+//! Esquema SQLite y migraciones versionadas por `PRAGMA user_version`.
+//!
+//! Mantiene compatibilidad exacta con el esquema de SQLDelight (`Logros.sq` y
+//! `1.sqm`..`5.sqm`) para abrir bases de datos reales de la app Kotlin sin
+//! pérdida de datos.
+
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+
+use crate::error::StoreError;
+
+/// Versión actual del esquema (`LogrosDatabase.Schema.version` en Kotlin).
+pub const SCHEMA_VERSION: u32 = 6;
+
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+const CREATE_SCHEMA_SQL: &str = r#"
+CREATE TABLE account (
+    platform TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    avatar_url TEXT,
+    native_stats TEXT NOT NULL,
+    PRIMARY KEY (platform, external_id)
+);
+
+CREATE TABLE game (
+    platform TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cover_url TEXT,
+    icon_url TEXT,
+    sub_platform TEXT,
+    last_played_at INTEGER,
+    playtime_minutes INTEGER,
+    last_activity_at INTEGER,
+    summary_earned INTEGER,
+    summary_total INTEGER,
+    detail_synced_at INTEGER,
+    detail_activity_at INTEGER,
+    detail_earned INTEGER,
+    detail_total INTEGER,
+    PRIMARY KEY (platform, external_id)
+);
+
+CREATE TABLE achievement_group (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    is_base INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id, group_id)
+);
+
+CREATE TABLE achievement (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    icon_url TEXT,
+    tier TEXT,
+    points INTEGER,
+    global_rarity_percent REAL,
+    hidden INTEGER NOT NULL,
+    display_order INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id, external_id)
+);
+
+CREATE TABLE unlock (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    achievement_id TEXT NOT NULL,
+    unlocked_at INTEGER NOT NULL,
+    hardcore_at INTEGER,
+    PRIMARY KEY (platform, game_id, achievement_id)
+);
+
+CREATE TABLE ra_award (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id)
+);
+
+CREATE TABLE sync_state (
+    platform TEXT NOT NULL PRIMARY KEY,
+    last_success_at INTEGER NOT NULL
+);
+
+CREATE TABLE sync_error (
+    platform TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    message TEXT,
+    at INTEGER NOT NULL
+);
+
+CREATE TABLE app_setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE game_art (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    sgdb_id INTEGER,
+    hero_url TEXT,
+    logo_url TEXT,
+    portrait_url TEXT,
+    fetched_at INTEGER NOT NULL,
+    found INTEGER NOT NULL,
+    portrait_thumb_url TEXT,
+    PRIMARY KEY (platform, game_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_unlock_unlocked_at ON unlock(unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_unlock_platform_unlocked_at ON unlock(platform, unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_achievement_platform_game ON achievement(platform, game_id);
+
+CREATE TABLE IF NOT EXISTS profile_snapshot (
+    platform TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    games_count INTEGER NOT NULL,
+    completed_count INTEGER NOT NULL,
+    unlocks_count INTEGER NOT NULL,
+    mean_completion REAL,
+    native_level INTEGER,
+    native_points INTEGER,
+    PRIMARY KEY (platform, at)
+);
+"#;
+
+const MIGRATION_1_TO_2: &str = r#"
+CREATE TABLE sync_error (
+    platform TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    message TEXT,
+    at INTEGER NOT NULL
+);
+"#;
+
+const MIGRATION_2_TO_3: &str = r#"
+CREATE TABLE app_setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#;
+
+const MIGRATION_3_TO_4: &str = r#"
+CREATE TABLE game_art (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    sgdb_id INTEGER,
+    hero_url TEXT,
+    logo_url TEXT,
+    portrait_url TEXT,
+    fetched_at INTEGER NOT NULL,
+    found INTEGER NOT NULL,
+    PRIMARY KEY (platform, game_id)
+);
+"#;
+
+const MIGRATION_4_TO_5: &str = r#"
+ALTER TABLE game_art ADD COLUMN portrait_thumb_url TEXT;
+"#;
+
+const MIGRATION_5_TO_6: &str = r#"
+CREATE INDEX IF NOT EXISTS idx_unlock_unlocked_at ON unlock(unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_unlock_platform_unlocked_at ON unlock(platform, unlocked_at);
+CREATE INDEX IF NOT EXISTS idx_achievement_platform_game ON achievement(platform, game_id);
+
+CREATE TABLE IF NOT EXISTS profile_snapshot (
+    platform TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    games_count INTEGER NOT NULL,
+    completed_count INTEGER NOT NULL,
+    unlocks_count INTEGER NOT NULL,
+    mean_completion REAL,
+    native_level INTEGER,
+    native_points INTEGER,
+    PRIMARY KEY (platform, at)
+);
+"#;
+
+const MIGRATIONS: &[(u32, &str)] = &[
+    (1, MIGRATION_1_TO_2),
+    (2, MIGRATION_2_TO_3),
+    (3, MIGRATION_3_TO_4),
+    (4, MIGRATION_4_TO_5),
+    (5, MIGRATION_5_TO_6),
+];
+
+/// Abre un archivo SQLite versionado por `PRAGMA user_version`.
+///
+/// La comprobación de versión, la reconstrucción de bases heredadas sin
+/// versionado (`user_version = 0` con tablas) y las migraciones pendientes se
+/// ejecutan de forma atómica bajo una transacción `IMMEDIATE`, evitando carreras
+/// entre aperturas concurrentes y sin alterar archivos de versiones futuras.
+pub(crate) fn open_file(path: &Path) -> Result<Connection, StoreError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    let mut conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    ensure_schema(&mut conn)?;
+    Ok(conn)
+}
+
+/// Abre una base de datos SQLite en memoria con el esquema actual ya aplicado.
+pub(crate) fn open_in_memory() -> Result<Connection, StoreError> {
+    let mut conn = Connection::open_in_memory()?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    ensure_schema(&mut conn)?;
+    Ok(conn)
+}
+
+pub(crate) fn read_user_version(conn: &Connection) -> Result<u32, StoreError> {
+    let raw: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    u32::try_from(raw).map_err(|_| StoreError::InvalidInteger {
+        column: "user_version",
+        value: raw,
+    })
+}
+
+fn ensure_schema(conn: &mut Connection) -> Result<(), StoreError> {
+    // Lectura rápida para el caso común (BD ya en v6 o versión futura) sin adquirir
+    // bloqueo de escritura ni mutar el archivo.
+    let initial_version = read_user_version(conn)?;
+    if initial_version == SCHEMA_VERSION {
+        return Ok(());
+    }
+    if initial_version > SCHEMA_VERSION {
+        return Err(StoreError::UnsupportedSchemaVersion {
+            found: initial_version,
+            supported: SCHEMA_VERSION,
+        });
+    }
+
+    // Adquirimos bloqueo de escritura y re-leemos `user_version` dentro de la
+    // transacción para serializar aperturas concurrentes (creación, legacy o migración).
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version = read_user_version(&tx)?;
+    if version == SCHEMA_VERSION {
+        tx.commit()?;
+        return Ok(());
+    }
+    if version > SCHEMA_VERSION {
+        return Err(StoreError::UnsupportedSchemaVersion {
+            found: version,
+            supported: SCHEMA_VERSION,
+        });
+    }
+
+    if version == 0 {
+        // Base nueva o base heredada anterior al versionado (`user_version = 0` con tablas):
+        // se eliminan atómicamente los objetos antiguos antes de recrear el esquema actual.
+        drop_all_user_objects(&tx)?;
+        tx.execute_batch(CREATE_SCHEMA_SQL)?;
+    } else {
+        for &(from_version, sql) in MIGRATIONS {
+            if from_version >= version {
+                tx.execute_batch(sql)?;
+            }
+        }
+    }
+    tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn drop_all_user_objects(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    let objects: Vec<(String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT type, name FROM sqlite_master \
+             WHERE type IN ('trigger', 'view', 'index', 'table') \
+               AND sql IS NOT NULL \
+               AND name NOT LIKE 'sqlite_%' \
+             ORDER BY CASE type \
+                 WHEN 'trigger' THEN 1 \
+                 WHEN 'view' THEN 2 \
+                 WHEN 'index' THEN 3 \
+                 ELSE 4 END",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut list = Vec::new();
+        for row in rows {
+            list.push(row?);
+        }
+        list
+    };
+
+    for (kind, name) in objects {
+        let escaped = name.replace('"', "\"\"");
+        let stmt = match kind.as_str() {
+            "trigger" => format!("DROP TRIGGER IF EXISTS \"{escaped}\""),
+            "view" => format!("DROP VIEW IF EXISTS \"{escaped}\""),
+            "index" => format!("DROP INDEX IF EXISTS \"{escaped}\""),
+            _ => format!("DROP TABLE IF EXISTS \"{escaped}\""),
+        };
+        tx.execute_batch(&stmt)?;
+    }
+    Ok(())
+}
