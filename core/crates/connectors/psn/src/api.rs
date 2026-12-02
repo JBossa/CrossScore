@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use logros_http::json::{decode_or_unexpected, lenient_i64};
+use logros_http::json::{
+    JsonObject, decode_or_unexpected, deserialize_objects, deserialize_optional_object, lenient_i64,
+};
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
 use serde::de::DeserializeOwned;
@@ -10,8 +12,7 @@ use serde_json::value::RawValue;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
-    JsonObject, PSN_API_BASE, PSN_SERVICE, PSN_SESSION_EXPIRED_MESSAGE, PsnAuth, PsnTokenStore,
-    PsnTokens,
+    PSN_API_BASE, PSN_SERVICE, PSN_SESSION_EXPIRED_MESSAGE, PsnAuth, PsnTokenStore, PsnTokens,
 };
 
 pub const PSN_SESSION_SAVE_MESSAGE: &str =
@@ -178,20 +179,6 @@ fn deserialize_lenient_bool<'de, D: Deserializer<'de>>(
     } else {
         Err(serde::de::Error::custom("se esperaba un booleano"))
     }
-}
-
-fn deserialize_optional_object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    let object = Option::<JsonObject<T>>::deserialize(deserializer)?;
-    Ok(object.map(|object| object.0))
-}
-
-fn deserialize_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Vec<T>, D::Error> {
-    let objects = Vec::<JsonObject<T>>::deserialize(deserializer)?;
-    Ok(objects.into_iter().map(|object| object.0).collect())
 }
 
 pub(super) struct PsnApi {

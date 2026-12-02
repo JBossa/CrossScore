@@ -2,11 +2,9 @@ use std::fmt;
 use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
+use logros_http::json::{JsonObject, deserialize_long};
 use logros_model::TokenSaveError;
-use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::value::RawValue;
-
-use crate::JsonObject;
+use serde::{Deserialize, Serialize};
 
 /// Código de dispositivo de Microsoft. El `device_code` vive solo en memoria.
 #[derive(Clone, PartialEq, Eq)]
@@ -79,42 +77,6 @@ impl fmt::Debug for XboxTokens {
 impl fmt::Display for XboxTokens {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(self, f)
-    }
-}
-
-pub(super) fn deserialize_long<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<i64, D::Error> {
-    let raw = Box::<RawValue>::deserialize(deserializer)?;
-    parse_long(raw.get().trim_matches('"'))
-        .ok_or_else(|| serde::de::Error::custom("se esperaba un entero"))
-}
-
-// Kotlin acepta enteros entre comillas y exponentes que producen un entero.
-fn parse_long(literal: &str) -> Option<i64> {
-    if literal.starts_with('+') {
-        return None;
-    }
-    let Some((digits, exponent)) = literal.split_once(['e', 'E']) else {
-        return literal.parse().ok();
-    };
-    let negative = digits.starts_with('-');
-    // El lector de Kotlin acumula el coeficiente como un entero negativo.
-    let coefficient = if negative {
-        digits.parse::<i64>().ok()?
-    } else {
-        i64::try_from(-i128::from(digits.parse::<u64>().ok()?)).ok()?
-    };
-    let scale = 10.0_f64.powf(exponent.parse::<i64>().ok()? as f64);
-    let value = coefficient as f64 * scale;
-    if value.fract() != 0.0 || value < i64::MIN as f64 {
-        return None;
-    }
-    let value = value as i64;
-    if negative {
-        Some(value)
-    } else {
-        value.checked_neg()
     }
 }
 

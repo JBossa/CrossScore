@@ -1,13 +1,10 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::marker::PhantomData;
 
-use logros_http::json::decode_or_unexpected;
+use logros_http::json::{JsonObject, decode_or_unexpected, deserialize_objects};
 use logros_http::{ApiClient, HttpRequest};
 use logros_model::ConnectorError;
-use serde::de::{
-    self, DeserializeOwned, IgnoredAny, MapAccess, SeqAccess, Visitor, value::MapAccessDeserializer,
-};
+use serde::de::{self, DeserializeOwned, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -124,38 +121,6 @@ pub(super) struct RaAchievementDto {
     pub date_earned: Option<String>,
     #[serde(rename = "DateEarnedHardcore")]
     pub date_earned_hardcore: Option<String>,
-}
-
-// Serde admite arreglos posicionales para structs. Estas respuestas de RA requieren objetos.
-struct JsonObject<T>(T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for JsonObject<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ObjectVisitor<T>(PhantomData<T>);
-
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
-            type Value = JsonObject<T>;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("un objeto JSON")
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
-                T::deserialize(MapAccessDeserializer::new(map)).map(JsonObject)
-            }
-        }
-
-        deserializer.deserialize_map(ObjectVisitor(PhantomData))
-    }
-}
-
-fn deserialize_objects<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    let objects = Vec::<JsonObject<T>>::deserialize(deserializer)?;
-    Ok(objects.into_iter().map(|object| object.0).collect())
 }
 
 /// PHP codifica un mapa vacío como `[]`. Conserva el orden de las claves para los empates.

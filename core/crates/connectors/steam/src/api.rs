@@ -1,10 +1,10 @@
-use std::fmt;
-use std::marker::PhantomData;
-
-use logros_http::json::{decode_or_unexpected, lenient_f64, lenient_i64};
+use logros_http::json::{
+    JsonObject, decode_or_unexpected, deserialize_objects, deserialize_optional_object,
+    lenient_f64, lenient_i64,
+};
 use logros_http::{ApiClient, HttpRequest};
 use logros_model::ConnectorError;
-use serde::de::{DeserializeOwned, MapAccess, Visitor, value::MapAccessDeserializer};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 const STEAM_API_BASE: &str = "https://api.steampowered.com/";
@@ -184,47 +184,10 @@ pub(super) struct SteamPercentDto {
     pub percent: Option<f64>,
 }
 
-// Los DTO requieren objetos JSON. Serde también admite arreglos posicionales para structs.
-struct JsonObject<T>(T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for JsonObject<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ObjectVisitor<T>(PhantomData<T>);
-
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
-            type Value = JsonObject<T>;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("un objeto JSON")
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
-                T::deserialize(MapAccessDeserializer::new(map)).map(JsonObject)
-            }
-        }
-
-        deserializer.deserialize_map(ObjectVisitor(PhantomData))
-    }
-}
-
 fn deserialize_object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<T, D::Error> {
     JsonObject::<T>::deserialize(deserializer).map(|object| object.0)
-}
-
-fn deserialize_optional_object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<T>, D::Error> {
-    let object = Option::<JsonObject<T>>::deserialize(deserializer)?;
-    Ok(object.map(|object| object.0))
-}
-
-fn deserialize_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Vec<T>, D::Error> {
-    let objects = Vec::<JsonObject<T>>::deserialize(deserializer)?;
-    Ok(objects.into_iter().map(|object| object.0).collect())
 }
 
 fn deserialize_optional_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(

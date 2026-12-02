@@ -320,6 +320,31 @@ async fn xsts_chain_uses_t_prefix_and_stores_claims() {
 }
 
 #[tokio::test]
+async fn xbox_live_request_bodies_match_kotlin() {
+    let (auth, transport, _) = auth_with_replies([
+        Ok(fixture_reply("user_token.json")),
+        Ok(fixture_reply("xsts.json")),
+    ]);
+    auth.authorize_xsts(&tokens()).await.unwrap();
+
+    let requests = transport.requests();
+    let [user_request, xsts_request] = requests.as_slice() else {
+        panic!("se esperaban dos peticiones");
+    };
+    assert_eq!(
+        [user_request.json_body(), xsts_request.json_body()],
+        [
+            Some(
+                r#"{"RelyingParty":"http://auth.xboxlive.com","TokenType":"JWT","Properties":{"AuthMethod":"RPS","SiteName":"user.auth.xboxlive.com","RpsTicket":"t=ACCESS-SECRETO"}}"#
+            ),
+            Some(
+                r#"{"RelyingParty":"http://xboxlive.com","TokenType":"JWT","Properties":{"UserTokens":["USER-TOKEN-SECRETO"],"SandboxId":"RETAIL"}}"#
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn xsts_error_maps_to_spanish_message() {
     let failing = |code: i64, via_header| {
         auth(move |request| {

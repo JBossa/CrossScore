@@ -13,7 +13,7 @@ async-trait.workspace = true
 logros-model.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 tokio.workspace = true
 url.workspace = true
 

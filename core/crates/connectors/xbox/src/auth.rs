@@ -3,14 +3,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::DateTime;
-use logros_http::json::decode_or_unexpected;
+use logros_http::json::{JsonObject, decode_or_unexpected, deserialize_long};
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
-use serde::{Deserialize, Deserializer};
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 
-use crate::tokens::deserialize_long;
-use crate::{JsonObject, XboxDeviceCode, XboxTokens};
+use crate::{XboxDeviceCode, XboxTokens};
 
 pub const XBOX_CLIENT_ID: &str = "000000004c12ae6f";
 pub const XBOX_SCOPE: &str = "service::user.auth.xboxlive.com::MBI_SSL";
@@ -79,6 +78,30 @@ struct TokenResponse {
 #[derive(Deserialize)]
 struct PollError {
     error: Option<String>,
+}
+
+// El orden de los campos reproduce el de XboxAuth.kt, también dentro de Properties.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct XboxLiveRequest<P> {
+    relying_party: &'static str,
+    token_type: &'static str,
+    properties: P,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct UserTokenProperties {
+    auth_method: &'static str,
+    site_name: &'static str,
+    rps_ticket: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct XstsProperties<'a> {
+    user_tokens: [&'a str; 1],
+    sandbox_id: &'static str,
 }
 
 pub struct XboxAuth {
@@ -248,15 +271,15 @@ impl XboxAuth {
         &self,
         tokens: &XboxTokens,
     ) -> Result<Option<XboxTokens>, ConnectorError> {
-        let user_body = json!({
-            "RelyingParty": "http://auth.xboxlive.com",
-            "TokenType": "JWT",
-            "Properties": {
-                "AuthMethod": "RPS",
-                "SiteName": "user.auth.xboxlive.com",
-                "RpsTicket": format!("t={}", tokens.access_token),
+        let user_body = XboxLiveRequest {
+            relying_party: "http://auth.xboxlive.com",
+            token_type: "JWT",
+            properties: UserTokenProperties {
+                auth_method: "RPS",
+                site_name: "user.auth.xboxlive.com",
+                rps_ticket: format!("t={}", tokens.access_token),
             },
-        });
+        };
         let user_response = self.post_xbox_live(XBOX_USER_AUTH_URL, user_body).await?;
         match user_response.status {
             200..=299 => {}
@@ -269,14 +292,14 @@ impl XboxAuth {
             .and_then(Value::as_str)
             .ok_or_else(unexpected)?;
 
-        let xsts_body = json!({
-            "RelyingParty": "http://xboxlive.com",
-            "TokenType": "JWT",
-            "Properties": {
-                "UserTokens": [user_token],
-                "SandboxId": "RETAIL",
+        let xsts_body = XboxLiveRequest {
+            relying_party: "http://xboxlive.com",
+            token_type: "JWT",
+            properties: XstsProperties {
+                user_tokens: [user_token],
+                sandbox_id: "RETAIL",
             },
-        });
+        };
         let xsts_response = self.post_xbox_live(XBOX_XSTS_URL, xsts_body).await?;
         if !(200..=299).contains(&xsts_response.status) {
             if let Some(code) = xerr_of(&xsts_response) {
@@ -310,8 +333,13 @@ impl XboxAuth {
         }))
     }
 
-    async fn post_xbox_live(&self, url: &str, body: Value) -> Result<ApiResponse, ConnectorError> {
-        let request = HttpRequest::post_json(url, body.to_string())
+    async fn post_xbox_live(
+        &self,
+        url: &str,
+        body: XboxLiveRequest<impl Serialize>,
+    ) -> Result<ApiResponse, ConnectorError> {
+        let body = serde_json::to_string(&body).map_err(|_| unexpected())?;
+        let request = HttpRequest::post_json(url, body)
             .header("x-xbl-contract-version", "1")
             .header("Accept", "application/json");
         self.http.send(XBOX_SERVICE, request).await

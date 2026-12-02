@@ -1,15 +1,14 @@
 use std::fmt;
 use std::sync::Arc;
 
-use logros_http::json::decode_or_unexpected;
+use logros_http::json::{JsonObject, decode_or_unexpected, deserialize_long};
 use logros_http::{ApiClient, Clock, HttpRequest};
 use logros_model::ConnectorError;
 use serde::Deserialize;
 use serde_json::Value;
 use url::form_urlencoded::byte_serialize;
 
-use crate::tokens::deserialize_long;
-use crate::{JsonObject, PsnTokens};
+use crate::PsnTokens;
 
 pub const PSN_CLIENT_ID: &str = "09515159-7237-4370-9b40-3806e67c0891";
 pub const PSN_BASIC_AUTH: &str =
