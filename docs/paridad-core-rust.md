@@ -12,10 +12,10 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 |---|---:|---|---|---|
 | `core/…/model/ModelTest.kt` | 2 | 1 | `core/crates/model/tests/modelo.rs` | Portada |
 | `core/…/connector/ConnectorErrorTest.kt` | 1 | 2 | `core/crates/http/tests/api_http.rs` | Portada |
-| `core/…/metrics/DurationFormatTest.kt` | 5 | 4 | `logros-metrics` | Pendiente |
-| `core/…/metrics/MetricsTest.kt` | 10 | 4 | `logros-metrics` | Pendiente |
-| `core/…/metrics/PsnLevelTest.kt` | 8 | 4 | `logros-metrics` | Pendiente |
-| `core/…/metrics/StatsTest.kt` | 9 | 4 | `logros-metrics` | Pendiente |
+| `core/…/metrics/DurationFormatTest.kt` | 5 | 4 | `core/crates/metrics/tests/duration_format.rs` | Portada |
+| `core/…/metrics/MetricsTest.kt` | 10 | 4 | `core/crates/metrics/tests/metrics.rs` | Portada |
+| `core/…/metrics/PsnLevelTest.kt` | 8 | 4 | `core/crates/metrics/tests/psn_level.rs` | Portada |
+| `core/…/metrics/StatsTest.kt` | 9 | 4 | `core/crates/metrics/tests/stats.rs` | Portada |
 
 ## connectors
 
@@ -48,13 +48,13 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 |---|---:|---|---|---|
 | `data/…/repo/SqlAchievementRepositoryTest.kt` | 37 | 3 | `core/crates/store/tests/repository.rs` | Portada |
 | `data/…/repo/ActivityQueriesTest.kt` | 3 | 3 | `core/crates/store/tests/activity.rs` | Portada |
-| `data/…/repo/StatsQueriesTest.kt` | 4 | 3 / 4 | `core/crates/store/tests/stats.rs` (3 de almacenamiento) · `logros-sync` (1 de `SyncEngine`) | Parcial (3/4 portadas; 1 pendiente en fase 4) |
+| `data/…/repo/StatsQueriesTest.kt` | 4 | 3 / 4 | `core/crates/store/tests/stats.rs` (3 de almacenamiento) · `core/crates/sync/tests/profile_snapshot.rs` (1 de `SyncEngine`) | Portada |
 | `data/…/art/SqlGameArtRepositoryTest.kt` | 9 | 3 | `core/crates/store/tests/art.rs` | Portada |
 | `data/…/db/DesktopDriverTest.kt` | 4 | 3 | `core/crates/store/tests/migrations.rs` | Portada |
-| `data/…/settings/SqlSettingsStoreTest.kt` | 2 | 4 | `logros-store` (preferencias) | Pendiente |
-| `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `logros-store` (preferencias) | Pendiente |
-| `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `logros-sync` | Pendiente |
-| `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `logros-sync` | Pendiente |
+| `data/…/settings/SqlSettingsStoreTest.kt` | 2 | 4 | `core/crates/store/tests/settings.rs` | Portada |
+| `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `core/crates/store/tests/settings.rs` | Portada |
+| `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `core/crates/sync/tests/engine.rs` | Portada (algunas traducidas, ver nota) |
+| `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `core/crates/sync/tests/engine_art.rs` | Portada (una prueba **Sustituida**, ver nota) |
 | `data/…/secrets/DpapiSecretStoreTest.kt` | 6 | 6 | `apps/windows` (almacén DPAPI en C#, mismo formato de archivo) | Pendiente |
 
 ## Diferencias de la fase 3
@@ -64,6 +64,18 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 - Si un entero leído de SQLite (p. ej. una suma de puntos) desborda `i32`, Rust devuelve `StoreError::InvalidInteger` en lugar de truncar silenciosamente como `Long.toInt()` en Kotlin.
 - `Progress` vive en `logros-model` para que `logros-store` y `logros-metrics` lo compartan sin crear dependencia entre ellos (spec §5).
 
+## Diferencias de la fase 4
+
+- **Excepciones que Rust no tiene.** En Kotlin un conector puede lanzar cualquier excepción; en Rust un `PlatformConnector` o un `ArtSource` solo devuelve `ConnectorError`. Las pruebas que lanzaban una excepción ajena se traducen inyectando un `StoreError` en el mismo punto mediante un envoltorio de `Store` (`FaultyStore` en `core/crates/sync/tests/common/mod.rs`):
+  - `nonConnectorExceptionInOneGameIsSkipped`: falla `save_game_detail` del juego → se omite y cuenta en `skipped`.
+  - `unexpectedExceptionMessageIsNotLeaked` e `isSyncingResetsAfterConnectorThrowsAndAfterCancellation` (primera parte): falla `upsert_account` con un texto que contiene `key=SECRET` → `Failed(Unexpected("StoreError"))`. Kotlin usaba el nombre de la clase de la excepción; Rust usa siempre `"StoreError"` y nunca el texto del error.
+  - `syncErrorPersistenceFailureDoesNotStopOtherPlatforms`: falla `set_sync_error`, igual que en Kotlin.
+- En `SyncEngineArtTest.kt`, `anyOtherExceptionIsAPoisonedGame` queda **Sustituida** por `one_poisoned_game_is_marked_and_the_rest_continue` (`Unexpected` es el único error «de juego» posible). Se añadió `art_repo_save_failure_ends_phase_quietly`: un fallo al guardar el arte termina la fase sin marcar juegos.
+- **Cancelación = soltar el futuro.** `cancelAndJoin` de Kotlin se porta como `JoinHandle::abort()` o soltando el futuro de `sync_all` / `sync_art_only`. Un guardia con `Drop` restablece `is_syncing`, `run_snapshot` (`running`, `active_platform`, `art.active`) y `progress` antes de liberar el mutex. `run_exclusive` descuenta su petición de parada también si su futuro se suelta. Lo prueban `dropping_sync_all_resets_snapshot_and_releases_lock` y `dropping_sync_art_only_resets_snapshot_and_releases_lock`. La prueba `assertFailsWith` de `runExclusiveWhenIdleRunsAndLaterSyncsAreNotStopped` se porta como un `Err` devuelto por el bloque más un futuro soltado.
+- `SyncRunSnapshot.platforms` es un `Vec` en el orden de los conectores (equivale al `LinkedHashMap` de Kotlin); `platform(p)` busca una entrada. `psn_trophies` y `ra_awards` del informe de estadísticas son `BTreeMap` (orden del enum, no de inserción); la igualdad no cambia.
+- `build_stats_report` recibe la zona horaria como `&impl chrono::TimeZone`; la prueba `non_utc_zone_buckets_by_local_month_and_day` cubre una zona `UTC−5`.
+- `put_setting` avisa `ChangeTopic::Settings` cuando SQLite cuenta filas cambiadas: borrar una clave inexistente no avisa, pero reescribir el mismo valor sí (`INSERT OR REPLACE`; `ON CONFLICT … DO UPDATE` está prohibido por la API 29).
+
 ## Notas para las fases siguientes
 
 - Desde la fase 2, `to_string()` de `ConnectorError::Unauthorized` y `ConnectorError::Unexpected` devuelve el texto interno tal cual, igual que `e.message` en Kotlin. `SyncEngine` puede guardar ese texto como error de sincronización para que la interfaz lo muestre.
@@ -71,3 +83,9 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 - Al cerrar `LogrosCore`, la fachada debe esperar las renovaciones en curso con el runtime activo y prever el tiempo de petición (~30 s). Después debe apagar el runtime con `shutdown_timeout` (~30 s). Tokio cancela las tareas asíncronas pendientes al iniciar el apagado.
 - El plan de la fase 5 debe incluir una prueba que, a través de la fachada real, inicie una sincronización con `block_on`, la suelte mediante `cancel_sync` durante una renovación y verifique que los tokens rotados quedan guardados.
 - Las funciones compartidas que reproducen el comportamiento JSON de kotlinx.serialization están en `logros-http::json`.
+- La fachada de la fase 5 crea `SyncEngine` con `Store` (implementa `SyncRepository`, `ArtRepository` y `SettingsWriter`) y una implementación de `SyncSources` que construye los conectores y la fuente de SteamGridDB a partir del `SecretStore`. `SyncSources::art_source` es obligatorio a propósito.
+- `cancel_sync()` debe abortar la tarea que ejecuta `sync_all` (soltar el futuro). `subscribe_run_snapshot()` se reenvía a `CoreListener.on_sync_progress`; `subscribe_is_syncing()` sirve para el indicador global.
+- La zona horaria de las estadísticas la da la plataforma (identificador IANA); la fachada elige cómo convertirla a un `chrono::TimeZone`.
+- `SyncEngine` llama a `Store` (SQLite síncrono bajo un `std::sync::Mutex`) dentro de código asíncrono. Con el runtime multihilo de la fase 5 esto ocupa un hilo trabajador mientras dura cada consulta; valorar `spawn_blocking` o `block_in_place` si se nota.
+- Todas las pruebas del motor corren en el runtime `current_thread` (el workspace no activa `rt-multi-thread`). El orden «restablecer estado y después liberar el mutex» de los guardias es correcto, pero ninguna prueba fallaría si se invirtiera; la fase 5 debería añadir una prueba multihilo a través de la fachada. Tampoco hay prueba de la ruta de pánico dentro de `run_exclusive`.
+
