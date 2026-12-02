@@ -12,7 +12,19 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 uniffi.workspace = true
 logros-model.workspace = true
+logros-app.workspace = true
+logros-store.workspace = true
+logros-metrics.workspace = true
+logros-http.workspace = true
 logros-sync.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

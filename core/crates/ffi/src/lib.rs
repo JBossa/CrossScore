@@ -3,9 +3,34 @@
 //! Aquí no puede haber `unwrap`/`expect` (lo prohíben los lints del workspace):
 //! un pánico que cruce la frontera tumba la app.
 
-// Dependencias que fija el diseño (spec §5); se usarán al completar la fachada.
-use logros_model as _;
-use logros_sync as _;
+mod core;
+mod error;
+mod functions;
+mod listener;
+mod secrets;
+mod types;
+
+pub use core::{CoreConfig, LogrosCore};
+pub use error::CoreError;
+pub use functions::{
+    build_stats_report, clean_npsso, format_duration_es, is_completed, mean_completion,
+    psn_authorize_url, psn_code_from_redirect, psn_npsso_page_url, psn_redirect_uri,
+    psn_web_login_url, rank, rarity,
+};
+pub use listener::{CoreListener, DataTopic};
+pub use secrets::{SecretStore, SecretStoreError};
+pub use types::{
+    Account, Achievement, AchievementGroup, AchievementKey, ArtRunProgress, AwardCount,
+    CategorySlice, CompletionBucket, CompletionBucketSlice, CompletionRecord, ConnectorFailure,
+    CumulativePoint, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
+    GameKey, GameListEntry, GameWithProgress, MonthlyActivityPoint, Platform, PlatformRunProgress,
+    PlatformSlice, PlatformSpecificBreakdown, PlatformSyncError, PlatformSyncOutcome,
+    PlatformSyncResult, PlatformTime, ProfileSnapshot, Progress, PsnLevel, PsnLevelMilestone,
+    PsnLevelTimeline, RaAwardKind, RaGameAward, Rank, RankSlice, RareUnlockHighlight, Rarity,
+    RarityBreakdown, RaritySlice, RecentUnlock, StatGameInput, StatUnlockInput, StatsHighlights,
+    StatsReport, SyncError, SyncErrorKind, SyncInterval, SyncPhase, SyncProgress, SyncRunSnapshot,
+    SyncState, Tier, TierCount, Unlock, UnlockStatRow, UserPreferences, YearMonth,
+};
 
 uniffi::setup_scaffolding!();
 
