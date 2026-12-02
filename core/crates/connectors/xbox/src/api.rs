@@ -18,9 +18,9 @@ use crate::{XBOX_SERVICE, XboxAuth, XboxTokenStore, XboxTokens};
 const XBOX_PROFILE_BASE: &str = "https://profile.xboxlive.com";
 const XBOX_TITLEHUB_BASE: &str = "https://titlehub.xboxlive.com";
 const XBOX_ACHIEVEMENTS_BASE: &str = "https://achievements.xboxlive.com";
-const XBOX_SESSION_SAVE_MESSAGE: &str =
+pub const XBOX_SESSION_SAVE_MESSAGE: &str =
     "No se pudo guardar la sesión de Xbox. Vuelve a vincular Xbox.";
-const XBOX_PRIVATE_MESSAGE: &str =
+pub const XBOX_PRIVATE_MESSAGE: &str =
     "Xbox no permite ver tus logros. Revisa la privacidad de tu cuenta en xbox.com.";
 const XBOX_LANGUAGE: &str = "es-CO";
 const REFRESH_MARGIN_MS: i64 = 60_000;

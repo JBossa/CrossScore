@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use logros_connector_xbox::{
-    MemoryXboxTokenStore, XBOX_SESSION_EXPIRED_MESSAGE, XboxConnector, XboxTokenStore, XboxTokens,
+    MemoryXboxTokenStore, XBOX_PRIVATE_MESSAGE as PRIVATE_MESSAGE, XBOX_SESSION_EXPIRED_MESSAGE,
+    XBOX_SESSION_SAVE_MESSAGE as SESSION_SAVE_MESSAGE, XboxConnector, XboxTokenStore, XboxTokens,
 };
 use logros_http::testing::{ManualClock, MockReply, MockTransport, fixture};
 use logros_http::{ApiClient, HttpRequest};
@@ -20,9 +21,6 @@ const EXPIRING: i64 = 1_030_000;
 const XUID: &str = "2533274800000000";
 const OLD_API: &str = "api:XBL3.0 x=OLD-UHS;OLD-XSTS";
 const GOOD_API: &str = "api:XBL3.0 x=1234567890123456789;XSTS-SECRETO";
-const SESSION_SAVE_MESSAGE: &str = "No se pudo guardar la sesión de Xbox. Vuelve a vincular Xbox.";
-const PRIVATE_MESSAGE: &str =
-    "Xbox no permite ver tus logros. Revisa la privacidad de tu cuenta en xbox.com.";
 const SECRETS: [&str; 10] = [
     "OLD-ACCESS",
     "OLD-REFRESH",

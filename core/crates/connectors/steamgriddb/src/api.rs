@@ -15,6 +15,8 @@ const PORTRAIT_DIMENSIONS: &str = "600x900,342x482,660x930";
 const HERO_DIMENSIONS: &str = "1920x620";
 const LOGO_STYLES: &str = "official,white";
 
+pub const SGDB_INVALID_KEY_MESSAGE: &str = "Clave de SteamGridDB inválida";
+
 /// Imagen de SteamGridDB con su miniatura, si está disponible.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SgdbImage {
@@ -127,7 +129,7 @@ impl SteamGridDbApi {
             }
             404 => Ok(None),
             401 | 403 => Err(ConnectorError::Unauthorized(
-                "Clave de SteamGridDB inválida".into(),
+                SGDB_INVALID_KEY_MESSAGE.into(),
             )),
             status => Err(ConnectorError::Unexpected(format!(
                 "Respuesta inesperada de SteamGridDB ({status})"
