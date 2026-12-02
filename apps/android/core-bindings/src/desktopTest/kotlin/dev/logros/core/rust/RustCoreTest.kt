@@ -33,6 +33,8 @@ import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.Tier
 import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.link.LinkResult
+import dev.logros.data.link.XboxLinkStep
 import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
@@ -43,6 +45,8 @@ import dev.logros.data.sync.SyncProgress
 import dev.logros.data.sync.SyncRunSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -429,6 +433,70 @@ class RustCoreTest {
 
                 assertFailsWith<CancellationException> { cancelledEngine.syncAll() }
                 assertFailsWith<CancellationException> { cancelledEngine.syncArtOnly() }
+            }
+        }
+    }
+
+    @Test
+    fun accountService_never_throws_on_closed_core(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                // Apaga el core en Rust para que toda operación devuelva CoreException.Closed.
+                core.ffiCore.shutdown()
+
+                val expectedLinkError = LinkResult.Error("No se pudo validar la cuenta. Inténtalo de nuevo.")
+                val expectedXboxError = XboxLinkStep.Error("No se pudo validar la cuenta. Inténtalo de nuevo.")
+                val expectedUnlinkError = LinkResult.Error("No se pudo desvincular la cuenta. Inténtalo de nuevo.")
+
+                assertEquals(expectedLinkError, core.accounts.linkRetroAchievements("usuario", "clave"))
+                assertEquals(expectedLinkError, core.accounts.linkSteam("perfil", "clave"))
+                assertEquals(expectedLinkError, core.accounts.linkPsnWithNpsso("npsso"))
+                assertEquals(expectedLinkError, core.accounts.linkPsnWithCode("codigo"))
+                assertEquals(expectedXboxError, core.accounts.startXboxLink())
+                assertEquals(expectedLinkError, core.accounts.finishXboxLink())
+                assertEquals(expectedUnlinkError, core.accounts.unlink(Platform.STEAM))
+            }
+        }
+    }
+
+    @Test
+    fun accountService_rethrows_cancellation(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                val checked = AtomicInteger(0)
+                val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    coroutineContext.cancel()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.linkRetroAchievements("usuario", "clave")
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.linkSteam("perfil", "clave")
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.linkPsnWithNpsso("npsso")
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.linkPsnWithCode("codigo")
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.startXboxLink()
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.finishXboxLink()
+                    }
+                    checked.incrementAndGet()
+                    assertFailsWith<CancellationException> {
+                        core.accounts.unlink(Platform.STEAM)
+                    }
+                    checked.incrementAndGet()
+                }
+                job.join()
+                assertEquals(7, checked.get())
             }
         }
     }

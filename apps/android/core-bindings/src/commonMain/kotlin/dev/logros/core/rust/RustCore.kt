@@ -401,37 +401,70 @@ private class RustAccountService(
     private val core: LogrosCore,
 ) : AccountService {
     override suspend fun linkRetroAchievements(username: String, apiKey: String): LinkResult =
-        cancellableCall { token ->
-            core.linkRetroachievements(username, apiKey, token).toDomain()
+        runLink {
+            cancellableCall { token ->
+                core.linkRetroachievements(username, apiKey, token).toDomain()
+            }
         }
 
     override suspend fun linkSteam(profileInput: String, apiKey: String): LinkResult =
-        cancellableCall { token ->
-            core.linkSteam(profileInput, apiKey, token).toDomain()
+        runLink {
+            cancellableCall { token ->
+                core.linkSteam(profileInput, apiKey, token).toDomain()
+            }
         }
 
     override suspend fun linkPsnWithNpsso(input: String): LinkResult =
-        cancellableCall { token ->
-            core.linkPsnWithNpsso(input, token).toDomain()
+        runLink {
+            cancellableCall { token ->
+                core.linkPsnWithNpsso(input, token).toDomain()
+            }
         }
 
     override suspend fun linkPsnWithCode(code: String): LinkResult =
-        cancellableCall { token ->
-            core.linkPsnWithCode(code, token).toDomain()
+        runLink {
+            cancellableCall { token ->
+                core.linkPsnWithCode(code, token).toDomain()
+            }
         }
 
-    override suspend fun startXboxLink(): XboxLinkStep =
+    override suspend fun startXboxLink(): XboxLinkStep = try {
         cancellableCall { token ->
             core.startXboxLink(token).toDomain()
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        XboxLinkStep.Error(GENERIC_LINK_ERROR_MESSAGE)
+    }
 
     override suspend fun finishXboxLink(): LinkResult =
-        cancellableCall { token ->
-            core.finishXboxLink(token).toDomain()
+        runLink {
+            cancellableCall { token ->
+                core.finishXboxLink(token).toDomain()
+            }
         }
 
-    override suspend fun unlink(platform: Platform): LinkResult =
+    override suspend fun unlink(platform: Platform): LinkResult = try {
         coreCall {
             core.unlink(platform.toFfi()).toDomain()
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        LinkResult.Error(UNLINK_ERROR_MESSAGE)
+    }
+
+    private inline fun runLink(block: () -> LinkResult): LinkResult = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        LinkResult.Error(GENERIC_LINK_ERROR_MESSAGE)
+    }
+
+    private companion object {
+        const val GENERIC_LINK_ERROR_MESSAGE = "No se pudo validar la cuenta. Inténtalo de nuevo."
+        const val UNLINK_ERROR_MESSAGE = "No se pudo desvincular la cuenta. Inténtalo de nuevo."
+    }
 }

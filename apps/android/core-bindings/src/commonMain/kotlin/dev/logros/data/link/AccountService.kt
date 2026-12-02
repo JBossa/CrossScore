@@ -16,7 +16,13 @@ sealed interface XboxLinkStep {
     data class Error(val message: String) : XboxLinkStep
 }
 
-/** Servicio de vinculación y desvinculación de cuentas de plataforma. */
+/**
+ * Servicio de vinculación y desvinculación de cuentas de plataforma.
+ *
+ * Contrato de errores: ningún método lanza excepciones salvo
+ * [kotlinx.coroutines.CancellationException]; cualquier otro fallo se devuelve como
+ * [LinkResult.Error] o [XboxLinkStep.Error] con un mensaje seguro para mostrar al usuario.
+ */
 interface AccountService {
     suspend fun linkRetroAchievements(username: String, apiKey: String): LinkResult
     suspend fun linkSteam(profileInput: String, apiKey: String): LinkResult
