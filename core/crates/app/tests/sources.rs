@@ -346,12 +346,18 @@ async fn http_factory_creates_fresh_xbox_auth_per_call_and_system_builds() {
     let first = factory.xbox_auth();
     let second = factory.xbox_auth();
     let code = first.start_device_code().await.unwrap();
+    let _ = first.await_tokens(&code).await.unwrap();
     let _ = second.await_tokens(&code).await.unwrap();
 
     let requests = transport.requests();
-    let token_request = requests
+    let token_requests: Vec<_> = requests
         .iter()
-        .find(|r| r.url().unwrap().as_str().contains("oauth20_token.srf"))
-        .unwrap();
-    assert_eq!(None, token_request.header_value("Cookie"));
+        .filter(|r| r.url().unwrap().as_str().contains("oauth20_token.srf"))
+        .collect();
+    assert_eq!(2, token_requests.len());
+    assert_eq!(
+        Some("session=primera"),
+        token_requests[0].header_value("Cookie")
+    );
+    assert_eq!(None, token_requests[1].header_value("Cookie"));
 }

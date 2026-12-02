@@ -734,6 +734,7 @@ name = "logros-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "logros-connector-psn",
  "logros-connector-ra",
  "logros-connector-steam",
@@ -743,6 +744,8 @@ dependencies = [
  "logros-model",
  "logros-store",
  "logros-sync",
+ "rusqlite",
+ "tempfile",
  "thiserror",
  "tokio",
 ]
