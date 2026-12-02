@@ -1,10 +1,38 @@
 # logros
 
-Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto y escrito en Kotlin Multiplatform. Funciona en Android (solo horizontal) y en escritorio (Windows). Nombre provisional.
+Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
 
-## Compilar y ejecutar
+> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 1 de 8** (esqueleto y cadena de herramientas). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
 
-Requiere el SDK de Android (`apps/android/local.properties` con `sdk.dir`, no se versiona) y un JDK 21 para el daemon de Gradle.
+## Organización
+
+```
+core/                         Workspace de Cargo: el core en Rust
+├─ crates/model/              tipos de dominio y errores
+├─ crates/http/               cliente HTTP de los conectores
+├─ crates/connectors/         un crate por plataforma (RetroAchievements, Steam, PSN, Xbox, SteamGridDB)
+├─ crates/store/              SQLite: esquema, migraciones, repositorio
+├─ crates/metrics/            métricas y estadísticas
+├─ crates/sync/               motor de sincronización
+├─ crates/ffi/                fachada UniFFI: lo único que ven las apps
+└─ tools/uniffi-bindgen/      generador de bindings de Kotlin
+apps/
+├─ android/                   proyecto Gradle: app Android, interfaz Compose y módulo core-bindings
+└─ windows/                   solución WinUI 3 (C#): app, bindings del core y pruebas
+scripts/                      instalación de la cadena de herramientas
+docs/                         diseños, planes y bocetos
+```
+
+Las apps compilan el core por su cuenta y generan los bindings (Kotlin y C#) a partir de la biblioteca recién construida; nada generado se versiona.
+
+## Requisitos
+
+- **Rust:** la versión la fija `core/rust-toolchain.toml` (rustup la instala sola, con los destinos de Android).
+- **Herramientas del core:** `scripts/setup-toolchain.sh` instala `cargo-ndk` y `uniffi-bindgen-cs` en las versiones fijadas (uniffi-bindgen-cs debe coincidir con la versión de `uniffi` del workspace).
+- **Android:** SDK de Android con el NDK `28.2.13676358` (`apps/android/local.properties` con `sdk.dir`, no se versiona) y un JDK 21 para el daemon de Gradle.
+- **Windows:** .NET SDK 10 o posterior. No hace falta el workload de WinUI de Visual Studio: el Windows App SDK llega por NuGet.
+
+### JDK de Gradle
 
 - El JDK del daemon está fijado de forma portable en `apps/android/gradle/gradle-daemon-jvm.properties` (`./gradlew updateDaemonJvm --jvm-version=21`). Gradle puede lanzarse con cualquier JDK 17+ (por ejemplo, el 25 del sistema): el daemon arranca siempre con un JDK 21.
 - Si Gradle no encuentra un JDK 21 instalado, lo descarga solo (plugin `foojay-resolver-convention` en `settings.gradle.kts`).
@@ -17,16 +45,25 @@ Requiere el SDK de Android (`apps/android/local.properties` con `sdk.dir`, no se
   No pongas `org.gradle.java.home` en el `gradle.properties` del proyecto: es una ruta de una máquina concreta.
 - La distribución de Gradle del wrapper se valida con `distributionSha256Sum`.
 
+## Compilar, probar y ejecutar
+
 ```
+# Core en Rust
+cd core
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Android
 cd apps/android
-./gradlew :androidApp:assembleDebug   # APK de Android
-./gradlew :desktopApp:run             # app de escritorio
-./gradlew :shared:core:desktopTest    # pruebas de un módulo shared
+./gradlew :androidApp:assembleDebug          # APK (arm64-v8a y x86_64)
+./gradlew :core-bindings:testDebugUnitTest   # bindings de Kotlin contra el core, en la JVM del PC
+./gradlew :desktopApp:run                    # app de escritorio Compose (hasta la fase 7)
+
+# Windows
+dotnet test --solution apps/windows/Logros.slnx -p:Platform=x64
+dotnet build apps/windows/Logros.slnx -p:Platform=x64
+dotnet run --project apps/windows/src/Logros.App -p:Platform=x64
 ```
-
-## Módulos
-
-`:shared:core`, `:shared:data`, `:shared:connectors:retroachievements`, `:shared:ui`, `:androidApp`, `:desktopApp`.
 
 ## Licencia
 
