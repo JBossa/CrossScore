@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,14 +10,16 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use logros_http::Clock;
 use logros_model::{
-    Account, ConnectorError, Game, GameDetail, GameKey, GameSummary, Platform, PlatformConnector,
-    Timestamp,
+    Account, ArtSource, ConnectorError, Game, GameArt, GameDetail, GameKey, GameSummary, Platform,
+    PlatformConnector, Timestamp,
 };
 use logros_store::{
     DetailState, GameDetailWrite, GameListEntry, GameSummaryRow, ProfileSnapshot, Store,
     StoreError, SyncError,
 };
-use logros_sync::{SyncEngine, SyncEngineDeps, SyncRepository, SyncSources};
+use logros_sync::{
+    ArtRepository, SettingsWriter, SyncEngine, SyncEngineDeps, SyncRepository, SyncSources,
+};
 use tokio::sync::watch;
 
 pub fn ts(ms: i64) -> Timestamp {
@@ -138,18 +140,167 @@ impl Clock for FakeClock {
 
 pub struct StaticSources {
     connectors: Vec<Arc<dyn PlatformConnector>>,
+    art_source: Option<Arc<dyn ArtSource>>,
+    connector_calls: AtomicUsize,
 }
 
 impl StaticSources {
     pub fn new(connectors: Vec<Arc<dyn PlatformConnector>>) -> Arc<Self> {
-        Arc::new(Self { connectors })
+        Self::with_art_source(connectors, None)
+    }
+
+    pub fn with_art_source(
+        connectors: Vec<Arc<dyn PlatformConnector>>,
+        art_source: Option<Arc<dyn ArtSource>>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            connectors,
+            art_source,
+            connector_calls: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn connector_calls(&self) -> usize {
+        self.connector_calls.load(Ordering::SeqCst)
     }
 }
 
 #[async_trait]
 impl SyncSources for StaticSources {
     async fn connectors(&self) -> Result<Vec<Arc<dyn PlatformConnector>>, ConnectorError> {
+        self.connector_calls.fetch_add(1, Ordering::SeqCst);
         Ok(self.connectors.clone())
+    }
+
+    async fn art_source(&self) -> Option<Arc<dyn ArtSource>> {
+        self.art_source.clone()
+    }
+}
+
+struct FakeArtRepoState {
+    pending: Vec<Game>,
+    asked: Option<(Timestamp, Duration, i32)>,
+    found: BTreeMap<GameKey, GameArt>,
+    not_found: Vec<GameKey>,
+    failed: Vec<GameKey>,
+    fail_on_save: bool,
+}
+
+/// Repositorio de arte en memoria equivalente a `FakeArtRepo` de `SyncEngineArtTest.kt`.
+pub struct FakeArtRepo {
+    state: Mutex<FakeArtRepoState>,
+}
+
+impl FakeArtRepo {
+    pub fn new(pending: Vec<Game>) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(FakeArtRepoState {
+                pending,
+                asked: None,
+                found: BTreeMap::new(),
+                not_found: Vec::new(),
+                failed: Vec::new(),
+                fail_on_save: false,
+            }),
+        })
+    }
+
+    pub fn set_fail_on_save(&self, fail: bool) {
+        self.state.lock().unwrap().fail_on_save = fail;
+    }
+
+    pub fn asked(&self) -> Option<(Timestamp, Duration, i32)> {
+        self.state.lock().unwrap().asked
+    }
+
+    pub fn found(&self) -> BTreeMap<GameKey, GameArt> {
+        self.state.lock().unwrap().found.clone()
+    }
+
+    pub fn not_found(&self) -> Vec<GameKey> {
+        self.state.lock().unwrap().not_found.clone()
+    }
+
+    pub fn failed(&self) -> Vec<GameKey> {
+        self.state.lock().unwrap().failed.clone()
+    }
+}
+
+impl ArtRepository for FakeArtRepo {
+    fn games_needing_art(
+        &self,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+        limit: i32,
+    ) -> Result<Vec<Game>, StoreError> {
+        let mut s = self.state.lock().unwrap();
+        s.asked = Some((now, retry_not_found_after, limit));
+        let take_n = usize::try_from(limit).unwrap_or(0);
+        Ok(s.pending.iter().take(take_n).cloned().collect())
+    }
+
+    fn save_art_found(
+        &self,
+        key: &GameKey,
+        art: &GameArt,
+        _at: Timestamp,
+    ) -> Result<(), StoreError> {
+        let mut s = self.state.lock().unwrap();
+        if s.fail_on_save {
+            return Err(StoreError::Io(io::Error::other("save_art_found")));
+        }
+        s.found.insert(key.clone(), art.clone());
+        Ok(())
+    }
+
+    fn save_art_not_found(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
+        let mut s = self.state.lock().unwrap();
+        if s.fail_on_save {
+            return Err(StoreError::Io(io::Error::other("save_art_not_found")));
+        }
+        s.not_found.push(key.clone());
+        Ok(())
+    }
+
+    fn save_art_failed(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
+        let mut s = self.state.lock().unwrap();
+        if s.fail_on_save {
+            return Err(StoreError::Io(io::Error::other("save_art_failed")));
+        }
+        s.failed.push(key.clone());
+        Ok(())
+    }
+}
+
+/// Ajustes en memoria que implementan [`SettingsWriter`] (equivalente a `InMemorySettingsStore`).
+pub struct FakeSettings {
+    values: Mutex<BTreeMap<String, String>>,
+}
+
+impl FakeSettings {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            values: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.values.lock().unwrap().get(key).cloned()
+    }
+}
+
+impl SettingsWriter for FakeSettings {
+    fn put_setting(&self, key: &str, value: Option<&str>) -> Result<(), StoreError> {
+        let mut map = self.values.lock().unwrap();
+        match value {
+            Some(v) => {
+                map.insert(key.to_owned(), v.to_owned());
+            }
+            None => {
+                map.remove(key);
+            }
+        }
+        Ok(())
     }
 }
 

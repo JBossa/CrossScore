@@ -13,7 +13,8 @@ use logros_model::{
     Account, ConnectorError, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
 };
 use logros_store::{
-    DetailState, GameDetailWrite, GameSummaryRow, ProfileSnapshot, SyncError, SyncErrorKind,
+    ART_RETRY_NOT_FOUND, ArtStatus, DetailState, GameDetailWrite, GameSummaryRow, ProfileSnapshot,
+    SyncError, SyncErrorKind,
 };
 use tokio::sync::{Mutex, MutexGuard, watch};
 
@@ -27,6 +28,8 @@ const MAX_RETRIES: u32 = 3;
 const NETWORK_RETRIES: u32 = 2;
 const MAX_WAIT: Duration = Duration::from_secs(60);
 const ART_LIMIT: i32 = 40;
+const ART_PACING: Duration = Duration::from_millis(250);
+const ART_MAX_FAILURES_IN_A_ROW: u32 = 3;
 
 /// Dependencias inyectadas en [`SyncEngine::new`].
 pub struct SyncEngineDeps {
@@ -53,14 +56,34 @@ pub struct SyncEngine {
     exclusive_requests: AtomicUsize,
 }
 
+struct SyncOneOk {
+    games_updated: i32,
+    skipped: i32,
+}
+
+enum RetryError {
+    Stopped,
+    Connector(ConnectorError),
+}
+
 enum SyncOneError {
     Stopped,
     Connector(ConnectorError),
     Store,
 }
 
-/// Guardia RAII para [`SyncEngine::sync_all`]: al soltar el futuro (terminación normal o cancelación)
-/// restablece `progress`, `run_snapshot` e `is_syncing` antes de liberar el mutex.
+impl From<RetryError> for SyncOneError {
+    fn from(err: RetryError) -> Self {
+        match err {
+            RetryError::Stopped => Self::Stopped,
+            RetryError::Connector(err) => Self::Connector(err),
+        }
+    }
+}
+
+/// Guardia RAII para [`SyncEngine::sync_all`] y [`SyncEngine::sync_art_only`]: al soltar el futuro
+/// (terminación normal o cancelación) restablece `progress`, `run_snapshot` e `is_syncing` antes
+/// de liberar el mutex.
 struct SyncSessionGuard<'a> {
     engine: &'a SyncEngine,
     lock: Option<MutexGuard<'a, ()>>,
@@ -112,7 +135,8 @@ impl SyncEngine {
         }
     }
 
-    /// `true` desde que se toma el mutex hasta que termina [`SyncEngine::sync_all`].
+    /// `true` desde que se toma el mutex hasta que termina [`SyncEngine::sync_all`] o
+    /// [`SyncEngine::sync_art_only`].
     pub fn is_syncing(&self) -> bool {
         *self.is_syncing.borrow()
     }
@@ -155,8 +179,7 @@ impl SyncEngine {
         f().await
     }
 
-    /// Sincroniza todas las plataformas configuradas: cada conector se aísla y reporta su resultado.
-    pub async fn sync_all(&self) -> BTreeMap<Platform, PlatformSyncResult> {
+    async fn begin_session(&self) -> SyncSessionGuard<'_> {
         let lock_guard = self.lock.lock().await;
         self.is_syncing.send_replace(true);
         self.run_snapshot.send_modify(|snap| {
@@ -164,20 +187,36 @@ impl SyncEngine {
             snap.active_platform = None;
             snap.art = ArtRunProgress::default();
         });
-        let _session = SyncSessionGuard {
+        SyncSessionGuard {
             engine: self,
             lock: Some(lock_guard),
-        };
+        }
+    }
+
+    /// Sincroniza todas las plataformas configuradas: cada conector se aísla y reporta su resultado.
+    pub async fn sync_all(&self) -> BTreeMap<Platform, PlatformSyncResult> {
+        let _session = self.begin_session().await;
         self.sync_all_locked().await
+    }
+
+    /// Descarga solo el arte pendiente de SteamGridDB sin volver a sincronizar las plataformas.
+    /// Con `limit = None` procesa toda la biblioteca pendiente (equivalente a `i32::MAX`), en lugar
+    /// del lote de 40 de [`SyncEngine::sync_all`].
+    pub async fn sync_art_only(&self, limit: Option<usize>) {
+        let _session = self.begin_session().await;
+        let limit = limit
+            .and_then(|n| i32::try_from(n).ok())
+            .unwrap_or(i32::MAX);
+        self.sync_art(limit).await;
     }
 
     fn stop_requested(&self) -> bool {
         self.exclusive_requests.load(Ordering::Acquire) > 0
     }
 
-    fn check_stop(&self) -> Result<(), SyncOneError> {
+    fn check_stop(&self) -> Result<(), RetryError> {
         if self.stop_requested() {
-            Err(SyncOneError::Stopped)
+            Err(RetryError::Stopped)
         } else {
             Ok(())
         }
@@ -246,8 +285,8 @@ impl SyncEngine {
             self.run_snapshot.send_modify(|snap| {
                 snap.active_platform = Some(platform);
             });
-            let result = match self.sync_one(c.as_ref()).await {
-                Ok(ok) => ok,
+            let outcome = match self.sync_one(c.as_ref()).await {
+                Ok(ok) => Ok(ok),
                 Err(SyncOneError::Stopped) => {
                     // No se guarda nada más de esta plataforma (ni estado ni error).
                     results.insert(platform, PlatformSyncResult::Stopped);
@@ -257,48 +296,45 @@ impl SyncEngine {
                     });
                     continue;
                 }
-                Err(SyncOneError::Connector(err)) => PlatformSyncResult::Failed(err),
+                Err(SyncOneError::Connector(err)) => Err(err),
                 Err(SyncOneError::Store) => {
-                    PlatformSyncResult::Failed(ConnectorError::Unexpected("StoreError".to_owned()))
+                    Err(ConnectorError::Unexpected("StoreError".to_owned()))
                 }
             };
-            if matches!(result, PlatformSyncResult::Failed(_)) && self.stop_requested() {
-                // Falló mientras se cambiaba la cuenta: no se guarda un error de la cuenta vieja.
-                results.insert(platform, PlatformSyncResult::Stopped);
-                self.update_platform_run(platform, false, |entry| {
-                    entry.phase = SyncPhase::Stopped;
-                    entry.error = None;
-                });
-                continue;
-            }
-            match &result {
-                PlatformSyncResult::Ok {
+            let result = match outcome {
+                Ok(SyncOneOk {
                     games_updated,
                     skipped,
-                } => {
-                    let games_updated = *games_updated;
-                    let skipped = *skipped;
+                }) => {
                     self.update_platform_run(platform, false, |entry| {
                         entry.phase = SyncPhase::Done;
                         entry.games_updated = games_updated;
                         entry.skipped = skipped;
                         entry.error = None;
                     });
+                    PlatformSyncResult::Ok {
+                        games_updated,
+                        skipped,
+                    }
                 }
-                PlatformSyncResult::Failed(err) => {
-                    let err = err.clone();
+                Err(err) => {
+                    if self.stop_requested() {
+                        // Falló mientras se cambiaba la cuenta: no se guarda un error de la cuenta vieja.
+                        results.insert(platform, PlatformSyncResult::Stopped);
+                        self.update_platform_run(platform, false, |entry| {
+                            entry.phase = SyncPhase::Stopped;
+                            entry.error = None;
+                        });
+                        continue;
+                    }
+                    let err_for_snap = err.clone();
                     self.update_platform_run(platform, false, |entry| {
                         entry.phase = SyncPhase::Failed;
-                        entry.error = Some(err);
+                        entry.error = Some(err_for_snap);
                     });
+                    PlatformSyncResult::Failed(err)
                 }
-                PlatformSyncResult::Stopped => {
-                    self.update_platform_run(platform, false, |entry| {
-                        entry.phase = SyncPhase::Stopped;
-                        entry.error = None;
-                    });
-                }
-            }
+            };
             self.persist_outcome(platform, &result);
             results.insert(platform, result);
         }
@@ -310,9 +346,106 @@ impl SyncEngine {
         results
     }
 
-    /// Fase de arte (SteamGridDB). Esta tarea la deja vacía; la Task 5 implementa su lógica.
-    async fn sync_art(&self, _limit: i32) {
-        let _ = (&self.art_repo, &self.settings);
+    /// Busca el arte de los juegos pendientes, en serie. Un fallo inesperado de un juego lo marca
+    /// como fallido (se reintenta a los `ART_RETRY_FAILED`, 1 día) y sigue con el siguiente: un juego
+    /// «envenenado» no bloquea a los demás. `ART_MAX_FAILURES_IN_A_ROW` fallos seguidos cortan la
+    /// fase sin marcar el último. `Network`, `RateLimited`, parada exclusiva o fallo al guardar
+    /// cortan la fase sin marcar; `Unauthorized` la corta y guarda [`ArtStatus::InvalidKey`].
+    /// Nunca afecta a los resultados de las plataformas.
+    async fn sync_art(&self, limit: i32) {
+        let Some(repo) = self.art_repo.as_deref() else {
+            return;
+        };
+        if self.stop_requested() {
+            return;
+        }
+        let Some(source) = self.sources.art_source().await else {
+            return;
+        };
+        let Ok(games) = repo.games_needing_art(self.now(), ART_RETRY_NOT_FOUND, limit) else {
+            return;
+        };
+
+        let mut any_ok = false;
+        let mut invalid_key = false;
+        let mut failures_in_a_row: u32 = 0;
+
+        let total = i32::try_from(games.len()).unwrap_or(i32::MAX);
+        self.progress.send_replace(SyncProgress {
+            platform: None,
+            done: 0,
+            total,
+        });
+        self.run_snapshot.send_modify(|snap| {
+            snap.art = ArtRunProgress {
+                active: true,
+                done: 0,
+                total,
+            };
+        });
+
+        for (index, game) in games.iter().enumerate() {
+            if self.stop_requested() {
+                break;
+            }
+            match source.find(game).await {
+                Ok(found) => {
+                    failures_in_a_row = 0;
+                    let now = self.now();
+                    let saved = match found {
+                        Some(art) => repo.save_art_found(&game.key, &art, now),
+                        None => repo.save_art_not_found(&game.key, now),
+                    };
+                    if saved.is_err() {
+                        break;
+                    }
+                    any_ok = true;
+                }
+                Err(ConnectorError::Unauthorized(_)) => {
+                    invalid_key = true;
+                    break;
+                }
+                Err(ConnectorError::Network(_) | ConnectorError::RateLimited { .. }) => {
+                    break;
+                }
+                Err(ConnectorError::Unexpected(_)) => {
+                    failures_in_a_row += 1;
+                    if failures_in_a_row >= ART_MAX_FAILURES_IN_A_ROW {
+                        break;
+                    }
+                    if repo.save_art_failed(&game.key, self.now()).is_err() {
+                        break;
+                    }
+                }
+            }
+            let done = i32::try_from(index.saturating_add(1)).unwrap_or(i32::MAX);
+            self.progress.send_replace(SyncProgress {
+                platform: None,
+                done,
+                total,
+            });
+            self.run_snapshot.send_modify(|snap| {
+                snap.art = ArtRunProgress {
+                    active: true,
+                    done,
+                    total,
+                };
+            });
+            self.clock.sleep(ART_PACING).await;
+        }
+
+        self.run_snapshot.send_modify(|snap| {
+            snap.art.active = false;
+        });
+
+        if let Some(settings) = &self.settings {
+            if invalid_key {
+                let _ = settings
+                    .put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::InvalidKey.as_str()));
+            } else if any_ok {
+                let _ = settings.put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::Ok.as_str()));
+            }
+        }
     }
 
     fn persist_outcome(&self, platform: Platform, result: &PlatformSyncResult) {
@@ -341,10 +474,7 @@ impl SyncEngine {
         }
     }
 
-    async fn sync_one(
-        &self,
-        connector: &dyn PlatformConnector,
-    ) -> Result<PlatformSyncResult, SyncOneError> {
+    async fn sync_one(&self, connector: &dyn PlatformConnector) -> Result<SyncOneOk, SyncOneError> {
         let platform = connector.platform();
         self.update_platform_run(platform, true, |entry| {
             entry.phase = SyncPhase::Profile;
@@ -431,18 +561,15 @@ impl SyncEngine {
                         skipped = skipped.saturating_add(1);
                     }
                 }
-                Err(SyncOneError::Stopped) => return Err(SyncOneError::Stopped),
-                Err(SyncOneError::Connector(ConnectorError::Unexpected(_))) => {
+                Err(RetryError::Stopped) => return Err(SyncOneError::Stopped),
+                Err(RetryError::Connector(ConnectorError::Unexpected(_))) => {
                     // Un juego «envenenado» no bloquea la plataforma: se omite y se reintenta la próxima vez
                     // (queda sin detail_synced_at o con contadores/actividad viejos).
                     skipped = skipped.saturating_add(1);
                 }
-                Err(SyncOneError::Connector(err)) => {
+                Err(RetryError::Connector(err)) => {
                     // Unauthorized, Network o RateLimited agotado: el problema no es de este juego.
                     return Err(SyncOneError::Connector(err));
-                }
-                Err(SyncOneError::Store) => {
-                    skipped = skipped.saturating_add(1);
                 }
             }
             done = done.saturating_add(1);
@@ -466,7 +593,7 @@ impl SyncEngine {
             .set_sync_state(platform, synced_at)
             .map_err(|_| SyncOneError::Store)?;
         self.record_profile_snapshot_safely(&profile, synced_at);
-        Ok(PlatformSyncResult::Ok {
+        Ok(SyncOneOk {
             games_updated: updated,
             skipped,
         })
@@ -536,7 +663,7 @@ impl SyncEngine {
 
     /// `RateLimited`: hasta `MAX_RETRIES` reintentos respetando `Retry-After` (tope `MAX_WAIT`) o 2 s, 4 s, 8 s.
     /// `Network`: hasta `NETWORK_RETRIES` reintentos tras 2 s y 4 s. Cada tipo lleva su propia cuenta.
-    async fn with_retry<T, F, Fut>(&self, mut block: F) -> Result<T, SyncOneError>
+    async fn with_retry<T, F, Fut>(&self, mut block: F) -> Result<T, RetryError>
     where
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<T, ConnectorError>>,
@@ -552,7 +679,7 @@ impl SyncEngine {
                     },
                 ) => {
                     if attempt > MAX_RETRIES {
-                        return Err(SyncOneError::Connector(err));
+                        return Err(RetryError::Connector(err));
                     }
                     let wait = match retry_after_seconds {
                         Some(secs) => Duration::from_secs(secs).min(MAX_WAIT),
@@ -565,7 +692,7 @@ impl SyncEngine {
                 }
                 Err(err @ ConnectorError::Network(_)) => {
                     if network_attempt > NETWORK_RETRIES {
-                        return Err(SyncOneError::Connector(err));
+                        return Err(RetryError::Connector(err));
                     }
                     self.check_stop()?;
                     self.clock
@@ -574,7 +701,7 @@ impl SyncEngine {
                     self.check_stop()?;
                     network_attempt += 1;
                 }
-                Err(err) => return Err(SyncOneError::Connector(err)),
+                Err(err) => return Err(RetryError::Connector(err)),
             }
         }
     }

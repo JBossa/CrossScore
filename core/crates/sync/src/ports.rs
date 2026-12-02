@@ -19,9 +19,7 @@ use logros_store::{
 pub trait SyncSources: Send + Sync {
     async fn connectors(&self) -> Result<Vec<Arc<dyn PlatformConnector>>, ConnectorError>;
 
-    async fn art_source(&self) -> Option<Arc<dyn ArtSource>> {
-        None
-    }
+    async fn art_source(&self) -> Option<Arc<dyn ArtSource>>;
 }
 
 /// Operaciones de almacenamiento que usa el motor de sincronización de plataformas.
