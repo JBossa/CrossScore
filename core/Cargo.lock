@@ -704,8 +704,11 @@ dependencies = [
 name = "logros-connector-steam"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "logros-http",
  "logros-model",
+ "serde",
+ "tokio",
 ]
 
 [[package]]
