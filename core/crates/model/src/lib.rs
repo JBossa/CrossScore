@@ -7,7 +7,7 @@ mod game;
 mod platform;
 
 pub use art::{ArtSource, GameArt};
-pub use connector::{ConnectorError, GameDetail, GameSummary, PlatformConnector};
+pub use connector::{ConnectorError, GameDetail, GameSummary, PlatformConnector, TokenSaveError};
 pub use game::{
     Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, Game, GameKey,
     RaGameAward, Timestamp, UNKNOWN_UNLOCK_TIME, Unlock,

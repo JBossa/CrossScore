@@ -1,0 +1,509 @@
+{
+  "xuid": "2533274800000000",
+  "titles": [
+    {
+      "titleId": "2030093255",
+      "pfn": "Microsoft.624F8B84B80_8wekyb3d8bbwe",
+      "bingId": null,
+      "windowsPhoneProductId": null,
+      "name": "Forza Horizon 5",
+      "type": "Game",
+      "devices": [
+        "PC",
+        "XboxOne",
+        "XboxSeries"
+      ],
+      "displayImage": "http://store-images.s-microsoft.com/image/apps.28758.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.4335e940-f927-4be4-af08-8e689a17bd7a",
+      "mediaItemType": "Application",
+      "modernTitleId": "2030093255",
+      "isBundle": false,
+      "achievement": {
+        "currentAchievements": 0,
+        "totalAchievements": 164,
+        "currentGamerscore": 0,
+        "totalGamerscore": 3000,
+        "progressPercentage": 0.0,
+        "sourceVersion": 2,
+        "baseGameCount": 0,
+        "baseGameCompleted": 0,
+        "isMythic": false
+      },
+      "stats": null,
+      "gamePass": null,
+      "images": [
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.12298.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.ce47af40-8ba1-46f7-9e64-e63ef0e1ca0e",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles racing down a rocky hillside toward a scenic Mexican coastline landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.34907.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.671362da-d759-4392-aeb5-7e4706c8d65d",
+          "type": "FeaturePromotionalSquareArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.12298.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.ce47af40-8ba1-46f7-9e64-e63ef0e1ca0e",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles racing down a rocky hillside toward a scenic Mexican coastline landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.52981.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.a7c195e2-f100-42d3-90bb-bece2229797c",
+          "type": "BrandedKeyArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.28758.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.4335e940-f927-4be4-af08-8e689a17bd7a",
+          "type": "BoxArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.39597.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.25ba4c68-e931-48ca-b376-4a72cf8858d6",
+          "type": "TitledHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.56329.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.b2447b97-7903-48de-8a49-9669d0495c4f",
+          "type": "Poster",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.33953.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.f2095594-0eab-4b96-92fd-f01b9cf9346f",
+          "type": "SuperHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.36774.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.4c3515d1-c759-425a-a51a-c9070174146d",
+          "type": "Screenshot",
+          "caption": "Sports cars racing on a wet road through a desert landscape with cacti under a stormy sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.36774.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.4c3515d1-c759-425a-a51a-c9070174146d",
+          "type": "Screenshot",
+          "caption": "Sports cars racing on a wet road through a desert landscape with cacti under a stormy sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.54576.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.90ea65fb-556b-43f0-b4bc-3c51f77a0397",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles racing down a rocky mountain slope with sand in the air and sunlight in a vibrant Mexican landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.54576.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.90ea65fb-556b-43f0-b4bc-3c51f77a0397",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles racing down a rocky mountain slope with sand in the air and sunlight in a vibrant Mexican landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.63181.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.9efbd756-3392-4ce6-8332-87fc48b134a6",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles driving through a shallow river surrounded by lush green trees and rocks under a clear sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.63181.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.9efbd756-3392-4ce6-8332-87fc48b134a6",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles driving through a shallow river surrounded by lush green trees and rocks under a clear sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.56219.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.87e7b365-a10c-4e7f-ad15-d7d7556c53b6",
+          "type": "Screenshot",
+          "caption": "Sports cars racing on a scenic Mexican desert road with mountains, hot air balloons, and festival decorations in the background."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.56219.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.87e7b365-a10c-4e7f-ad15-d7d7556c53b6",
+          "type": "Screenshot",
+          "caption": "Sports cars racing on a scenic Mexican desert road with mountains, hot air balloons, and festival decorations in the background."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.1845.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.76ad9791-b5b8-44cb-83a1-060642abf4cf",
+          "type": "Screenshot",
+          "caption": "Two sports cars drifting at night on a road in Mexico, with smoke and flames coming from their exhausts under a starry sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.1845.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.76ad9791-b5b8-44cb-83a1-060642abf4cf",
+          "type": "Screenshot",
+          "caption": "Two sports cars drifting at night on a road in Mexico, with smoke and flames coming from their exhausts under a starry sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.13950.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.74d74494-30b3-49ca-a83d-2431bbcbf5dc",
+          "type": "Screenshot",
+          "caption": "Several cars racing off-road across sandy dunes with a mountainous landscape in the background under a clear blue sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.13950.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.74d74494-30b3-49ca-a83d-2431bbcbf5dc",
+          "type": "Screenshot",
+          "caption": "Several cars racing off-road across sandy dunes with a mountainous landscape in the background under a clear blue sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.51166.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.ef6b388d-aa83-45ec-8161-5095533bf2e1",
+          "type": "Screenshot",
+          "caption": "Trucks racing off-road through a dusty Mexican landscape with mountains, rocky terrain, and hot air balloons in the sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.51166.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.ef6b388d-aa83-45ec-8161-5095533bf2e1",
+          "type": "Screenshot",
+          "caption": "Trucks racing off-road through a dusty Mexican landscape with mountains, rocky terrain, and hot air balloons in the sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.873.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.659e603d-a2d5-41dc-9605-46be63510510",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles parked in front of a rustic Mexican church with people standing nearby, surrounded by trees and mountains under a bright blue sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.873.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.659e603d-a2d5-41dc-9605-46be63510510",
+          "type": "Screenshot",
+          "caption": "Off-road vehicles parked in front of a rustic Mexican church with people standing nearby, surrounded by trees and mountains under a bright blue sky."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.8730.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.b619087f-c655-4b83-8d72-92abc67dfea5",
+          "type": "Screenshot",
+          "caption": "Close-up of a classic car's shiny chrome engine and headlight, reflecting the surrounding Mexican landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.8730.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.b619087f-c655-4b83-8d72-92abc67dfea5",
+          "type": "Screenshot",
+          "caption": "Close-up of a classic car's shiny chrome engine and headlight, reflecting the surrounding Mexican landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.47660.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.401d52d5-06bb-44e9-84e8-0836dcabde4e",
+          "type": "Screenshot",
+          "caption": "A sleek sports car speeding down a sunlit road lined with palm trees in a vibrant, open landscape."
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.47660.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.401d52d5-06bb-44e9-84e8-0836dcabde4e",
+          "type": "Screenshot",
+          "caption": "A sleek sports car speeding down a sunlit road lined with palm trees in a vibrant, open landscape."
+        }
+      ],
+      "titleHistory": {
+        "lastTimePlayed": "2026-07-09T03:23:58.7464639Z",
+        "visible": true,
+        "canHide": true
+      },
+      "titleRecord": null,
+      "detail": null,
+      "friendsWhoPlayed": null,
+      "alternateTitleIds": null,
+      "contentBoards": null,
+      "xboxLiveTier": "Full"
+    },
+    {
+      "titleId": "568218779",
+      "pfn": "F024294D.ResidentEvil5_8fty0by30jkny",
+      "bingId": null,
+      "windowsPhoneProductId": null,
+      "name": "Resident Evil 5",
+      "type": "Game",
+      "devices": [
+        "XboxOne",
+        "XboxSeries"
+      ],
+      "displayImage": "http://store-images.s-microsoft.com/image/apps.44172.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.1f209529-b096-4c10-b8c4-0c82acc783e0",
+      "mediaItemType": "Application",
+      "modernTitleId": "568218779",
+      "isBundle": false,
+      "achievement": {
+        "currentAchievements": 4,
+        "totalAchievements": 0,
+        "currentGamerscore": 60,
+        "totalGamerscore": 1400,
+        "progressPercentage": 4.0,
+        "sourceVersion": 2,
+        "baseGameCount": 1,
+        "baseGameCompleted": 0,
+        "isMythic": false
+      },
+      "stats": null,
+      "gamePass": null,
+      "images": [
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.54768.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.ad71aba2-84c3-4449-a686-51a015ecc7b2",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.12431.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.cf16c583-6813-44fe-968d-a57ce6fc5768",
+          "type": "BrandedKeyArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.11336.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.9d4d52ea-25ca-4bcc-96d5-be815f2c9008",
+          "type": "TitledHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.59469.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.06c31dfe-b853-4ad7-bbaa-92ebd9be9a18",
+          "type": "Poster",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.20864.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.3454419f-964d-40db-8826-762146627703",
+          "type": "SuperHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.44172.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.1f209529-b096-4c10-b8c4-0c82acc783e0",
+          "type": "BoxArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.3062.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.b4a5daea-9f6b-4666-8a71-6548d574a813",
+          "type": "FeaturePromotionalSquareArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.31763.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.01a3c370-070a-46a4-9948-441d54deb92c",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.4100.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.a7589b07-875a-41cc-8312-a934c3af1e8c",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.35021.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.c10c5519-09c0-41ed-b5cf-af584aafd31e",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.16622.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.3ee1d1eb-57e6-441c-8ea5-910a113ecc69",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.64970.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.c259721a-4d58-4c5e-81eb-ca5a88b4f803",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.13723.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.cdf69f70-0118-45fa-9ccf-ba6248c1168a",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.8273.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.794a58ce-5d61-403a-b1e7-f97882f64092",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.45957.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.8a4d5d3f-aa03-4e96-8c46-4d4af4df46fe",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.16250.64671248987334422.19b0f72f-a5aa-4961-92cc-db687c1f0d12.832c9949-11fa-43d9-b0a2-a856bca54674",
+          "type": "Screenshot",
+          "caption": ""
+        }
+      ],
+      "titleHistory": {
+        "lastTimePlayed": "2024-03-04T03:13:10.1293813Z",
+        "visible": true,
+        "canHide": true
+      },
+      "titleRecord": null,
+      "detail": null,
+      "friendsWhoPlayed": null,
+      "alternateTitleIds": null,
+      "contentBoards": null,
+      "xboxLiveTier": "Full"
+    },
+    {
+      "titleId": "1887264486",
+      "pfn": null,
+      "bingId": null,
+      "windowsPhoneProductId": null,
+      "name": "Mugen",
+      "type": "Game",
+      "devices": [
+        "Win32"
+      ],
+      "displayImage": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcROPCTuPDoAtHHzyD8OX0.Ge22Oo8cC1Wj53QM1rN7WCYCLD56bGjLTdF3jDAstMa1g--",
+      "mediaItemType": "Application",
+      "modernTitleId": null,
+      "isBundle": false,
+      "achievement": {
+        "currentAchievements": 0,
+        "totalAchievements": 0,
+        "currentGamerscore": 0,
+        "totalGamerscore": 0,
+        "progressPercentage": 0.0,
+        "sourceVersion": 0,
+        "baseGameCount": 0,
+        "baseGameCompleted": 0,
+        "isMythic": false
+      },
+      "stats": null,
+      "gamePass": null,
+      "images": [
+        {
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcROPCTuPDoAtHHzyD8OX0.Ge22Oo8cC1Wj53QM1rN7WCYCLD56bGjLTdF3jDAstMa1g--",
+          "type": "BoxArt",
+          "caption": null
+        },
+        {
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcRJBtKGbh2L2DO_QDMhB4nYQJPZ3rPdbViaTZOLaMc8cbXM54FaDa8Xy0nQ44H4toAQ--",
+          "type": "FeaturePromotionalSquareArt",
+          "caption": null
+        }
+      ],
+      "titleHistory": {
+        "lastTimePlayed": "2025-12-08T19:02:52.871646Z",
+        "visible": true,
+        "canHide": true
+      },
+      "titleRecord": null,
+      "detail": null,
+      "friendsWhoPlayed": null,
+      "alternateTitleIds": null,
+      "contentBoards": null,
+      "xboxLiveTier": "None"
+    },
+    {
+      "titleId": "1161889999",
+      "pfn": null,
+      "bingId": "66acd000-77fe-1000-9115-d802454108cf",
+      "windowsPhoneProductId": null,
+      "name": "Dante's Inferno™",
+      "type": "Game",
+      "devices": [
+        "Xbox360",
+        "XboxOne",
+        "XboxSeries"
+      ],
+      "displayImage": "http://store-images.s-microsoft.com/image/apps.31024.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.2d19934c-0c07-4f87-8a6f-3732c94120c5",
+      "mediaItemType": "Xbox360Game",
+      "modernTitleId": "571487155",
+      "isBundle": false,
+      "achievement": {
+        "currentAchievements": 20,
+        "totalAchievements": 54,
+        "currentGamerscore": 305,
+        "totalGamerscore": 1290,
+        "progressPercentage": 23.0,
+        "sourceVersion": 1,
+        "baseGameCount": 1,
+        "baseGameCompleted": 0,
+        "isMythic": false
+      },
+      "stats": null,
+      "gamePass": null,
+      "images": [
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.59862.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.a1cc8ea8-ff18-4a8d-894f-f248dccc2f30",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.24182.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.fc703163-f639-4208-8cb2-2608b628890b",
+          "type": "BrandedKeyArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.21334.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.3fdf0650-781d-49cb-87b1-ba6cca25192d",
+          "type": "TitledHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.2805.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.55436672-743e-4c6f-b104-ddca23969d53",
+          "type": "Poster",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.10730.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.aa3e6406-f797-493c-a6d2-fb48c8c8d0f5",
+          "type": "SuperHeroArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.31024.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.2d19934c-0c07-4f87-8a6f-3732c94120c5",
+          "type": "BoxArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.31024.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.2d19934c-0c07-4f87-8a6f-3732c94120c5",
+          "type": "FeaturePromotionalSquareArt",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.19830.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.3febcffa-ac89-42d1-ba74-26fc52b4135f",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.33820.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.b4c47d20-bb2f-474a-b642-173fb4d73d1f",
+          "type": "Screenshot",
+          "caption": ""
+        },
+        {
+          "url": "http://store-images.s-microsoft.com/image/apps.31838.65125427675965946.9a11f22d-d015-4e5d-8fe2-d22c387be19c.9da75cd6-edb5-446f-8d0f-8c432a761236",
+          "type": "Screenshot",
+          "caption": ""
+        }
+      ],
+      "titleHistory": {
+        "lastTimePlayed": "2023-07-30T18:13:58.55161Z",
+        "visible": true,
+        "canHide": true
+      },
+      "titleRecord": null,
+      "detail": null,
+      "friendsWhoPlayed": null,
+      "alternateTitleIds": null,
+      "contentBoards": null,
+      "xboxLiveTier": "Full"
+    },
+    {
+      "titleId": "999999999",
+      "pfn": null,
+      "bingId": null,
+      "windowsPhoneProductId": null,
+      "name": "Aplicación de vídeo",
+      "type": "App",
+      "devices": [
+        "Win32"
+      ],
+      "displayImage": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcROPCTuPDoAtHHzyD8OX0.Ge22Oo8cC1Wj53QM1rN7WCYCLD56bGjLTdF3jDAstMa1g--",
+      "mediaItemType": "Application",
+      "modernTitleId": null,
+      "isBundle": false,
+      "achievement": {
+        "currentAchievements": 0,
+        "totalAchievements": 0,
+        "currentGamerscore": 0,
+        "totalGamerscore": 0,
+        "progressPercentage": 0.0,
+        "sourceVersion": 0,
+        "baseGameCount": 0,
+        "baseGameCompleted": 0,
+        "isMythic": false
+      },
+      "stats": null,
+      "gamePass": null,
+      "images": [
+        {
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcROPCTuPDoAtHHzyD8OX0.Ge22Oo8cC1Wj53QM1rN7WCYCLD56bGjLTdF3jDAstMa1g--",
+          "type": "BoxArt",
+          "caption": null
+        },
+        {
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=z951ykn43p4FqWbbFvR2Ec.8vbDhj8G2Xe7JngaTToBAInhxUS6pI0HjtmvshPyK9R3M_NmDgwJDntyDIzVcRJBtKGbh2L2DO_QDMhB4nYQJPZ3rPdbViaTZOLaMc8cbXM54FaDa8Xy0nQ44H4toAQ--",
+          "type": "FeaturePromotionalSquareArt",
+          "caption": null
+        }
+      ],
+      "titleHistory": {
+        "lastTimePlayed": "2025-12-08T19:02:52.871646Z",
+        "visible": true,
+        "canHide": true
+      },
+      "titleRecord": null,
+      "detail": null,
+      "friendsWhoPlayed": null,
+      "alternateTitleIds": null,
+      "contentBoards": null,
+      "xboxLiveTier": "None"
+    }
+  ],
+  "achievementSummary": {
+    "mythicsUnlocked": 0,
+    "totalAchievementsUnlocked": 0
+  }
+}

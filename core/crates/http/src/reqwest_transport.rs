@@ -1,0 +1,91 @@
+use std::time::Duration;
+
+use async_trait::async_trait;
+use logros_model::ConnectorError;
+use reqwest::header::CONTENT_TYPE;
+use reqwest::redirect::Policy;
+use reqwest::{Client, Method};
+
+use crate::{HttpRequest, HttpTransport, RawResponse, TransportError};
+
+pub struct ReqwestTransport {
+    follows_redirects: Client,
+    no_redirects: Client,
+}
+
+impl ReqwestTransport {
+    pub fn new() -> Result<Self, ConnectorError> {
+        fn build(policy: Policy) -> Result<Client, ConnectorError> {
+            Client::builder()
+                .redirect(policy)
+                .timeout(Duration::from_secs(30))
+                .connect_timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|_| {
+                    ConnectorError::Unexpected("Error inesperado al crear el cliente HTTP".into())
+                })
+        }
+
+        Ok(Self {
+            follows_redirects: build(Policy::default())?,
+            no_redirects: build(Policy::none())?,
+        })
+    }
+}
+
+#[async_trait]
+impl HttpTransport for ReqwestTransport {
+    async fn send(&self, req: &HttpRequest) -> Result<RawResponse, TransportError> {
+        let client = if req.follows_redirects() {
+            &self.follows_redirects
+        } else {
+            &self.no_redirects
+        };
+        let url = req.url().ok_or(TransportError::Other)?;
+        let method =
+            Method::from_bytes(req.method().as_bytes()).map_err(|_| TransportError::Other)?;
+        let mut request = client.request(method, url);
+        for (name, value) in req.headers() {
+            request = request.header(name.as_str(), value.as_str());
+        }
+        if let Some(form) = req.form() {
+            request = request.form(form);
+        } else if let Some(json) = req.json_body() {
+            if req.header_value(CONTENT_TYPE.as_str()).is_none() {
+                request = request.header(CONTENT_TYPE, "application/json");
+            }
+            request = request.body(json.to_owned());
+        }
+
+        let response = request.send().await.map_err(transport_error)?;
+        let status = response.status().as_u16();
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str().to_owned(),
+                    String::from_utf8_lossy(value.as_bytes()).into_owned(),
+                )
+            })
+            .collect();
+        let body = response.text().await.map_err(transport_error)?;
+        Ok(RawResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+}
+
+fn transport_error(error: reqwest::Error) -> TransportError {
+    if error.is_timeout() {
+        TransportError::Timeout
+    } else if error.is_connect() {
+        TransportError::Connect
+    } else if error.is_request() || error.is_body() || error.is_decode() {
+        TransportError::Io
+    } else {
+        TransportError::Other
+    }
+}

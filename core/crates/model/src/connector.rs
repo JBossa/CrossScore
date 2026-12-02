@@ -30,7 +30,7 @@ pub struct GameDetail {
 /// Error de un conector. Ningún mensaje puede llevar URLs, claves ni tokens.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConnectorError {
-    #[error("unauthorized: {0}")]
+    #[error("{0}")]
     Unauthorized(String),
     #[error("rate limited")]
     RateLimited { retry_after_seconds: Option<u64> },
@@ -38,9 +38,13 @@ pub enum ConnectorError {
     /// de la biblioteca HTTP pueden contener la URL con la clave.
     #[error("network ({0})")]
     Network(String),
-    #[error("unexpected: {0}")]
+    #[error("{0}")]
     Unexpected(String),
 }
+
+#[derive(Debug, thiserror::Error)]
+#[error("token save failed")]
+pub struct TokenSaveError;
 
 #[async_trait]
 pub trait PlatformConnector: Send + Sync {

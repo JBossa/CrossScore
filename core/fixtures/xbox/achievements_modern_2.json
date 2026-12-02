@@ -1,0 +1,75 @@
+{
+  "achievements": [
+    {
+      "id": "4",
+      "serviceConfigId": "00000000-0000-0000-0000-00006bf082d7",
+      "name": "Creación en la mesa",
+      "titleAssociations": [
+        {
+          "name": "Juego de prueba",
+          "id": 2030093255
+        }
+      ],
+      "progressState": "NotStarted",
+      "progression": {
+        "requirements": [
+          {
+            "id": "761e0211-5191-4db4-8114-ce8aedb505ce",
+            "current": null,
+            "target": "0",
+            "operationType": "SUM",
+            "valueType": "Double",
+            "ruleParticipationType": "Individual"
+          }
+        ],
+        "timeUnlocked": "0001-01-01T00:00:00.0000000Z"
+      },
+      "mediaAssets": [
+        {
+          "name": "6e85fc5e-d4d5-4994-a2dd-7390682880d5",
+          "type": "Icon",
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsdw8qO7tF3HlwsD9SLSOiz1CICgzgX6yYLqTZb_Y4iji97k7x_bb.Riig4QbcI0YnN3bH33HMADwRrmucDYw1jPXNiNqSHWHf4XHLN9zopHhZ"
+        }
+      ],
+      "platforms": [
+        "iOS"
+      ],
+      "isSecret": false,
+      "description": "Fabrica una mesa de trabajo con cuatro bloques de tablones de madera.",
+      "lockedDescription": "Fabrica una mesa de trabajo con cuatro bloques de tablones de madera.",
+      "productId": "00000000-0000-0000-0000-00006bf082d7",
+      "achievementType": "Persistent",
+      "participationType": "Individual",
+      "timeWindow": null,
+      "rewards": [
+        {
+          "name": null,
+          "description": null,
+          "value": "10",
+          "type": "Gamerscore",
+          "mediaAsset": null,
+          "valueType": "Int"
+        },
+        {
+          "name": "Objeto de personaje: pantalón con cinto de herramientas",
+          "description": "Objeto de personaje: pantalones con cinturón de herramientas",
+          "value": "7952d6b5-c409-4924-959f-e53cf917f1ec_persona",
+          "type": "InApp",
+          "mediaAsset": {
+            "name": "0c91621c-b282-42f2-a1c1-4c9125de4846",
+            "type": "Icon",
+            "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsd9Dl_NpMoSxqElVwPAch6PxakDa4mwimY9I0JvvJ5AgNF0yD0RtwrBKrK2.Fx_rAHZwdc8mAo16ftjitJd.b.kQGB6VfOcYUT7FQOGZodbO5"
+          },
+          "valueType": "String"
+        }
+      ],
+      "estimatedTime": "00:00:00",
+      "deeplink": "",
+      "isRevoked": false
+    }
+  ],
+  "pagingInfo": {
+    "continuationToken": null,
+    "totalRecords": 4
+  }
+}

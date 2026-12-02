@@ -1,0 +1,209 @@
+{
+  "achievements": [
+    {
+      "id": "1",
+      "serviceConfigId": "00000000-0000-0000-0000-00006bf082d7",
+      "name": "Manos de hierro",
+      "titleAssociations": [
+        {
+          "name": "Juego de prueba",
+          "id": 2030093255
+        }
+      ],
+      "progressState": "Achieved",
+      "progression": {
+        "requirements": [
+          {
+            "id": "d11a02d8-a09e-4c31-9eb5-0ed409bfe3f7",
+            "current": null,
+            "target": "0",
+            "operationType": "SUM",
+            "valueType": "Double",
+            "ruleParticipationType": "Individual"
+          }
+        ],
+        "timeUnlocked": "2025-03-01T18:22:10.1230000Z"
+      },
+      "mediaAssets": [
+        {
+          "name": "5c4e08e1-8bda-457b-a7ab-23174d99bcba",
+          "type": "Icon",
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsdwKouAA8WxlWvdsgPoHKtb2W..ghP7kCDlPHFGJm4n0pbzhOVjeExC5iLQi6ElUKtAGQChz780Vy.xepQ4A1jz4zAvVjwx_IoSjLW8ACKsoBJpbrmxhxEd4FVizwOJXUew--"
+        }
+      ],
+      "platforms": [
+        "iOS"
+      ],
+      "isSecret": false,
+      "description": "Funde un lingote de hierro.",
+      "lockedDescription": "Funde un lingote de hierro.",
+      "productId": "00000000-0000-0000-0000-00006bf082d7",
+      "achievementType": "Persistent",
+      "participationType": "Individual",
+      "timeWindow": null,
+      "rewards": [
+        {
+          "name": null,
+          "description": null,
+          "value": "15",
+          "type": "Gamerscore",
+          "mediaAsset": null,
+          "valueType": "Int"
+        },
+        {
+          "name": "Objeto de personaje: el Martillo",
+          "description": "Objeto de personaje: el Martillo",
+          "value": "7cec98d8-55cc-44fe-b0ae-2672b0b2bd37_persona",
+          "type": "InApp",
+          "mediaAsset": {
+            "name": "b7e48486-68a2-4ea6-aa75-c4dae7cd0721",
+            "type": "Icon",
+            "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsd9hQ.AXAs7bcxnSh02nVX_X8MdJOgxbGP4rjIBsisBMRMLyu7ENS5.6VRrfhyV1o1QmX_HFScZ10bu7M5Sxu_vcK15t2GNhBZR.Vaf_GektuMS_ShW5fKVxT3ykMScadIQ--"
+          },
+          "valueType": "String"
+        }
+      ],
+      "estimatedTime": "00:00:00",
+      "deeplink": "",
+      "isRevoked": false
+    },
+    {
+      "id": "2",
+      "serviceConfigId": "00000000-0000-0000-0000-00006bf082d7",
+      "name": "Arquero",
+      "titleAssociations": [
+        {
+          "name": "Juego de prueba",
+          "id": 2030093255
+        }
+      ],
+      "progressState": "NotStarted",
+      "progression": {
+        "requirements": [
+          {
+            "id": "5ce38b7f-a1a4-4613-b12d-ba1af3b4f2c8",
+            "current": null,
+            "target": "0",
+            "operationType": "SUM",
+            "valueType": "Double",
+            "ruleParticipationType": "Individual"
+          }
+        ],
+        "timeUnlocked": "0001-01-01T00:00:00.0000000Z"
+      },
+      "mediaAssets": [
+        {
+          "name": "74872667-f2cc-4e01-b863-14cdf0d86a8a",
+          "type": "Icon",
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsd3.mLCT.JwRjt1cIxI4tHwakw4WV6U18Y2AK4eNoDG2sKqpsFoylW_s_RgXGWVbtsPtj_uS6I5qUXyaXaM_78iz1NlMk3UI5BgBjSpIMk0AC"
+        }
+      ],
+      "platforms": [
+        "iOS"
+      ],
+      "isSecret": true,
+      "description": "Mata a un Creeper con un arco y flechas.",
+      "lockedDescription": "Mata a un Creeper con un arco y flechas.",
+      "productId": "00000000-0000-0000-0000-00006bf082d7",
+      "achievementType": "Persistent",
+      "participationType": "Individual",
+      "timeWindow": null,
+      "rewards": [
+        {
+          "name": null,
+          "description": null,
+          "value": "10",
+          "type": "Gamerscore",
+          "mediaAsset": null,
+          "valueType": "Int"
+        },
+        {
+          "name": "Objeto de personaje: aljaba de arquero",
+          "description": "Objeto de personaje: aljaba de arquero",
+          "value": "f52e5ea6-d541-44d6-9c37-54cad9b0ff95_persona",
+          "type": "InApp",
+          "mediaAsset": {
+            "name": "0b298d20-b8ae-4e10-b43e-286612dc7fa9",
+            "type": "Icon",
+            "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsdw8TI2of0r2xjG6wS0CWlniyGdMnr1HooBnnJn1F4e8EjLi45tCnE8PfjOS_hOaadCjtApun_1dW7ECp5yhtlO_pOnphVhhVs4gi7wlsG2az"
+          },
+          "valueType": "String"
+        }
+      ],
+      "estimatedTime": "00:00:00",
+      "deeplink": "",
+      "isRevoked": false
+    },
+    {
+      "id": "3",
+      "serviceConfigId": "00000000-0000-0000-0000-00006bf082d7",
+      "name": "Hornea pan",
+      "titleAssociations": [
+        {
+          "name": "Juego de prueba",
+          "id": 2030093255
+        }
+      ],
+      "progressState": "Achieved",
+      "progression": {
+        "requirements": [
+          {
+            "id": "d61ddb49-766e-4c9a-b24e-58b9c19c21a7",
+            "current": null,
+            "target": "0",
+            "operationType": "SUM",
+            "valueType": "Double",
+            "ruleParticipationType": "Individual"
+          }
+        ],
+        "timeUnlocked": "0001-01-01T00:00:00.0000000Z"
+      },
+      "mediaAssets": [
+        {
+          "name": "cf470fd6-ff94-4aa9-9bd5-586eecf2a588",
+          "type": "Icon",
+          "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsdzTgOFyNZ1LW4FSH_GG5KV8AfoJeha.lAHYrc8Y3SxINiR8CZK4prj43S2DU2AuWtMRvHxdA6OHw2qZjpOBQRnH92i_3VD6kkDKfxpLhAkok"
+        }
+      ],
+      "platforms": [
+        "iOS"
+      ],
+      "isSecret": false,
+      "description": "Convierte el trigo en pan.",
+      "lockedDescription": "Convierte el trigo en pan.",
+      "productId": "00000000-0000-0000-0000-00006bf082d7",
+      "achievementType": "Persistent",
+      "participationType": "Individual",
+      "timeWindow": null,
+      "rewards": [
+        {
+          "name": null,
+          "description": null,
+          "value": "15",
+          "type": "Gamerscore",
+          "mediaAsset": null,
+          "valueType": "Int"
+        },
+        {
+          "name": "Objeto de personaje: sombrero de chef",
+          "description": "Objeto de personaje: sombrero de chef",
+          "value": "ddebd517-a5f6-4814-a376-56a0c0baf247_persona",
+          "type": "InApp",
+          "mediaAsset": {
+            "name": "4a274859-f044-49be-93cb-ccf224785dc8",
+            "type": "Icon",
+            "url": "https://images-eds-ssl.xboxlive.com/image?url=27S1DHqE.cHkmFg4nspsd1kzfhGgkPlolQuMCi1IAYjzdbri3MvyzbTI1UM39ZeyGkCDqpmds4wlQgkZMgkeRBCixoVal6jORQSklU2Mdu4uSy1tlMrlkw.Ij0Q2FcOb"
+          },
+          "valueType": "String"
+        }
+      ],
+      "estimatedTime": "00:00:00",
+      "deeplink": "",
+      "isRevoked": false
+    }
+  ],
+  "pagingInfo": {
+    "continuationToken": "3",
+    "totalRecords": 4
+  }
+}

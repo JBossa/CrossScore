@@ -1,0 +1,7 @@
+{"trophySetVersion":"01.10","hasTrophyGroups":true,"lastUpdatedDateTime":"2025-03-14T21:07:44Z","trophies":[
+{"trophyId":0,"trophyHidden":false,"earned":false,"trophyType":"platinum","trophyRare":0,"trophyEarnedRate":"3.2"},
+{"trophyId":1,"earned":true,"earnedDateTime":"2025-03-01T18:22:10Z","trophyType":"bronze","trophyRare":3,"trophyEarnedRate":"85.4"},
+{"trophyId":2,"trophyHidden":true,"earned":false,"trophyType":"silver","trophyRare":1,"trophyEarnedRate":"12"},
+{"trophyId":3,"earned":true,"trophyType":"bronze","trophyRare":2,"trophyEarnedRate":"40.0"},
+{"trophyId":4,"earned":true,"earnedDateTime":"2025-03-05T10:00:00Z","trophyType":"gold","trophyRare":0,"trophyEarnedRate":"1.5"}
+],"totalItemCount":5}
