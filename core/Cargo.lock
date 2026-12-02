@@ -850,14 +850,18 @@ dependencies = [
 name = "logros-sync"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
  "logros-connector-psn",
  "logros-connector-ra",
  "logros-connector-steam",
  "logros-connector-steamgriddb",
  "logros-connector-xbox",
+ "logros-http",
  "logros-metrics",
  "logros-model",
  "logros-store",
+ "tokio",
 ]
 
 [[package]]

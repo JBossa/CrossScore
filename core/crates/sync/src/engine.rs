@@ -1,0 +1,614 @@
+//! Motor de sincronización de plataformas: concurrencia, reintentos, paradas exclusivas y progreso.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use logros_http::Clock;
+use logros_metrics::{is_completed, mean_completion};
+use logros_model::{
+    Account, ConnectorError, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
+};
+use logros_store::{
+    DetailState, GameDetailWrite, GameSummaryRow, ProfileSnapshot, SyncError, SyncErrorKind,
+};
+use tokio::sync::{Mutex, MutexGuard, watch};
+
+use crate::ports::{ArtRepository, SettingsWriter, SyncRepository, SyncSources};
+use crate::progress::{
+    ArtRunProgress, PlatformRunProgress, PlatformSyncResult, SyncPhase, SyncProgress,
+    SyncRunSnapshot,
+};
+
+const MAX_RETRIES: u32 = 3;
+const NETWORK_RETRIES: u32 = 2;
+const MAX_WAIT: Duration = Duration::from_secs(60);
+const ART_LIMIT: i32 = 40;
+
+/// Dependencias inyectadas en [`SyncEngine::new`].
+pub struct SyncEngineDeps {
+    pub sources: Arc<dyn SyncSources>,
+    pub repo: Arc<dyn SyncRepository>,
+    pub clock: Arc<dyn Clock>,
+    pub art_repo: Option<Arc<dyn ArtRepository>>,
+    pub settings: Option<Arc<dyn SettingsWriter>>,
+}
+
+/// Motor compartido por proceso: las llamadas concurrentes a [`SyncEngine::sync_all`]
+/// se serializan con un mutex y comparten el progreso observable.
+pub struct SyncEngine {
+    sources: Arc<dyn SyncSources>,
+    repo: Arc<dyn SyncRepository>,
+    clock: Arc<dyn Clock>,
+    art_repo: Option<Arc<dyn ArtRepository>>,
+    settings: Option<Arc<dyn SettingsWriter>>,
+    lock: Mutex<()>,
+    progress: watch::Sender<SyncProgress>,
+    run_snapshot: watch::Sender<SyncRunSnapshot>,
+    is_syncing: watch::Sender<bool>,
+    /// Peticiones de [`SyncEngine::run_exclusive`] pendientes o en curso; mientras sea > 0, la sincronización se detiene.
+    exclusive_requests: AtomicUsize,
+}
+
+enum SyncOneError {
+    Stopped,
+    Connector(ConnectorError),
+    Store,
+}
+
+/// Guardia RAII para [`SyncEngine::sync_all`]: al soltar el futuro (terminación normal o cancelación)
+/// restablece `progress`, `run_snapshot` e `is_syncing` antes de liberar el mutex.
+struct SyncSessionGuard<'a> {
+    engine: &'a SyncEngine,
+    lock: Option<MutexGuard<'a, ()>>,
+}
+
+impl Drop for SyncSessionGuard<'_> {
+    fn drop(&mut self) {
+        self.engine.progress.send_replace(SyncProgress::default());
+        self.engine.run_snapshot.send_modify(|snap| {
+            snap.running = false;
+            snap.active_platform = None;
+            snap.art.active = false;
+        });
+        self.engine.is_syncing.send_replace(false);
+        drop(self.lock.take());
+    }
+}
+
+/// Guardia RAII para [`SyncEngine::run_exclusive`]: decrementa `exclusive_requests` antes de liberar el mutex,
+/// incluso si el futuro se cancela (drop) o el bloque desenrolla.
+struct RunExclusiveGuard<'a> {
+    counter: &'a AtomicUsize,
+    lock: Option<MutexGuard<'a, ()>>,
+}
+
+impl Drop for RunExclusiveGuard<'_> {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::AcqRel);
+        drop(self.lock.take());
+    }
+}
+
+impl SyncEngine {
+    pub fn new(deps: SyncEngineDeps) -> Self {
+        let (progress, _) = watch::channel(SyncProgress::default());
+        let (run_snapshot, _) = watch::channel(SyncRunSnapshot::default());
+        let (is_syncing, _) = watch::channel(false);
+        Self {
+            sources: deps.sources,
+            repo: deps.repo,
+            clock: deps.clock,
+            art_repo: deps.art_repo,
+            settings: deps.settings,
+            lock: Mutex::new(()),
+            progress,
+            run_snapshot,
+            is_syncing,
+            exclusive_requests: AtomicUsize::new(0),
+        }
+    }
+
+    /// `true` desde que se toma el mutex hasta que termina [`SyncEngine::sync_all`].
+    pub fn is_syncing(&self) -> bool {
+        *self.is_syncing.borrow()
+    }
+
+    pub fn progress(&self) -> SyncProgress {
+        *self.progress.borrow()
+    }
+
+    pub fn run_snapshot(&self) -> SyncRunSnapshot {
+        self.run_snapshot.borrow().clone()
+    }
+
+    pub fn subscribe_is_syncing(&self) -> watch::Receiver<bool> {
+        self.is_syncing.subscribe()
+    }
+
+    pub fn subscribe_progress(&self) -> watch::Receiver<SyncProgress> {
+        self.progress.subscribe()
+    }
+
+    pub fn subscribe_run_snapshot(&self) -> watch::Receiver<SyncRunSnapshot> {
+        self.run_snapshot.subscribe()
+    }
+
+    /// Ejecuta `f` sin ninguna sincronización en curso (mismo mutex que [`SyncEngine::sync_all`]).
+    /// Si hay una, le pide que se detenga entre juegos, entre plataformas y antes y después de cada
+    /// espera de reintento; la plataforma detenida no escribe nada más y se reporta como
+    /// [`PlatformSyncResult::Stopped`].
+    pub async fn run_exclusive<T, F, Fut>(&self, f: F) -> T
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = T>,
+    {
+        self.exclusive_requests.fetch_add(1, Ordering::AcqRel);
+        let mut guard = RunExclusiveGuard {
+            counter: &self.exclusive_requests,
+            lock: None,
+        };
+        guard.lock = Some(self.lock.lock().await);
+        f().await
+    }
+
+    /// Sincroniza todas las plataformas configuradas: cada conector se aísla y reporta su resultado.
+    pub async fn sync_all(&self) -> BTreeMap<Platform, PlatformSyncResult> {
+        let lock_guard = self.lock.lock().await;
+        self.is_syncing.send_replace(true);
+        self.run_snapshot.send_modify(|snap| {
+            snap.running = true;
+            snap.active_platform = None;
+            snap.art = ArtRunProgress::default();
+        });
+        let _session = SyncSessionGuard {
+            engine: self,
+            lock: Some(lock_guard),
+        };
+        self.sync_all_locked().await
+    }
+
+    fn stop_requested(&self) -> bool {
+        self.exclusive_requests.load(Ordering::Acquire) > 0
+    }
+
+    fn check_stop(&self) -> Result<(), SyncOneError> {
+        if self.stop_requested() {
+            Err(SyncOneError::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn now(&self) -> Timestamp {
+        DateTime::<Utc>::from_timestamp_millis(self.clock.now_millis())
+            .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+    }
+
+    fn update_platform_run(
+        &self,
+        platform: Platform,
+        active: bool,
+        update: impl FnOnce(&mut PlatformRunProgress),
+    ) {
+        self.run_snapshot.send_modify(|snap| {
+            if let Some(entry) = snap.platforms.iter_mut().find(|e| e.platform == platform) {
+                update(entry);
+            } else {
+                let mut entry = PlatformRunProgress::pending(platform);
+                update(&mut entry);
+                snap.platforms.push(entry);
+            }
+            if active {
+                snap.active_platform = Some(platform);
+            }
+        });
+    }
+
+    async fn sync_all_locked(&self) -> BTreeMap<Platform, PlatformSyncResult> {
+        let mut results = BTreeMap::new();
+        let Ok(list) = self.sources.connectors().await else {
+            return results;
+        };
+
+        let mut initial_platforms = Vec::with_capacity(list.len());
+        for c in &list {
+            let platform = c.platform();
+            if let Some(existing) = initial_platforms
+                .iter_mut()
+                .find(|entry: &&mut PlatformRunProgress| entry.platform == platform)
+            {
+                *existing = PlatformRunProgress::pending(platform);
+            } else {
+                initial_platforms.push(PlatformRunProgress::pending(platform));
+            }
+        }
+        self.run_snapshot.send_replace(SyncRunSnapshot {
+            running: true,
+            active_platform: None,
+            platforms: initial_platforms,
+            art: ArtRunProgress::default(),
+        });
+
+        for c in &list {
+            let platform = c.platform();
+            if self.stop_requested() {
+                results.insert(platform, PlatformSyncResult::Stopped);
+                self.update_platform_run(platform, false, |entry| {
+                    entry.phase = SyncPhase::Stopped;
+                    entry.error = None;
+                });
+                continue;
+            }
+            self.run_snapshot.send_modify(|snap| {
+                snap.active_platform = Some(platform);
+            });
+            let result = match self.sync_one(c.as_ref()).await {
+                Ok(ok) => ok,
+                Err(SyncOneError::Stopped) => {
+                    // No se guarda nada más de esta plataforma (ni estado ni error).
+                    results.insert(platform, PlatformSyncResult::Stopped);
+                    self.update_platform_run(platform, false, |entry| {
+                        entry.phase = SyncPhase::Stopped;
+                        entry.error = None;
+                    });
+                    continue;
+                }
+                Err(SyncOneError::Connector(err)) => PlatformSyncResult::Failed(err),
+                Err(SyncOneError::Store) => {
+                    PlatformSyncResult::Failed(ConnectorError::Unexpected("StoreError".to_owned()))
+                }
+            };
+            if matches!(result, PlatformSyncResult::Failed(_)) && self.stop_requested() {
+                // Falló mientras se cambiaba la cuenta: no se guarda un error de la cuenta vieja.
+                results.insert(platform, PlatformSyncResult::Stopped);
+                self.update_platform_run(platform, false, |entry| {
+                    entry.phase = SyncPhase::Stopped;
+                    entry.error = None;
+                });
+                continue;
+            }
+            match &result {
+                PlatformSyncResult::Ok {
+                    games_updated,
+                    skipped,
+                } => {
+                    let games_updated = *games_updated;
+                    let skipped = *skipped;
+                    self.update_platform_run(platform, false, |entry| {
+                        entry.phase = SyncPhase::Done;
+                        entry.games_updated = games_updated;
+                        entry.skipped = skipped;
+                        entry.error = None;
+                    });
+                }
+                PlatformSyncResult::Failed(err) => {
+                    let err = err.clone();
+                    self.update_platform_run(platform, false, |entry| {
+                        entry.phase = SyncPhase::Failed;
+                        entry.error = Some(err);
+                    });
+                }
+                PlatformSyncResult::Stopped => {
+                    self.update_platform_run(platform, false, |entry| {
+                        entry.phase = SyncPhase::Stopped;
+                        entry.error = None;
+                    });
+                }
+            }
+            self.persist_outcome(platform, &result);
+            results.insert(platform, result);
+        }
+
+        self.run_snapshot.send_modify(|snap| {
+            snap.active_platform = None;
+        });
+        self.sync_art(ART_LIMIT).await;
+        results
+    }
+
+    /// Fase de arte (SteamGridDB). Esta tarea la deja vacía; la Task 5 implementa su lógica.
+    async fn sync_art(&self, _limit: i32) {
+        let _ = (&self.art_repo, &self.settings);
+    }
+
+    fn persist_outcome(&self, platform: Platform, result: &PlatformSyncResult) {
+        // Un fallo al persistir el estado no debe detener a las demás plataformas.
+        match result {
+            PlatformSyncResult::Ok { .. } => {
+                let _ = self.repo.clear_sync_error(platform);
+            }
+            PlatformSyncResult::Stopped => {}
+            PlatformSyncResult::Failed(err) => {
+                let (kind, message) = match err {
+                    ConnectorError::Unauthorized(msg) => {
+                        (SyncErrorKind::Unauthorized, Some(msg.clone()))
+                    }
+                    ConnectorError::Network(_) => (SyncErrorKind::Network, None),
+                    ConnectorError::RateLimited { .. } => (SyncErrorKind::RateLimited, None),
+                    ConnectorError::Unexpected(_) => (SyncErrorKind::Unexpected, None),
+                };
+                let sync_error = SyncError {
+                    kind,
+                    message,
+                    at: self.now(),
+                };
+                let _ = self.repo.set_sync_error(platform, &sync_error);
+            }
+        }
+    }
+
+    async fn sync_one(
+        &self,
+        connector: &dyn PlatformConnector,
+    ) -> Result<PlatformSyncResult, SyncOneError> {
+        let platform = connector.platform();
+        self.update_platform_run(platform, true, |entry| {
+            entry.phase = SyncPhase::Profile;
+        });
+        let profile = self.with_retry(|| connector.fetch_profile()).await?;
+        self.check_stop()?;
+        self.repo
+            .upsert_account(&profile)
+            .map_err(|_| SyncOneError::Store)?;
+
+        self.update_platform_run(platform, true, |entry| {
+            entry.phase = SyncPhase::Games;
+        });
+        let summaries = self.with_retry(|| connector.fetch_games()).await?;
+        self.check_stop()?;
+
+        let states = self
+            .repo
+            .detail_states(platform)
+            .map_err(|_| SyncOneError::Store)?;
+        let mut pending = Vec::new();
+        let mut rows = Vec::with_capacity(summaries.len());
+        for summary in summaries {
+            let state = states.get(&summary.game.key);
+            let summary_counts = counts(&summary);
+            let need = needs_detail(&summary, state, summary_counts);
+            rows.push(GameSummaryRow {
+                game: summary.game.clone(),
+                ra_award: summary.ra_award.clone(),
+                last_activity_at: summary.last_activity_at,
+                counts: summary_counts,
+            });
+            if need {
+                pending.push(summary);
+            }
+        }
+        self.repo
+            .save_game_summaries(&rows)
+            .map_err(|_| SyncOneError::Store)?;
+
+        let total = i32::try_from(pending.len()).unwrap_or(i32::MAX);
+        self.progress.send_replace(SyncProgress {
+            platform: Some(platform),
+            done: 0,
+            total,
+        });
+        self.update_platform_run(platform, true, |entry| {
+            entry.phase = SyncPhase::Details;
+            entry.done = 0;
+            entry.total = total;
+            entry.games_updated = 0;
+            entry.skipped = 0;
+        });
+
+        let mut done: i32 = 0;
+        let mut updated: i32 = 0;
+        let mut skipped: i32 = 0;
+        let detail_pacing = connector.detail_pacing();
+
+        for (index, summary) in pending.iter().enumerate() {
+            self.check_stop()?;
+            if index > 0 && !detail_pacing.is_zero() {
+                self.clock.sleep(detail_pacing).await;
+                self.check_stop()?;
+            }
+            match self
+                .with_retry(|| connector.fetch_game_detail(&summary.game.key))
+                .await
+            {
+                Ok(detail) => {
+                    let write = GameDetailWrite {
+                        game: &detail.game,
+                        groups: &detail.groups,
+                        achievements: &detail.achievements,
+                        unlocks: &detail.unlocks,
+                        synced_at: self.now(),
+                        activity_at: summary.last_activity_at,
+                        summary_counts: counts(summary),
+                        summary_earned: summary.earned,
+                    };
+                    if self.repo.save_game_detail(&write).is_ok() {
+                        updated = updated.saturating_add(1);
+                    } else {
+                        skipped = skipped.saturating_add(1);
+                    }
+                }
+                Err(SyncOneError::Stopped) => return Err(SyncOneError::Stopped),
+                Err(SyncOneError::Connector(ConnectorError::Unexpected(_))) => {
+                    // Un juego «envenenado» no bloquea la plataforma: se omite y se reintenta la próxima vez
+                    // (queda sin detail_synced_at o con contadores/actividad viejos).
+                    skipped = skipped.saturating_add(1);
+                }
+                Err(SyncOneError::Connector(err)) => {
+                    // Unauthorized, Network o RateLimited agotado: el problema no es de este juego.
+                    return Err(SyncOneError::Connector(err));
+                }
+                Err(SyncOneError::Store) => {
+                    skipped = skipped.saturating_add(1);
+                }
+            }
+            done = done.saturating_add(1);
+            self.progress.send_replace(SyncProgress {
+                platform: Some(platform),
+                done,
+                total,
+            });
+            self.update_platform_run(platform, true, |entry| {
+                entry.phase = SyncPhase::Details;
+                entry.done = done;
+                entry.total = total;
+                entry.games_updated = updated;
+                entry.skipped = skipped;
+            });
+        }
+
+        self.check_stop()?;
+        let synced_at = self.now();
+        self.repo
+            .set_sync_state(platform, synced_at)
+            .map_err(|_| SyncOneError::Store)?;
+        self.record_profile_snapshot_safely(&profile, synced_at);
+        Ok(PlatformSyncResult::Ok {
+            games_updated: updated,
+            skipped,
+        })
+    }
+
+    fn record_profile_snapshot_safely(&self, profile: &Account, at: Timestamp) {
+        // Registrar la instantánea no debe invalidar una sincronización exitosa.
+        let Ok(all_games) = self.repo.game_list() else {
+            return;
+        };
+        let games: Vec<_> = all_games
+            .into_iter()
+            .filter(|entry| entry.game.key.platform == profile.platform)
+            .collect();
+        let native_level = match profile.platform {
+            Platform::Psn | Platform::Steam => profile
+                .native_stats
+                .get("level")
+                .and_then(|v| v.parse::<i32>().ok()),
+            Platform::RetroAchievements | Platform::Xbox => None,
+        };
+        let native_points = match profile.platform {
+            Platform::Psn => None,
+            Platform::Steam => profile
+                .native_stats
+                .get("xp")
+                .and_then(|v| v.parse::<i32>().ok()),
+            Platform::RetroAchievements => profile
+                .native_stats
+                .get("TotalPoints")
+                .and_then(|v| v.parse::<i32>().ok()),
+            Platform::Xbox => profile
+                .native_stats
+                .get("gamerscore")
+                .and_then(|v| v.parse::<i32>().ok()),
+        };
+        let games_count = i32::try_from(games.len()).unwrap_or(i32::MAX);
+        let completed_count = i32::try_from(
+            games
+                .iter()
+                .filter(|entry| {
+                    is_completed(
+                        entry.base,
+                        entry.platinum_at.is_some(),
+                        entry.ra_award.as_ref().map(|award| award.kind),
+                    )
+                })
+                .count(),
+        )
+        .unwrap_or(i32::MAX);
+        let unlocks_count = games.iter().fold(0_i32, |acc, entry| {
+            acc.saturating_add(entry.base.earned.saturating_add(entry.dlc.earned))
+        });
+        let bases: Vec<Progress> = games.iter().map(|entry| entry.base).collect();
+        let snapshot = ProfileSnapshot {
+            platform: profile.platform,
+            at,
+            games_count,
+            completed_count,
+            unlocks_count,
+            mean_completion: mean_completion(&bases),
+            native_level,
+            native_points,
+        };
+        let _ = self.repo.save_profile_snapshot_if_changed(&snapshot);
+    }
+
+    /// `RateLimited`: hasta `MAX_RETRIES` reintentos respetando `Retry-After` (tope `MAX_WAIT`) o 2 s, 4 s, 8 s.
+    /// `Network`: hasta `NETWORK_RETRIES` reintentos tras 2 s y 4 s. Cada tipo lleva su propia cuenta.
+    async fn with_retry<T, F, Fut>(&self, mut block: F) -> Result<T, SyncOneError>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, ConnectorError>>,
+    {
+        let mut attempt: u32 = 1;
+        let mut network_attempt: u32 = 1;
+        loop {
+            match block().await {
+                Ok(value) => return Ok(value),
+                Err(
+                    err @ ConnectorError::RateLimited {
+                        retry_after_seconds,
+                    },
+                ) => {
+                    if attempt > MAX_RETRIES {
+                        return Err(SyncOneError::Connector(err));
+                    }
+                    let wait = match retry_after_seconds {
+                        Some(secs) => Duration::from_secs(secs).min(MAX_WAIT),
+                        None => Duration::from_secs(1_u64 << attempt).min(MAX_WAIT),
+                    };
+                    self.check_stop()?;
+                    self.clock.sleep(wait).await;
+                    self.check_stop()?;
+                    attempt += 1;
+                }
+                Err(err @ ConnectorError::Network(_)) => {
+                    if network_attempt > NETWORK_RETRIES {
+                        return Err(SyncOneError::Connector(err));
+                    }
+                    self.check_stop()?;
+                    self.clock
+                        .sleep(Duration::from_secs(1_u64 << network_attempt))
+                        .await;
+                    self.check_stop()?;
+                    network_attempt += 1;
+                }
+                Err(err) => return Err(SyncOneError::Connector(err)),
+            }
+        }
+    }
+}
+
+fn counts(summary: &GameSummary) -> Option<Progress> {
+    match (summary.earned, summary.total) {
+        (Some(earned), Some(total)) => Some(Progress::new(earned, total)),
+        _ => None,
+    }
+}
+
+/// Se compara con lo registrado en el último guardado de DETALLE (R3), no con el último resumen.
+/// Con total desconocido (Xbox, R7) basta un cambio de `earned` para pedir el detalle.
+fn needs_detail(
+    summary: &GameSummary,
+    state: Option<&DetailState>,
+    summary_counts: Option<Progress>,
+) -> bool {
+    let Some(state) = state else {
+        return true;
+    };
+    if state.synced_at.is_none() {
+        return true;
+    }
+    if let Some(act) = summary.last_activity_at
+        && state.activity_at.is_none_or(|prev| act > prev)
+    {
+        return true;
+    }
+    if let Some(counts) = summary_counts
+        && state.counts != Some(counts)
+    {
+        return true;
+    }
+    summary.earned.is_some() && summary.total.is_none() && summary.earned != state.earned
+}
