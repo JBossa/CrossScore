@@ -38,10 +38,14 @@ import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SyncInterval
+import dev.logros.data.sync.PlatformSyncResult
+import dev.logros.data.sync.SyncProgress
+import dev.logros.data.sync.SyncRunSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -53,6 +57,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -366,6 +371,64 @@ class RustCoreTest {
 
             assertFailsWith<IllegalStateException> {
                 core.achievements.accountOf(Platform.PSN)
+            }
+        }
+    }
+
+    @Test
+    fun syncAll_never_throws_on_core_failure(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                core.achievements.upsertAccount(
+                    Account(
+                        platform = Platform.STEAM,
+                        externalId = "76561198000000001",
+                        username = "gordon",
+                        avatarUrl = null,
+                        nativeStats = emptyMap(),
+                    ),
+                )
+
+                val failingEngine = RustSyncEngine(
+                    core = core.ffiCore,
+                    isSyncingFlow = MutableStateFlow(false),
+                    progressFlow = MutableStateFlow(SyncProgress(null, 0, 0)),
+                    runSnapshotFlow = MutableStateFlow(SyncRunSnapshot()),
+                    runSyncAll = { cancellableCall { throw CoreException.Unexpected() } },
+                    runSyncArtOnly = { cancellableCall { throw CoreException.Storage() } },
+                )
+
+                val results = failingEngine.syncAll()
+                assertEquals(setOf(Platform.STEAM), results.keys)
+                val failed = assertIs<PlatformSyncResult.Failed>(results[Platform.STEAM])
+                val error = assertIs<ConnectorError.Unexpected>(failed.error)
+                assertEquals("Error inesperado", error.message)
+
+                failingEngine.syncArtOnly()
+
+                // Si el core ya está cerrado, syncAll y la lectura de cuentas fallan: no lanza y devuelve vacío.
+                core.close()
+                assertEquals(emptyMap(), core.sync.syncAll())
+                core.sync.syncArtOnly()
+            }
+        }
+    }
+
+    @Test
+    fun syncAll_and_syncArtOnly_rethrow_cancellation(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                val cancelledEngine = RustSyncEngine(
+                    core = core.ffiCore,
+                    isSyncingFlow = MutableStateFlow(false),
+                    progressFlow = MutableStateFlow(SyncProgress(null, 0, 0)),
+                    runSnapshotFlow = MutableStateFlow(SyncRunSnapshot()),
+                    runSyncAll = { cancellableCall { throw CoreException.Cancelled() } },
+                    runSyncArtOnly = { cancellableCall { throw CoreException.Cancelled() } },
+                )
+
+                assertFailsWith<CancellationException> { cancelledEngine.syncAll() }
+                assertFailsWith<CancellationException> { cancelledEngine.syncArtOnly() }
             }
         }
     }

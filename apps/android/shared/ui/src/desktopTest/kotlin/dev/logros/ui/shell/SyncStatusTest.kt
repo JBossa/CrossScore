@@ -24,6 +24,9 @@ import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class SyncStatusTest {
@@ -77,6 +80,28 @@ class SyncStatusTest {
                 c.syncNow()
                 c.awaitStatus("Sesión caducada")
                 assertEquals(SyncNotice("Sesión caducada", isError = true), c.status.value)
+            } finally {
+                scope.coroutineContext.job.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun syncNow_shows_error_notice_when_sync_reports_failure() = openTestCore().use { core ->
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val engine = fakeEngine(
+                    core.achievements,
+                    failWith = ConnectorError.Unexpected("Error inesperado"),
+                )
+                val c = SyncController(engine, core.achievements, scope)
+                c.syncNow()
+                withTimeout(10_000) { c.busy.first { !it } }
+                val notice = assertNotNull(c.status.value)
+                assertTrue(notice.isError)
+                assertEquals("Error al sincronizar", notice.text)
+                assertFalse(c.busy.value)
             } finally {
                 scope.coroutineContext.job.cancelAndJoin()
             }

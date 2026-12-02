@@ -22,7 +22,6 @@ import dev.logros.ui.media.LocalBackgroundVideoEnabled
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.core.context.startKoin
-import org.koin.mp.KoinPlatform
 import java.awt.Dimension
 import kotlin.time.Duration.Companion.minutes
 
@@ -56,7 +55,6 @@ fun main() {
             // Al abrir la app solo sincroniza automáticamente si el intervalo no es MANUAL; en MANUAL el usuario
             // dispara la sincronización con F5 / Y. Cambiar el intervalo reprograma la espera de inmediato.
             LaunchedEffect(Unit) {
-                val koin = KoinPlatform.getKoin()
                 val engine = koin.get<SyncEngine>()
                 val prefs = koin.get<UserPreferencesRepository>()
                 var initialHandled = false

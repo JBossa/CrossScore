@@ -1,6 +1,7 @@
 package dev.logros.core.rust
 
 import dev.logros.core.art.GameArt
+import dev.logros.core.connector.ConnectorError
 import dev.logros.core.ffi.CoreConfig
 import dev.logros.core.ffi.CoreListener
 import dev.logros.core.ffi.DataTopic
@@ -38,6 +39,7 @@ import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
 import dev.logros.data.sync.SyncProgress
 import dev.logros.data.sync.SyncRunSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +56,7 @@ import kotlin.time.Instant
  * interfaces de dominio de Kotlin. Debe cerrarse con [close] al finalizar su ciclo de vida.
  */
 class RustCore private constructor(
-    private val ffiCore: LogrosCore,
+    internal val ffiCore: LogrosCore,
     live: LiveQueries,
     isSyncingFlow: MutableStateFlow<Boolean>,
     progressFlow: MutableStateFlow<SyncProgress>,
@@ -342,26 +344,56 @@ private class RustUserPreferencesRepository(
     }
 }
 
-private class RustSyncEngine(
+internal class RustSyncEngine(
     private val core: LogrosCore,
     isSyncingFlow: MutableStateFlow<Boolean>,
     progressFlow: MutableStateFlow<SyncProgress>,
     runSnapshotFlow: MutableStateFlow<SyncRunSnapshot>,
+    private val runSyncAll: suspend () -> Map<Platform, PlatformSyncResult> = {
+        cancellableCall { token ->
+            core.syncAll(token).associate { it.platform.toDomain() to it.result.toDomain() }
+        }
+    },
+    private val runSyncArtOnly: suspend (Int) -> Unit = { limit ->
+        val bounded = limit.toLong().coerceIn(0L, UInt.MAX_VALUE.toLong()).toUInt()
+        cancellableCall { token ->
+            core.syncArtOnly(bounded, token)
+        }
+    },
 ) : SyncEngine {
     override val isSyncing: StateFlow<Boolean> = isSyncingFlow.asStateFlow()
     override val progress: StateFlow<SyncProgress> = progressFlow.asStateFlow()
     override val runSnapshot: StateFlow<SyncRunSnapshot> = runSnapshotFlow.asStateFlow()
 
-    override suspend fun syncAll(): Map<Platform, PlatformSyncResult> =
-        cancellableCall { token ->
-            core.syncAll(token).associate { it.platform.toDomain() to it.result.toDomain() }
+    override suspend fun syncAll(): Map<Platform, PlatformSyncResult> = try {
+        runSyncAll()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        val platforms = try {
+            coreCall { core.accounts().map { it.platform.toDomain() } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
         }
+        platforms.associateWith {
+            PlatformSyncResult.Failed(ConnectorError.Unexpected(UNEXPECTED_SYNC_ERROR))
+        }
+    }
 
     override suspend fun syncArtOnly(limit: Int) {
-        val bounded = limit.toLong().coerceIn(0L, UInt.MAX_VALUE.toLong()).toUInt()
-        cancellableCall { token ->
-            core.syncArtOnly(bounded, token)
+        try {
+            runSyncArtOnly(limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // La fase de arte nunca propaga fallos fuera de la cancelación.
         }
+    }
+
+    private companion object {
+        const val UNEXPECTED_SYNC_ERROR = "Error inesperado"
     }
 }
 
