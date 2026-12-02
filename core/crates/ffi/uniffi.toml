@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "dev.logros.core.ffi"
+cdylib_name = "logros_ffi"
+
+[bindings.csharp]
+namespace = "Logros.Core.Ffi"
+cdylib_name = "logros_ffi"
+access_modifier = "public"
