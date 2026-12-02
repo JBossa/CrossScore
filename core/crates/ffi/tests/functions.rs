@@ -1,6 +1,7 @@
 //! Pruebas de las funciones puras exportadas por la fachada `logros-ffi`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use chrono::DateTime;
 use logros_ffi::{
     AchievementKey, GameKey, Platform, Progress, RaAwardKind, Rank, Rarity, StatGameInput,
     StatUnlockInput, YearMonth, build_stats_report, clean_npsso, format_duration_es, is_completed,
@@ -186,6 +187,207 @@ fn unknown_zone_id_falls_back_to_utc() {
             month: 2
         }
     );
+}
+
+fn rfc3339_ms(iso: &str) -> i64 {
+    DateTime::parse_from_rfc3339(iso)
+        .unwrap()
+        .timestamp_millis()
+}
+
+fn sample_two_unlocks(first_ms: i64, second_ms: i64) -> (Vec<StatGameInput>, Vec<StatUnlockInput>) {
+    let game_key = GameKey {
+        platform: Platform::Steam,
+        external_id: "620".to_owned(),
+    };
+    let games = vec![StatGameInput {
+        key: game_key.clone(),
+        title: "Portal 2".to_owned(),
+        sub_platform: None,
+        base: Progress {
+            earned: 2,
+            total: 10,
+        },
+        dlc: Progress {
+            earned: 0,
+            total: 0,
+        },
+        platinum_at_ms: None,
+        first_unlock_at_ms: Some(first_ms),
+        last_base_unlock_at_ms: Some(second_ms),
+        ra_award: None,
+        cover_url: None,
+    }];
+    let unlocks = vec![
+        StatUnlockInput {
+            key: AchievementKey {
+                game: game_key.clone(),
+                external_id: "a1".to_owned(),
+            },
+            game_title: "Portal 2".to_owned(),
+            achievement_name: "Despertar".to_owned(),
+            tier: None,
+            points: None,
+            global_rarity_percent: Some(40.0),
+            unlocked_at_ms: first_ms,
+            hardcore_at_ms: None,
+            icon_url: None,
+        },
+        StatUnlockInput {
+            key: AchievementKey {
+                game: game_key,
+                external_id: "a2".to_owned(),
+            },
+            game_title: "Portal 2".to_owned(),
+            achievement_name: "Portal".to_owned(),
+            tier: None,
+            points: None,
+            global_rarity_percent: Some(30.0),
+            unlocked_at_ms: second_ms,
+            hardcore_at_ms: None,
+            icon_url: None,
+        },
+    ];
+    (games, unlocks)
+}
+
+#[test]
+fn fixed_offset_zones_group_by_local_day_like_equivalent_iana_zones() {
+    let now_ms = rfc3339_ms("2024-04-01T12:00:00Z");
+
+    // 2024-03-31T21:30Z y 22:30Z: mismo día en UTC; días consecutivos (31 mar y 1 abr) en UTC+02:00.
+    let (games_plus2, unlocks_plus2) = sample_two_unlocks(
+        rfc3339_ms("2024-03-31T21:30:00Z"),
+        rfc3339_ms("2024-03-31T22:30:00Z"),
+    );
+    let report_utc_2 = build_stats_report(
+        None,
+        games_plus2.clone(),
+        unlocks_plus2.clone(),
+        now_ms,
+        "UTC".to_owned(),
+    );
+    let report_johannesburg = build_stats_report(
+        None,
+        games_plus2.clone(),
+        unlocks_plus2.clone(),
+        now_ms,
+        "Africa/Johannesburg".to_owned(),
+    );
+    assert_eq!(report_utc_2.highlights.longest_streak_days, 1);
+    assert_eq!(report_johannesburg.highlights.longest_streak_days, 2);
+
+    for zone in ["GMT+02:00", "UTC+02:00", "+02:00", "+0200", "+02", "GMT+02"] {
+        let report = build_stats_report(
+            None,
+            games_plus2.clone(),
+            unlocks_plus2.clone(),
+            now_ms,
+            zone.to_owned(),
+        );
+        assert_eq!(report, report_johannesburg, "zona fija {zone}");
+    }
+
+    // 2024-03-31T18:00Z y 18:45Z: mismo día en UTC y en +05:00; días consecutivos en +05:30.
+    let (games_530, unlocks_530) = sample_two_unlocks(
+        rfc3339_ms("2024-03-31T18:00:00Z"),
+        rfc3339_ms("2024-03-31T18:45:00Z"),
+    );
+    let report_utc_530 = build_stats_report(
+        None,
+        games_530.clone(),
+        unlocks_530.clone(),
+        now_ms,
+        "UTC".to_owned(),
+    );
+    let report_kolkata = build_stats_report(
+        None,
+        games_530.clone(),
+        unlocks_530.clone(),
+        now_ms,
+        "Asia/Kolkata".to_owned(),
+    );
+    assert_eq!(report_utc_530.highlights.longest_streak_days, 1);
+    assert_eq!(report_kolkata.highlights.longest_streak_days, 2);
+
+    for zone in ["+05:30", "+0530", "UTC+05:30", "GMT+05:30"] {
+        let report = build_stats_report(
+            None,
+            games_530.clone(),
+            unlocks_530.clone(),
+            now_ms,
+            zone.to_owned(),
+        );
+        assert_eq!(report, report_kolkata, "zona fija {zone}");
+    }
+
+    // Desfase negativo: UTC-05:00 coincide con America/Bogota.
+    let (games_minus5, unlocks_minus5) = sample_two_unlocks(
+        rfc3339_ms("2024-03-01T02:00:00Z"),
+        rfc3339_ms("2024-03-01T06:00:00Z"),
+    );
+    let report_bogota = build_stats_report(
+        None,
+        games_minus5.clone(),
+        unlocks_minus5.clone(),
+        now_ms,
+        "America/Bogota".to_owned(),
+    );
+    assert_eq!(report_bogota.highlights.longest_streak_days, 2);
+    for zone in ["UTC-05:00", "GMT-05:00", "-05:00", "-0500", "-05"] {
+        let report = build_stats_report(
+            None,
+            games_minus5.clone(),
+            unlocks_minus5.clone(),
+            now_ms,
+            zone.to_owned(),
+        );
+        assert_eq!(report, report_bogota, "zona fija {zone}");
+    }
+
+    // Z y límites válidos (±18:00).
+    let report_z = build_stats_report(
+        None,
+        games_plus2.clone(),
+        unlocks_plus2.clone(),
+        now_ms,
+        "Z".to_owned(),
+    );
+    assert_eq!(report_z, report_utc_2);
+
+    let (games_18, unlocks_18) = sample_two_unlocks(
+        rfc3339_ms("2024-03-31T05:30:00Z"),
+        rfc3339_ms("2024-03-31T06:30:00Z"),
+    );
+    let report_plus_18 = build_stats_report(
+        None,
+        games_18.clone(),
+        unlocks_18.clone(),
+        now_ms,
+        "+18:00".to_owned(),
+    );
+    assert_eq!(report_plus_18.highlights.longest_streak_days, 2);
+
+    // Identificadores inválidos o fuera de rango (±18:00) siguen cayendo a UTC.
+    for invalid in [
+        "Zona/Inventada",
+        "+18:01",
+        "-18:01",
+        "+19:00",
+        "+05:60",
+        "GMTZ",
+        "UTC+5",
+        "",
+    ] {
+        let report = build_stats_report(
+            None,
+            games_plus2.clone(),
+            unlocks_plus2.clone(),
+            now_ms,
+            invalid.to_owned(),
+        );
+        assert_eq!(report, report_utc_2, "identificador inválido {invalid}");
+    }
 }
 
 #[test]

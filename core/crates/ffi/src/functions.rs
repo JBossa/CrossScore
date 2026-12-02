@@ -2,7 +2,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use chrono::TimeDelta;
+use chrono::{FixedOffset, TimeDelta};
 use chrono_tz::Tz;
 use logros_metrics as metrics;
 use logros_model as model;
@@ -93,6 +93,67 @@ pub fn format_duration_es(duration_ms: i64) -> String {
     .unwrap_or_else(|_| "menos de 1 hora".to_owned())
 }
 
+enum ParsedZone {
+    Iana(Tz),
+    Fixed(FixedOffset),
+}
+
+fn parse_two_ascii_digits(tens: u8, ones: u8) -> Option<u32> {
+    if !tens.is_ascii_digit() || !ones.is_ascii_digit() {
+        return None;
+    }
+    Some(u32::from(tens - b'0') * 10 + u32::from(ones - b'0'))
+}
+
+/// Interpreta desfases fijos (`Z`, `±HH:MM`, `±HHMM`, `±HH`, con prefijo opcional `GMT` o `UTC`)
+/// dentro del rango ±18:00.
+fn parse_fixed_offset(zone_id: &str) -> Option<FixedOffset> {
+    if zone_id == "Z" {
+        return FixedOffset::east_opt(0);
+    }
+
+    let without_prefix = zone_id
+        .strip_prefix("GMT")
+        .or_else(|| zone_id.strip_prefix("UTC"))
+        .unwrap_or(zone_id);
+
+    let (sign, digits) = match without_prefix.as_bytes() {
+        [b'+', rest @ ..] => (1_i32, rest),
+        [b'-', rest @ ..] => (-1_i32, rest),
+        _ => return None,
+    };
+
+    let (hours, minutes) = match *digits {
+        [h1, h2] => (parse_two_ascii_digits(h1, h2)?, 0),
+        [h1, h2, m1, m2] => (
+            parse_two_ascii_digits(h1, h2)?,
+            parse_two_ascii_digits(m1, m2)?,
+        ),
+        [h1, h2, b':', m1, m2] => (
+            parse_two_ascii_digits(h1, h2)?,
+            parse_two_ascii_digits(m1, m2)?,
+        ),
+        _ => return None,
+    };
+
+    if minutes >= 60 || hours > 18 || (hours == 18 && minutes > 0) {
+        return None;
+    }
+
+    let total_secs = i32::try_from(hours * 3600 + minutes * 60).ok()?;
+    FixedOffset::east_opt(sign.checked_mul(total_secs)?)
+}
+
+fn parse_zone(zone_id: &str) -> ParsedZone {
+    if let Ok(tz) = zone_id.parse::<Tz>() {
+        return ParsedZone::Iana(tz);
+    }
+    if let Some(offset) = parse_fixed_offset(zone_id) {
+        return ParsedZone::Fixed(offset);
+    }
+    ParsedZone::Iana(chrono_tz::UTC)
+}
+
 #[uniffi::export]
 pub fn build_stats_report(
     filter: Option<Platform>,
@@ -102,20 +163,28 @@ pub fn build_stats_report(
     zone_id: String,
 ) -> StatsReport {
     catch_unwind(AssertUnwindSafe(move || {
-        let zone = zone_id.parse::<Tz>().unwrap_or(chrono_tz::UTC);
         let converted_games: Vec<metrics::StatGameInput> =
             games.into_iter().map(Into::into).collect();
         let converted_unlocks: Vec<metrics::StatUnlockInput> =
             unlocks.into_iter().map(Into::into).collect();
         let now = ms_to_ts_lossy(now_ms);
 
-        metrics::build_stats_report(
-            filter.map(Into::into),
-            &converted_games,
-            &converted_unlocks,
-            now,
-            &zone,
-        )
+        match parse_zone(&zone_id) {
+            ParsedZone::Iana(zone) => metrics::build_stats_report(
+                filter.map(Into::into),
+                &converted_games,
+                &converted_unlocks,
+                now,
+                &zone,
+            ),
+            ParsedZone::Fixed(offset) => metrics::build_stats_report(
+                filter.map(Into::into),
+                &converted_games,
+                &converted_unlocks,
+                now,
+                &offset,
+            ),
+        }
         .into()
     }))
     .unwrap_or_else(|_| empty_stats_report(filter))
