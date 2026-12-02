@@ -6,7 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use logros_model::{
     Account, AchievementKey, ConnectorError, GameDetail, GameKey, GameSummary, Platform,
-    PlatformConnector, RaAwardKind, Tier, UNKNOWN_UNLOCK_TIME,
+    PlatformConnector, Progress, RaAwardKind, Tier, UNKNOWN_UNLOCK_TIME,
 };
 
 #[test]
@@ -122,4 +122,10 @@ fn achievement_key_with_different_game_is_not_equal() {
             external_id: "99".into()
         },
     );
+}
+
+#[test]
+fn progress_percent_is_none_when_total_is_zero() {
+    assert_eq!(Progress::new(0, 0).percent(), None);
+    assert_eq!(Progress::new(1, 4).percent(), Some(25.0));
 }

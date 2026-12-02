@@ -82,3 +82,25 @@ pub struct RaGameAward {
     pub kind: RaAwardKind,
     pub at: Timestamp,
 }
+
+/// Conteo de logros o puntos ganados sobre el total de un conjunto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    pub earned: i32,
+    pub total: i32,
+}
+
+impl Progress {
+    pub const fn new(earned: i32, total: i32) -> Self {
+        Self { earned, total }
+    }
+
+    /// Porcentaje ganado, o `None` si el conjunto no tiene logros.
+    pub fn percent(&self) -> Option<f64> {
+        if self.total == 0 {
+            None
+        } else {
+            Some(f64::from(self.earned) * 100.0 / f64::from(self.total))
+        }
+    }
+}

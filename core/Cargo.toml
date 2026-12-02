@@ -34,6 +34,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
 unicode-normalization = "0.1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+tempfile = "3"
 
 logros-model = { path = "crates/model" }
 logros-http = { path = "crates/http" }
