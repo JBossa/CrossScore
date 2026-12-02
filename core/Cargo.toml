@@ -11,6 +11,7 @@ members = [
     "crates/store",
     "crates/metrics",
     "crates/sync",
+    "crates/app",
     "crates/ffi",
     "tools/uniffi-bindgen",
 ]
@@ -47,6 +48,7 @@ logros-connector-steamgriddb = { path = "crates/connectors/steamgriddb" }
 logros-store = { path = "crates/store" }
 logros-metrics = { path = "crates/metrics" }
 logros-sync = { path = "crates/sync" }
+logros-app = { path = "crates/app" }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
