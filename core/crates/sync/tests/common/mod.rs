@@ -177,13 +177,15 @@ impl SyncSources for StaticSources {
     }
 }
 
+type ArtSaveFaultFn = Box<dyn Fn(&GameKey) -> bool + Send + Sync>;
+
 struct FakeArtRepoState {
     pending: Vec<Game>,
     asked: Option<(Timestamp, Duration, i32)>,
     found: BTreeMap<GameKey, GameArt>,
     not_found: Vec<GameKey>,
     failed: Vec<GameKey>,
-    fail_on_save: bool,
+    fail_save: Option<ArtSaveFaultFn>,
 }
 
 /// Repositorio de arte en memoria equivalente a `FakeArtRepo` de `SyncEngineArtTest.kt`.
@@ -200,13 +202,17 @@ impl FakeArtRepo {
                 found: BTreeMap::new(),
                 not_found: Vec::new(),
                 failed: Vec::new(),
-                fail_on_save: false,
+                fail_save: None,
             }),
         })
     }
 
     pub fn set_fail_on_save(&self, fail: bool) {
-        self.state.lock().unwrap().fail_on_save = fail;
+        self.state.lock().unwrap().fail_save = if fail { Some(Box::new(|_| true)) } else { None };
+    }
+
+    pub fn set_fail_on_save_when(&self, f: impl Fn(&GameKey) -> bool + Send + Sync + 'static) {
+        self.state.lock().unwrap().fail_save = Some(Box::new(f));
     }
 
     pub fn asked(&self) -> Option<(Timestamp, Duration, i32)> {
@@ -246,7 +252,7 @@ impl ArtRepository for FakeArtRepo {
         _at: Timestamp,
     ) -> Result<(), StoreError> {
         let mut s = self.state.lock().unwrap();
-        if s.fail_on_save {
+        if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_found")));
         }
         s.found.insert(key.clone(), art.clone());
@@ -255,7 +261,7 @@ impl ArtRepository for FakeArtRepo {
 
     fn save_art_not_found(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
         let mut s = self.state.lock().unwrap();
-        if s.fail_on_save {
+        if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_not_found")));
         }
         s.not_found.push(key.clone());
@@ -264,7 +270,7 @@ impl ArtRepository for FakeArtRepo {
 
     fn save_art_failed(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
         let mut s = self.state.lock().unwrap();
-        if s.fail_on_save {
+        if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_failed")));
         }
         s.failed.push(key.clone());

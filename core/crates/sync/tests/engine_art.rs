@@ -583,6 +583,42 @@ async fn art_repo_save_failure_ends_phase_quietly() {
     assert!(!e2.run_snapshot().art.active);
 }
 
+/// Si el primer juego se guarda bien y el guardado del segundo falla, la fase se corta
+/// sin marcar más juegos pero `sgdb.status` queda en `"OK"` porque ya hubo un éxito.
+#[tokio::test]
+async fn art_save_failure_after_a_success_still_records_ok() {
+    let repo = FakeArtRepo::new(vec![steam_game("1"), steam_game("2"), steam_game("3")]);
+    repo.set_fail_on_save_when(|k| k.external_id == "2");
+    let settings = FakeSettings::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let clock = FakeClock::fixed();
+    let source = art_source({
+        let calls = Arc::clone(&calls);
+        move |g| {
+            calls.lock().unwrap().push(g.key.external_id.clone());
+            Ok(Some(sample_art()))
+        }
+    });
+    let e = make_art_engine(
+        Some(source),
+        Some(Arc::clone(&repo) as _),
+        Some(Arc::clone(&settings) as _),
+        Arc::clone(&clock),
+    );
+    let result = e.sync_all().await;
+
+    assert_eq!(result, ok_platforms());
+    assert_eq!(*calls.lock().unwrap(), vec!["1", "2"]);
+    assert_eq!(repo.found(), BTreeMap::from([(key("1"), sample_art())]));
+    assert!(repo.not_found().is_empty());
+    assert!(repo.failed().is_empty());
+    assert_eq!(settings.get(ArtStatus::SETTING_KEY), Some("OK".to_owned()));
+    assert_eq!(clock.sleeps(), vec![Duration::from_millis(250)]);
+    assert!(!e.run_snapshot().art.active);
+    assert_eq!(e.run_snapshot().art.done, 1);
+    assert!(!e.run_snapshot().running);
+}
+
 #[tokio::test]
 async fn sync_art_only_respects_explicit_and_saturating_limit() {
     let repo = FakeArtRepo::new((1..=25).map(|i| steam_game(&i.to_string())).collect());

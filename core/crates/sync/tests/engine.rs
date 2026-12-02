@@ -508,15 +508,21 @@ async fn unexpected_exception_message_is_not_leaked() {
     let faulty = FaultyStore::new(new_store());
     faulty.fail_upsert_account_with("key=SECRET");
     let c = FakeConnector::new(Platform::RetroAchievements, Vec::new());
-    let result = make_engine(Arc::clone(&faulty) as _, vec![c], FakeClock::fixed())
-        .sync_all()
-        .await;
+    let engine = make_engine(Arc::clone(&faulty) as _, vec![c], FakeClock::fixed());
+    let result = engine.sync_all().await;
     assert_eq!(
         result.get(&Platform::RetroAchievements),
         Some(&PlatformSyncResult::Failed(ConnectorError::Unexpected(
             "StoreError".to_owned()
         )))
     );
+    let errors = faulty.inner().sync_errors().unwrap();
+    assert_eq!(errors.len(), 1);
+    let saved = errors.get(&Platform::RetroAchievements).unwrap();
+    assert_eq!(saved.kind, SyncErrorKind::Unexpected);
+    assert_eq!(saved.message, None);
+    assert!(!format!("{errors:?}").contains("SECRET"));
+    assert!(!format!("{:?}", engine.run_snapshot()).contains("SECRET"));
 }
 
 #[tokio::test]
