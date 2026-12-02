@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Bindings de C# del core en Rust (UniFFI).
+    Antes de compilar: construye logros_ffi.dll con cargo y genera los bindings a partir de esa misma
+    biblioteca, así nunca se desfasan. Nada generado se versiona (queda en obj/ y en core/target/).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- El código generado no está anotado para tipos anulables. -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LogrosCoreDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\core'))</LogrosCoreDir>
+    <CargoProfileArg Condition="'$(Configuration)' == 'Release'">--release</CargoProfileArg>
+    <CargoProfileDir Condition="'$(Configuration)' == 'Release'">release</CargoProfileDir>
+    <CargoProfileDir Condition="'$(Configuration)' != 'Release'">debug</CargoProfileDir>
+    <LogrosFfiDll>$(LogrosCoreDir)\target\$(CargoProfileDir)\logros_ffi.dll</LogrosFfiDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Se copia junto a la app/pruebas que referencian este proyecto. -->
+    <None Include="$(LogrosFfiDll)" Link="logros_ffi.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="LogrosRequireTools">
+    <Exec Command="cargo --version" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ExitCode" PropertyName="LogrosCargoExit" />
+    </Exec>
+    <Error Condition="'$(LogrosCargoExit)' != '0'" Text="No se encontró `cargo`. Ejecuta scripts/setup-toolchain.sh" />
+    <Exec Command="uniffi-bindgen-cs --version" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ExitCode" PropertyName="LogrosBindgenExit" />
+    </Exec>
+    <Error Condition="'$(LogrosBindgenExit)' != '0'" Text="No se encontró `uniffi-bindgen-cs`. Ejecuta scripts/setup-toolchain.sh" />
+  </Target>
+
+  <Target Name="LogrosBuildRustCore" DependsOnTargets="LogrosRequireTools" BeforeTargets="BeforeBuild">
+    <!-- Dentro del target: IntermediateOutputPath aún no existe cuando se evalúa el cuerpo del proyecto. -->
+    <PropertyGroup>
+      <UniffiCsDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)uniffi</UniffiCsDir>
+    </PropertyGroup>
+    <Exec Command="cargo build -p logros-ffi $(CargoProfileArg)" WorkingDirectory="$(LogrosCoreDir)" />
+    <RemoveDir Directories="$(UniffiCsDir)" />
+    <Exec Command="uniffi-bindgen-cs --no-format --library &quot;$(LogrosFfiDll)&quot; --out-dir &quot;$(UniffiCsDir)&quot;" WorkingDirectory="$(LogrosCoreDir)" />
+    <ItemGroup>
+      <Compile Include="$(UniffiCsDir)\*.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
