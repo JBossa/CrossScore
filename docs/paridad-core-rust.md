@@ -11,7 +11,7 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 | Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
 |---|---:|---|---|---|
 | `core/…/model/ModelTest.kt` | 2 | 1 | `core/crates/model/tests/modelo.rs` | Portada |
-| `core/…/connector/ConnectorErrorTest.kt` | 1 | 2 | `logros-http` (saneo de errores de red) | Pendiente |
+| `core/…/connector/ConnectorErrorTest.kt` | 1 | 2 | `core/crates/http/tests/api_http.rs` | Portada |
 | `core/…/metrics/DurationFormatTest.kt` | 5 | 4 | `logros-metrics` | Pendiente |
 | `core/…/metrics/MetricsTest.kt` | 10 | 4 | `logros-metrics` | Pendiente |
 | `core/…/metrics/PsnLevelTest.kt` | 8 | 4 | `logros-metrics` | Pendiente |
@@ -21,20 +21,26 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 
 | Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
 |---|---:|---|---|---|
-| `connectors/common/…/ApiHttpTest.kt` | 7 | 2 | `logros-http` | Pendiente |
-| `connectors/retroachievements/…/RetroAchievementsConnectorTest.kt` | 24 | 2 | `logros-connector-ra` | Pendiente |
-| `connectors/retroachievements/…/RaApiMessagesTest.kt` | 1 | 2 | `logros-connector-ra` | Pendiente |
-| `connectors/steam/…/SteamGamesTest.kt` | 17 | 2 | `logros-connector-steam` | Pendiente |
-| `connectors/steam/…/SteamProfileTest.kt` | 10 | 2 | `logros-connector-steam` | Pendiente |
-| `connectors/psn/…/PsnAuthTest.kt` | 10 | 2 | `logros-connector-psn` | Pendiente |
-| `connectors/psn/…/PsnGamesTest.kt` | 13 | 2 | `logros-connector-psn` | Pendiente |
-| `connectors/psn/…/PsnProfileTest.kt` | 12 | 2 | `logros-connector-psn` | Pendiente |
-| `connectors/xbox/…/XboxAuthTest.kt` | 18 | 2 | `logros-connector-xbox` | Pendiente |
-| `connectors/xbox/…/XboxGamesTest.kt` | 14 | 2 | `logros-connector-xbox` | Pendiente |
-| `connectors/xbox/…/XboxProfileTest.kt` | 16 | 2 | `logros-connector-xbox` | Pendiente |
-| `connectors/steamgriddb/…/SteamGridDbApiTest.kt` | 15 | 2 | `logros-connector-steamgriddb` | Pendiente |
-| `connectors/steamgriddb/…/SteamGridDbArtSourceTest.kt` | 9 | 2 | `logros-connector-steamgriddb` | Pendiente |
-| `connectors/steamgriddb/…/TitleCleanerTest.kt` | 1 | 2 | `logros-connector-steamgriddb` | Pendiente |
+| `connectors/common/…/ApiHttpTest.kt` | 7 | 2 | `core/crates/http/tests/api_http.rs` | Portada |
+| `connectors/retroachievements/…/RetroAchievementsConnectorTest.kt` | 24 | 2 | `core/crates/connectors/retroachievements/tests/connector.rs`, `core/crates/connectors/retroachievements/src/mapper.rs` | Portada |
+| `connectors/retroachievements/…/RaApiMessagesTest.kt` | 1 | 2 | `core/crates/connectors/retroachievements/src/api.rs` | Portada |
+| `connectors/steam/…/SteamGamesTest.kt` | 17 | 2 | `core/crates/connectors/steam/tests/games.rs` | Portada |
+| `connectors/steam/…/SteamProfileTest.kt` | 10 | 2 | `core/crates/connectors/steam/tests/profile.rs` | Portada |
+| `connectors/psn/…/PsnAuthTest.kt` | 10 | 2 | `core/crates/connectors/psn/tests/auth.rs` | Portada |
+| `connectors/psn/…/PsnGamesTest.kt` | 13 | 2 | `core/crates/connectors/psn/tests/games.rs` | Portada |
+| `connectors/psn/…/PsnProfileTest.kt` | 12 | 2 | `core/crates/connectors/psn/tests/profile.rs` | Portada |
+| `connectors/xbox/…/XboxAuthTest.kt` | 18 | 2 | `core/crates/connectors/xbox/tests/auth.rs` | Portada |
+| `connectors/xbox/…/XboxGamesTest.kt` | 14 | 2 | `core/crates/connectors/xbox/tests/games.rs`, `core/crates/connectors/xbox/src/mapper.rs` | Portada |
+| `connectors/xbox/…/XboxProfileTest.kt` | 16 | 2 | `core/crates/connectors/xbox/tests/profile.rs` | Portada (una prueba **Sustituida**, ver nota) |
+| `connectors/steamgriddb/…/SteamGridDbApiTest.kt` | 15 | 2 | `core/crates/connectors/steamgriddb/tests/api.rs` | Portada |
+| `connectors/steamgriddb/…/SteamGridDbArtSourceTest.kt` | 9 | 2 | `core/crates/connectors/steamgriddb/tests/art_source.rs` | Portada |
+| `connectors/steamgriddb/…/TitleCleanerTest.kt` | 1 | 2 | `core/crates/connectors/steamgriddb/tests/title_cleaner.rs` | Portada |
+
+## Diferencias de la fase 2
+
+- En Xbox, `cancellationWhileSavingIsNotTurnedIntoUnauthorized` queda **Sustituida** por `dropping_the_call_during_renew_still_saves_tokens`. El equivalente en Rust a cancelar la llamada con `CancellationException` es descartar el `Future`. La renovación continúa en la tarea iniciada con `tokio::spawn` y guarda los tokens. PSN tiene la misma prueba adicional en su suite de perfil.
+- En PSN y Xbox, `retriesOnceOn401` se portó como `retries_once_on_401`. En Xbox, `retryOn401RefreshesAccessWhenExpired` se portó como `retry_on_401_refreshes_access_when_expired`. Estos nombres Rust añaden un guion bajo antes de `401`.
+- Si Microsoft devuelve un `error` desconocido durante el sondeo del código de dispositivo, Rust devuelve `ConnectorError::Unexpected` con solo el estado HTTP como detalle. Kotlin añade el código de error. La diferencia es deliberada para excluir de los mensajes los datos devueltos por el servidor.
 
 ## data
 
@@ -53,4 +59,6 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 
 ## Notas para las fases siguientes
 
-- **Mensajes de `ConnectorError`:** en Kotlin, `Unauthorized(msg).message == msg`, y ese texto se guarda en la BD (errores de sincronización) y se muestra en la interfaz. En Rust, `to_string()` antepone `"unauthorized: "` / `"unexpected: "`. Al portar `SyncEngine` (fase 4) hay que guardar el texto interno, no `to_string()`, o cambiar esos `#[error]` a `"{0}"`.
+- Desde la fase 2, `to_string()` de `ConnectorError::Unauthorized` y `ConnectorError::Unexpected` devuelve el texto interno tal cual, igual que `e.message` en Kotlin. `SyncEngine` puede guardar ese texto como error de sincronización para que la interfaz lo muestre.
+- En las fases 4 y 5, la fachada FFI debe llamar siempre a los conectores dentro de un runtime de Tokio. PSN y Xbox usan `tokio::spawn` al renovar tokens.
+- Las funciones compartidas que reproducen el comportamiento JSON de kotlinx.serialization están en `logros-http::json`.

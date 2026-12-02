@@ -2,7 +2,7 @@
 
 Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
 
-> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 1 de 8** (esqueleto y cadena de herramientas). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
+> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 2 de 8** (cliente HTTP y conectores en Rust). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
 
 ## Organización
 
@@ -50,8 +50,8 @@ Las apps compilan el core por su cuenta y generan los bindings (Kotlin y C#) a p
 ```
 # Core en Rust
 cd core
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --all-features
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 # Android
 cd apps/android
