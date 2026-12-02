@@ -4,13 +4,19 @@
 mod art;
 mod error;
 mod notify;
+mod preferences;
 mod repo;
 mod schema;
+mod settings;
 mod store;
 mod types;
 
 pub use error::StoreError;
 pub use notify::{ChangeCallback, ChangeReceiver, ChangeTopic, ListenerId};
+pub use preferences::{
+    KEY_PRIMARY_PLATFORM, KEY_STEAM_SHOWCASE, KEY_SYNC_INTERVAL, MAX_STEAM_SHOWCASE, SyncInterval,
+    UserPreferences,
+};
 pub use schema::SCHEMA_VERSION;
 pub use store::Store;
 pub use types::{
