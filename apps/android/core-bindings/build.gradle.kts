@@ -1,35 +1,28 @@
-import org.gradle.api.tasks.testing.Test
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
-// Bindings de Kotlin del core en Rust (UniFFI).
-// Compila core/ con cargo-ndk para las ABIs de Android y genera el código Kotlin a partir de la
-// biblioteca recién construida, así bindings y biblioteca nunca se desfasan. Nada de esto se versiona.
+// Módulo KMP del core en Rust (UniFFI) y el dominio de Kotlin.
+// Compila core/ para el host (escritorio y generación de bindings) y con cargo-ndk para Android.
+// Nada de lo generado se versiona.
 plugins {
-    alias(libs.plugins.androidLibrary)
-    alias(libs.plugins.kotlinAndroid)
+    id("logros.kmp.library")
 }
 
 val coreDir: File = rootDir.resolve("../../core").canonicalFile
 val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs")
 val uniffiKotlinDir = layout.buildDirectory.dir("generated/uniffi")
+val rustHostResourcesDir = layout.buildDirectory.dir("rustHostResources")
+val hostLibrary: File = coreDir.resolve("target/debug/${System.mapLibraryName("logros_ffi")}")
 
-android {
-    namespace = "dev.logros.core.ffi"
-    compileSdk = 36
-    ndkVersion = "28.2.13676358"
-
-    defaultConfig {
-        minSdk = 29
+val jnaResourcePrefix: String = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    when {
+        "win" in os && (arch == "amd64" || arch == "x86_64") -> "win32-x86-64"
+        "linux" in os && (arch == "amd64" || arch == "x86_64") -> "linux-x86-64"
+        "mac" in os && (arch == "aarch64" || arch == "arm64") -> "darwin-aarch64"
+        "mac" in os && (arch == "amd64" || arch == "x86_64") -> "darwin-x86-64"
+        else -> throw GradleException("Plataforma de escritorio no soportada para JNA: $os / $arch")
     }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-    sourceSets["main"].jniLibs.srcDir(rustJniLibsDir)
-    sourceSets["main"].kotlin.srcDir(uniffiKotlinDir)
-}
-
-kotlin {
-    jvmToolchain(21)
 }
 
 /** Falla con un mensaje claro si falta una herramienta, en lugar del error genérico de Exec. */
@@ -49,12 +42,52 @@ fun requireTool(vararg command: String) {
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 
+val buildRustHost by tasks.registering(Exec::class) {
+    group = "rust"
+    description = "Compila logros-ffi para el PC (escritorio, pruebas y generación de bindings)."
+    workingDir = coreDir
+    inputs.dir(coreDir.resolve("crates"))
+    inputs.files(
+        coreDir.resolve("Cargo.toml"),
+        coreDir.resolve("Cargo.lock"),
+        coreDir.resolve("rust-toolchain.toml"),
+    )
+    outputs.file(hostLibrary)
+    doFirst { requireTool("cargo", "--version") }
+    commandLine("cargo", "build", "-p", "logros-ffi")
+}
+
+val generateUniffiKotlin by tasks.registering(Exec::class) {
+    group = "rust"
+    description = "Genera los bindings de Kotlin desde la biblioteca del PC recién compilada."
+    dependsOn(buildRustHost)
+    workingDir = coreDir
+    inputs.file(hostLibrary)
+    inputs.file(coreDir.resolve("crates/ffi/uniffi.toml"))
+    outputs.dir(uniffiKotlinDir)
+    doFirst {
+        requireTool("cargo", "--version")
+        delete(uniffiKotlinDir)
+    }
+    commandLine(
+        "cargo", "run", "-q", "-p", "uniffi-bindgen", "--",
+        "generate", "--no-format",
+        "--library", hostLibrary.absolutePath,
+        "--language", "kotlin",
+        "--out-dir", uniffiKotlinDir.get().asFile.absolutePath,
+    )
+}
+
 val buildRustAndroid by tasks.registering(Exec::class) {
     group = "rust"
     description = "Compila logros-ffi para arm64-v8a y x86_64 con cargo-ndk."
     workingDir = coreDir
     inputs.dir(coreDir.resolve("crates"))
-    inputs.files(coreDir.resolve("Cargo.toml"), coreDir.resolve("Cargo.lock"))
+    inputs.files(
+        coreDir.resolve("Cargo.toml"),
+        coreDir.resolve("Cargo.lock"),
+        coreDir.resolve("rust-toolchain.toml"),
+    )
     outputs.dir(rustJniLibsDir)
     doFirst {
         requireTool("cargo", "--version")
@@ -68,58 +101,56 @@ val buildRustAndroid by tasks.registering(Exec::class) {
     )
 }
 
-val generateUniffiKotlin by tasks.registering(Exec::class) {
+val syncRustHostResources by tasks.registering(Sync::class) {
     group = "rust"
-    description = "Genera los bindings de Kotlin desde la biblioteca de Android recién compilada."
-    dependsOn(buildRustAndroid)
-    workingDir = coreDir
-    inputs.dir(rustJniLibsDir)
-    inputs.file(coreDir.resolve("crates/ffi/uniffi.toml"))
-    outputs.dir(uniffiKotlinDir)
-    doFirst {
-        requireTool("cargo", "--version")
-        delete(uniffiKotlinDir)
+    description = "Copia la biblioteca nativa del PC al prefijo de recursos JNA para escritorio."
+    into(rustHostResourcesDir)
+    from(buildRustHost) {
+        into(jnaResourcePrefix)
     }
-    commandLine(
-        "cargo", "run", "-q", "-p", "uniffi-bindgen", "--",
-        "generate", "--no-format",
-        "--library", rustJniLibsDir.get().file("arm64-v8a/liblogros_ffi.so").asFile.absolutePath,
-        "--language", "kotlin",
-        "--out-dir", uniffiKotlinDir.get().asFile.absolutePath,
-    )
 }
 
-val hostLibrary: File = coreDir.resolve("target/debug/${System.mapLibraryName("logros_ffi")}")
-
-val buildRustHost by tasks.registering(Exec::class) {
-    group = "rust"
-    description = "Compila logros-ffi para el PC, para las pruebas en la JVM."
-    workingDir = coreDir
-    inputs.dir(coreDir.resolve("crates"))
-    inputs.files(
-        coreDir.resolve("Cargo.toml"),
-        coreDir.resolve("Cargo.lock"),
-        coreDir.resolve("rust-toolchain.toml"),
-    )
-    outputs.file(hostLibrary)
-    doFirst { requireTool("cargo", "--version") }
-    commandLine("cargo", "build", "-p", "logros-ffi")
+kotlin {
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(uniffiKotlinDir)
+            dependencies {
+                api(libs.kotlinx.coroutines.core)
+                api(libs.kotlinx.datetime)
+            }
+        }
+        androidMain.dependencies {
+            implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+            implementation(libs.tink.android)
+            implementation(libs.androidx.datastore.preferences)
+        }
+        val desktopMain by getting {
+            resources.srcDir(syncRustHostResources)
+            dependencies {
+                implementation(libs.jna)
+                implementation(libs.jna.platform)
+                implementation(libs.kotlinx.serialization.json)
+            }
+        }
+        val desktopTest by getting {
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
+    }
 }
 
-tasks.named("preBuild") { dependsOn(generateUniffiKotlin) }
-
-tasks.withType<Test>().configureEach {
-    // La biblioteca nativa es una entrada de las pruebas: si el core cambia (aunque su API no),
-    // las pruebas se vuelven a ejecutar en lugar de quedar UP-TO-DATE o salir de la caché.
-    inputs.files(buildRustHost)
-        .withPropertyName("rustHostLibrary")
-        .withPathSensitivity(PathSensitivity.NONE)
-    systemProperty("jna.library.path", hostLibrary.parentFile.absolutePath)
+android {
+    namespace = "dev.logros.core.ffi"
+    ndkVersion = "28.2.13676358"
+    sourceSets["main"].jniLibs.srcDir(rustJniLibsDir)
 }
 
-dependencies {
-    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
-    // El JAR trae el jnidispatch de Windows/Linux/macOS que necesitan las pruebas en la JVM del PC.
-    testImplementation(libs.jna)
-    testImplementation(libs.kotlin.test)
+tasks.withType<KotlinCompilationTask<*>>().configureEach {
+    dependsOn(generateUniffiKotlin)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(buildRustAndroid)
 }

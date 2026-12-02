@@ -30,7 +30,6 @@ kotlin {
 
 dependencies {
     implementation(project(":shared:ui"))
-    implementation(project(":core-bindings"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.work.runtime)
     implementation(libs.koin.android)

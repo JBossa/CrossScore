@@ -2,6 +2,11 @@
 package_name = "dev.logros.core.ffi"
 cdylib_name = "logros_ffi"
 
+[bindings.kotlin.rename]
+# En Kotlin `Throwable` ya define `message`; UniFFI genera otro `override val message`
+# que colisiona con el campo `message` de `CoreError::Unauthorized`.
+"CoreError.Unauthorized.message" = "detail"
+
 [bindings.csharp]
 namespace = "Logros.Core.Ffi"
 cdylib_name = "logros_ffi"
