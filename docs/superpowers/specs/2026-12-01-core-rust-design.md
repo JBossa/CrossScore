@@ -65,19 +65,20 @@ logros/
 │  │  ├─ store/                   logros-store: SQLite, migraciones, repositorio, avisos de cambio
 │  │  ├─ metrics/                 logros-metrics: métricas y estadísticas puras
 │  │  ├─ sync/                    logros-sync: motor de sincronización
+│  │  ├─ app/                     logros-app: secretos, conectores desde secretos y vinculación
 │  │  └─ ffi/                     logros-ffi: fachada UniFFI (cdylib) — lo único que ven las apps
 │  ├─ tools/uniffi-bindgen/       binario para generar los bindings de Kotlin
 │  └─ fixtures/                   JSON de prueba por plataforma y snapshots de la BD
 ├─ apps/
-│  ├─ android/                    proyecto Gradle (app + interfaz Compose + bindings)
+│  ├─ android/                    proyecto Gradle (app + interfaz Compose + core-bindings KMP)
 │  └─ windows/                    solución WinUI 3 (C#)
 ├─ scripts/                       compilar el core por plataforma y generar bindings
 └─ docs/
 ```
 
-Reglas de dependencias del core (de abajo arriba): `model` ← `http` ← `connectors/*` ; `model` ← `store` ; `model` ← `metrics` ; `connectors/*` + `store` + `metrics` ← `sync` ← `ffi`. Ningún crate excepto `ffi` conoce UniFFI. Ningún conector conoce la base de datos.
+Reglas de dependencias del core (de abajo arriba): `model` ← `http` ← `connectors/*` ; `model` ← `store` ; `model` ← `metrics` ; `connectors/*` + `store` + `metrics` ← `sync` ; `connectors/*` + `store` + `sync` ← `app` ← `ffi` (y `metrics` ← `ffi`). Ningún crate excepto `ffi` conoce UniFFI. Ningún conector conoce la base de datos.
 
-Durante la migración, el proyecto Gradle se mueve a `apps/android/` con `git mv` (conserva historial). Los módulos Kotlin `shared/core`, `shared/data` y `shared/connectors/*` se borran cuando Android ya corre sobre Rust (fase 5). `desktopApp` (Compose) sigue hasta que Windows nativo tenga paridad (fase 7).
+Durante la migración, el proyecto Gradle se movió a `apps/android/` con `git mv` (conserva historial). Desde la fase 5, `apps/android/core-bindings` es un módulo KMP que expone los bindings UniFFI, el dominio Kotlin y el adaptador `RustCore`; los módulos Kotlin `shared/core`, `shared/data` y `shared/connectors` ya no existen (se borraron al pasar Android y la interfaz Compose al core en Rust). `desktopApp` (Compose) sigue hasta que Windows nativo tenga paridad (fase 7).
 
 ## 6. Arquitectura del core
 

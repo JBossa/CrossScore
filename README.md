@@ -2,7 +2,7 @@
 
 Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
 
-> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 4 de 8** (lógica en Rust: métricas, sincronización y preferencias). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
+> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 5 de 8** (Android y la interfaz Compose corren sobre el core en Rust; el core Kotlin fue eliminado).
 
 ## Organización
 
@@ -14,13 +14,20 @@ core/                         Workspace de Cargo: el core en Rust
 ├─ crates/store/              SQLite: esquema, migraciones, repositorio
 ├─ crates/metrics/            métricas y estadísticas
 ├─ crates/sync/               motor de sincronización
+├─ crates/app/                secretos, conectores desde secretos y vinculación de cuentas
 ├─ crates/ffi/                fachada UniFFI: lo único que ven las apps
-└─ tools/uniffi-bindgen/      generador de bindings de Kotlin
+├─ tools/uniffi-bindgen/      generador de bindings de Kotlin
+└─ fixtures/                  JSON de prueba por plataforma y snapshots de la BD
 apps/
-├─ android/                   proyecto Gradle: app Android, interfaz Compose y módulo core-bindings
-└─ windows/                   solución WinUI 3 (C#): app, bindings del core y pruebas
+├─ android/                   proyecto Gradle (Android y escritorio Compose sobre el core en Rust)
+│  ├─ androidApp/             app Android (Compose, WorkManager)
+│  ├─ desktopApp/             app de escritorio Compose (hasta la fase 7)
+│  ├─ shared/ui/              interfaz Compose Multiplatform, ViewModels y DI
+│  ├─ core-bindings/          módulo KMP: bindings UniFFI, dominio Kotlin y RustCore
+│  └─ build-logic/            plugins de convención de Gradle
+└─ windows/                   solución WinUI 3 (C#): src/Logros.App, src/Logros.Core y tests/Logros.Core.Tests
 scripts/                      instalación de la cadena de herramientas
-docs/                         diseños, planes y bocetos
+docs/                         diseños, planes, bocetos y lista de paridad
 ```
 
 Las apps compilan el core por su cuenta y generan los bindings (Kotlin y C#) a partir de la biblioteca recién construida; nada generado se versiona.
@@ -53,11 +60,11 @@ cd core
 cargo test --workspace --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# Android
+# Android y escritorio Compose
 cd apps/android
-./gradlew :androidApp:assembleDebug          # APK (arm64-v8a y x86_64)
-./gradlew :core-bindings:testDebugUnitTest   # bindings de Kotlin contra el core, en la JVM del PC
-./gradlew :desktopApp:run                    # app de escritorio Compose (hasta la fase 7)
+./gradlew :androidApp:assembleDebug                         # APK (arm64-v8a y x86_64)
+./gradlew :core-bindings:desktopTest :shared:ui:desktopTest # bindings y UI contra el core en Rust
+./gradlew :desktopApp:run                                   # app de escritorio Compose (hasta la fase 7)
 
 # Windows
 dotnet test --solution apps/windows/Logros.slnx -p:Platform=x64
