@@ -1,0 +1,19 @@
+[package]
+name = "logros-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+logros-model.workspace = true
+logros-connector-ra.workspace = true
+logros-connector-steam.workspace = true
+logros-connector-psn.workspace = true
+logros-connector-xbox.workspace = true
+logros-connector-steamgriddb.workspace = true
+logros-store.workspace = true
+logros-metrics.workspace = true
+
+[lints]
+workspace = true

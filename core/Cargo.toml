@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/model",
+    "crates/http",
+    "crates/connectors/retroachievements",
+    "crates/connectors/steam",
+    "crates/connectors/psn",
+    "crates/connectors/xbox",
+    "crates/connectors/steamgriddb",
+    "crates/store",
+    "crates/metrics",
+    "crates/sync",
+    "crates/ffi",
+    "tools/uniffi-bindgen",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+logros-model = { path = "crates/model" }
+logros-http = { path = "crates/http" }
+logros-connector-ra = { path = "crates/connectors/retroachievements" }
+logros-connector-steam = { path = "crates/connectors/steam" }
+logros-connector-psn = { path = "crates/connectors/psn" }
+logros-connector-xbox = { path = "crates/connectors/xbox" }
+logros-connector-steamgriddb = { path = "crates/connectors/steamgriddb" }
+logros-store = { path = "crates/store" }
+logros-metrics = { path = "crates/metrics" }
+logros-sync = { path = "crates/sync" }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Nunca `true` ni "symbols": UniFFI lee los metadatos de los símbolos de la biblioteca.
+strip = "debuginfo"
