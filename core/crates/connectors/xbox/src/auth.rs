@@ -62,7 +62,7 @@ fn default_interval() -> i32 {
     5
 }
 
-fn deserialize_int<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+pub(super) fn deserialize_int<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
     i32::try_from(deserialize_long(deserializer)?)
         .map_err(|_| serde::de::Error::custom("se esperaba un entero de 32 bits"))
 }
@@ -405,7 +405,7 @@ fn xerr_of(response: &ApiResponse) -> Option<i64> {
     from_body.or_else(|| response.x_err.as_deref()?.trim().parse().ok())
 }
 
-fn unexpected() -> ConnectorError {
+pub(super) fn unexpected() -> ConnectorError {
     ConnectorError::Unexpected(format!("Respuesta inesperada de {XBOX_SERVICE}"))
 }
 
@@ -415,6 +415,6 @@ fn unexpected_status(status: u16) -> ConnectorError {
     ))
 }
 
-fn session_expired() -> ConnectorError {
+pub(super) fn session_expired() -> ConnectorError {
     ConnectorError::Unauthorized(XBOX_SESSION_EXPIRED_MESSAGE.into())
 }
