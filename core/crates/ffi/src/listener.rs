@@ -48,10 +48,6 @@ pub trait CoreListener: Send + Sync {
 /// Evento interno entregado en orden por el hilo dedicado de avisos.
 pub(crate) enum CoreEvent {
     DataChanged(Vec<DataTopic>),
-    #[expect(
-        dead_code,
-        reason = "Lo usará la Task 4 para reenviar el estado de sincronización"
-    )]
     SyncState(SyncState),
     Stop,
 }

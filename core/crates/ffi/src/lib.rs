@@ -3,13 +3,17 @@
 //! Aquí no puede haber `unwrap`/`expect` (lo prohíben los lints del workspace):
 //! un pánico que cruce la frontera tumba la app.
 
+mod cancel;
 mod core;
 mod error;
 mod functions;
+mod link;
 mod listener;
 mod secrets;
+mod sync;
 mod types;
 
+pub use cancel::CancelToken;
 pub use core::{CoreConfig, LogrosCore};
 pub use error::CoreError;
 pub use functions::{
@@ -23,13 +27,14 @@ pub use types::{
     Account, Achievement, AchievementGroup, AchievementKey, ArtRunProgress, AwardCount,
     CategorySlice, CompletionBucket, CompletionBucketSlice, CompletionRecord, ConnectorFailure,
     CumulativePoint, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
-    GameKey, GameListEntry, GameWithProgress, MonthlyActivityPoint, Platform, PlatformRunProgress,
-    PlatformSlice, PlatformSpecificBreakdown, PlatformSyncError, PlatformSyncOutcome,
-    PlatformSyncResult, PlatformTime, ProfileSnapshot, Progress, PsnLevel, PsnLevelMilestone,
-    PsnLevelTimeline, RaAwardKind, RaGameAward, Rank, RankSlice, RareUnlockHighlight, Rarity,
-    RarityBreakdown, RaritySlice, RecentUnlock, StatGameInput, StatUnlockInput, StatsHighlights,
-    StatsReport, SyncError, SyncErrorKind, SyncInterval, SyncPhase, SyncProgress, SyncRunSnapshot,
-    SyncState, Tier, TierCount, Unlock, UnlockStatRow, UserPreferences, YearMonth,
+    GameKey, GameListEntry, GameWithProgress, LinkResult, MonthlyActivityPoint, Platform,
+    PlatformRunProgress, PlatformSlice, PlatformSpecificBreakdown, PlatformSyncError,
+    PlatformSyncOutcome, PlatformSyncResult, PlatformTime, ProfileSnapshot, Progress, PsnLevel,
+    PsnLevelMilestone, PsnLevelTimeline, RaAwardKind, RaGameAward, Rank, RankSlice,
+    RareUnlockHighlight, Rarity, RarityBreakdown, RaritySlice, RecentUnlock, StatGameInput,
+    StatUnlockInput, StatsHighlights, StatsReport, SyncError, SyncErrorKind, SyncInterval,
+    SyncPhase, SyncProgress, SyncRunSnapshot, SyncState, Tier, TierCount, Unlock, UnlockStatRow,
+    UserPreferences, XboxLinkStep, YearMonth,
 };
 
 uniffi::setup_scaffolding!();

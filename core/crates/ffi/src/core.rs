@@ -1,25 +1,57 @@
-//! Objeto principal [`LogrosCore`]: almacenamiento local, avisos, ajustes y ciclo de vida.
+//! Objeto principal [`LogrosCore`]: almacenamiento local, avisos, ajustes, sincronización,
+//! vinculación y ciclo de vida.
 
+use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use logros_app::{ConnectorFactory, HttpConnectorFactory};
+use logros_app::{AccountLinker, ConnectorFactory, HttpConnectorFactory, SecretSyncSources};
 use logros_http::{Clock, SystemClock};
 use logros_model as model;
 use logros_store::{GameDetailWrite, ListenerId, Store};
+use logros_sync::{
+    ArtRepository, SettingsWriter, SyncEngine, SyncEngineDeps, SyncRepository, SyncSources,
+};
 use tokio::runtime::{Builder, Handle, Runtime};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
+use crate::cancel::CancelToken;
 use crate::error::CoreError;
 use crate::listener::{CoreEvent, CoreListener, DataTopic, EventDispatcher};
 use crate::secrets::{FfiSecretStoreAdapter, SecretStore};
+use crate::sync::spawn_sync_forwarder;
 use crate::types::{
     Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput, GameKey,
     GameListEntry, GameWithProgress, Platform, PlatformSyncError, PlatformTime, ProfileSnapshot,
     Progress, RaGameAward, RecentUnlock, SyncError, SyncInterval, UnlockStatRow, UserPreferences,
     ms_to_ts, opt_ms_to_ts, ts_to_ms,
 };
+
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+struct LifecycleState {
+    closed: bool,
+    active_ops: usize,
+}
+
+struct ActiveOpGuard<'a> {
+    lifecycle: &'a Mutex<LifecycleState>,
+}
+
+impl Drop for ActiveOpGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self
+            .lifecycle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        state.active_ops = state.active_ops.saturating_sub(1);
+    }
+}
 
 /// Configuración para abrir una instancia de [`LogrosCore`].
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -31,29 +63,15 @@ pub struct CoreConfig {
 #[derive(uniffi::Object)]
 pub struct LogrosCore {
     pub(crate) store: Arc<Store>,
-    #[expect(
-        dead_code,
-        reason = "Se usará en la Task 4 para sincronización y vinculación"
-    )]
-    pub(crate) secrets: Arc<dyn logros_app::SecretStore>,
-    #[expect(
-        dead_code,
-        reason = "Se usará en la Task 4 para sincronización y vinculación"
-    )]
-    pub(crate) factory: Arc<dyn ConnectorFactory>,
-    #[expect(
-        dead_code,
-        reason = "Se usará en la Task 4 para sincronización y vinculación"
-    )]
-    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) engine: Arc<SyncEngine>,
+    pub(crate) linker: Arc<AccountLinker>,
     pub(crate) runtime: Mutex<Option<Runtime>>,
-    #[expect(
-        dead_code,
-        reason = "Se usará en la Task 4 para lanzar operaciones cancelables en el runtime"
-    )]
     pub(crate) handle: Handle,
     pub(crate) closed: Arc<AtomicBool>,
+    lifecycle: Mutex<LifecycleState>,
+    shutdown_tx: watch::Sender<bool>,
     pub(crate) store_listener_id: Mutex<Option<ListenerId>>,
+    sync_forwarder: Mutex<Option<JoinHandle<()>>>,
     pub(crate) events: EventDispatcher,
 }
 
@@ -61,7 +79,7 @@ fn shutdown_runtime(runtime: Runtime) {
     if Handle::try_current().is_ok() {
         runtime.shutdown_background();
     } else {
-        runtime.shutdown_timeout(Duration::from_secs(5));
+        runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
     }
 }
 
@@ -88,6 +106,24 @@ impl LogrosCore {
         clock: Arc<dyn Clock>,
     ) -> Result<Arc<Self>, CoreError> {
         let store = Arc::new(Store::open(&config.database_path)?);
+        let sources: Arc<dyn SyncSources> = Arc::new(SecretSyncSources {
+            secrets: Arc::clone(&secrets),
+            factory: Arc::clone(&factory),
+        });
+        let engine = Arc::new(SyncEngine::new(SyncEngineDeps {
+            sources,
+            repo: Arc::clone(&store) as Arc<dyn SyncRepository>,
+            clock,
+            art_repo: Some(Arc::clone(&store) as Arc<dyn ArtRepository>),
+            settings: Some(Arc::clone(&store) as Arc<dyn SettingsWriter>),
+        }));
+        let linker = Arc::new(AccountLinker::new(
+            secrets,
+            Arc::clone(&store),
+            Arc::clone(&engine),
+            factory,
+        ));
+
         let runtime = Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("logros-core")
@@ -116,20 +152,31 @@ impl LogrosCore {
             }))
         });
 
+        let sync_forwarder = events
+            .sender()
+            .map(|tx_sync| spawn_sync_forwarder(&handle, &engine, tx_sync));
+
+        let (shutdown_tx, _shutdown_rx) = watch::channel(false);
+
         Ok(Arc::new(Self {
             store,
-            secrets,
-            factory,
-            clock,
+            engine,
+            linker,
             runtime: Mutex::new(Some(runtime)),
             handle,
             closed,
+            lifecycle: Mutex::new(LifecycleState {
+                closed: false,
+                active_ops: 0,
+            }),
+            shutdown_tx,
             store_listener_id: Mutex::new(store_listener_id),
+            sync_forwarder: Mutex::new(sync_forwarder),
             events,
         }))
     }
 
-    fn check_open(&self) -> Result<(), CoreError> {
+    pub(crate) fn check_open(&self) -> Result<(), CoreError> {
         if self.closed.load(Ordering::Acquire) {
             return Err(CoreError::Closed);
         }
@@ -139,6 +186,77 @@ impl LogrosCore {
     fn run_sync<T>(&self, op: impl FnOnce(&Store) -> Result<T, CoreError>) -> Result<T, CoreError> {
         self.check_open()?;
         catch_unwind(AssertUnwindSafe(|| op(&self.store))).unwrap_or(Err(CoreError::Unexpected))
+    }
+
+    /// Ejecuta un futuro cancelable en el runtime interno bloqueando el hilo actual.
+    ///
+    /// - Si el core está cerrado, devuelve [`CoreError::Closed`] antes de tocar el runtime.
+    /// - Si el token ya está cancelado, devuelve [`CoreError::Cancelled`] sin lanzar tareas.
+    /// - Si se cancela por el token o por [`Self::shutdown`], aborta la tarea, espera su
+    ///   finalización (para liberar guardias del motor) y devuelve [`CoreError::Cancelled`].
+    /// - Si la tarea entra en pánico, devuelve [`CoreError::Unexpected`].
+    pub(crate) fn run_cancellable<T: Send + 'static>(
+        &self,
+        cancel: &CancelToken,
+        fut: impl Future<Output = T> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        catch_unwind(AssertUnwindSafe(|| self.run_cancellable_inner(cancel, fut)))
+            .unwrap_or(Err(CoreError::Unexpected))
+    }
+
+    fn run_cancellable_inner<T: Send + 'static>(
+        &self,
+        cancel: &CancelToken,
+        fut: impl Future<Output = T> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(CoreError::Closed);
+        }
+        if Handle::try_current().is_ok() {
+            return Err(CoreError::Unexpected);
+        }
+
+        let (mut task, _op_guard) = {
+            let mut state = self
+                .lifecycle
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if state.closed {
+                return Err(CoreError::Closed);
+            }
+            if cancel.is_cancelled() {
+                return Err(CoreError::Cancelled);
+            }
+            state.active_ops = state.active_ops.saturating_add(1);
+            let guard = ActiveOpGuard {
+                lifecycle: &self.lifecycle,
+            };
+            let task = self.handle.spawn(fut);
+            (task, guard)
+        };
+
+        let mut cancel_rx = cancel.subscribe();
+        let mut shutdown_rx = self.shutdown_tx.subscribe();
+
+        self.handle.block_on(async {
+            tokio::select! {
+                res = &mut task => match res {
+                    Ok(value) => Ok(value),
+                    Err(err) if err.is_panic() => Err(CoreError::Unexpected),
+                    Err(_) => Err(CoreError::Cancelled),
+                },
+                _ = cancel_rx.wait_for(|&cancelled| cancelled) => {
+                    task.abort();
+                    let _ = task.await;
+                    Err(CoreError::Cancelled)
+                }
+                _ = shutdown_rx.wait_for(|&shutting_down| shutting_down) => {
+                    task.abort();
+                    let _ = task.await;
+                    Err(CoreError::Cancelled)
+                }
+            }
+        })
     }
 }
 
@@ -464,15 +582,37 @@ impl LogrosCore {
     // Ciclo de vida
     // -----------------------------------------------------------------------
 
-    /// Marca el core como cerrado, detiene el hilo dedicado de avisos y apaga el runtime.
+    /// Marca el core como cerrado, cancela operaciones en curso, detiene los reenvíos y espera
+    /// hasta 30 s a que terminen las tareas vivas (p. ej. renovaciones de tokens) antes de apagar
+    /// el runtime.
     ///
     /// No se llama `close` porque el binding de Kotlin ya genera `AutoCloseable.close()`.
     /// Es idempotente: llamarlo más de una vez no tiene efecto.
     pub fn shutdown(&self) {
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            if self.closed.swap(true, Ordering::AcqRel) {
-                return;
+            {
+                let mut state = self
+                    .lifecycle
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if state.closed {
+                    return;
+                }
+                state.closed = true;
+                self.closed.store(true, Ordering::Release);
             }
+
+            let _ = self.shutdown_tx.send_replace(true);
+
+            if let Some(forwarder) = self
+                .sync_forwarder
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+            {
+                forwarder.abort();
+            }
+
             if let Some(id) = self
                 .store_listener_id
                 .lock()
@@ -481,13 +621,32 @@ impl LogrosCore {
             {
                 self.store.remove_listener(id);
             }
+
             self.events.stop();
+
             if let Some(runtime) = self
                 .runtime
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take()
             {
+                let deadline = Instant::now() + SHUTDOWN_DRAIN_TIMEOUT;
+                loop {
+                    let alive_tasks = runtime.metrics().num_alive_tasks();
+                    let active_ops = self
+                        .lifecycle
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .active_ops;
+                    if alive_tasks == 0 && active_ops == 0 {
+                        break;
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(remaining.min(SHUTDOWN_POLL_INTERVAL));
+                }
                 shutdown_runtime(runtime);
             }
         }));

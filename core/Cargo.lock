@@ -828,9 +828,12 @@ dependencies = [
 name = "logros-ffi"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "chrono-tz",
  "logros-app",
+ "logros-connector-psn",
+ "logros-connector-xbox",
  "logros-http",
  "logros-metrics",
  "logros-model",

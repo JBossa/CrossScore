@@ -23,6 +23,10 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [dev-dependencies]
+async-trait.workspace = true
+logros-connector-psn.workspace = true
+logros-connector-xbox.workspace = true
+logros-http = { workspace = true, features = ["testing"] }
 rusqlite.workspace = true
 tempfile.workspace = true
 

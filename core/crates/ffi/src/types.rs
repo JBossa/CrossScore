@@ -989,6 +989,54 @@ pub struct SyncState {
 }
 
 // ---------------------------------------------------------------------------
+// Vinculación de cuentas (`logros-app`)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LinkResult {
+    Ok,
+    Error { message: String },
+}
+
+impl From<logros_app::LinkResult> for LinkResult {
+    fn from(value: logros_app::LinkResult) -> Self {
+        match value {
+            logros_app::LinkResult::Ok => Self::Ok,
+            logros_app::LinkResult::Error(message) => Self::Error { message },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum XboxLinkStep {
+    ShowCode {
+        user_code: String,
+        uri: String,
+        prefilled_uri: String,
+    },
+    Error {
+        message: String,
+    },
+}
+
+impl From<logros_app::XboxLinkStep> for XboxLinkStep {
+    fn from(value: logros_app::XboxLinkStep) -> Self {
+        match value {
+            logros_app::XboxLinkStep::ShowCode {
+                user_code,
+                uri,
+                prefilled_uri,
+            } => Self::ShowCode {
+                user_code,
+                uri,
+                prefilled_uri,
+            },
+            logros_app::XboxLinkStep::Error(message) => Self::Error { message },
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Métricas e informe de estadísticas (`logros-metrics`)
 // ---------------------------------------------------------------------------
 
