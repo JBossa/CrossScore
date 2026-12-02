@@ -306,7 +306,7 @@ fn writes_through_facade_are_read_back() {
     assert_eq!(core.account_of(Platform::Psn).unwrap(), None);
     assert!(core.games(Some(Platform::Psn), None).unwrap().is_empty());
 
-    core.close();
+    core.shutdown();
 }
 
 #[test]
@@ -327,7 +327,7 @@ fn listener_receives_topics_after_write() {
         .expect("el listener debió recibir DataTopic::Accounts en menos de 2 s");
     assert_eq!(received, vec![DataTopic::Accounts]);
 
-    core.close();
+    core.shutdown();
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn listener_can_query_core_from_callback() {
     assert_eq!(accounts.len(), 1);
     assert_eq!(accounts[0].username, "spartan");
 
-    core.close();
+    core.shutdown();
 }
 
 #[test]
@@ -455,7 +455,7 @@ fn opening_existing_v6_database_keeps_rows() {
         }
     );
 
-    core.close();
+    core.shutdown();
 }
 
 #[test]
@@ -480,12 +480,12 @@ fn future_schema_version_is_a_typed_error() {
 }
 
 #[test]
-fn calls_after_close_fail_with_closed() {
+fn calls_after_shutdown_fail_with_closed() {
     let (_dir, core, _listener) = open_test_core();
 
-    // `close` es idempotente: se puede llamar dos veces sin error ni pánico.
-    core.close();
-    core.close();
+    // `shutdown` es idempotente: se puede llamar dos veces sin error ni pánico.
+    core.shutdown();
+    core.shutdown();
 
     assert_eq!(core.accounts(), Err(CoreError::Closed));
     assert_eq!(core.account_of(Platform::Psn), Err(CoreError::Closed));
@@ -569,4 +569,279 @@ fn error_conversions_never_leak_internal_text() {
     });
     assert_eq!(secret_err, SecretStoreError::Failed);
     assert!(!secret_err.to_string().contains("SECRET"));
+}
+
+#[test]
+fn out_of_range_timestamp_returns_unexpected() {
+    let (_dir, core, _listener) = open_test_core();
+
+    assert_eq!(
+        core.set_sync_state(Platform::Psn, i64::MAX),
+        Err(CoreError::Unexpected)
+    );
+    assert_eq!(
+        core.set_sync_state(Platform::Psn, i64::MIN),
+        Err(CoreError::Unexpected)
+    );
+
+    core.shutdown();
+}
+
+#[test]
+fn listener_runs_on_dedicated_thread() {
+    struct ThreadNameListener {
+        thread_name: Mutex<Option<String>>,
+        done: Condvar,
+    }
+
+    impl CoreListener for ThreadNameListener {
+        fn on_data_changed(&self, topics: Vec<DataTopic>) {
+            if !topics.contains(&DataTopic::Accounts) {
+                return;
+            }
+            let name = std::thread::current()
+                .name()
+                .unwrap_or("<sin-nombre>")
+                .to_owned();
+            *self.thread_name.lock().unwrap() = Some(name);
+            self.done.notify_all();
+        }
+
+        fn on_sync_state(&self, _state: SyncState) {}
+    }
+
+    let (_dir, path) = temp_db_path();
+    let listener = Arc::new(ThreadNameListener {
+        thread_name: Mutex::new(None),
+        done: Condvar::new(),
+    });
+    let core = LogrosCore::with_parts(
+        CoreConfig {
+            database_path: path.to_string_lossy().into_owned(),
+        },
+        Arc::new(MemorySecretStore::new()),
+        listener.clone(),
+        Arc::new(HttpConnectorFactory::system().unwrap()),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+
+    core.upsert_account(Account {
+        platform: Platform::Psn,
+        external_id: "psn-thread".to_owned(),
+        username: "hilo".to_owned(),
+        avatar_url: None,
+        native_stats: HashMap::new(),
+    })
+    .unwrap();
+
+    let (guard, timeout) = listener
+        .done
+        .wait_timeout_while(
+            listener.thread_name.lock().unwrap(),
+            Duration::from_secs(2),
+            |name| name.is_none(),
+        )
+        .unwrap();
+    assert!(
+        !timeout.timed_out(),
+        "el listener debió ejecutarse en menos de 2 s"
+    );
+    let name = guard.as_ref().unwrap();
+    assert_ne!(
+        name, "logros-core",
+        "el listener no debe correr en un worker del runtime Tokio"
+    );
+    assert_eq!(name, "logros-core-events");
+
+    core.shutdown();
+}
+
+/// Registra al salir de un callback si el hilo terminó sin pánico.
+struct CallbackOutcomeGuard<'a> {
+    ok: &'a Mutex<Option<bool>>,
+    done: &'a Condvar,
+}
+
+impl Drop for CallbackOutcomeGuard<'_> {
+    fn drop(&mut self) {
+        *self.ok.lock().unwrap() = Some(!std::thread::panicking());
+        self.done.notify_all();
+    }
+}
+
+#[test]
+fn shutdown_from_inside_listener_callback_does_not_panic() {
+    struct ShutdownListener {
+        core: OnceLock<Weak<LogrosCore>>,
+        ok: Mutex<Option<bool>>,
+        done: Condvar,
+    }
+
+    impl CoreListener for ShutdownListener {
+        fn on_data_changed(&self, topics: Vec<DataTopic>) {
+            if !topics.contains(&DataTopic::Accounts) {
+                return;
+            }
+            let _guard = CallbackOutcomeGuard {
+                ok: &self.ok,
+                done: &self.done,
+            };
+            if let Some(core) = self.core.get().and_then(Weak::upgrade) {
+                core.shutdown();
+            }
+        }
+
+        fn on_sync_state(&self, _state: SyncState) {}
+    }
+
+    let (_dir, path) = temp_db_path();
+    let listener = Arc::new(ShutdownListener {
+        core: OnceLock::new(),
+        ok: Mutex::new(None),
+        done: Condvar::new(),
+    });
+    let core = LogrosCore::with_parts(
+        CoreConfig {
+            database_path: path.to_string_lossy().into_owned(),
+        },
+        Arc::new(MemorySecretStore::new()),
+        listener.clone(),
+        Arc::new(HttpConnectorFactory::system().unwrap()),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+    listener.core.set(Arc::downgrade(&core)).unwrap();
+
+    core.upsert_account(Account {
+        platform: Platform::Steam,
+        external_id: "steam-shutdown".to_owned(),
+        username: "cierre".to_owned(),
+        avatar_url: None,
+        native_stats: HashMap::new(),
+    })
+    .unwrap();
+
+    let (guard, timeout) = listener
+        .done
+        .wait_timeout_while(listener.ok.lock().unwrap(), Duration::from_secs(5), |ok| {
+            ok.is_none()
+        })
+        .unwrap();
+    assert!(
+        !timeout.timed_out(),
+        "shutdown desde on_data_changed se bloqueó"
+    );
+    assert_eq!(
+        *guard,
+        Some(true),
+        "shutdown desde on_data_changed entró en pánico"
+    );
+    assert_eq!(core.accounts(), Err(CoreError::Closed));
+}
+
+#[test]
+fn dropping_last_core_reference_inside_callback_does_not_panic() {
+    struct DroppingListener {
+        core: Mutex<Option<Arc<LogrosCore>>>,
+        ready_to_drop: Mutex<bool>,
+        ready_cv: Condvar,
+        ok: Mutex<Option<bool>>,
+        done: Condvar,
+    }
+
+    impl CoreListener for DroppingListener {
+        fn on_data_changed(&self, topics: Vec<DataTopic>) {
+            if !topics.contains(&DataTopic::Accounts) {
+                return;
+            }
+            let _guard = CallbackOutcomeGuard {
+                ok: &self.ok,
+                done: &self.done,
+            };
+            let _ready = self
+                .ready_cv
+                .wait_while(self.ready_to_drop.lock().unwrap(), |ready| !*ready)
+                .unwrap();
+            let core = self.core.lock().unwrap().take().unwrap();
+            assert_eq!(
+                Arc::strong_count(&core),
+                1,
+                "el callback debe soltar la última referencia fuerte al core"
+            );
+            drop(core);
+        }
+
+        fn on_sync_state(&self, _state: SyncState) {}
+    }
+
+    let (_dir, path) = temp_db_path();
+    let listener = Arc::new(DroppingListener {
+        core: Mutex::new(None),
+        ready_to_drop: Mutex::new(false),
+        ready_cv: Condvar::new(),
+        ok: Mutex::new(None),
+        done: Condvar::new(),
+    });
+    let core = LogrosCore::with_parts(
+        CoreConfig {
+            database_path: path.to_string_lossy().into_owned(),
+        },
+        Arc::new(MemorySecretStore::new()),
+        listener.clone(),
+        Arc::new(HttpConnectorFactory::system().unwrap()),
+        Arc::new(SystemClock),
+    )
+    .unwrap();
+    let weak = Arc::downgrade(&core);
+    *listener.core.lock().unwrap() = Some(Arc::clone(&core));
+
+    core.upsert_account(Account {
+        platform: Platform::Xbox,
+        external_id: "xbox-drop".to_owned(),
+        username: "ultimo".to_owned(),
+        avatar_url: None,
+        native_stats: HashMap::new(),
+    })
+    .unwrap();
+
+    drop(core);
+    *listener.ready_to_drop.lock().unwrap() = true;
+    listener.ready_cv.notify_all();
+
+    let (guard, timeout) = listener
+        .done
+        .wait_timeout_while(listener.ok.lock().unwrap(), Duration::from_secs(5), |ok| {
+            ok.is_none()
+        })
+        .unwrap();
+    assert!(
+        !timeout.timed_out(),
+        "soltar la última referencia en on_data_changed se bloqueó"
+    );
+    assert_eq!(
+        *guard,
+        Some(true),
+        "soltar la última referencia en on_data_changed entró en pánico"
+    );
+    assert!(
+        weak.upgrade().is_none(),
+        "el core debió liberarse sin fugas"
+    );
+}
+
+#[test]
+fn shutdown_and_drop_inside_tokio_runtime_do_not_panic() {
+    let (_dir1, core1, _listener1) = open_test_core();
+    let (_dir2, core2, _listener2) = open_test_core();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    rt.block_on(async move {
+        core1.shutdown();
+        assert_eq!(core1.accounts(), Err(CoreError::Closed));
+        drop(core2);
+    });
 }

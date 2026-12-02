@@ -22,7 +22,7 @@ pub(crate) fn opt_ts_to_ms(ts: Option<model::Timestamp>) -> Option<i64> {
 }
 
 pub(crate) fn ms_to_ts(ms: i64) -> Result<model::Timestamp, CoreError> {
-    DateTime::<Utc>::from_timestamp_millis(ms).ok_or(CoreError::Storage)
+    DateTime::<Utc>::from_timestamp_millis(ms).ok_or(CoreError::Unexpected)
 }
 
 pub(crate) fn opt_ms_to_ts(ms: Option<i64>) -> Result<Option<model::Timestamp>, CoreError> {

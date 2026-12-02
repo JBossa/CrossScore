@@ -41,6 +41,14 @@ fn format_duration_es_matches_metrics_cases() {
 }
 
 #[test]
+fn format_duration_es_extreme_values_do_not_panic() {
+    assert_eq!(format_duration_es(i64::MIN), "menos de 1 hora");
+    let max_formatted = format_duration_es(i64::MAX);
+    assert!(!max_formatted.is_empty());
+    assert_ne!(max_formatted, "menos de 1 hora");
+}
+
+#[test]
 fn is_completed_and_mean_completion_delegate_to_metrics() {
     assert!(is_completed(
         Progress {

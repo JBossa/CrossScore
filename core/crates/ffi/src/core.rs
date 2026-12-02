@@ -8,12 +8,11 @@ use std::time::Duration;
 use logros_app::{ConnectorFactory, HttpConnectorFactory};
 use logros_http::{Clock, SystemClock};
 use logros_model as model;
-use logros_store::{GameDetailWrite, Store};
+use logros_store::{GameDetailWrite, ListenerId, Store};
 use tokio::runtime::{Builder, Handle, Runtime};
-use tokio::task::JoinHandle;
 
 use crate::error::CoreError;
-use crate::listener::{CoreListener, DataTopic};
+use crate::listener::{CoreEvent, CoreListener, DataTopic, EventDispatcher};
 use crate::secrets::{FfiSecretStoreAdapter, SecretStore};
 use crate::types::{
     Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput, GameKey,
@@ -32,25 +31,56 @@ pub struct CoreConfig {
 #[derive(uniffi::Object)]
 pub struct LogrosCore {
     pub(crate) store: Arc<Store>,
-    // Preparados para la sincronización, vinculación y apagado completo de la Task 4.
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "Se usará en la Task 4 para sincronización y vinculación"
+    )]
     pub(crate) secrets: Arc<dyn logros_app::SecretStore>,
-    #[allow(dead_code)]
-    pub(crate) listener: Arc<dyn CoreListener>,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "Se usará en la Task 4 para sincronización y vinculación"
+    )]
     pub(crate) factory: Arc<dyn ConnectorFactory>,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "Se usará en la Task 4 para sincronización y vinculación"
+    )]
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) runtime: Mutex<Option<Runtime>>,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "Se usará en la Task 4 para lanzar operaciones cancelables en el runtime"
+    )]
     pub(crate) handle: Handle,
-    pub(crate) closed: AtomicBool,
-    pub(crate) data_forwarder: Mutex<Option<JoinHandle<()>>>,
+    pub(crate) closed: Arc<AtomicBool>,
+    pub(crate) store_listener_id: Mutex<Option<ListenerId>>,
+    pub(crate) events: EventDispatcher,
+}
+
+fn shutdown_runtime(runtime: Runtime) {
+    if Handle::try_current().is_ok() {
+        runtime.shutdown_background();
+    } else {
+        runtime.shutdown_timeout(Duration::from_secs(5));
+    }
 }
 
 impl LogrosCore {
     /// Constructor interno para pruebas en Rust con dobles inyectados.
     pub fn with_parts(
+        config: CoreConfig,
+        secrets: Arc<dyn logros_app::SecretStore>,
+        listener: Arc<dyn CoreListener>,
+        factory: Arc<dyn ConnectorFactory>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Arc<Self>, CoreError> {
+        catch_unwind(AssertUnwindSafe(move || {
+            Self::open_with_parts(config, secrets, listener, factory, clock)
+        }))
+        .unwrap_or(Err(CoreError::Unexpected))
+    }
+
+    fn open_with_parts(
         config: CoreConfig,
         secrets: Arc<dyn logros_app::SecretStore>,
         listener: Arc<dyn CoreListener>,
@@ -66,31 +96,36 @@ impl LogrosCore {
             .map_err(|_| CoreError::Unexpected)?;
         let handle = runtime.handle().clone();
 
-        // Nos suscribimos antes de devolver el core para no perder escrituras inmediatas.
-        let mut rx = store.subscribe();
-        let forward_listener = Arc::clone(&listener);
-        let data_forwarder = handle.spawn(async move {
-            while let Some(topics) = rx.recv().await {
-                let mapped: Vec<DataTopic> = topics.into_iter().map(DataTopic::from).collect();
-                if mapped.is_empty() {
-                    continue;
-                }
-                let _ = catch_unwind(AssertUnwindSafe(|| {
-                    forward_listener.on_data_changed(mapped);
-                }));
+        let closed = Arc::new(AtomicBool::new(false));
+        let events = match EventDispatcher::spawn(listener, Arc::clone(&closed)) {
+            Ok(events) => events,
+            Err(err) => {
+                shutdown_runtime(runtime);
+                return Err(err);
             }
+        };
+
+        // Nos suscribimos antes de devolver el core para no perder escrituras inmediatas.
+        // El callback solo encola los temas; el listener corre en el hilo dedicado.
+        let store_listener_id = events.sender().map(|tx_data| {
+            store.add_listener(Arc::new(move |topics| {
+                let mapped: Vec<DataTopic> = topics.iter().copied().map(DataTopic::from).collect();
+                if !mapped.is_empty() {
+                    let _ = tx_data.send(CoreEvent::DataChanged(mapped));
+                }
+            }))
         });
 
         Ok(Arc::new(Self {
             store,
             secrets,
-            listener,
             factory,
             clock,
             runtime: Mutex::new(Some(runtime)),
             handle,
-            closed: AtomicBool::new(false),
-            data_forwarder: Mutex::new(Some(data_forwarder)),
+            closed,
+            store_listener_id: Mutex::new(store_listener_id),
+            events,
         }))
     }
 
@@ -109,7 +144,7 @@ impl LogrosCore {
 
 impl Drop for LogrosCore {
     fn drop(&mut self) {
-        self.close();
+        self.shutdown();
     }
 }
 
@@ -122,12 +157,15 @@ impl LogrosCore {
         secrets: Box<dyn SecretStore>,
         listener: Box<dyn CoreListener>,
     ) -> Result<Arc<Self>, CoreError> {
-        let factory = Arc::new(HttpConnectorFactory::system()?);
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-        let secrets: Arc<dyn logros_app::SecretStore> =
-            Arc::new(FfiSecretStoreAdapter::new(secrets));
-        let listener: Arc<dyn CoreListener> = Arc::from(listener);
-        Self::with_parts(config, secrets, listener, factory, clock)
+        catch_unwind(AssertUnwindSafe(move || {
+            let factory = Arc::new(HttpConnectorFactory::system()?);
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let secrets: Arc<dyn logros_app::SecretStore> =
+                Arc::new(FfiSecretStoreAdapter::new(secrets));
+            let listener: Arc<dyn CoreListener> = Arc::from(listener);
+            Self::open_with_parts(config, secrets, listener, factory, clock)
+        }))
+        .unwrap_or(Err(CoreError::Unexpected))
     }
 
     // -----------------------------------------------------------------------
@@ -426,28 +464,32 @@ impl LogrosCore {
     // Ciclo de vida
     // -----------------------------------------------------------------------
 
-    /// Marca el core como cerrado, detiene el reenvío de avisos y apaga el runtime.
+    /// Marca el core como cerrado, detiene el hilo dedicado de avisos y apaga el runtime.
     ///
+    /// No se llama `close` porque el binding de Kotlin ya genera `AutoCloseable.close()`.
     /// Es idempotente: llamarlo más de una vez no tiene efecto.
-    pub fn close(&self) {
-        if self.closed.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        if let Some(task) = self
-            .data_forwarder
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-        {
-            task.abort();
-        }
-        if let Some(runtime) = self
-            .runtime
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-        {
-            runtime.shutdown_timeout(Duration::from_secs(5));
-        }
+    pub fn shutdown(&self) {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            if self.closed.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            if let Some(id) = self
+                .store_listener_id
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+            {
+                self.store.remove_listener(id);
+            }
+            self.events.stop();
+            if let Some(runtime) = self
+                .runtime
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+            {
+                shutdown_runtime(runtime);
+            }
+        }));
     }
 }
