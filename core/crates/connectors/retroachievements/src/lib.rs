@@ -1,6 +1,9 @@
 //! Conector de RetroAchievements: perfil, juegos y detalle de logros.
 #![forbid(unsafe_code)]
 
-// Dependencias que fija el diseño (spec §5); se usarán al portar este crate.
-use logros_http as _;
-use logros_model as _;
+mod api;
+mod connector;
+mod mapper;
+
+pub use api::RA_UNAUTHORIZED_MESSAGE;
+pub use connector::RetroAchievementsConnector;

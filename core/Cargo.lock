@@ -691,8 +691,13 @@ dependencies = [
 name = "logros-connector-ra"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
  "logros-http",
  "logros-model",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
