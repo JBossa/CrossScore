@@ -4,6 +4,7 @@
 mod duration;
 mod metrics;
 mod psn_level;
+mod stats;
 
 pub use duration::format_duration_es;
 pub use metrics::{
@@ -11,4 +12,10 @@ pub use metrics::{
 };
 pub use psn_level::{
     PsnLevel, PsnLevelUp, psn_level, psn_level_history, psn_points_for_level, psn_trophy_points,
+};
+pub use stats::{
+    CompletionBucket, CompletionRecord, CumulativePoint, DistributionSlice, MonthlyActivityPoint,
+    PlatformSpecificBreakdown, PsnLevelMilestone, PsnLevelTimeline, RareUnlockHighlight,
+    RarityBreakdown, StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, YearMonth,
+    build_stats_report,
 };
