@@ -73,6 +73,88 @@ pub fn deserialize_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Ok(objects.into_iter().map(|object| object.0).collect())
 }
 
+/// Lee el contenido de un primitivo como texto, como las cadenas con isLenient de kotlinx.
+/// Conserva la grafía de los números y booleanos y descarta null, objetos y arreglos.
+pub fn primitive_content(raw: &RawValue) -> Option<String> {
+    let literal = raw.get();
+    match literal.as_bytes().first()? {
+        b'"' => serde_json::from_str(literal).ok(),
+        b'[' | b'{' | b'n' => None,
+        _ => Some(literal.into()),
+    }
+}
+
+/// Lee una cadena anulable con isLenient de kotlinx. Acepta texto, números, booleanos y null.
+pub fn deserialize_lenient_string<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let raw = Option::<Box<RawValue>>::deserialize(deserializer)?;
+    raw.map(|raw| {
+        primitive_content(&raw).ok_or_else(|| serde::de::Error::custom("se esperaba una cadena"))
+    })
+    .transpose()
+}
+
+/// Lee un booleano obligatorio como con isLenient de kotlinx. Acepta true y false
+/// entre comillas o sin ellas, sin distinguir mayúsculas y sin interpretar escapes.
+pub fn deserialize_lenient_bool<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<bool, D::Error> {
+    deserialize_optional_lenient_bool(deserializer)?
+        .ok_or_else(|| serde::de::Error::custom("se esperaba un booleano"))
+}
+
+/// Lee un booleano anulable con las mismas reglas de isLenient de kotlinx.
+pub fn deserialize_optional_lenient_bool<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<bool>, D::Error> {
+    let Some(raw) = Option::<Box<RawValue>>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let literal = raw.get().trim_matches('"');
+    if literal.eq_ignore_ascii_case("true") {
+        Ok(Some(true))
+    } else if literal.eq_ignore_ascii_case("false") {
+        Ok(Some(false))
+    } else {
+        Err(serde::de::Error::custom("se esperaba un booleano"))
+    }
+}
+
+/// Entrecomilla claves y textos sin comillas, admitidos por isLenient de kotlinx.
+/// Conserva los literales JSON válidos y devuelve None si no hubo cambios o si
+/// Serde rechaza una cadena entrecomillada. El llamador valida el JSON resultante.
+pub fn quote_bare_json_tokens(mut input: &str) -> Option<String> {
+    const WHITESPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+    let is_delimiter =
+        |ch| matches!(ch, '"' | '{' | '}' | '[' | ']' | ':' | ',') || WHITESPACE.contains(&ch);
+    let mut output = String::with_capacity(input.len());
+    let mut changed = false;
+    while let Some(first) = input.chars().next() {
+        if first == '"' {
+            let mut quoted = serde_json::Deserializer::from_str(input).into_iter::<&RawValue>();
+            quoted.next()?.ok()?;
+            let (literal, rest) = input.split_at(quoted.byte_offset());
+            output.push_str(literal);
+            input = rest;
+        } else if is_delimiter(first) {
+            output.push(first);
+            input = &input[1..];
+        } else {
+            let (literal, rest) = input.split_at(input.find(is_delimiter).unwrap_or(input.len()));
+            let is_key = rest.trim_start_matches(WHITESPACE).starts_with(':');
+            if is_key || serde_json::from_str::<&RawValue>(literal).is_err() {
+                output.push_str(&serde_json::to_string(literal).ok()?);
+                changed = true;
+            } else {
+                output.push_str(literal);
+            }
+            input = rest;
+        }
+    }
+    changed.then_some(output)
+}
+
 /// Lee un `Long` de kotlinx desde un número JSON o un literal numérico entre comillas.
 /// Un valor que [`parse_long`] rechaza se convierte en un error de deserialización.
 pub fn deserialize_long<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
@@ -113,8 +195,12 @@ pub fn parse_long(literal: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{JsonObject, deserialize_long, parse_long};
+    use super::{
+        JsonObject, deserialize_lenient_bool, deserialize_lenient_string, deserialize_long,
+        deserialize_optional_lenient_bool, parse_long, primitive_content, quote_bare_json_tokens,
+    };
     use serde::Deserialize;
+    use serde_json::value::RawValue;
 
     #[test]
     fn json_object_rejects_positional_array() {
@@ -127,6 +213,83 @@ mod tests {
         let JsonObject(example) =
             serde_json::from_str::<JsonObject<Example>>(r#"{"a":1}"#).unwrap();
         assert_eq!(example.a, 1);
+    }
+
+    #[test]
+    fn quotes_bare_keys_and_text_preserving_json_literals() {
+        let input = r#"{null : niño, values:[1e+02,true,false,null,"a\"{b"]}"#;
+        let expected = r#"{"null" : "niño", "values":[1e+02,true,false,null,"a\"{b"]}"#;
+        assert_eq!(quote_bare_json_tokens(input).as_deref(), Some(expected));
+        assert_eq!(quote_bare_json_tokens(expected), None);
+    }
+
+    #[test]
+    fn quoting_rejects_malformed_quoted_text() {
+        for input in [r#"{name:"unterminated}"#, r#"{name:"bad\q"}"#] {
+            assert_eq!(quote_bare_json_tokens(input), None, "{input}");
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct OptionalString(#[serde(deserialize_with = "deserialize_lenient_string")] Option<String>);
+
+    #[test]
+    fn reads_primitive_content_and_nullable_strings() {
+        for (json, expected) in [
+            (r#""a\u0062""#, Some("ab")),
+            ("1e+02", Some("1e+02")),
+            ("true", Some("true")),
+            ("null", None),
+        ] {
+            let raw = serde_json::from_str::<&RawValue>(json).unwrap();
+            assert_eq!(primitive_content(raw).as_deref(), expected);
+            let string = serde_json::from_str::<OptionalString>(json).unwrap();
+            assert_eq!(string.0.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn primitive_content_and_nullable_strings_reject_composites() {
+        for json in ["{}", "[]"] {
+            let raw = serde_json::from_str::<&RawValue>(json).unwrap();
+            assert_eq!(primitive_content(raw), None);
+            assert!(serde_json::from_str::<OptionalString>(json).is_err());
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Bool(#[serde(deserialize_with = "deserialize_lenient_bool")] bool);
+
+    #[derive(Deserialize)]
+    struct OptionalBool(
+        #[serde(deserialize_with = "deserialize_optional_lenient_bool")] Option<bool>,
+    );
+
+    #[test]
+    fn reads_boolean_literals_with_or_without_quotes() {
+        for (json, expected) in [("true", true), ("false", false), (r#""FaLsE""#, false)] {
+            assert_eq!(serde_json::from_str::<Bool>(json).unwrap().0, expected);
+            assert_eq!(
+                serde_json::from_str::<OptionalBool>(json).unwrap().0,
+                Some(expected)
+            );
+        }
+        assert_eq!(
+            serde_json::from_str::<OptionalBool>("null").unwrap().0,
+            None
+        );
+        assert!(serde_json::from_str::<Bool>("null").is_err());
+    }
+
+    #[test]
+    fn booleans_reject_non_literals_and_unicode_escapes() {
+        for json in ["[]", "1", r#""yes""#, r#""\u0074rue""#] {
+            assert!(serde_json::from_str::<Bool>(json).is_err(), "{json}");
+            assert!(
+                serde_json::from_str::<OptionalBool>(json).is_err(),
+                "{json}"
+            );
+        }
     }
 
     #[derive(Deserialize)]

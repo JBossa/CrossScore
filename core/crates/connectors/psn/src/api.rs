@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
 use logros_http::json::{
-    JsonObject, decode_or_unexpected, deserialize_objects, deserialize_optional_object, lenient_i64,
+    JsonObject, decode_or_unexpected, deserialize_lenient_string, deserialize_objects,
+    deserialize_optional_lenient_bool, deserialize_optional_object, lenient_i64,
+    quote_bare_json_tokens,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer};
 use serde_json::Value;
-use serde_json::value::RawValue;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
@@ -120,7 +121,7 @@ struct PsnGroupsDto {
 pub(super) struct PsnTrophyDto {
     #[serde(default, deserialize_with = "lenient_i64")]
     pub trophy_id: Option<i64>,
-    #[serde(default, deserialize_with = "deserialize_lenient_bool")]
+    #[serde(default, deserialize_with = "deserialize_optional_lenient_bool")]
     pub trophy_hidden: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub trophy_type: Option<String>,
@@ -132,7 +133,7 @@ pub(super) struct PsnTrophyDto {
     pub trophy_icon_url: Option<String>,
     #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub trophy_group_id: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_lenient_bool")]
+    #[serde(default, deserialize_with = "deserialize_optional_lenient_bool")]
     pub earned: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub earned_date_time: Option<String>,
@@ -146,39 +147,6 @@ struct PsnTrophiesPageDto {
     trophies: Vec<PsnTrophyDto>,
     #[serde(default, deserialize_with = "lenient_i64")]
     next_offset: Option<i64>,
-}
-
-// Las respuestas de la API usan Json.isLenient. Conserva el texto de los números y booleanos.
-fn deserialize_lenient_string<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error> {
-    let Some(raw) = Option::<Box<RawValue>>::deserialize(deserializer)? else {
-        return Ok(None);
-    };
-    let text = raw.get();
-    match text.as_bytes().first() {
-        Some(b'"') => serde_json::from_str(text)
-            .map(Some)
-            .map_err(|_| serde::de::Error::custom("cadena JSON inválida")),
-        Some(b'[' | b'{') => Err(serde::de::Error::custom("se esperaba un valor primitivo")),
-        _ => Ok(Some(text.into())),
-    }
-}
-
-fn deserialize_lenient_bool<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<bool>, D::Error> {
-    let Some(raw) = Option::<Box<RawValue>>::deserialize(deserializer)? else {
-        return Ok(None);
-    };
-    let text = raw.get().trim_matches('"');
-    if text.eq_ignore_ascii_case("true") {
-        Ok(Some(true))
-    } else if text.eq_ignore_ascii_case("false") {
-        Ok(Some(false))
-    } else {
-        Err(serde::de::Error::custom("se esperaba un booleano"))
-    }
 }
 
 pub(super) struct PsnApi {
@@ -398,45 +366,6 @@ fn decode<T: DeserializeOwned>(body: &str) -> Result<T, ConnectorError> {
             .map(|object| object.0)
             .ok_or(error),
     }
-}
-
-// Json.isLenient admite claves y textos sin comillas. Se conserva el resto de la sintaxis.
-fn quote_bare_json_tokens(body: &str) -> Option<String> {
-    const WHITESPACE: [char; 4] = [' ', '\t', '\r', '\n'];
-    let is_delimiter =
-        |ch| matches!(ch, '"' | '{' | '}' | '[' | ']' | ':' | ',') || WHITESPACE.contains(&ch);
-    let mut chars = body.char_indices().peekable();
-    let mut json = String::with_capacity(body.len());
-    let mut changed = false;
-    while let Some((start, ch)) = chars.next() {
-        if ch == '"' {
-            let end = loop {
-                let (index, ch) = chars.next()?;
-                match ch {
-                    '"' => break index + 1,
-                    '\\' => {
-                        chars.next()?;
-                    }
-                    _ => {}
-                }
-            };
-            json.push_str(&body[start..end]);
-        } else if is_delimiter(ch) {
-            json.push(ch);
-        } else {
-            while chars.next_if(|&(_, ch)| !is_delimiter(ch)).is_some() {}
-            let end = chars.peek().map_or(body.len(), |&(index, _)| index);
-            let token = &body[start..end];
-            let is_key = body[end..].trim_start_matches(WHITESPACE).starts_with(':');
-            if is_key || serde_json::from_str::<&RawValue>(token).is_err() {
-                json.push_str(&serde_json::to_string(token).ok()?);
-                changed = true;
-            } else {
-                json.push_str(token);
-            }
-        }
-    }
-    changed.then_some(json)
 }
 
 fn session_expired() -> ConnectorError {

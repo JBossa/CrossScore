@@ -1,14 +1,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::DateTime;
+use logros_http::json::primitive_content;
 use logros_model::{
     Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, ConnectorError, Game,
     GameDetail, GameKey, GameSummary, Platform, Timestamp, UNKNOWN_UNLOCK_TIME, Unlock,
 };
 
-use crate::api::{
-    LegacyAchievement, ModernAchievement, ProfileUser, Text, Title, primitive_content,
-};
+use crate::api::{LegacyAchievement, ModernAchievement, ProfileUser, Text, Title};
 use crate::auth::unexpected;
 
 pub(super) fn build_xbox_account(

@@ -3,7 +3,8 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use logros_http::json::{
-    JsonObject, decode_or_unexpected, deserialize_objects, deserialize_optional_object, lenient_f64,
+    JsonObject, decode_or_unexpected, deserialize_lenient_bool, deserialize_lenient_string,
+    deserialize_objects, deserialize_optional_object, lenient_f64, quote_bare_json_tokens,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
@@ -119,7 +120,7 @@ pub(super) struct ModernAchievement {
     pub media_assets: Vec<MediaAsset>,
     #[serde(default, deserialize_with = "deserialize_objects")]
     pub rewards: Vec<Reward>,
-    #[serde(default, deserialize_with = "deserialize_bool")]
+    #[serde(default, deserialize_with = "deserialize_lenient_bool")]
     pub is_secret: bool,
     #[serde(default, deserialize_with = "deserialize_optional_object")]
     pub rarity: Option<Rarity>,
@@ -159,7 +160,7 @@ pub(super) struct LegacyAchievement {
     pub description: Option<Text>,
     pub locked_description: Option<Text>,
     pub gamerscore: Option<Int>,
-    #[serde(default, deserialize_with = "deserialize_bool")]
+    #[serde(default, deserialize_with = "deserialize_lenient_bool")]
     pub is_secret: bool,
     pub time_unlocked: Option<Text>,
 }
@@ -169,19 +170,9 @@ pub(super) struct Text(pub String);
 
 impl<'de> Deserialize<'de> for Text {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = Box::<RawValue>::deserialize(deserializer)?;
-        primitive_content(&raw)
+        deserialize_lenient_string(deserializer)?
             .map(Self)
             .ok_or_else(|| serde::de::Error::custom("se esperaba una cadena"))
-    }
-}
-
-pub(super) fn primitive_content(raw: &RawValue) -> Option<String> {
-    let value = raw.get();
-    match value.as_bytes().first()? {
-        b'"' => serde_json::from_str(value).ok(),
-        b'[' | b'{' | b'n' => None,
-        _ => Some(value.into()),
     }
 }
 
@@ -195,17 +186,6 @@ fn deserialize_double<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64,
     lenient_f64(deserializer)?
         .filter(|value| value.is_finite())
         .ok_or_else(|| serde::de::Error::custom("se esperaba un número finito"))
-}
-
-fn deserialize_bool<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    let Text(value) = Text::deserialize(deserializer)?;
-    if value.eq_ignore_ascii_case("true") {
-        Ok(true)
-    } else if value.eq_ignore_ascii_case("false") {
-        Ok(false)
-    } else {
-        Err(serde::de::Error::custom("se esperaba un booleano"))
-    }
 }
 
 struct Credentials {
@@ -458,45 +438,8 @@ fn decode_response<T: DeserializeOwned>(response: &ApiResponse) -> Result<T, Con
     let decoded = decode_or_unexpected::<JsonObject<T>>(XBOX_SERVICE, &response.body);
     decoded
         .or_else(|error| {
-            let json = normalize_bare_literals(&response.body).ok_or(error)?;
+            let json = quote_bare_json_tokens(&response.body).ok_or(error)?;
             decode_or_unexpected(XBOX_SERVICE, &json)
         })
         .map(|object| object.0)
-}
-
-// Json.isLenient admite claves y cadenas sin comillas. Serde valida el resto de la sintaxis.
-fn normalize_bare_literals(mut input: &str) -> Option<String> {
-    let mut output = String::with_capacity(input.len());
-    let mut changed = false;
-    let is_delimiter = |ch: char| {
-        matches!(
-            ch,
-            ' ' | '\n' | '\r' | '\t' | '"' | '{' | '}' | '[' | ']' | ':' | ','
-        )
-    };
-    while let Some(first) = input.chars().next() {
-        if first == '"' {
-            let mut quoted = serde_json::Deserializer::from_str(input).into_iter::<&RawValue>();
-            quoted.next()?.ok()?;
-            let (literal, rest) = input.split_at(quoted.byte_offset());
-            output.push_str(literal);
-            input = rest;
-        } else if is_delimiter(first) {
-            output.push(first);
-            input = &input[1..];
-        } else {
-            let (literal, rest) = input.split_at(input.find(is_delimiter).unwrap_or(input.len()));
-            let key = rest
-                .trim_start_matches([' ', '\n', '\r', '\t'])
-                .starts_with(':');
-            if key || serde_json::from_str::<&RawValue>(literal).is_err() {
-                output.push_str(&serde_json::to_string(literal).ok()?);
-                changed = true;
-            } else {
-                output.push_str(literal);
-            }
-            input = rest;
-        }
-    }
-    changed.then_some(output)
 }
