@@ -2,7 +2,7 @@
 
 Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
 
-> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 2 de 8** (cliente HTTP y conectores en Rust). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
+> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 3 de 8** (almacenamiento SQLite en Rust). Mientras tanto, la app Kotlin Multiplatform de `apps/android/` sigue siendo la que funciona.
 
 ## Organización
 

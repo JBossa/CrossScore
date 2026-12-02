@@ -46,16 +46,23 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 
 | Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
 |---|---:|---|---|---|
-| `data/…/repo/SqlAchievementRepositoryTest.kt` | 37 | 3 | `logros-store` | Pendiente |
-| `data/…/repo/ActivityQueriesTest.kt` | 3 | 3 | `logros-store` | Pendiente |
-| `data/…/repo/StatsQueriesTest.kt` | 4 | 3 | `logros-store` | Pendiente |
-| `data/…/art/SqlGameArtRepositoryTest.kt` | 9 | 3 | `logros-store` | Pendiente |
-| `data/…/db/DesktopDriverTest.kt` | 4 | 3 | `logros-store` (apertura y migraciones de la BD) | Pendiente |
+| `data/…/repo/SqlAchievementRepositoryTest.kt` | 37 | 3 | `core/crates/store/tests/repository.rs` | Portada |
+| `data/…/repo/ActivityQueriesTest.kt` | 3 | 3 | `core/crates/store/tests/activity.rs` | Portada |
+| `data/…/repo/StatsQueriesTest.kt` | 4 | 3 / 4 | `core/crates/store/tests/stats.rs` (3 de almacenamiento) · `logros-sync` (1 de `SyncEngine`) | Parcial (3/4 portadas; 1 pendiente en fase 4) |
+| `data/…/art/SqlGameArtRepositoryTest.kt` | 9 | 3 | `core/crates/store/tests/art.rs` | Portada |
+| `data/…/db/DesktopDriverTest.kt` | 4 | 3 | `core/crates/store/tests/migrations.rs` | Portada |
 | `data/…/settings/SqlSettingsStoreTest.kt` | 2 | 4 | `logros-store` (preferencias) | Pendiente |
 | `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `logros-store` (preferencias) | Pendiente |
 | `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `logros-sync` | Pendiente |
 | `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `logros-sync` | Pendiente |
 | `data/…/secrets/DpapiSecretStoreTest.kt` | 6 | 6 | `apps/windows` (almacén DPAPI en C#, mismo formato de archivo) | Pendiente |
+
+## Diferencias de la fase 3
+
+- En `StatsQueriesTest.kt`, las 3 pruebas de consultas, instantáneas y migración v5→v6 quedaron portadas en `core/crates/store/tests/stats.rs`. La prueba restante (`syncEngineSavesProfileSnapshotWithoutDuplicatesWhenUnchanged`) ejecuta `SyncEngine.syncAll()` y queda pendiente para la fase 4 (`logros-sync`).
+- La reconstrucción de bases heredadas (`user_version = 0` con tablas) y las migraciones `1.db`…`5.db` → v6 se ejecutan dentro de una transacción `IMMEDIATE`, serializando aperturas concurrentes y evitando modificar archivos con `user_version` futuro antes de devolver `StoreError::UnsupportedSchemaVersion`.
+- Si un entero leído de SQLite (p. ej. una suma de puntos) desborda `i32`, Rust devuelve `StoreError::InvalidInteger` en lugar de truncar silenciosamente como `Long.toInt()` en Kotlin.
+- `Progress` vive en `logros-model` para que `logros-store` y `logros-metrics` lo compartan sin crear dependencia entre ellos (spec §5).
 
 ## Notas para las fases siguientes
 
