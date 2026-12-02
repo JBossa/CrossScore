@@ -33,19 +33,19 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,40 +55,36 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class GameListScreenTest {
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
     private fun key(id: String) = GameKey(Platform.PSN, id)
     private fun game(k: GameKey, title: String) = Game(k, title, null, null, null, null, null)
 
     /** Siembra: "Alfa" (reciente, 5/10), "Beta" (10/10 completado), "Zeta" (antiguo, 1/10); todos de PSN. */
-    private fun seeded(): SqlAchievementRepository = newRepo().also { repo ->
-        runBlocking {
-            repo.saveGameSummary(game(key("1"), "Zeta"), null, Instant.fromEpochMilliseconds(1_000_000), Progress(1, 10))
-            repo.saveGameSummary(game(key("2"), "Beta"), null, Instant.fromEpochMilliseconds(2_000_000), Progress(10, 10))
-            repo.saveGameSummary(game(key("3"), "Alfa"), null, Instant.fromEpochMilliseconds(3_000_000), Progress(5, 10))
-        }
+    private suspend fun seedDefault(repo: AchievementRepository) {
+        repo.saveGameSummary(game(key("1"), "Zeta"), null, Instant.fromEpochMilliseconds(1_000_000), Progress(1, 10))
+        repo.saveGameSummary(game(key("2"), "Beta"), null, Instant.fromEpochMilliseconds(2_000_000), Progress(10, 10))
+        repo.saveGameSummary(game(key("3"), "Alfa"), null, Instant.fromEpochMilliseconds(3_000_000), Progress(5, 10))
     }
 
     private fun withScreen(
-        repo: SqlAchievementRepository,
+        prepare: suspend (AchievementRepository) -> Unit = { seedDefault(it) },
         linked: List<Platform> = listOf(Platform.PSN),
         focusKey: GameKey? = null,
         onOpen: (GameKey) -> Unit = {},
         block: ComposeUiTest.() -> Unit,
-    ) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(repo, null, scope)
-            setContent {
-                LogrosTheme { GameListScreen(vm, linked, focusKey, onOpen) }
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking { prepare(repo) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(repo, null, scope)
+                setContent {
+                    LogrosTheme { GameListScreen(vm, linked, focusKey, onOpen) }
+                }
+                block()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            block()
-        } finally {
-            scope.cancel()
         }
     }
 
@@ -113,7 +109,7 @@ class GameListScreenTest {
             onAllNodesWithTag(gameRowTag(GameKey(Platform.STEAM, "9"))).fetchSemanticsNodes().size
 
     @Test fun showsHeaderCountAndGrid() {
-        withScreen(seeded()) {
+        withScreen {
             waitForText("Alfa")
             onNodeWithText("Juegos").assertIsDisplayed()
             waitUntil(timeoutMillis = 10_000) {
@@ -134,9 +130,9 @@ class GameListScreenTest {
     }
 
     @Test fun singleGameCountIsSingular() {
-        val repo = newRepo()
-        runBlocking { repo.saveGameSummary(game(key("1"), "Solo"), null, Instant.fromEpochMilliseconds(1_000_000), Progress(1, 10)) }
-        withScreen(repo) {
+        withScreen(prepare = { repo ->
+            repo.saveGameSummary(game(key("1"), "Solo"), null, Instant.fromEpochMilliseconds(1_000_000), Progress(1, 10))
+        }) {
             waitForText("Solo")
             waitUntil(timeoutMillis = 10_000) {
                 runCatching { onNodeWithTag(GAMES_COUNT_TAG).assertTextEquals("1 juego") }.isSuccess
@@ -146,10 +142,14 @@ class GameListScreenTest {
 
     /** L1/R1 recorren las pastillas de plataforma (solo las vinculadas, sin dar la vuelta) y filtran la cuadrícula. */
     @Test fun l1r1ChangePlatformChip() {
-        val repo = seeded()
         val steam = GameKey(Platform.STEAM, "9")
-        runBlocking { repo.saveGameSummary(game(steam, "Gamma"), null, Instant.fromEpochMilliseconds(500_000), Progress(2, 10)) }
-        withScreen(repo, linked = listOf(Platform.STEAM, Platform.PSN)) {
+        withScreen(
+            prepare = { repo ->
+                seedDefault(repo)
+                repo.saveGameSummary(game(steam, "Gamma"), null, Instant.fromEpochMilliseconds(500_000), Progress(2, 10))
+            },
+            linked = listOf(Platform.STEAM, Platform.PSN),
+        ) {
             waitForText("Gamma")
             waitSelected(gamesChipTag(null))
             onNodeWithTag(gamesChipTag(Platform.XBOX)).assertDoesNotExist()
@@ -188,7 +188,7 @@ class GameListScreenTest {
 
     /** X cambia el orden; con el foco en la cuadrícula, el foco va a la primera portada del orden nuevo. */
     @Test fun xCyclesSort() {
-        withScreen(seeded()) {
+        withScreen {
             waitForText("Alfa")
             onNodeWithText("Orden: Reciente").assertExists()
             waitFocused(gameRowTag(key("3")))
@@ -209,7 +209,7 @@ class GameListScreenTest {
      * la plataforma elegida; con un clic en un estado, en esa pastilla.
      */
     @Test fun emptyFilterKeepsFocusOnPills() {
-        withScreen(seeded(), linked = listOf(Platform.PSN, Platform.XBOX)) {
+        withScreen(linked = listOf(Platform.PSN, Platform.XBOX)) {
             waitForText("Alfa")
             waitFocused(gameRowTag(key("3")))
             press(Key.PageDown)
@@ -231,9 +231,10 @@ class GameListScreenTest {
 
     /** El rango S–F va en una insignia sobre cada portada; sin logros, sin insignia. */
     @Test fun rankBadgeShown() {
-        val repo = seeded()
-        runBlocking { repo.saveGameSummary(game(key("4"), "Vacío"), null, Instant.fromEpochMilliseconds(4_000_000), Progress(0, 0)) }
-        withScreen(repo) {
+        withScreen(prepare = { repo ->
+            seedDefault(repo)
+            repo.saveGameSummary(game(key("4"), "Vacío"), null, Instant.fromEpochMilliseconds(4_000_000), Progress(0, 0))
+        }) {
             waitForText("Vacío")
             fun badge(k: GameKey, rank: String) =
                 onAllNodes(hasContentDescription("Rango $rank") and hasAnyAncestor(hasTestTag(gameRowTag(k))), useUnmergedTree = true)
@@ -259,7 +260,7 @@ class GameListScreenTest {
     }
 
     @Test fun focusRestoredByKey() {
-        withScreen(seeded(), focusKey = key("1")) {
+        withScreen(focusKey = key("1")) {
             waitForText("Zeta")
             waitFocused(gameRowTag(key("1")))
         }
@@ -267,7 +268,7 @@ class GameListScreenTest {
 
     @Test fun clickingACardOpensTheGame() {
         var opened: GameKey? = null
-        withScreen(seeded(), onOpen = { opened = it }) {
+        withScreen(onOpen = { opened = it }) {
             waitForText("Alfa")
             onNodeWithTag(gameRowTag(key("2"))).performClick()
             assertEquals(key("2"), opened)
@@ -275,7 +276,7 @@ class GameListScreenTest {
     }
 
     @Test fun filterChipHidesCompletedGames() {
-        withScreen(seeded()) {
+        withScreen {
             waitForText("Beta")
             onNodeWithText("En progreso").performClick()
             waitForNoText("Beta")
@@ -286,45 +287,47 @@ class GameListScreenTest {
     }
 
     /** 80 juegos y un recuadro de 1024x400 dp: la portada del último juego nace fuera de pantalla. */
-    @Test fun focusReturnsToFarAwayGame() = runComposeUiTest {
-        val repo = newRepo()
+    @Test fun focusReturnsToFarAwayGame() = openTestCore().use { core ->
+        val repo = core.achievements
         runBlocking {
             for (i in 1..80) {
                 repo.saveGameSummary(game(key("$i"), "Juego $i"), null, Instant.fromEpochMilliseconds(1_000_000L * i), Progress(1, 10))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(repo, null, scope)
-            // Orden reciente: el juego "1" es el último (índice 79).
-            setContent {
-                LogrosTheme {
-                    Box(Modifier.size(width = 1024.dp, height = 400.dp)) { GameListScreen(vm, listOf(Platform.PSN), key("1"), {}) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(repo, null, scope)
+                // Orden reciente: el juego "1" es el último (índice 79).
+                setContent {
+                    LogrosTheme {
+                        Box(Modifier.size(width = 1024.dp, height = 400.dp)) { GameListScreen(vm, listOf(Platform.PSN), key("1"), {}) }
+                    }
                 }
+                waitForText("Juego 1")
+                waitFocused(gameRowTag(key("1")))
+                onNodeWithTag(gameRowTag(key("1"))).assertIsDisplayed()
+                onNodeWithTag(gameRowTag(key("80"))).assertDoesNotExist()
+                // Una emisión posterior no vuelve a robar el foco.
+                runBlocking { repo.saveGameSummary(game(key("81"), "Juego 81"), null, Instant.fromEpochMilliseconds(99_000_000), Progress(1, 10)) }
+                waitUntil(timeoutMillis = 10_000) { vm.rows.value.size == 81 }
+                waitForIdle()
+                onNodeWithTag(gameRowTag(key("1"))).assertIsFocused()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForText("Juego 1")
-            waitFocused(gameRowTag(key("1")))
-            onNodeWithTag(gameRowTag(key("1"))).assertIsDisplayed()
-            onNodeWithTag(gameRowTag(key("80"))).assertDoesNotExist()
-            // Una emisión posterior no vuelve a robar el foco.
-            runBlocking { repo.saveGameSummary(game(key("81"), "Juego 81"), null, Instant.fromEpochMilliseconds(99_000_000), Progress(1, 10)) }
-            waitUntil(timeoutMillis = 10_000) { vm.rows.value.size == 81 }
-            waitForIdle()
-            onNodeWithTag(gameRowTag(key("1"))).assertIsFocused()
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test fun firstCardFocusedWithoutFocusKey() {
-        withScreen(seeded()) {
+        withScreen {
             waitForText("Alfa")
             waitFocused(gameRowTag(key("3")))
         }
     }
 
     @Test fun emptyLibraryShowsHint() {
-        withScreen(newRepo()) {
+        withScreen(prepare = {}) {
             waitForText("Aún no hay juegos. Vincula una cuenta en Ajustes.")
             assertEquals("Aún no hay juegos. Vincula una cuenta en Ajustes.", EMPTY_LIBRARY_TEXT)
             waitFocused(gamesChipTag(null))
@@ -332,21 +335,24 @@ class GameListScreenTest {
     }
 
     /** Si se desvincula la plataforma elegida, el filtro vuelve a Todas. */
-    @Test fun unlinkedPlatformFallsBackToAll() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(seeded(), null, scope)
-            var linked by mutableStateOf(listOf(Platform.PSN, Platform.XBOX))
-            setContent { LogrosTheme { GameListScreen(vm, linked, null, {}) } }
-            waitForText("Alfa")
-            onNodeWithTag(gamesChipTag(Platform.XBOX)).performClick()
-            waitForText(NO_MATCH_TEXT)
-            linked = listOf(Platform.PSN)
-            waitSelected(gamesChipTag(null))
-            waitForText("Alfa")
-            assertEquals(null, vm.query.value.platform)
-        } finally {
-            scope.cancel()
+    @Test fun unlinkedPlatformFallsBackToAll() = openTestCore().use { core ->
+        runBlocking { seedDefault(core.achievements) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(core.achievements, null, scope)
+                var linked by mutableStateOf(listOf(Platform.PSN, Platform.XBOX))
+                setContent { LogrosTheme { GameListScreen(vm, linked, null, {}) } }
+                waitForText("Alfa")
+                onNodeWithTag(gamesChipTag(Platform.XBOX)).performClick()
+                waitForText(NO_MATCH_TEXT)
+                linked = listOf(Platform.PSN)
+                waitSelected(gamesChipTag(null))
+                waitForText("Alfa")
+                assertEquals(null, vm.query.value.platform)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 
@@ -354,21 +360,24 @@ class GameListScreenTest {
      * Pantalla baja (contenido de 532x306 dp, 640x360 con el riel): la portada enfocada cabe entera con su halo, sin
      * salirse del recuadro.
      */
-    @Test fun focusedCardFitsOnShortScreen() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(seeded(), null, scope)
-            setContent {
-                LogrosTheme { Box(Modifier.size(width = 532.dp, height = 306.dp)) { GameListScreen(vm, listOf(Platform.PSN), key("1"), {}) } }
+    @Test fun focusedCardFitsOnShortScreen() = openTestCore().use { core ->
+        runBlocking { seedDefault(core.achievements) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(core.achievements, null, scope)
+                setContent {
+                    LogrosTheme { Box(Modifier.size(width = 532.dp, height = 306.dp)) { GameListScreen(vm, listOf(Platform.PSN), key("1"), {}) } }
+                }
+                waitForText("Zeta")
+                waitFocused(gameRowTag(key("1")))
+                waitForIdle()
+                val b = onNodeWithTag(gameRowTag(key("1"))).getUnclippedBoundsInRoot()
+                assertTrue(b.top >= 8.dp && b.bottom <= 306.dp - 8.dp, "portada fuera de la vista: $b")
+                assertTrue(b.left >= 8.dp && b.right <= 532.dp - 8.dp, "portada fuera de la vista: $b")
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForText("Zeta")
-            waitFocused(gameRowTag(key("1")))
-            waitForIdle()
-            val b = onNodeWithTag(gameRowTag(key("1"))).getUnclippedBoundsInRoot()
-            assertTrue(b.top >= 8.dp && b.bottom <= 306.dp - 8.dp, "portada fuera de la vista: $b")
-            assertTrue(b.left >= 8.dp && b.right <= 532.dp - 8.dp, "portada fuera de la vista: $b")
-        } finally {
-            scope.cancel()
         }
     }
 
@@ -376,34 +385,37 @@ class GameListScreenTest {
      * Ancho de contenido de 576 dp (Thor a densidad alta): ninguna pastilla se aplasta y la enfocada entra entera a la
      * vista (la fila de pastillas se desplaza).
      */
-    @Test fun chipRowScrollsAtNarrowWidthAndShowsFocusedChip() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(seeded(), null, scope)
-            setContent {
-                LogrosTheme {
-                    Box(Modifier.size(width = 576.dp, height = 400.dp)) {
-                        GameListScreen(vm, Platform.entries.toList(), null, {})
+    @Test fun chipRowScrollsAtNarrowWidthAndShowsFocusedChip() = openTestCore().use { core ->
+        runBlocking { seedDefault(core.achievements) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(core.achievements, null, scope)
+                setContent {
+                    LogrosTheme {
+                        Box(Modifier.size(width = 576.dp, height = 400.dp)) {
+                            GameListScreen(vm, Platform.entries.toList(), null, {})
+                        }
                     }
                 }
+                waitForText("Alfa")
+                for (chip in listOf("Todas", "PS", "Steam", "RA", "Xbox", "Todos", "En progreso", "Completados", "Sin empezar", "Orden: Reciente")) {
+                    val b = onNodeWithText(chip).getUnclippedBoundsInRoot()
+                    assertTrue(b.right - b.left >= 30.dp, "pastilla aplastada: $chip $b")
+                }
+                for (chip in listOf("Sin empezar", "Completados", "Orden: Reciente", "Todas")) {
+                    onNodeWithText(chip).requestFocus()
+                    waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(chip).assertIsFocused() }.isSuccess }
+                    waitForIdle()
+                    val node = onNodeWithText(chip).fetchSemanticsNode()
+                    val unclipped = onNodeWithText(chip).getUnclippedBoundsInRoot()
+                    val visibleWidth = node.boundsInRoot.width / node.layoutInfo.density.density
+                    assertEquals((unclipped.right - unclipped.left).value, visibleWidth, 1f, "pastilla enfocada no entra entera: $chip")
+                    assertTrue(unclipped.left >= 0.dp && unclipped.right <= 576.dp, "pastilla enfocada fuera de la vista: $chip $unclipped")
+                }
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForText("Alfa")
-            for (chip in listOf("Todas", "PS", "Steam", "RA", "Xbox", "Todos", "En progreso", "Completados", "Sin empezar", "Orden: Reciente")) {
-                val b = onNodeWithText(chip).getUnclippedBoundsInRoot()
-                assertTrue(b.right - b.left >= 30.dp, "pastilla aplastada: $chip $b")
-            }
-            for (chip in listOf("Sin empezar", "Completados", "Orden: Reciente", "Todas")) {
-                onNodeWithText(chip).requestFocus()
-                waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(chip).assertIsFocused() }.isSuccess }
-                waitForIdle()
-                val node = onNodeWithText(chip).fetchSemanticsNode()
-                val unclipped = onNodeWithText(chip).getUnclippedBoundsInRoot()
-                val visibleWidth = node.boundsInRoot.width / node.layoutInfo.density.density
-                assertEquals((unclipped.right - unclipped.left).value, visibleWidth, 1f, "pastilla enfocada no entra entera: $chip")
-                assertTrue(unclipped.left >= 0.dp && unclipped.right <= 576.dp, "pastilla enfocada fuera de la vista: $chip $unclipped")
-            }
-        } finally {
-            scope.cancel()
         }
     }
 
@@ -411,57 +423,62 @@ class GameListScreenTest {
         onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.config?.getOrElseNullable(SemanticsProperties.TestTag) { null }
 
     /** El D-pad sube de la cuadrícula a las pastillas y baja de ellas a la cuadrícula. */
-    @Test fun dpadGoesFromGridToPillsAndBack() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(seeded(), null, scope)
-            lateinit var fm: FocusManager
-            setContent {
-                fm = LocalFocusManager.current
-                LogrosTheme { Box(Modifier.size(width = 960.dp, height = 480.dp)) { GameListScreen(vm, listOf(Platform.PSN), null, {}) } }
+    @Test fun dpadGoesFromGridToPillsAndBack() = openTestCore().use { core ->
+        runBlocking { seedDefault(core.achievements) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(core.achievements, null, scope)
+                lateinit var fm: FocusManager
+                setContent {
+                    fm = LocalFocusManager.current
+                    LogrosTheme { Box(Modifier.size(width = 960.dp, height = 480.dp)) { GameListScreen(vm, listOf(Platform.PSN), null, {}) } }
+                }
+                waitForText("Alfa")
+                waitFocused(gameRowTag(key("3")))
+                runOnIdle { fm.moveFocus(FocusDirection.Up) }
+                waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(gameRowTag(key("3"))))).fetchSemanticsNodes().isEmpty() && onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+                val chip = onNode(isFocused()).fetchSemanticsNode()
+                assertTrue(chip.config.getOrElseNullable(SemanticsProperties.TestTag) { null }?.startsWith("game-row") != true, "sigue en una portada")
+                assertTrue(chip.boundsInRoot.bottom < onNodeWithTag(gameRowTag(key("3"))).fetchSemanticsNode().boundsInRoot.top, "no subió a las pastillas")
+                runOnIdle { fm.moveFocus(FocusDirection.Down) }
+                waitUntil(timeoutMillis = 10_000) { focusedTag()?.startsWith("game-row") == true }
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForText("Alfa")
-            waitFocused(gameRowTag(key("3")))
-            runOnIdle { fm.moveFocus(FocusDirection.Up) }
-            waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(gameRowTag(key("3"))))).fetchSemanticsNodes().isEmpty() && onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
-            val chip = onNode(isFocused()).fetchSemanticsNode()
-            assertTrue(chip.config.getOrElseNullable(SemanticsProperties.TestTag) { null }?.startsWith("game-row") != true, "sigue en una portada")
-            assertTrue(chip.boundsInRoot.bottom < onNodeWithTag(gameRowTag(key("3"))).fetchSemanticsNode().boundsInRoot.top, "no subió a las pastillas")
-            runOnIdle { fm.moveFocus(FocusDirection.Down) }
-            waitUntil(timeoutMillis = 10_000) { focusedTag()?.startsWith("game-row") == true }
-        } finally {
-            scope.cancel()
         }
     }
 
     /** Bajando con el D-pad por 40 portadas, la enfocada se ve entera con su halo. */
-    @Test fun dpadDownKeepsFocusedCardInView() = runComposeUiTest {
-        val repo = newRepo()
+    @Test fun dpadDownKeepsFocusedCardInView() = openTestCore().use { core ->
+        val repo = core.achievements
         runBlocking {
             for (i in 1..40) {
                 repo.saveGameSummary(game(key("$i"), "Juego $i"), null, Instant.fromEpochMilliseconds(1_000_000L * i), Progress(1, 10))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameListViewModel(repo, null, scope)
-            lateinit var fm: FocusManager
-            setContent {
-                fm = LocalFocusManager.current
-                LogrosTheme { Box(Modifier.size(width = 960.dp, height = 480.dp)) { GameListScreen(vm, listOf(Platform.PSN), null, {}) } }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameListViewModel(repo, null, scope)
+                lateinit var fm: FocusManager
+                setContent {
+                    fm = LocalFocusManager.current
+                    LogrosTheme { Box(Modifier.size(width = 960.dp, height = 480.dp)) { GameListScreen(vm, listOf(Platform.PSN), null, {}) } }
+                }
+                waitForText("Juego 40")
+                waitFocused(gameRowTag(key("40")))
+                repeat(4) { step ->
+                    val before = focusedTag()
+                    runOnIdle { fm.moveFocus(FocusDirection.Down) }
+                    waitUntil(timeoutMillis = 10_000) { focusedTag() != before }
+                    waitForIdle()
+                    val b = onNode(isFocused()).getUnclippedBoundsInRoot()
+                    assertTrue(b.top >= 8.dp && b.bottom <= 480.dp - 8.dp, "paso $step: portada enfocada fuera de la vista $b")
+                }
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForText("Juego 40")
-            waitFocused(gameRowTag(key("40")))
-            repeat(4) { step ->
-                val before = focusedTag()
-                runOnIdle { fm.moveFocus(FocusDirection.Down) }
-                waitUntil(timeoutMillis = 10_000) { focusedTag() != before }
-                waitForIdle()
-                val b = onNode(isFocused()).getUnclippedBoundsInRoot()
-                assertTrue(b.top >= 8.dp && b.bottom <= 480.dp - 8.dp, "paso $step: portada enfocada fuera de la vista $b")
-            }
-        } finally {
-            scope.cancel()
         }
     }
 

@@ -22,9 +22,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.logros.core.art.ArtSource
-import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -33,15 +30,14 @@ import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.ArtStatus
-import dev.logros.data.art.SqlGameArtRepository
-import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.ui.settings.SETTINGS_SGDB_FIELD_TAG
 import dev.logros.ui.settings.SETTINGS_SGDB_REMOVE_TAG
 import dev.logros.ui.settings.SETTINGS_SGDB_SAVE_TAG
 import androidx.compose.ui.test.performTextInput
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.data.secrets.InMemorySecretStore
@@ -49,6 +45,8 @@ import dev.logros.data.settings.InMemorySettingsStore
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppContent
+import dev.logros.ui.testing.FakeAccountService
+import dev.logros.ui.testing.FakeSyncEngine
 import dev.logros.ui.games.gameRowTag
 import dev.logros.ui.games.achievementRowTag
 import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
@@ -75,20 +73,17 @@ import dev.logros.ui.settings.settingsModeTag
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.ThemeMode
 import androidx.compose.ui.semantics.getOrNull
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respondError
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicInteger
@@ -112,32 +107,31 @@ class AppNavigationTest {
         settings: SettingsStore = InMemorySettingsStore(),
         accounts: List<Platform> = listOf(Platform.PSN, Platform.STEAM),
         secrets: InMemorySecretStore = InMemorySecretStore(),
-        engineOf: (SqlAchievementRepository) -> SyncEngine = { SyncEngine({ emptyList() }, it) },
-        block: ComposeUiTest.(SqlAchievementRepository, Navigator) -> Unit,
-    ) = runComposeUiTest {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        val repo = SqlAchievementRepository(LogrosDatabase(driver))
+        engineOf: (AchievementRepository) -> SyncEngine = { FakeSyncEngine() },
+        block: ComposeUiTest.(AchievementRepository, Navigator) -> Unit,
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
         runBlocking {
             accounts.forEach { repo.upsertAccount(account(it)) }
             repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
             repo.saveGameSummary(Game(beta, "Beta", null, null, null, null, null), null, t0 - 1.hours, Progress(1, 10))
             if (withAlert) repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.UNAUTHORIZED, "Sesión caducada", t0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val http = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
-        val navigator = Navigator(Dest.Home)
-        try {
-            setContent {
-                AppContent(
-                    repo = repo, engine = engineOf(repo), secrets = secrets,
-                    settings = settings, http = http, appScope = scope, cache = null, navigator = navigator,
-                )
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val navigator = Navigator(Dest.Home)
+            try {
+                setContent {
+                    AppContent(
+                        repo = repo, engine = engineOf(repo), accountService = FakeAccountService(),
+                        secrets = secrets, settings = settings, appScope = scope, cache = null,
+                        navigator = navigator, prefs = core.preferences,
+                    )
+                }
+                block(repo, navigator)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            block(repo, navigator)
-        } finally {
-            scope.cancel()
-            http.close()
         }
     }
 
@@ -265,23 +259,18 @@ class AppNavigationTest {
         val gate = CompletableDeferred<Unit>()
         val runs = AtomicInteger()
         val artRuns = AtomicInteger()
-        lateinit var engine: SyncEngine
+        val engine = FakeSyncEngine(
+            onSyncAll = {
+                if (runs.incrementAndGet() == 1) gate.await()
+                emptyMap()
+            },
+            onSyncArtOnly = { artRuns.incrementAndGet() },
+        )
         val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             withApp(
                 settings = settings,
-                engineOf = { repo ->
-                    val artRepo = SqlGameArtRepository(LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }))
-                    SyncEngine(
-                        connectors = { if (runs.incrementAndGet() == 1) gate.await(); emptyList() },
-                        repo = repo,
-                        artSource = {
-                            artRuns.incrementAndGet()
-                            object : ArtSource { override suspend fun find(game: Game): GameArt? = null }
-                        },
-                        artRepo = artRepo,
-                    ).also { engine = it }
-                },
+                engineOf = { engine },
             ) { _, _ ->
                 background.launch { engine.syncAll() }
                 waitUntil(timeoutMillis = 10_000) { engine.isSyncing.value }
@@ -292,11 +281,12 @@ class AppNavigationTest {
                 Thread.sleep(300)
                 assertEquals(0, artRuns.get())
                 gate.complete(Unit)
-                waitUntil(timeoutMillis = 10_000) { artRuns.get() >= 2 }
+                waitUntil(timeoutMillis = 10_000) { artRuns.get() == 1 }
                 assertEquals(1, runs.get())
             }
         } finally {
-            background.cancel()
+            gate.complete(Unit)
+            runBlocking { background.coroutineContext.job.cancelAndJoin() }
         }
     }
 
@@ -310,34 +300,34 @@ class AppNavigationTest {
         val runs = AtomicInteger()
         val artRuns = AtomicInteger()
         val secrets = InMemorySecretStore()
-        withApp(
-            settings = settings,
-            secrets = secrets,
-            engineOf = { repo ->
-                val artRepo = SqlGameArtRepository(LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }))
-                SyncEngine(
-                    connectors = { if (runs.incrementAndGet() == 1) gate.await(); emptyList() },
-                    repo = repo,
-                    artSource = {
-                        artRuns.incrementAndGet()
-                        object : ArtSource { override suspend fun find(game: Game): GameArt? = null }
-                    },
-                    artRepo = artRepo,
-                )
+        val engine = FakeSyncEngine(
+            onSyncAll = {
+                if (runs.incrementAndGet() == 1) gate.await()
+                emptyMap()
             },
-        ) { _, nav ->
-            openSection(Section.SETTINGS)
-            waitDest(nav, Dest.Settings)
-            onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performScrollTo().performClick()
-            waitUntil(timeoutMillis = 10_000) { runs.get() == 1 }
-            onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
-            onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
-            waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
-            Thread.sleep(300)
-            assertEquals(0, artRuns.get())
+            onSyncArtOnly = { artRuns.incrementAndGet() },
+        )
+        try {
+            withApp(
+                settings = settings,
+                secrets = secrets,
+                engineOf = { engine },
+            ) { _, nav ->
+                openSection(Section.SETTINGS)
+                waitDest(nav, Dest.Settings)
+                onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) { runs.get() == 1 }
+                onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
+                onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
+                Thread.sleep(300)
+                assertEquals(0, artRuns.get())
+                gate.complete(Unit)
+                waitUntil(timeoutMillis = 10_000) { artRuns.get() == 1 }
+                assertEquals(1, runs.get())
+            }
+        } finally {
             gate.complete(Unit)
-            waitUntil(timeoutMillis = 10_000) { artRuns.get() >= 2 }
-            assertEquals(1, runs.get())
         }
     }
 

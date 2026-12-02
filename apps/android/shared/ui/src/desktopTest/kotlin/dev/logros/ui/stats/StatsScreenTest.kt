@@ -8,7 +8,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
@@ -19,8 +18,8 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.core.model.Unlock
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.stats.parts.ActivityRange
 import dev.logros.ui.stats.parts.statsMonthBarTag
 import dev.logros.ui.stats.parts.statsRangeTag
@@ -28,7 +27,8 @@ import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
@@ -46,14 +46,7 @@ class StatsScreenTest {
         override fun now(): Instant = now
     }
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
-    private fun seededRepo(): Pair<SqlAchievementRepository, GameKey> {
-        val repo = newRepo()
+    private fun seedRepo(repo: AchievementRepository): GameKey {
         val psnGame = GameKey(Platform.PSN, "psn-1")
         val steamGame = GameKey(Platform.STEAM, "steam-1")
         runBlocking {
@@ -79,59 +72,62 @@ class StatsScreenTest {
                 t1,
             )
         }
-        return repo to psnGame
+        return psnGame
     }
 
     @Test
-    fun emptyDatabaseShowsEmptyMessage() = runComposeUiTest {
-        val repo = newRepo()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = StatsViewModel(repo, scope, fixedClock, TimeZone.UTC)
-            setContent { LogrosTheme { StatsScreen(vm, onOpenGame = {}, zone = TimeZone.UTC) } }
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithText(STATS_EMPTY_TEXT).fetchSemanticsNodes().isNotEmpty()
+    fun emptyDatabaseShowsEmptyMessage() = openTestCore().use { core ->
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = StatsViewModel(core.achievements, scope, fixedClock, TimeZone.UTC)
+                setContent { LogrosTheme { StatsScreen(vm, onOpenGame = {}, zone = TimeZone.UTC) } }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText(STATS_EMPTY_TEXT).fetchSemanticsNodes().isNotEmpty()
+                }
+                onNodeWithText(STATS_EMPTY_TEXT).assertIsDisplayed()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            onNodeWithText(STATS_EMPTY_TEXT).assertIsDisplayed()
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test
-    fun filtersByPlatformSwitchesRangeAndOpensRecordGame() = runComposeUiTest {
-        val (repo, psnGame) = seededRepo()
-        val opened = mutableListOf<GameKey>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = StatsViewModel(repo, scope, fixedClock, TimeZone.UTC)
-            setContent { LogrosTheme { StatsScreen(vm, onOpenGame = { opened += it }, zone = TimeZone.UTC) } }
+    fun filtersByPlatformSwitchesRangeAndOpensRecordGame() = openTestCore().use { core ->
+        val psnGame = seedRepo(core.achievements)
+        runComposeUiTest {
+            val opened = mutableListOf<GameKey>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = StatsViewModel(core.achievements, scope, fixedClock, TimeZone.UTC)
+                setContent { LogrosTheme { StatsScreen(vm, onOpenGame = { opened += it }, zone = TimeZone.UTC) } }
 
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithText("Actividad en el tiempo").fetchSemanticsNodes().isNotEmpty()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText("Actividad en el tiempo").fetchSemanticsNodes().isNotEmpty()
+                }
+                onNodeWithText("Estadísticas").assertIsDisplayed()
+                onNodeWithText("Juegos por plataforma").assertExists()
+
+                // Selector de rango y barra interactiva estilo Tiempo en pantalla.
+                onNodeWithTag(statsRangeTag(ActivityRange.SIX_MONTHS)).performScrollTo().performClick()
+                onNodeWithTag(statsMonthBarTag(0)).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText("Enero 2026: 2 logros · 1 completado").fetchSemanticsNodes().isNotEmpty()
+                }
+
+                // Filtro por plataforma PSN cambia la distribución a subplataforma y muestra evolución PSN.
+                onNodeWithTag(statsFilterTag(Platform.PSN)).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText("Juegos por consola / subplataforma").fetchSemanticsNodes().isNotEmpty()
+                }
+                onNodeWithText("Evolución de nivel PSN").performScrollTo().assertIsDisplayed()
+
+                // Clic en el logro más raro abre el juego correspondiente.
+                onNodeWithText("Platino Astro").performScrollTo().performClick()
+                assertEquals(listOf(psnGame), opened)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            onNodeWithText("Estadísticas").assertIsDisplayed()
-            onNodeWithText("Juegos por plataforma").assertExists()
-
-            // Selector de rango y barra interactiva estilo Tiempo en pantalla.
-            onNodeWithTag(statsRangeTag(ActivityRange.SIX_MONTHS)).performScrollTo().performClick()
-            onNodeWithTag(statsMonthBarTag(0)).performScrollTo().performClick()
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithText("Enero 2026: 2 logros · 1 completado").fetchSemanticsNodes().isNotEmpty()
-            }
-
-            // Filtro por plataforma PSN cambia la distribución a subplataforma y muestra evolución PSN.
-            onNodeWithTag(statsFilterTag(Platform.PSN)).performScrollTo().performClick()
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithText("Juegos por consola / subplataforma").fetchSemanticsNodes().isNotEmpty()
-            }
-            onNodeWithText("Evolución de nivel PSN").performScrollTo().assertIsDisplayed()
-
-            // Clic en el logro más raro abre el juego correspondiente.
-            onNodeWithText("Platino Astro").performScrollTo().performClick()
-            assertEquals(listOf(psnGame), opened)
-        } finally {
-            scope.cancel()
         }
     }
 }

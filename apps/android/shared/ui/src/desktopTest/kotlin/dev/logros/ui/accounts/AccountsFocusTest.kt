@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -17,71 +18,56 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
-import androidx.compose.ui.input.key.Key
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.logros.core.connector.GameDetail
-import dev.logros.core.connector.GameSummary
-import dev.logros.core.connector.PlatformConnector
-import dev.logros.core.model.Account
-import dev.logros.core.model.GameKey
-import dev.logros.core.model.Platform
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.RustCore
+import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.secrets.InMemorySecretStore
-import dev.logros.data.sync.SyncEngine
-import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.RaLinkScreen
 import dev.logros.ui.link.RaLinkViewModel
+import dev.logros.ui.nav.Section
 import dev.logros.ui.settings.Appearance
 import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
-import dev.logros.ui.nav.Section
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.NEVER_SYNCED_TEXT
 import dev.logros.ui.shell.SidebarSync
 import dev.logros.ui.shell.SyncDot
+import dev.logros.ui.testing.FakeAccountService
+import dev.logros.ui.testing.FakeSyncEngine
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class AccountsFocusTest {
-    /** Conector que se queda en fetchGames hasta abrir [gate]: la sincronización queda en curso. */
-    private class GatedConnector : PlatformConnector {
-        override val platform = Platform.PSN
+    private class Env(val core: RustCore, val scope: CoroutineScope) {
         val gate = CompletableDeferred<Unit>()
-        override suspend fun fetchProfile() = Account(platform, "u", "user", null, emptyMap())
-        override suspend fun fetchGames(): List<GameSummary> {
-            gate.await()
-            return emptyList()
-        }
-        override suspend fun fetchGameDetail(game: GameKey): GameDetail = error("no usado")
-    }
-
-    private class Env(val scope: CoroutineScope) {
-        val connector = GatedConnector()
-        val repo = SqlAchievementRepository(
-            LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }),
-        )
+        val repo = core.achievements
         val secrets = InMemorySecretStore()
-        val engine = SyncEngine({ listOf(connector) }, repo)
-        val linker = AccountLinker(secrets, repo, runExclusive = { it() }, onLinked = {})
+        val engine = FakeSyncEngine(onSyncAll = {
+            gate.await()
+            emptyMap()
+        })
+        val accountService = FakeAccountService()
     }
 
-    private fun withEnv(block: ComposeUiTest.(Env) -> Unit) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val env = Env(scope)
-        try {
-            block(env)
-        } finally {
-            env.connector.gate.complete(Unit)
-            scope.cancel()
+    private fun withEnv(block: ComposeUiTest.(Env) -> Unit) = openTestCore().use { core ->
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val env = Env(core, scope)
+            try {
+                block(env)
+            } finally {
+                env.gate.complete(Unit)
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 
@@ -95,7 +81,7 @@ class AccountsFocusTest {
                 sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = emptyList(),
             ) {
                 if (linking) {
-                    RaLinkScreen(RaLinkViewModel({ _, _ -> error("sin red en pruebas") }, env.linker), onBack = { linking = false })
+                    RaLinkScreen(RaLinkViewModel(env.accountService) {}, onBack = { linking = false })
                 } else {
                     SettingsOver(env) { linking = true }
                 }
@@ -109,7 +95,7 @@ class AccountsFocusTest {
         lastSyncText = "Nunca", onSyncNow = { env.scope.launch { env.engine.syncAll() } }, focusPart = SettingsPart.ACCOUNTS,
         accounts = {
             AccountsCard(
-                repo = env.repo, engine = env.engine, secrets = env.secrets, linker = env.linker,
+                repo = env.repo, engine = env.engine, secrets = env.secrets, accountService = env.accountService,
                 appScope = env.scope,
                 onLinkRa = onLinkRa, onLinkSteam = {}, onLinkPsn = {}, onLinkXbox = {},
             )

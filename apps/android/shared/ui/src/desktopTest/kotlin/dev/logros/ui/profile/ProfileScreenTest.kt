@@ -25,14 +25,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.profile.parts.PROFILE_EMPTY_ACTIVITY_TEXT
 import dev.logros.ui.profile.parts.PROFILE_HEADER_TAG
 import dev.logros.ui.profile.parts.PROFILE_HERO_VIDEO_TAG
@@ -44,7 +43,8 @@ import dev.logros.ui.theme.paletteFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.math.abs
@@ -58,12 +58,6 @@ import kotlin.time.Instant
 class ProfileScreenTest {
     private val t0 = Instant.fromEpochMilliseconds(1_700_000_000_000)
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
     private val steamKey = GameKey(Platform.STEAM, "10")
     private val steamKey2 = GameKey(Platform.STEAM, "11")
     private val psnKey = GameKey(Platform.PSN, "1")
@@ -72,27 +66,31 @@ class ProfileScreenTest {
     private fun account(p: Platform, stats: Map<String, String> = emptyMap()) =
         Account(p, "id-${p.name}", "user-${p.name}", null, stats)
 
-    private fun SqlAchievementRepository.game(key: GameKey, title: String, counts: Progress, at: Instant = t0) = runBlocking {
+    private suspend fun AchievementRepository.game(key: GameKey, title: String, counts: Progress, at: Instant = t0) {
         saveGameSummary(Game(key, title, null, null, null, null, null), null, at, counts)
     }
 
     private fun withScreen(
-        repo: SqlAchievementRepository,
         platform: Platform,
+        prepare: suspend (AchievementRepository) -> Unit,
         dark: Boolean = true,
         onOpenGame: (GameKey) -> Unit = {},
         onPrev: () -> Unit = {},
         onNext: () -> Unit = {},
         onBack: () -> Unit = {},
         block: ComposeUiTest.() -> Unit,
-    ) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = ProfileViewModel(repo, platform, scope, TimeZone.UTC)
-            setContent { LogrosTheme(dark = dark) { ProfileScreen(vm, null, onOpenGame, onPrev, onNext, onBack) } }
-            block()
-        } finally {
-            scope.cancel()
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking { prepare(repo) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(repo, platform, scope, TimeZone.UTC)
+                setContent { LogrosTheme(dark = dark) { ProfileScreen(vm, null, onOpenGame, onPrev, onNext, onBack) } }
+                block()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 
@@ -105,20 +103,20 @@ class ProfileScreenTest {
     private fun ComposeUiTest.waitFocused(tag: String) =
         waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 
-    private fun steamRepo(withVideo: Boolean = false) = newRepo().also { repo ->
+    private suspend fun seedSteam(repo: AchievementRepository, withVideo: Boolean = false) {
         val stats = buildMap {
             put("level", "42")
             put("xpNeeded", "300")
             put("badgeCount", "17")
             if (withVideo) put("backgroundMp4", "https://example.test/bg.mp4")
         }
-        runBlocking { repo.upsertAccount(account(Platform.STEAM, stats)) }
+        repo.upsertAccount(account(Platform.STEAM, stats))
         repo.game(steamKey, "Alfa", Progress(10, 10))
         repo.game(steamKey2, "Beta", Progress(2, 10), t0 - 1.hours)
     }
 
     @Test fun steamProfileShowsLevelBadgesAndShowcase() {
-        withScreen(steamRepo(), Platform.STEAM) {
+        withScreen(Platform.STEAM, prepare = { seedSteam(it) }) {
             waitForText(ACTIVITY_TITLE)
             waitForTag(profileActivityTag(steamKey))
             onNodeWithText("42").assertExists()
@@ -131,17 +129,15 @@ class ProfileScreenTest {
     }
 
     @Test fun psnProfileShowsLevelAndTrophies() {
-        val repo = newRepo()
-        runBlocking {
+        withScreen(Platform.PSN, prepare = { repo ->
             repo.upsertAccount(
                 account(
                     Platform.PSN,
                     mapOf("level" to "12", "levelProgress" to "40", "platinum" to "3", "gold" to "5", "silver" to "7", "bronze" to "9"),
                 ),
             )
-        }
-        repo.game(psnKey, "Gamma", Progress(1, 4))
-        withScreen(repo, Platform.PSN) {
+            repo.game(psnKey, "Gamma", Progress(1, 4))
+        }) {
             waitForText(TROPHIES_TITLE)
             onNodeWithTag(PROFILE_TROPHIES_TAG).assertExists()
             onNodeWithText("12").assertExists()
@@ -153,10 +149,10 @@ class ProfileScreenTest {
     }
 
     @Test fun raProfileShowsBeatenAndPrimaryPoints() {
-        val repo = newRepo()
-        runBlocking { repo.upsertAccount(account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "1500"))) }
-        repo.game(raKey, "Delta", Progress(1, 4))
-        withScreen(repo, Platform.RETROACHIEVEMENTS) {
+        withScreen(Platform.RETROACHIEVEMENTS, prepare = { repo ->
+            repo.upsertAccount(account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "1500")))
+            repo.game(raKey, "Delta", Progress(1, 4))
+        }) {
             waitForText("Terminados (beaten): 0")
             assertTrue(onAllNodesWithText("1.500").fetchSemanticsNodes().isNotEmpty())
             assertTrue(onAllNodesWithText("Puntos (hardcore)").fetchSemanticsNodes().isNotEmpty())
@@ -167,7 +163,7 @@ class ProfileScreenTest {
         var next = 0
         var prev = 0
         var back = 0
-        withScreen(steamRepo(), Platform.STEAM, onPrev = { prev++ }, onNext = { next++ }, onBack = { back++ }) {
+        withScreen(Platform.STEAM, prepare = { seedSteam(it) }, onPrev = { prev++ }, onNext = { next++ }, onBack = { back++ }) {
             waitFocused(profileActivityTag(steamKey))
             onNodeWithTag(profileActivityTag(steamKey)).performKeyInput { pressKey(Key.PageDown) }
             assertEquals(1, next)
@@ -180,7 +176,7 @@ class ProfileScreenTest {
 
     @Test fun clickingActivityAndShowcaseOpensGame() {
         val opened = mutableListOf<GameKey>()
-        withScreen(steamRepo(), Platform.STEAM, onOpenGame = { opened += it }) {
+        withScreen(Platform.STEAM, prepare = { seedSteam(it) }, onOpenGame = { opened += it }) {
             waitForTag(profileActivityTag(steamKey2))
             onNodeWithTag(profileActivityTag(steamKey2)).performScrollTo().performClick()
             onNodeWithTag(profileShowcaseTag(steamKey)).performScrollTo().performClick()
@@ -189,15 +185,15 @@ class ProfileScreenTest {
     }
 
     @Test fun initialFocusOnFirstActivity() {
-        withScreen(steamRepo(), Platform.STEAM) {
+        withScreen(Platform.STEAM, prepare = { seedSteam(it) }) {
             waitFocused(profileActivityTag(steamKey))
         }
     }
 
     @Test fun profileWithoutGamesKeepsFocusAndShowsEmptyActivity() {
-        val repo = newRepo()
-        runBlocking { repo.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "100"))) }
-        withScreen(repo, Platform.XBOX) {
+        withScreen(Platform.XBOX, prepare = { repo ->
+            repo.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "100")))
+        }) {
             waitFocused(PROFILE_HEADER_TAG)
             onNodeWithText(PROFILE_EMPTY_ACTIVITY_TEXT).assertExists()
             repeat(5) { mainClock.advanceTimeBy(100); waitForIdle() }
@@ -205,76 +201,82 @@ class ProfileScreenTest {
         }
     }
 
-    @Test fun headerAndStatsAreReachableInShortWindow() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = ProfileViewModel(steamRepo(), Platform.STEAM, scope, TimeZone.UTC)
-            lateinit var focus: androidx.compose.ui.focus.FocusManager
-            setContent {
-                LogrosTheme {
-                    focus = LocalFocusManager.current
-                    Box(Modifier.size(960.dp, 360.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+    @Test fun headerAndStatsAreReachableInShortWindow() = openTestCore().use { core ->
+        runBlocking { seedSteam(core.achievements) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(core.achievements, Platform.STEAM, scope, TimeZone.UTC)
+                lateinit var focus: androidx.compose.ui.focus.FocusManager
+                setContent {
+                    LogrosTheme {
+                        focus = LocalFocusManager.current
+                        Box(Modifier.size(960.dp, 360.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+                    }
                 }
+                waitFocused(profileActivityTag(steamKey))
+                onNodeWithTag(PROFILE_HEADER_TAG).performScrollTo().requestFocus()
+                waitFocused(PROFILE_HEADER_TAG)
+                focus.moveFocus(FocusDirection.Down)
+                waitForIdle()
+                onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
+                onNodeWithTag(PROFILE_STATS_TAG).assertIsDisplayed()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitFocused(profileActivityTag(steamKey))
-            onNodeWithTag(PROFILE_HEADER_TAG).performScrollTo().requestFocus()
-            waitFocused(PROFILE_HEADER_TAG)
-            focus.moveFocus(FocusDirection.Down)
-            waitForIdle()
-            onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
-            onNodeWithTag(PROFILE_STATS_TAG).assertIsDisplayed()
-        } finally {
-            scope.cancel()
         }
     }
 
-    @Test fun noGamesFallbackIsASingleStopWithHalo() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val repo = newRepo()
-            runBlocking { repo.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "100"))) }
-            val vm = ProfileViewModel(repo, Platform.XBOX, scope, TimeZone.UTC)
-            lateinit var focus: androidx.compose.ui.focus.FocusManager
-            setContent {
-                LogrosTheme(dark = true) {
-                    focus = LocalFocusManager.current
-                    ProfileScreen(vm, null, {}, {}, {}, {})
+    @Test fun noGamesFallbackIsASingleStopWithHalo() = openTestCore().use { core ->
+        runBlocking { core.achievements.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "100"))) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(core.achievements, Platform.XBOX, scope, TimeZone.UTC)
+                lateinit var focus: androidx.compose.ui.focus.FocusManager
+                setContent {
+                    LogrosTheme(dark = true) {
+                        focus = LocalFocusManager.current
+                        ProfileScreen(vm, null, {}, {}, {}, {})
+                    }
                 }
-            }
-            waitFocused(PROFILE_HEADER_TAG)
-            // Sin una segunda parada oculta en el banner, el siguiente foco es la tarjeta de estadísticas.
-            focus.moveFocus(FocusDirection.Down)
-            waitForIdle()
-            onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
-            // Y el halo se dibuja en el banner enfocado al inicio.
-            focus.moveFocus(FocusDirection.Up)
-            waitForIdle()
-            onNodeWithTag(PROFILE_HEADER_TAG).assertIsFocused()
-            val line = paletteFor(dark = true, accent = AccentColor.MORADO).accentLine
-            fun accentPixels(): Int {
-                val img = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
-                var accent = 0
-                for (x in 0 until img.width) for (y in 0 until img.height) {
-                    val c = img[x, y]
-                    if (abs(c.red - line.red) < 0.05f && abs(c.green - line.green) < 0.05f && abs(c.blue - line.blue) < 0.05f) accent++
+                waitFocused(PROFILE_HEADER_TAG)
+                // Sin una segunda parada oculta en el banner, el siguiente foco es la tarjeta de estadísticas.
+                focus.moveFocus(FocusDirection.Down)
+                waitForIdle()
+                onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
+                // Y el halo se dibuja en el banner enfocado al inicio.
+                focus.moveFocus(FocusDirection.Up)
+                waitForIdle()
+                onNodeWithTag(PROFILE_HEADER_TAG).assertIsFocused()
+                val line = paletteFor(dark = true, accent = AccentColor.MORADO).accentLine
+                fun accentPixels(): Int {
+                    val img = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
+                    var accent = 0
+                    for (x in 0 until img.width) for (y in 0 until img.height) {
+                        val c = img[x, y]
+                        if (abs(c.red - line.red) < 0.05f && abs(c.green - line.green) < 0.05f && abs(c.blue - line.blue) < 0.05f) accent++
+                    }
+                    return accent
                 }
-                return accent
+                val focused = accentPixels()
+                runOnIdle { focus.clearFocus() }
+                waitForIdle()
+                val unfocused = accentPixels()
+                assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused píxeles del borde de foco")
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            val focused = accentPixels()
-            runOnIdle { focus.clearFocus() }
-            waitForIdle()
-            val unfocused = accentPixels()
-            assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused píxeles del borde de foco")
-        } finally {
-            scope.cancel()
         }
     }
 
     /** En modo claro las métricas usan la paleta clara, mientras el banner permanece en escenario oscuro. */
     @Test fun lightModeKeepsStatsLightAndBannerDark() {
-        val repo = newRepo()
-        runBlocking { repo.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "12345"))) }
-        withScreen(repo, Platform.XBOX, dark = false) {
+        withScreen(
+            Platform.XBOX,
+            prepare = { it.upsertAccount(account(Platform.XBOX, mapOf("gamerscore" to "12345"))) },
+            dark = false,
+        ) {
             waitFocused(PROFILE_HEADER_TAG)
             fun meanLum(tag: String): Float {
                 val img = onNodeWithTag(tag).captureToImage().toPixelMap()
@@ -294,43 +296,49 @@ class ProfileScreenTest {
     }
 
     /** Al desplazar más allá del banner de Steam, la capa de video sale de composición para no decodificar fuera de vista. */
-    @Test fun steamBannerVideoPausesWhenScrolledAway() = runComposeUiTest {
-        val repo = steamRepo(withVideo = true)
-        (1..8).forEach { i ->
-            repo.game(GameKey(Platform.STEAM, "${100 + i}"), "Juego $i", Progress(i, 10), t0 - (i + 2).hours)
+    @Test fun steamBannerVideoPausesWhenScrolledAway() = openTestCore().use { core ->
+        runBlocking {
+            seedSteam(core.achievements, withVideo = true)
+            (1..8).forEach { i ->
+                core.achievements.game(GameKey(Platform.STEAM, "${100 + i}"), "Juego $i", Progress(i, 10), t0 - (i + 2).hours)
+            }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = ProfileViewModel(repo, Platform.STEAM, scope, TimeZone.UTC)
-            setContent {
-                LogrosTheme {
-                    Box(Modifier.size(960.dp, 360.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(core.achievements, Platform.STEAM, scope, TimeZone.UTC)
+                setContent {
+                    LogrosTheme {
+                        Box(Modifier.size(960.dp, 360.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+                    }
                 }
+                waitForTag(PROFILE_HEADER_TAG)
+                onNodeWithTag(PROFILE_HEADER_TAG).performScrollTo()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithTag(PROFILE_HERO_VIDEO_TAG).fetchSemanticsNodes().isNotEmpty()
+                }
+                val lastKey = GameKey(Platform.STEAM, "106")
+                onNodeWithTag(profileActivityTag(lastKey)).performScrollTo()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithTag(PROFILE_HERO_VIDEO_TAG).fetchSemanticsNodes().isEmpty()
+                }
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitForTag(PROFILE_HEADER_TAG)
-            onNodeWithTag(PROFILE_HEADER_TAG).performScrollTo()
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithTag(PROFILE_HERO_VIDEO_TAG).fetchSemanticsNodes().isNotEmpty()
-            }
-            val lastKey = GameKey(Platform.STEAM, "106")
-            onNodeWithTag(profileActivityTag(lastKey)).performScrollTo()
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithTag(PROFILE_HERO_VIDEO_TAG).fetchSemanticsNodes().isEmpty()
-            }
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test fun profileTabsShowPlatformMetricsAndAllGames() {
         val unplayed = GameKey(Platform.STEAM, "99")
-        val repo = steamRepo().also { r ->
-            runBlocking {
-                r.saveGameSummary(Game(unplayed, "Zelda-like sin jugar", null, null, null, null, null), null, null, Progress(0, 10))
-            }
-        }
         val opened = mutableListOf<GameKey>()
-        withScreen(repo, Platform.STEAM, onOpenGame = { opened += it }) {
+        withScreen(
+            Platform.STEAM,
+            prepare = { repo ->
+                seedSteam(repo)
+                repo.saveGameSummary(Game(unplayed, "Zelda-like sin jugar", null, null, null, null, null), null, null, Progress(0, 10))
+            },
+            onOpenGame = { opened += it },
+        ) {
             waitForTag(profileTabTag(ProfileTab.SUMMARY))
             onNodeWithText("Juegos (3)").assertExists()
 

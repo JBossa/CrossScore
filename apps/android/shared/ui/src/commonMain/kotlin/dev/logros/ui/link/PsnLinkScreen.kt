@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.connectors.psn.PSN_NPSSO_PAGE
 import dev.logros.connectors.psn.PSN_WEB_LOGIN
 import dev.logros.core.model.Platform
+import dev.logros.data.link.LinkResult
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle

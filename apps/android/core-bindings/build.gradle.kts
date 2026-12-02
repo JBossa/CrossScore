@@ -1,4 +1,7 @@
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RelativePath
+import javax.inject.Inject
 
 // Módulo KMP del core en Rust (UniFFI) y el dominio de Kotlin.
 // Compila core/ para el host (escritorio y generación de bindings) y con cargo-ndk para Android.
@@ -13,10 +16,11 @@ val uniffiKotlinDir = layout.buildDirectory.dir("generated/uniffi")
 val rustHostResourcesDir = layout.buildDirectory.dir("rustHostResources")
 val hostLibrary: File = coreDir.resolve("target/debug/${System.mapLibraryName("logros_ffi")}")
 
-val jnaResourcePrefix: String = run {
+/** Devuelve el prefijo de recursos JNA del host actual; se calcula solo al ejecutar la copia de escritorio. */
+fun jnaResourcePrefix(): String {
     val os = System.getProperty("os.name").lowercase()
     val arch = System.getProperty("os.arch").lowercase()
-    when {
+    return when {
         "win" in os && (arch == "amd64" || arch == "x86_64") -> "win32-x86-64"
         "linux" in os && (arch == "amd64" || arch == "x86_64") -> "linux-x86-64"
         "mac" in os && (arch == "aarch64" || arch == "arm64") -> "darwin-aarch64"
@@ -106,14 +110,16 @@ val syncRustHostResources by tasks.registering(Sync::class) {
     description = "Copia la biblioteca nativa del PC al prefijo de recursos JNA para escritorio."
     into(rustHostResourcesDir)
     from(buildRustHost) {
-        into(jnaResourcePrefix)
+        eachFile {
+            relativePath = RelativePath(true, jnaResourcePrefix(), name)
+        }
     }
 }
 
 kotlin {
     sourceSets {
         commonMain {
-            kotlin.srcDir(uniffiKotlinDir)
+            kotlin.srcDir(generateUniffiKotlin)
             dependencies {
                 api(libs.kotlinx.coroutines.core)
                 api(libs.kotlinx.datetime)
@@ -141,16 +147,45 @@ kotlin {
     }
 }
 
+/**
+ * Expone la salida compartida de `buildRustAndroid` a cada variante de AGP mediante
+ * `variant.sources.jniLibs.addGeneratedSourceDirectory`, para que AGP gestione la dependencia de tarea
+ * sin compilar Rust una vez por variante.
+ */
+abstract class StageRustJniLibsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun stage() {
+        fs.sync {
+            from(sourceDir)
+            into(outputDir)
+        }
+    }
+}
+
 android {
     namespace = "dev.logros.core.ffi"
     ndkVersion = "28.2.13676358"
-    sourceSets["main"].jniLibs.srcDir(rustJniLibsDir)
 }
 
-tasks.withType<KotlinCompilationTask<*>>().configureEach {
-    dependsOn(generateUniffiKotlin)
-}
-
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
-    dependsOn(buildRustAndroid)
+androidComponents.onVariants { variant ->
+    val capName = variant.name.replaceFirstChar { it.uppercaseChar() }
+    val stageTask = tasks.register<StageRustJniLibsTask>("stage${capName}RustJniLibs") {
+        group = "rust"
+        description = "Prepara las bibliotecas nativas de Rust para la variante ${variant.name}."
+        sourceDir.set(buildRustAndroid.map { rustJniLibsDir.get() })
+    }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(
+        stageTask,
+        StageRustJniLibsTask::outputDir,
+    )
 }

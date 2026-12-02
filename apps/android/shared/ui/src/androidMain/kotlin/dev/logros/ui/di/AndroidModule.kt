@@ -1,18 +1,19 @@
 package dev.logros.ui.di
 
 import android.content.Context
-import dev.logros.data.db.DriverFactory
+import dev.logros.core.rust.RustCore
 import dev.logros.data.secrets.AndroidSecretStore
 import dev.logros.data.secrets.SecretStore
 import dev.logros.ui.media.VideoCache
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
 import org.koin.dsl.module
 
 fun androidModule(context: Context) = module {
-    single { DriverFactory(context.applicationContext) }
-    single<SecretStore> { AndroidSecretStore(context.applicationContext) }
+    val ctx = context.applicationContext
+    single<SecretStore> { AndroidSecretStore(ctx) }
+    single { RustCore.open(ctx.getDatabasePath("logros.db").absolutePath, get()) }
     single {
         HttpClient(Android) {
             install(HttpTimeout) {
@@ -22,5 +23,5 @@ fun androidModule(context: Context) = module {
         }
     }
     // Las descargas viven en el ámbito de la app: salir de la pantalla no las cancela.
-    single { VideoCache(get(), context.cacheDir.absolutePath, get<AppScope>()) }
+    single { VideoCache(get(), ctx.cacheDir.absolutePath, get<AppScope>()) }
 }

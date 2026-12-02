@@ -1,18 +1,27 @@
 package dev.logros.ui.di
 
-import dev.logros.data.db.DriverFactory
+import dev.logros.core.rust.RustCore
 import dev.logros.data.secrets.DpapiSecretStore
 import dev.logros.data.secrets.SecretStore
 import dev.logros.ui.media.VideoCache
 import io.ktor.client.HttpClient
-import java.io.File
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.HttpTimeout
 import org.koin.dsl.module
+import java.io.File
+
+private fun desktopConfigDir(): File {
+    val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
+        ?: (System.getProperty("user.home") + File.separator + ".config")
+    return File(base, "logros")
+}
 
 fun desktopModule() = module {
-    single { DriverFactory() }
     single<SecretStore> { DpapiSecretStore() }
+    single {
+        val dir = desktopConfigDir().apply { mkdirs() }
+        RustCore.open(File(dir, "logros.db").absolutePath, get())
+    }
     single {
         HttpClient(Java) {
             install(HttpTimeout) {
@@ -22,8 +31,6 @@ fun desktopModule() = module {
         }
     }
     single {
-        val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
-            ?: (System.getProperty("user.home") + File.separator + ".config")
-        VideoCache(get(), File(base, "logros" + File.separator + "cache").absolutePath, get<AppScope>())
+        VideoCache(get(), File(desktopConfigDir(), "cache").absolutePath, get<AppScope>())
     }
 }

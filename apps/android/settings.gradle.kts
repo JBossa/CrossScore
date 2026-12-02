@@ -33,14 +33,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "logros"
 
-include(":shared:core")
-include(":shared:data")
-include(":shared:connectors:common")
-include(":shared:connectors:retroachievements")
-include(":shared:connectors:psn")
-include(":shared:connectors:xbox")
-include(":shared:connectors:steam")
-include(":shared:connectors:steamgriddb")
 include(":shared:ui")
 include(":core-bindings")
 include(":androidApp")

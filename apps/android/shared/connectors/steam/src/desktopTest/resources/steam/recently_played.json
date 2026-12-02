@@ -1,9 +1,0 @@
-{
-  "response": {
-    "total_count": 2,
-    "games": [
-      {"appid": 440001, "name": "Juego de Prueba Uno", "playtime_2weeks": 120, "playtime_forever": 900, "img_icon_url": "aaaa1111"},
-      {"appid": 440002, "name": "Juego de Prueba Dos", "playtime_2weeks": 30, "playtime_forever": 45, "img_icon_url": "bbbb2222"}
-    ]
-  }
-}

@@ -1,6 +1,0 @@
-CREATE TABLE sync_error (
-    platform TEXT NOT NULL PRIMARY KEY,
-    kind TEXT NOT NULL,
-    message TEXT,
-    at INTEGER NOT NULL
-);

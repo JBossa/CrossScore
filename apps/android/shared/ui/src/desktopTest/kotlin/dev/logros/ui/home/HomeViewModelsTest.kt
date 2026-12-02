@@ -1,6 +1,5 @@
 package dev.logros.ui.home
 
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
@@ -13,13 +12,11 @@ import dev.logros.core.model.Unlock
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.rust.RustCore
+import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.GameArtRepository
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
-import dev.logros.data.settings.InMemorySettingsStore
-import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.ui.profile.ProfileUi
 import dev.logros.ui.profile.ProfileViewModel
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -46,10 +44,8 @@ import kotlin.time.Instant
 class HomeViewModelsTest {
     private val t0 = Instant.fromEpochMilliseconds(10_000_000)
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
+    private fun withCore(block: suspend TestScope.(RustCore) -> Unit) = openTestCore().use { core ->
+        runTest { block(core) }
     }
 
     private fun account(p: Platform, name: String = "user-${p.name}") = Account(p, "id-${p.name}", name, null, emptyMap())
@@ -65,8 +61,8 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun homeReactsToNewGameAndError() = runTest {
-        val repo = newRepo()
+    fun homeReactsToNewGameAndError() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
         val first = vm.state.await { it != null }!!
@@ -81,8 +77,8 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun homeStatusTicksWithClock() = runTest {
-        val repo = newRepo()
+    fun homeStatusTicksWithClock() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         repo.setSyncState(Platform.PSN, t0)
         val clock = FakeClock(t0)
@@ -95,8 +91,8 @@ class HomeViewModelsTest {
 
     /** L1/R1: el destacado no da la vuelta, y si la lista encoge se sigue desde el último que queda. */
     @Test
-    fun featuredStepsWithinTheList() = runTest {
-        val repo = newRepo()
+    fun featuredStepsWithinTheList() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         (1..3).forEach { repo.saveGameSummary(game(Platform.PSN, "$it", "J$it"), null, t0 - it.hours, Progress(1, 4)) }
         val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
@@ -114,8 +110,8 @@ class HomeViewModelsTest {
 
     /** El destacado es un juego, no una posición: si una sincronización reordena la actividad, no cambia. */
     @Test
-    fun featuredFollowsTheGameWhenTheListIsReordered() = runTest {
-        val repo = newRepo()
+    fun featuredFollowsTheGameWhenTheListIsReordered() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         (1..3).forEach { repo.saveGameSummary(game(Platform.PSN, "$it", "J$it"), null, t0 - it.hours, Progress(1, 4)) }
         val vm = HomeViewModel(repo, null, backgroundScope, FakeClock(t0), tick = 1.hours)
@@ -136,8 +132,8 @@ class HomeViewModelsTest {
 
     /** De punta a punta: un desbloqueo de ayer cae en la última semana de la gráfica. */
     @Test
-    fun weeklyActivityCountsYesterdayInTheLastBucket() = runTest {
-        val repo = newRepo()
+    fun weeklyActivityCountsYesterdayInTheLastBucket() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         // Miércoles 2024-01-10 12:00 UTC: ayer (martes) es de la misma semana.
         val now = Instant.parse("2024-01-10T12:00:00Z")
@@ -157,8 +153,8 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun profileNullWhenUnlinked() = runTest {
-        val repo = newRepo()
+    fun profileNullWhenUnlinked() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         repo.saveGameSummary(game(Platform.PSN, "1", "Mio"), null, t0, Progress(1, 4))
         val steam = ProfileViewModel(repo, Platform.STEAM, backgroundScope, TimeZone.UTC)
@@ -178,8 +174,8 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun profileUpdatesAfterSync() = runTest {
-        val repo = newRepo()
+    fun profileUpdatesAfterSync() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN))
         val vm = ProfileViewModel(repo, Platform.PSN, backgroundScope, TimeZone.UTC)
         assertTrue(vm.state.await { it != null }!!.recent.isEmpty())
@@ -191,15 +187,13 @@ class HomeViewModelsTest {
 
     private class FakeArt(val map: Map<GameKey, GameArt>) : GameArtRepository {
         override fun observeArt(): Flow<Map<GameKey, GameArt>> = flowOf(map)
-        override suspend fun gamesNeedingArt(now: Instant, retryNotFoundAfter: Duration, limit: Int) = emptyList<Game>()
         override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant) = Unit
         override suspend fun saveNotFound(key: GameKey, at: Instant) = Unit
-        override suspend fun saveFailed(key: GameKey, at: Instant) = Unit
     }
 
     @Test
-    fun stateIncludesArtAndActivity() = runTest {
-        val repo = newRepo()
+    fun stateIncludesArtAndActivity() = withCore { core ->
+        val repo = core.achievements
         repo.upsertAccount(account(Platform.PSN, "Juan"))
         val g = game(Platform.PSN, "1", "Mio")
         repo.saveGameSummary(g, null, t0, Progress(1, 4))
@@ -215,9 +209,9 @@ class HomeViewModelsTest {
     }
 
     @Test
-    fun homeGreetingAndSteamShowcaseReactToUserPreferences() = runTest {
-        val repo = newRepo()
-        val prefs = UserPreferencesRepository(InMemorySettingsStore())
+    fun homeGreetingAndSteamShowcaseReactToUserPreferences() = withCore { core ->
+        val repo = core.achievements
+        val prefs = core.preferences
         repo.upsertAccount(account(Platform.PSN, "JugadorPSN"))
         repo.upsertAccount(account(Platform.STEAM, "JugadorSteam"))
         repo.saveGameSummary(game(Platform.STEAM, "10", "Alfa"), null, t0, Progress(10, 10))

@@ -1,5 +1,0 @@
-{"game":{"gameName":"Portal 2","gameVersion":"35","availableGameStats":{"achievements":[
-{"name":"ACH.SURVIVE_CONTAINER_RIDE","defaultvalue":0,"displayName":"Sobreviviente","hidden":0,"description":"Sobrevive al viaje en contenedor","icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/abc.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/def.jpg"},
-{"name":"ACH.HIDDEN","defaultvalue":0,"displayName":"Secreto","hidden":1,"icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/ghi.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/jkl.jpg"},
-{"name":"ACH.NEVER","defaultvalue":0,"displayName":"Nunca","hidden":0,"description":"Aún no","icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/mno.jpg","icongray":"x"}
-],"stats":[{"name":"total","defaultvalue":0,"displayName":"Total"}]}}}

@@ -21,6 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.core.model.Platform
+import dev.logros.data.link.LinkResult
+import dev.logros.data.link.XboxLinkStep
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
@@ -67,7 +69,7 @@ fun XboxLinkScreen(viewModel: XboxLinkViewModel, onBack: () -> Unit) {
                     is XboxLinkStep.ShowCode -> code = step
                 }
                 starting = false
-                // Si se vincula, el onLinked del linker vuelve a Cuentas.
+                // Si se vincula, el onLinked del ViewModel vuelve a Cuentas.
                 val r = viewModel.finish()
                 if (r is LinkResult.Error) error = r.message
                 code = null

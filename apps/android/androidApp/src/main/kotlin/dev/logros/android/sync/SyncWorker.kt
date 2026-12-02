@@ -15,8 +15,9 @@ import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
 /**
- * Usa el mismo [SyncEngine] singleton que la UI (vía Koin). `syncAll()` no lanza y recorre los conectores
- * vinculados: RetroAchievements, Steam, PSN y Xbox.
+ * Usa el mismo [SyncEngine] singleton que la UI (vía Koin). `syncAll()` delega en el core en Rust y
+ * recorre los conectores vinculados (RetroAchievements, Steam, PSN y Xbox); si WorkManager cancela
+ * el worker, la cancelación de la corrutina cancela la sincronización en Rust.
  *
  * WorkManager corta un worker a los ~10 minutos: una primera sincronización grande (Steam con cientos de
  * juegos) puede quedar a medias. No se pierde nada: cada detalle se guarda al bajarlo y la siguiente

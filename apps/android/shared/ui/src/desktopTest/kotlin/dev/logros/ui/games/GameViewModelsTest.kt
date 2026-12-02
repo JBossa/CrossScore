@@ -1,6 +1,5 @@
 package dev.logros.ui.games
 
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Achievement
@@ -11,12 +10,13 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Unlock
+import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.GameArtRepository
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.data.repo.AchievementRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -33,10 +33,8 @@ class GameViewModelsTest {
     private val t2 = Instant.fromEpochMilliseconds(2_000_000)
     private val t3 = Instant.fromEpochMilliseconds(3_000_000)
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
+    private fun withRepo(block: suspend TestScope.(AchievementRepository) -> Unit) = openTestCore().use { core ->
+        runTest { block(core.achievements) }
     }
 
     private fun key(id: String, p: Platform = Platform.PSN) = GameKey(p, id)
@@ -50,8 +48,7 @@ class GameViewModelsTest {
         withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(10_000) { first(cond) } }
 
     @Test
-    fun listReactsToFilterAndSort() = runTest {
-        val repo = newRepo()
+    fun listReactsToFilterAndSort() = withRepo { repo ->
         repo.saveGameSummary(game(key("1"), "Zeta"), null, t1, Progress(5, 10))
         repo.saveGameSummary(game(key("2"), "Alfa"), null, t2, Progress(0, 10))
         repo.saveGameSummary(game(key("3", Platform.XBOX), "Beta"), null, t3, Progress(10, 10))
@@ -77,8 +74,7 @@ class GameViewModelsTest {
      * esa plataforma) también da una lista nueva, y antes de leer el repositorio no hay lista (null, no vacía).
      */
     @Test
-    fun listingCarriesItsQuery() = runTest {
-        val repo = newRepo()
+    fun listingCarriesItsQuery() = withRepo { repo ->
         repo.saveGameSummary(game(key("1"), "Zeta"), null, t1, Progress(5, 10))
         val vm = GameListViewModel(repo, null, backgroundScope)
         val first = vm.listing.await { it != null }!!
@@ -90,8 +86,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun listUpdatesWhenSyncSavesAGame() = runTest {
-        val repo = newRepo()
+    fun listUpdatesWhenSyncSavesAGame() = withRepo { repo ->
         val vm = GameListViewModel(repo, null, backgroundScope)
         assertEquals(emptyList(), vm.rows.value)
         repo.saveGameSummary(game(key("9"), "Nuevo"), null, t1, Progress(1, 4))
@@ -99,7 +94,7 @@ class GameViewModelsTest {
     }
 
     /** Juego con base (a, b, c) y un DLC (d); [unlocked] son ids base desbloqueados. */
-    private suspend fun SqlAchievementRepository.seedTwoTabs(k: GameKey, unlocked: List<String>) {
+    private suspend fun AchievementRepository.seedTwoTabs(k: GameKey, unlocked: List<String>) {
         val groups = listOf(AchievementGroup(k, BASE_GROUP_ID, "Base", true), AchievementGroup(k, "001", "Pack", false))
         val achs = listOf(
             ach(k, "a", rarity = 50.0, order = 1), ach(k, "b", rarity = 5.0, order = 2),
@@ -109,8 +104,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun detailTabsAreClampedAndSortCycles() = runTest {
-        val repo = newRepo()
+    fun detailTabsAreClampedAndSortCycles() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, listOf("a"))
         val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = false)
@@ -151,8 +145,7 @@ class GameViewModelsTest {
 
     /** L1/R1 en autorrepetición: cada pulsación parte de la anterior aunque el estado todavía no la haya mostrado. */
     @Test
-    fun quickTabMovesAccumulateAndReturnTheTarget() = runTest {
-        val repo = newRepo()
+    fun quickTabMovesAccumulateAndReturnTheTarget() = withRepo { repo ->
         val k = key("1")
         val groups = listOf(
             AchievementGroup(k, BASE_GROUP_ID, "Base", true), AchievementGroup(k, "001", "Pack", false),
@@ -175,8 +168,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun detailKeepsOptionsAcrossResync() = runTest {
-        val repo = newRepo()
+    fun detailKeepsOptionsAcrossResync() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, emptyList())
         val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = true)
@@ -198,8 +190,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun detailOfMissingGameIsNull() = runTest {
-        val repo = newRepo()
+    fun detailOfMissingGameIsNull() = withRepo { repo ->
         val k = key("1")
         val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = false)
         // Acciones sobre un juego inexistente: no deben romper el flujo.
@@ -222,8 +213,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun detailStartsFromInitialOptions() = runTest {
-        val repo = newRepo()
+    fun detailStartsFromInitialOptions() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, listOf("a"))
         val vm = GameDetailViewModel(repo, k, backgroundScope, TimeZone.UTC, gamepad = true, initial = DetailOptions(tab = 1, sort = AchievementSort.RARITY))
@@ -237,21 +227,18 @@ class GameViewModelsTest {
     private class FakeArtRepo : GameArtRepository {
         val art = MutableStateFlow<Map<GameKey, GameArt>>(emptyMap())
         override fun observeArt() = art
-        override suspend fun gamesNeedingArt(now: Instant, retryNotFoundAfter: kotlin.time.Duration, limit: Int) = emptyList<Game>()
         override suspend fun saveFound(key: GameKey, art: GameArt, at: Instant) = Unit
         override suspend fun saveNotFound(key: GameKey, at: Instant) = Unit
-        override suspend fun saveFailed(key: GameKey, at: Instant) = Unit
     }
 
-    private fun detailVm(repo: SqlAchievementRepository, k: GameKey, scope: kotlinx.coroutines.CoroutineScope, art: GameArtRepository? = null, builds: java.util.concurrent.atomic.AtomicInteger) =
+    private fun detailVm(repo: AchievementRepository, k: GameKey, scope: kotlinx.coroutines.CoroutineScope, art: GameArtRepository? = null, builds: java.util.concurrent.atomic.AtomicInteger) =
         GameDetailViewModel(repo, k, scope, TimeZone.UTC, gamepad = true, artRepo = art, build = { d, o, z, g, a ->
             builds.incrementAndGet()
             buildDetailUi(d, o, z, g, a)
         })
 
     @Test
-    fun settingFocusDoesNotRebuild() = runTest {
-        val repo = newRepo()
+    fun settingFocusDoesNotRebuild() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, listOf("a"))
         val builds = java.util.concurrent.atomic.AtomicInteger()
@@ -268,8 +255,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun focusAndRevealSurviveDataRefresh() = runTest {
-        val repo = newRepo()
+    fun focusAndRevealSurviveDataRefresh() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, listOf("a"))
         val builds = java.util.concurrent.atomic.AtomicInteger()
@@ -285,8 +271,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun otherGamesArtDoesNotRebuild() = runTest {
-        val repo = newRepo()
+    fun otherGamesArtDoesNotRebuild() = withRepo { repo ->
         val k = key("1")
         repo.seedTwoTabs(k, listOf("a"))
         val fake = FakeArtRepo()
@@ -302,8 +287,7 @@ class GameViewModelsTest {
     }
 
     @Test
-    fun gameListDebouncesRapidArtBurstsAndEmitsInitialImmediately() = runTest {
-        val repo = newRepo()
+    fun gameListDebouncesRapidArtBurstsAndEmitsInitialImmediately() = withRepo { repo ->
         val k = key("1")
         repo.saveGameSummary(game(k, "Uno"), null, t1, Progress(1, 4))
         val fakeArt = FakeArtRepo()

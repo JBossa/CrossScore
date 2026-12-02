@@ -1,5 +1,0 @@
-{"response":{"game_count":3,"games":[
-{"appid":620,"name":"Portal 2","playtime_forever":1234,"img_icon_url":"2e478fc6874d06ae5baf0d147f6f21203291aa02","has_community_visible_stats":true,"playtime_windows_forever":1234,"rtime_last_played":1700000000,"playtime_disconnected":0},
-{"appid":440,"name":"Team Fortress 2","playtime_forever":60,"img_icon_url":"","rtime_last_played":1600000000},
-{"appid":730,"name":"Counter-Strike 2","playtime_forever":0,"img_icon_url":"abc","rtime_last_played":0}
-]}}

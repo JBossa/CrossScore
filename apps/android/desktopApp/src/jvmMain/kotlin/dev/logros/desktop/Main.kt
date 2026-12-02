@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.logros.core.rust.RustCore
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.AppRoot
@@ -26,7 +27,7 @@ import java.awt.Dimension
 import kotlin.time.Duration.Companion.minutes
 
 fun main() {
-    startKoin { modules(sharedModule, desktopModule()) }
+    val koin = startKoin { modules(sharedModule, desktopModule()) }.koin
     application {
         var closing by remember { mutableStateOf(false) }
         // La ventana, desde dentro de su contenido: al cerrar se oculta antes de esperar a los reproductores.
@@ -34,14 +35,18 @@ fun main() {
         Window(
             onCloseRequest = {
                 // Al cerrar, primero se apaga el video de fondo (no se crea ningún reproductor más) y se espera a que
-                // los que hay queden parados y liberados; luego se sale. Salir con un fotograma a medio leer tumba la
-                // JVM en NativeVideoPlayer.dll.
+                // los que hay queden parados y liberados; luego se cierra el core en Rust y se sale. Salir con un
+                // fotograma a medio leer tumba la JVM en NativeVideoPlayer.dll.
                 closing = true
                 mainWindow?.isVisible = false
                 if (!BackgroundVideo.releaseAll()) {
                     System.err.println("logros: los reproductores de video no terminaron de liberarse a tiempo")
                 }
-                exitApplication()
+                try {
+                    koin.get<RustCore>().close()
+                } finally {
+                    exitApplication()
+                }
             },
             title = "logros",
             state = rememberWindowState(size = DpSize(1280.dp, 720.dp)),

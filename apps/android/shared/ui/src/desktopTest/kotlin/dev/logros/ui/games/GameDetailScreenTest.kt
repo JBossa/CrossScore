@@ -22,7 +22,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
@@ -33,8 +32,8 @@ import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.games.parts.DETAIL_HIDE_BUTTON_TAG
 import dev.logros.ui.games.parts.DETAIL_PANEL_TAG
 import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
@@ -49,7 +48,8 @@ import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
@@ -77,35 +77,28 @@ class GameDetailScreenTest {
 
     private fun unlock(a: Achievement, at: Instant) = Unlock(a.key, at, null)
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
-    private fun seeded(
+    private suspend fun seed(
+        repo: AchievementRepository,
         achievements: List<Achievement> = listOf(plat, gold, silver, bronze, dlc1, dlc2),
         unlocks: List<Unlock> = listOf(
             unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(dlc1, dlcAt),
         ),
         withDetail: Boolean = true,
-    ): SqlAchievementRepository = newRepo().also { repo ->
-        runBlocking {
-            val game = Game(psn, "Dark Souls", null, null, "PS4", null, null)
-            if (withDetail) {
-                repo.saveGameDetail(
-                    game,
-                    listOf(AchievementGroup(psn, "base", "Base", true), AchievementGroup(psn, "001", "Artorias", false)),
-                    achievements, unlocks, Instant.fromEpochMilliseconds(5_000_000), null,
-                )
-            } else {
-                repo.saveGameSummary(game, null, Instant.fromEpochMilliseconds(5_000_000))
-            }
+    ) {
+        val game = Game(psn, "Dark Souls", null, null, "PS4", null, null)
+        if (withDetail) {
+            repo.saveGameDetail(
+                game,
+                listOf(AchievementGroup(psn, "base", "Base", true), AchievementGroup(psn, "001", "Artorias", false)),
+                achievements, unlocks, Instant.fromEpochMilliseconds(5_000_000), null,
+            )
+        } else {
+            repo.saveGameSummary(game, null, Instant.fromEpochMilliseconds(5_000_000))
         }
     }
 
     private fun saveDetail(
-        repo: SqlAchievementRepository,
+        repo: AchievementRepository,
         unlocks: List<Unlock> = listOf(
             unlock(plat, platAt), unlock(gold, goldAt), unlock(bronze, UNKNOWN_UNLOCK_TIME), unlock(dlc1, dlcAt),
         ),
@@ -118,46 +111,48 @@ class GameDetailScreenTest {
     }
 
     /** Un grupo por par (id, filas); el primero es la base. Ids de logro "grupo-i", ninguno ganado. */
-    private fun manyRows(groups: List<Pair<String, Int>>): SqlAchievementRepository = newRepo().also { repo ->
+    private suspend fun seedManyRows(repo: AchievementRepository, groups: List<Pair<String, Int>>) {
         var order = 0
         val achievements = groups.flatMap { (g, n) -> (0 until n).map { i -> ach("$g-$i", g, order++, Tier.BRONZE, 50.0) } }
-        runBlocking {
-            repo.saveGameDetail(
-                Game(psn, "Dark Souls", null, null, "PS4", null, null),
-                groups.mapIndexed { i, (g, _) -> AchievementGroup(psn, g, "DLC $g", i == 0) },
-                achievements, emptyList(), Instant.fromEpochMilliseconds(5_000_000), null,
-            )
-        }
+        repo.saveGameDetail(
+            Game(psn, "Dark Souls", null, null, "PS4", null, null),
+            groups.mapIndexed { i, (g, _) -> AchievementGroup(psn, g, "DLC $g", i == 0) },
+            achievements, emptyList(), Instant.fromEpochMilliseconds(5_000_000), null,
+        )
     }
 
     private fun withScreen(
-        repo: SqlAchievementRepository,
+        prepare: suspend (AchievementRepository) -> Unit = { seed(it) },
         onBack: () -> Unit = {},
         size: DpSize? = DpSize(960.dp, 540.dp),
         inShell: Boolean = false,
-        block: ComposeUiTest.() -> Unit,
-    ) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = GameDetailViewModel(repo, psn, scope, TimeZone.UTC, gamepad = true)
-            setContent {
-                LogrosTheme {
-                    if (inShell) {
-                        AppShell(
-                            section = Section.GAMES, enabled = Section.entries.toSet(), onSection = {},
-                            profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
-                            sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = GAME_DETAIL_HINTS,
-                        ) { GameDetailScreen(vm, onBack) }
-                    } else if (size == null) {
-                        GameDetailScreen(vm, onBack)
-                    } else {
-                        Box(Modifier.size(size)) { GameDetailScreen(vm, onBack) }
+        block: ComposeUiTest.(AchievementRepository) -> Unit,
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking { prepare(repo) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = GameDetailViewModel(repo, psn, scope, TimeZone.UTC, gamepad = true)
+                setContent {
+                    LogrosTheme {
+                        if (inShell) {
+                            AppShell(
+                                section = Section.GAMES, enabled = Section.entries.toSet(), onSection = {},
+                                profiles = emptyList(), currentProfile = null, onProfile = {}, onAddProfile = {},
+                                sync = SidebarSync(NEVER_SYNCED_TEXT, SyncDot.NEVER), onSync = {}, hints = GAME_DETAIL_HINTS,
+                            ) { GameDetailScreen(vm, onBack) }
+                        } else if (size == null) {
+                            GameDetailScreen(vm, onBack)
+                        } else {
+                            Box(Modifier.size(size)) { GameDetailScreen(vm, onBack) }
+                        }
                     }
                 }
+                block(repo)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            block()
-        } finally {
-            scope.cancel()
         }
     }
 
@@ -173,7 +168,7 @@ class GameDetailScreenTest {
         waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithText(text).assertIsFocused() }.isSuccess }
 
     @Test fun initialFocusFirstAchievementAndPanelFollows() {
-        withScreen(seeded()) {
+        withScreen {
             waitRowFocused("plat")
             waitForText("Juego base 3/4")
             waitForText("Artorias 1/2")
@@ -192,7 +187,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun l1r1SwitchTabsAndFocusFirst() {
-        withScreen(seeded()) {
+        withScreen {
             waitRowFocused("plat")
             waitForText("name-plat")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.PageDown) }
@@ -206,7 +201,7 @@ class GameDetailScreenTest {
 
     @Test fun xCyclesSortAndHideEarned() {
         val all = listOf(plat, gold, silver, bronze).map { unlock(it, goldAt) }
-        withScreen(seeded(unlocks = all)) {
+        withScreen(prepare = { seed(it, unlocks = all) }) {
             waitForText("Orden: Fecha")
             onNodeWithText("Orden: Fecha").performClick()
             waitForText("Orden: Rareza")
@@ -219,7 +214,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun hiddenAchievementRequiresExplicitRevealAndGlobalToggle() {
-        withScreen(seeded()) {
+        withScreen {
             waitRowFocused("plat")
             val silverTag = achievementRowTag(AchievementKey(psn, "silver"))
             // Hacer clic o activar el logro oculto solo lo selecciona, sin hacer spoiler.
@@ -248,7 +243,7 @@ class GameDetailScreenTest {
 
     @Test fun detailsSheetOpensWithSelectAndClosesWithB() {
         var backs = 0
-        withScreen(seeded(), onBack = { backs++ }) {
+        withScreen(onBack = { backs++ }) {
             waitRowFocused("plat")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "plat"))).performKeyInput { pressKey(Key.F3) }
             waitUntil(timeoutMillis = 10_000) {
@@ -275,7 +270,7 @@ class GameDetailScreenTest {
 
     @Test fun noDetailShowsMessage() {
         var backs = 0
-        withScreen(seeded(withDetail = false), onBack = { backs++ }) {
+        withScreen(prepare = { seed(it, withDetail = false) }, onBack = { backs++ }) {
             waitForText(NO_DETAIL_TEXT)
             waitUntil(timeoutMillis = 10_000) {
                 runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess
@@ -286,7 +281,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun largeGameKeepsFocusAcrossTabs() {
-        withScreen(manyRows(listOf("base" to 300, "001" to 30)), size = DpSize(896.dp, 509.dp)) {
+        withScreen(prepare = { seedManyRows(it, listOf("base" to 300, "001" to 30)) }, size = DpSize(896.dp, 509.dp)) {
             waitRowFocused("base-0")
             onNode(hasScrollToIndexAction()).performScrollToIndex(249)
             waitUntil(timeoutMillis = 10_000) {
@@ -304,8 +299,7 @@ class GameDetailScreenTest {
 
     @Test fun detailArrivingWhileOpenKeepsFocusAndKeys() {
         var backs = 0
-        val repo = seeded(withDetail = false)
-        withScreen(repo, onBack = { backs++ }) {
+        withScreen(prepare = { seed(it, withDetail = false) }, onBack = { backs++ }) { repo ->
             waitUntil(timeoutMillis = 10_000) {
                 runCatching { onNodeWithTag("game-detail-root").assertIsFocused() }.isSuccess
             }
@@ -321,8 +315,7 @@ class GameDetailScreenTest {
 
     @Test fun focusedRowDisappearingMovesFocusToNeighbour() {
         val twoEarned = listOf(unlock(plat, platAt), unlock(gold, goldAt))
-        val repo = seeded(unlocks = twoEarned)
-        withScreen(repo) {
+        withScreen(prepare = { seed(it, unlocks = twoEarned) }) { repo ->
             waitForText("Ocultar ganados")
             onNodeWithText("Ocultar ganados").performClick()
             waitFocused("Ocultar ganados")
@@ -339,7 +332,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun twoQuickNextTabPressesLandOnTheLastTab() {
-        withScreen(manyRows(listOf("base" to 3, "001" to 3, "002" to 3))) {
+        withScreen(prepare = { seedManyRows(it, listOf("base" to 3, "001" to 3, "002" to 3)) }) {
             waitRowFocused("base-0")
             onNodeWithTag(achievementRowTag(AchievementKey(psn, "base-0"))).performKeyInput {
                 pressKey(Key.PageDown)
@@ -355,16 +348,14 @@ class GameDetailScreenTest {
     }
 
     @Test fun summaryOnlyHeaderShowsSummaryCounts() {
-        val repo = newRepo()
-        runBlocking {
+        withScreen(prepare = { repo ->
             repo.saveGameSummary(
                 Game(psn, "Dark Souls", null, null, "PS4", null, null),
                 null,
                 Instant.fromEpochMilliseconds(5_000_000),
                 Progress(4, 10),
             )
-        }
-        withScreen(repo) {
+        }) {
             waitForText(NO_DETAIL_TEXT)
             waitForText("40%")
             waitForText("4/10")
@@ -372,7 +363,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun narrowWidthUsesCompactBottomPanel() {
-        withScreen(seeded(), size = DpSize(640.dp, 360.dp)) {
+        withScreen(size = DpSize(640.dp, 360.dp)) {
             waitRowFocused("plat")
             val root = onNodeWithTag("game-detail-root").getUnclippedBoundsInRoot()
             val panel = onNodeWithTag(DETAIL_PANEL_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -382,8 +373,7 @@ class GameDetailScreenTest {
     }
 
     @Test fun resyncDoesNotPullFocusOffTheSidebar() {
-        val repo = seeded()
-        withScreen(repo, inShell = true) {
+        withScreen(inShell = true) { repo ->
             waitRowFocused("plat")
             mainClock.advanceTimeBy(1_500)
             waitForIdle()

@@ -7,13 +7,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            api(project(":shared:core"))
-            api(project(":shared:data"))
-            api(project(":shared:connectors:retroachievements"))
-            api(project(":shared:connectors:steam"))
-            api(project(":shared:connectors:psn"))
-            api(project(":shared:connectors:xbox"))
-            api(project(":shared:connectors:steamgriddb"))
+            api(project(":core-bindings"))
             api(libs.koin.core)
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.coroutines.core)
@@ -35,7 +29,6 @@ kotlin {
         }
         val desktopTest by getting {
             dependencies {
-                implementation(libs.sqldelight.sqlite.driver)
                 implementation(libs.compose.ui.test)
                 implementation(compose.desktop.currentOs)
             }

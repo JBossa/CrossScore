@@ -26,6 +26,8 @@ import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
+import dev.logros.data.link.AccountService
+import dev.logros.data.link.LinkResult
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
@@ -35,8 +37,6 @@ import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
-import dev.logros.ui.link.AccountLinker
-import dev.logros.ui.link.LinkResult
 import dev.logros.ui.link.NETWORK_ERROR_MESSAGE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -70,7 +70,7 @@ fun AccountsCard(
     repo: AchievementRepository,
     engine: SyncEngine,
     secrets: SecretStore,
-    linker: AccountLinker,
+    accountService: AccountService,
     appScope: CoroutineScope,
     onLinkRa: () -> Unit,
     onLinkSteam: () -> Unit,
@@ -118,7 +118,7 @@ fun AccountsCard(
                         style = Logros.type.label, color = if (hasError) Logros.palette.danger else Logros.palette.textMuted,
                     )
                 }
-                // Vincular y desvincular esperan a la sincronización (el motor además la detiene, ver runExclusive).
+                // Vincular y desvincular esperan a la sincronización (el motor además la detiene).
                 // Sin disponibilidad los botones siguen enfocables (PadButton): con mando, deshabilitar el enfocado
                 // dejaría la pantalla sin foco.
                 PadButton(
@@ -141,7 +141,7 @@ fun AccountsCard(
                         message = null
                         appScope.launch { // AppScope: salir de la pantalla no interrumpe el desvinculado
                             try {
-                                val r = linker.unlink(row.platform, row.secretKeys)
+                                val r = accountService.unlink(row.platform)
                                 if (r is LinkResult.Error) message = r.message
                             } finally {
                                 reload++

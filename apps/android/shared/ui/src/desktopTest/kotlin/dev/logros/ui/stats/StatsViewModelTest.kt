@@ -1,6 +1,5 @@
 package dev.logros.ui.stats
 
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
@@ -13,8 +12,8 @@ import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.core.model.Unlock
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -39,16 +38,10 @@ class StatsViewModelTest {
         override fun now(): Instant = now
     }
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
     private suspend fun <T> StateFlow<T>.await(cond: (T) -> Boolean): T =
         withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(10_000) { first(cond) } }
 
-    private suspend fun seedThreePlatforms(repo: SqlAchievementRepository) {
+    private suspend fun seedThreePlatforms(repo: AchievementRepository) {
         repo.upsertAccount(Account(Platform.PSN, "p", "psn-user", null, emptyMap()))
         repo.upsertAccount(Account(Platform.STEAM, "s", "steam-user", null, emptyMap()))
         repo.upsertAccount(Account(Platform.RETROACHIEVEMENTS, "r", "ra-user", null, emptyMap()))
@@ -91,60 +84,66 @@ class StatsViewModelTest {
     }
 
     @Test
-    fun initialReportAggregatesAllPlatforms() = runTest {
-        val repo = newRepo()
-        seedThreePlatforms(repo)
-        val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
+    fun initialReportAggregatesAllPlatforms() = openTestCore().use { core ->
+        runTest {
+            val repo = core.achievements
+            seedThreePlatforms(repo)
+            val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
 
-        assertEquals(
-            listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS),
-            vm.availablePlatforms.await { it.size == 3 },
-        )
-        val report = vm.report.await { it != null && it.highlights.totalGames == 3 }!!
-        assertNull(report.filter)
-        assertEquals(4, report.highlights.totalUnlocks)
-        assertEquals(2, report.highlights.completedGames)
-        assertEquals(50L, report.platformBreakdown.raHardcorePoints)
-        assertEquals(390L, report.platformBreakdown.psnPoints)
-        assertNotNull(report.psnLevelTimeline)
-        assertEquals("https://img.test/plat.png", report.highlights.rarestUnlocks.first().iconUrl)
-        assertEquals("https://img.test/astro.png", report.highlights.slowestCompletion?.coverUrl)
+            assertEquals(
+                listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS),
+                vm.availablePlatforms.await { it.size == 3 },
+            )
+            val report = vm.report.await { it != null && it.highlights.totalGames == 3 }!!
+            assertNull(report.filter)
+            assertEquals(4, report.highlights.totalUnlocks)
+            assertEquals(2, report.highlights.completedGames)
+            assertEquals(50L, report.platformBreakdown.raHardcorePoints)
+            assertEquals(390L, report.platformBreakdown.psnPoints)
+            assertNotNull(report.psnLevelTimeline)
+            assertEquals("https://img.test/plat.png", report.highlights.rarestUnlocks.first().iconUrl)
+            assertEquals("https://img.test/astro.png", report.highlights.slowestCompletion?.coverUrl)
+        }
     }
 
     @Test
-    fun setPlatformFiltersToPsnAndPopulatesPsnTimeline() = runTest {
-        val repo = newRepo()
-        seedThreePlatforms(repo)
-        val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
-        vm.availablePlatforms.await { it.size == 3 }
+    fun setPlatformFiltersToPsnAndPopulatesPsnTimeline() = openTestCore().use { core ->
+        runTest {
+            val repo = core.achievements
+            seedThreePlatforms(repo)
+            val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
+            vm.availablePlatforms.await { it.size == 3 }
 
-        vm.setPlatform(Platform.PSN)
-        assertEquals(Platform.PSN, vm.selectedPlatform.value)
-        val psnReport = vm.report.await { it?.filter == Platform.PSN }!!
-        assertEquals(1, psnReport.highlights.totalGames)
-        assertEquals(2, psnReport.highlights.totalUnlocks)
-        assertEquals(listOf("PS5"), psnReport.gamesByCategory.map { it.key })
-        val timeline = assertNotNull(psnReport.psnLevelTimeline)
-        assertEquals(7, timeline.currentFromAll.level)
-        assertEquals(0L, psnReport.platformBreakdown.raHardcorePoints)
+            vm.setPlatform(Platform.PSN)
+            assertEquals(Platform.PSN, vm.selectedPlatform.value)
+            val psnReport = vm.report.await { it?.filter == Platform.PSN }!!
+            assertEquals(1, psnReport.highlights.totalGames)
+            assertEquals(2, psnReport.highlights.totalUnlocks)
+            assertEquals(listOf("PS5"), psnReport.gamesByCategory.map { it.key })
+            val timeline = assertNotNull(psnReport.psnLevelTimeline)
+            assertEquals(7, timeline.currentFromAll.level)
+            assertEquals(0L, psnReport.platformBreakdown.raHardcorePoints)
+        }
     }
 
     @Test
-    fun unlinkingFilteredPlatformResetsFilterToAll() = runTest {
-        val repo = newRepo()
-        seedThreePlatforms(repo)
-        val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
-        vm.availablePlatforms.await { it.size == 3 }
+    fun unlinkingFilteredPlatformResetsFilterToAll() = openTestCore().use { core ->
+        runTest {
+            val repo = core.achievements
+            seedThreePlatforms(repo)
+            val vm = StatsViewModel(repo, backgroundScope, fixedClock, TimeZone.UTC)
+            vm.availablePlatforms.await { it.size == 3 }
 
-        vm.setPlatform(Platform.PSN)
-        vm.report.await { it?.filter == Platform.PSN }
+            vm.setPlatform(Platform.PSN)
+            vm.report.await { it?.filter == Platform.PSN }
 
-        repo.clearPlatform(Platform.PSN)
+            repo.clearPlatform(Platform.PSN)
 
-        assertNull(vm.selectedPlatform.await { it == null })
-        assertEquals(listOf(Platform.STEAM, Platform.RETROACHIEVEMENTS), vm.availablePlatforms.await { it.size == 2 })
-        val allReport = vm.report.await { it != null && it.filter == null && it.highlights.totalGames == 2 }!!
-        assertEquals(2, allReport.highlights.totalUnlocks)
-        assertNull(allReport.psnLevelTimeline)
+            assertNull(vm.selectedPlatform.await { it == null })
+            assertEquals(listOf(Platform.STEAM, Platform.RETROACHIEVEMENTS), vm.availablePlatforms.await { it.size == 2 })
+            val allReport = vm.report.await { it != null && it.filter == null && it.highlights.totalGames == 2 }!!
+            assertEquals(2, allReport.highlights.totalUnlocks)
+            assertNull(allReport.psnLevelTimeline)
+        }
     }
 }

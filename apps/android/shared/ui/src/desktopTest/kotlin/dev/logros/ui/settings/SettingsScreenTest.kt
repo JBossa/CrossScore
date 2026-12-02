@@ -26,23 +26,22 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.input.key.Key
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import dev.logros.core.model.Platform
+import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.ArtStatus
-import dev.logros.data.db.LogrosDatabase
 import dev.logros.data.repo.DatabaseStats
-import dev.logros.data.repo.SqlAchievementRepository
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.settings.UserPreferences
-import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
-import dev.logros.ui.link.AccountLinker
+import dev.logros.ui.testing.FakeAccountService
+import dev.logros.ui.testing.FakeSyncEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -367,38 +366,38 @@ class SettingsScreenTest {
     }
 
     /** Con el AccountsCard real y sin plataforma indicada, el foco va al botón de la primera fila (RetroAchievements). */
-    @Test fun accountsFocusStartsOnFirstRowButton() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val repo = SqlAchievementRepository(
-            LogrosDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { LogrosDatabase.Schema.create(it) }),
-        )
-        val secrets = InMemorySecretStore()
-        val engine = SyncEngine({ emptyList() }, repo)
-        val linker = AccountLinker(secrets, repo, runExclusive = { it() }, onLinked = {})
-        var opened = ""
-        try {
-            setContent {
-                LogrosTheme {
-                    SettingsScreen(
-                        appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
-                        appScope = rememberCoroutineScope(),
-                        lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
-                        accounts = {
-                            AccountsCard(
-                                repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = scope,
-                                onLinkRa = { opened = "ra" }, onLinkSteam = { opened = "steam" },
-                                onLinkPsn = { opened = "psn" }, onLinkXbox = { opened = "xbox" },
-                            )
-                        },
-                    )
+    @Test fun accountsFocusStartsOnFirstRowButton() = openTestCore().use { core ->
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val secrets = InMemorySecretStore()
+            val engine = FakeSyncEngine()
+            val accountService = FakeAccountService()
+            var opened = ""
+            try {
+                setContent {
+                    LogrosTheme {
+                        SettingsScreen(
+                            appearance = Appearance(), onMode = {}, onAccent = {}, secrets = secrets,
+                            appScope = rememberCoroutineScope(),
+                            lastSyncText = "Nunca", onSyncNow = {}, focusPart = SettingsPart.ACCOUNTS,
+                            accounts = {
+                                AccountsCard(
+                                    repo = core.achievements, engine = engine, secrets = secrets,
+                                    accountService = accountService, appScope = scope,
+                                    onLinkRa = { opened = "ra" }, onLinkSteam = { opened = "steam" },
+                                    onLinkPsn = { opened = "psn" }, onLinkXbox = { opened = "xbox" },
+                                )
+                            },
+                        )
+                    }
                 }
+                waitUntil(timeoutMillis = 2_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+                onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+                assertEquals("ra", opened)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitUntil(timeoutMillis = 2_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
-            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
-            waitForIdle()
-            assertEquals("ra", opened)
-        } finally {
-            scope.cancel()
         }
     }
 

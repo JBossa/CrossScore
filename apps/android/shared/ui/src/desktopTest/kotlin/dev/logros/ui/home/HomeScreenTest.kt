@@ -35,7 +35,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -47,8 +46,8 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.core.model.Unlock
-import dev.logros.data.db.LogrosDatabase
-import dev.logros.data.repo.SqlAchievementRepository
+import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.ui.design.GlowHaloWidth
@@ -59,7 +58,8 @@ import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,12 +71,6 @@ import kotlin.time.Instant
 class HomeScreenTest {
     private val t0 = Instant.fromEpochMilliseconds(10_000_000)
 
-    private fun newRepo(): SqlAchievementRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        LogrosDatabase.Schema.create(driver)
-        return SqlAchievementRepository(LogrosDatabase(driver))
-    }
-
     private fun account(p: Platform) = Account(p, "id-${p.name}", "user-${p.name}", null, emptyMap())
 
     // Destacados por actividad: Alfa, Beta, Gamma. Próximo objetivo: Beta (le faltan 2).
@@ -84,19 +78,17 @@ class HomeScreenTest {
     private val beta = GameKey(Platform.STEAM, "2")
     private val gamma = GameKey(Platform.PSN, "3")
 
-    private fun seeded(withAlert: Boolean = false) = newRepo().also { repo ->
-        runBlocking {
-            repo.upsertAccount(account(Platform.PSN))
-            repo.upsertAccount(account(Platform.STEAM))
-            repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
-            repo.saveGameSummary(Game(beta, "Beta", null, null, null, null, null), null, t0 - 1.hours, Progress(8, 10))
-            repo.saveGameSummary(Game(gamma, "Gamma", null, null, null, null, null), null, t0 - 2.hours, Progress(1, 10))
-            if (withAlert) repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.UNAUTHORIZED, "Sesión caducada", t0))
-        }
+    private suspend fun seedDefault(repo: AchievementRepository, withAlert: Boolean = false) {
+        repo.upsertAccount(account(Platform.PSN))
+        repo.upsertAccount(account(Platform.STEAM))
+        repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
+        repo.saveGameSummary(Game(beta, "Beta", null, null, null, null, null), null, t0 - 1.hours, Progress(8, 10))
+        repo.saveGameSummary(Game(gamma, "Gamma", null, null, null, null, null), null, t0 - 2.hours, Progress(1, 10))
+        if (withAlert) repo.setSyncError(Platform.PSN, SyncError(SyncErrorKind.UNAUTHORIZED, "Sesión caducada", t0))
     }
 
     /** Un desbloqueo con fecha en [game] (sale en «Actividad reciente»). */
-    private fun SqlAchievementRepository.unlock(game: GameKey, title: String, name: String, at: Instant) = runBlocking {
+    private suspend fun AchievementRepository.unlock(game: GameKey, title: String, name: String, at: Instant) {
         val key = AchievementKey(game, name)
         saveGameDetail(
             Game(game, title, null, null, null, null, null),
@@ -108,20 +100,24 @@ class HomeScreenTest {
     }
 
     private fun withScreen(
-        repo: SqlAchievementRepository,
+        prepare: suspend (AchievementRepository) -> Unit = { seedDefault(it) },
         onOpenProfile: (Platform) -> Unit = {},
         onOpenGame: (GameKey) -> Unit = {},
         onRelink: (Platform) -> Unit = {},
         onAddProfile: () -> Unit = {},
-        block: ComposeUiTest.() -> Unit,
-    ) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = HomeViewModel(repo, null, scope)
-            setContent { LogrosTheme { HomeScreen(vm, null, onOpenProfile, onOpenGame, onRelink, onAddProfile) } }
-            block()
-        } finally {
-            scope.cancel()
+        block: ComposeUiTest.(AchievementRepository) -> Unit,
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking { prepare(repo) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = HomeViewModel(repo, null, scope)
+                setContent { LogrosTheme { HomeScreen(vm, null, onOpenProfile, onOpenGame, onRelink, onAddProfile) } }
+                block(repo)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 
@@ -152,38 +148,41 @@ class HomeScreenTest {
 
     /** El Inicio solo, en una caja de [width]×[height] (lo que le deja el armazón a esa ventana). */
     private fun withSizedScreen(
-        repo: SqlAchievementRepository,
         width: Dp,
         height: Dp,
+        prepare: suspend (AchievementRepository) -> Unit = { seedDefault(it) },
         block: ComposeUiTest.(FocusManager) -> Unit,
-    ) = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = HomeViewModel(repo, null, scope)
-            lateinit var focus: FocusManager
-            setContent {
-                LogrosTheme {
-                    focus = LocalFocusManager.current
-                    Box(Modifier.size(width, height)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+    ) = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking { prepare(repo) }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = HomeViewModel(repo, null, scope)
+                lateinit var focus: FocusManager
+                setContent {
+                    LogrosTheme {
+                        focus = LocalFocusManager.current
+                        Box(Modifier.size(width, height)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+                    }
                 }
+                block(focus)
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            block(focus)
-        } finally {
-            scope.cancel()
         }
     }
 
     /** Cuatro cuentas con usuarios largos, seis juegos recientes y un desbloqueo (las dos columnas de abajo). */
-    private fun crowded() = seeded().also { repo ->
-        runBlocking {
-            repo.upsertAccount(Account(Platform.PSN, "id-PSN", "JBossa100PSN", null, emptyMap()))
-            repo.upsertAccount(Account(Platform.STEAM, "id-STEAM", "JBøssSteam", null, emptyMap()))
-            repo.upsertAccount(Account(Platform.RETROACHIEVEMENTS, "id-RA", "JBossRetro", null, emptyMap()))
-            repo.upsertAccount(Account(Platform.XBOX, "id-XBOX", "JBoss5144XB", null, emptyMap()))
-            (4..6).forEach {
-                val k = GameKey(Platform.XBOX, "$it")
-                repo.saveGameSummary(Game(k, "Juego $it", null, null, null, null, null), null, t0 - it.hours, Progress(1, 10))
-            }
+    private suspend fun seedCrowded(repo: AchievementRepository) {
+        seedDefault(repo)
+        repo.upsertAccount(Account(Platform.PSN, "id-PSN", "JBossa100PSN", null, emptyMap()))
+        repo.upsertAccount(Account(Platform.STEAM, "id-STEAM", "JBøssSteam", null, emptyMap()))
+        repo.upsertAccount(Account(Platform.RETROACHIEVEMENTS, "id-RA", "JBossRetro", null, emptyMap()))
+        repo.upsertAccount(Account(Platform.XBOX, "id-XBOX", "JBoss5144XB", null, emptyMap()))
+        (4..6).forEach {
+            val k = GameKey(Platform.XBOX, "$it")
+            repo.saveGameSummary(Game(k, "Juego $it", null, null, null, null, null), null, t0 - it.hours, Progress(1, 10))
         }
         repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
     }
@@ -192,7 +191,7 @@ class HomeScreenTest {
      * 640×360 (el Inicio en 532×306): el destacado y la tarjeta de progreso no caben juntos, así que la tarjeta es una
      * parada del D-pad justo después de «Ver logros», y al llegar a ella se ve entera, con la gráfica.
      */
-    @Test fun progressCardIsAStopWhenItDoesNotFitWithTheHero() = withSizedScreen(seeded(), 532.dp, 306.dp) { focus ->
+    @Test fun progressCardIsAStopWhenItDoesNotFitWithTheHero() = withSizedScreen(532.dp, 306.dp) { focus ->
         waitFocused(HOME_FEATURED_OPEN_TAG)
         runOnIdle { focus.moveFocus(FocusDirection.Down) }
         waitFocused(HOME_PROGRESS_TAG)
@@ -212,7 +211,7 @@ class HomeScreenTest {
     }
 
     /** A 960×540 (el Inicio en 852×486) las cuatro tarjetas de plataforma enseñan el usuario entero. */
-    @Test fun platformUsernamesAreWholeOnTheThor() = withSizedScreen(crowded(), 852.dp, 486.dp) { _ ->
+    @Test fun platformUsernamesAreWholeOnTheThor() = withSizedScreen(852.dp, 486.dp, prepare = { seedCrowded(it) }) { _ ->
         val names = mapOf(
             Platform.PSN to "JBossa100PSN", Platform.STEAM to "JBøssSteam",
             Platform.RETROACHIEVEMENTS to "JBossRetro", Platform.XBOX to "JBoss5144XB",
@@ -239,7 +238,7 @@ class HomeScreenTest {
      * derecha, abajo va a una tarjeta de plataforma y luego al próximo objetivo; desde una fila de actividad, a la
      * derecha va a esa columna.
      */
-    @Test fun dpadReachesTheRightColumn() = withSizedScreen(crowded(), 1016.dp, 666.dp) { focus ->
+    @Test fun dpadReachesTheRightColumn() = withSizedScreen(1016.dp, 666.dp, prepare = { seedCrowded(it) }) { focus ->
         waitFocused(HOME_FEATURED_OPEN_TAG)
         val cards = Platform.entries.map { hasTestTag(homeProfileTag(it)) }.reduce { a, b -> a or b }
         fun cardFocused() = onAllNodes(cards and isFocused()).fetchSemanticsNodes().isNotEmpty()
@@ -271,9 +270,10 @@ class HomeScreenTest {
      * lejos del halo y del contenido es igual con y sin foco.
      */
     @Test fun focusedRowHasNoGreyStateLayer() {
-        val repo = seeded()
-        repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
-        withSizedScreen(repo, 1016.dp, 666.dp) { focus ->
+        withSizedScreen(1016.dp, 666.dp, prepare = { repo ->
+            seedDefault(repo)
+            repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
+        }) { focus ->
             waitFocused(HOME_FEATURED_OPEN_TAG)
             onNodeWithTag(homeActivityTag(0)).performScrollTo().requestFocus()
             waitFocused(homeActivityTag(0))
@@ -305,9 +305,7 @@ class HomeScreenTest {
 
     /** Primera sincronización: con cuentas sin juegos el foco empieza en una tarjeta; al llegar el destacado, pasa a «Ver logros». */
     @Test fun firstSyncMovesFocusToFeaturedOpenOnce() {
-        val repo = newRepo()
-        runBlocking { repo.upsertAccount(account(Platform.PSN)) }
-        withScreen(repo) {
+        withScreen(prepare = { it.upsertAccount(account(Platform.PSN)) }) { repo ->
             waitFocused(homeProfileTag(Platform.PSN))
             runBlocking {
                 repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
@@ -318,12 +316,10 @@ class HomeScreenTest {
 
     /** Si el usuario ya movió el foco antes de llegar el primer destacado, no se le quita. */
     @Test fun firstSyncDoesNotStealFocusWhenTheUserMovedIt() {
-        val repo = newRepo()
-        runBlocking {
+        withScreen(prepare = { repo ->
             repo.upsertAccount(account(Platform.PSN))
             repo.upsertAccount(account(Platform.STEAM))
-        }
-        withScreen(repo) {
+        }) { repo ->
             waitFocused(homeProfileTag(Platform.PSN))
             onNodeWithTag(homeProfileTag(Platform.STEAM)).requestFocus()
             waitFocused(homeProfileTag(Platform.STEAM))
@@ -338,15 +334,13 @@ class HomeScreenTest {
 
     /** El video del destacado no se mantiene mientras el destacado está fuera de la pantalla. */
     @Test fun heroVideoStopsWhenScrolledOffScreen() {
-        val repo = newRepo()
-        runBlocking {
+        withScreen(prepare = { repo ->
             repo.upsertAccount(account(Platform.PSN))
             repo.upsertAccount(
                 Account(Platform.STEAM, "id-STEAM", "user-STEAM", null, mapOf("backgroundMp4" to "https://cdn/v.mp4")),
             )
             repo.saveGameSummary(Game(alfa, "Alfa", null, null, null, null, null), null, t0, Progress(5, 10))
-        }
-        withScreen(repo) {
+        }) {
             waitForTag(HOME_HERO_VIDEO_TAG)
             repeat(3) {
                 onNodeWithTag(HOME_ROOT_TAG).performTouchInput { swipeUp() }
@@ -359,7 +353,7 @@ class HomeScreenTest {
     }
 
     @Test fun initialFocusIsFeaturedOpen() {
-        withScreen(seeded()) {
+        withScreen {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             onNodeWithText("Ver logros").assertIsDisplayed()
             waitFeatured("Alfa")
@@ -367,9 +361,10 @@ class HomeScreenTest {
     }
 
     @Test fun showsEverySection() {
-        val repo = seeded()
-        repo.unlock(beta, "Beta", "Primer paso", t0 - 1.hours)
-        withScreen(repo) {
+        withScreen(prepare = { repo ->
+            seedDefault(repo)
+            repo.unlock(beta, "Beta", "Primer paso", t0 - 1.hours)
+        }) {
             waitForText("Actividad reciente")
             for (t in listOf(
                 "Hola, user-PSN", "Sigue jugando", "Completado medio", "Platinos / 100%", "Completados",
@@ -386,7 +381,7 @@ class HomeScreenTest {
     }
 
     @Test fun l1r1CycleFeaturedWithoutWrapping() {
-        withScreen(seeded()) {
+        withScreen {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             waitFeatured("Alfa")
             // R1 (AvPág), tres veces: se queda en el tercero, no vuelve al primero.
@@ -405,7 +400,7 @@ class HomeScreenTest {
 
     @Test fun openFeaturedOpensGame() {
         var opened: GameKey? = null
-        withScreen(seeded(), onOpenGame = { opened = it }) {
+        withScreen(onOpenGame = { opened = it }) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             press(Key.PageDown)
             waitFeatured("Beta")
@@ -417,7 +412,7 @@ class HomeScreenTest {
 
     @Test fun recentCoverOpensGame() {
         var opened: GameKey? = null
-        withScreen(seeded(), onOpenGame = { opened = it }) {
+        withScreen(onOpenGame = { opened = it }) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             focusAndConfirm(homeRecentTag(gamma))
             assertEquals(gamma, opened)
@@ -426,7 +421,7 @@ class HomeScreenTest {
 
     @Test fun platformCardOpensProfile() {
         var opened: Platform? = null
-        withScreen(seeded(), onOpenProfile = { opened = it }) {
+        withScreen(onOpenProfile = { opened = it }) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             focusAndConfirm(homeProfileTag(Platform.STEAM))
             assertEquals(Platform.STEAM, opened)
@@ -434,10 +429,14 @@ class HomeScreenTest {
     }
 
     @Test fun activityRowOpensGame() {
-        val repo = seeded()
-        repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
         var opened: GameKey? = null
-        withScreen(repo, onOpenGame = { opened = it }) {
+        withScreen(
+            prepare = { repo ->
+                seedDefault(repo)
+                repo.unlock(gamma, "Gamma", "Primer paso", t0 - 1.hours)
+            },
+            onOpenGame = { opened = it },
+        ) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             focusAndConfirm(homeActivityTag(0))
             assertEquals(gamma, opened)
@@ -446,7 +445,7 @@ class HomeScreenTest {
 
     @Test fun nextGoalOpensGame() {
         var opened: GameKey? = null
-        withScreen(seeded(), onOpenGame = { opened = it }) {
+        withScreen(onOpenGame = { opened = it }) {
             waitForText("Te faltan 2 logros para completar Beta")
             focusAndConfirm(HOME_NEXT_GOAL_TAG)
             assertEquals(beta, opened)
@@ -455,7 +454,7 @@ class HomeScreenTest {
 
     @Test fun noAccountsShowsOnlyLinkCard() {
         var added = 0
-        withScreen(newRepo(), onAddProfile = { added++ }) {
+        withScreen(prepare = {}, onAddProfile = { added++ }) {
             waitForText("Vincula una cuenta para empezar")
             onNodeWithText("Agregar perfil").assertIsDisplayed()
             for (t in listOf(
@@ -473,7 +472,7 @@ class HomeScreenTest {
     }
 
     @Test fun syncErrorsDoNotClutterHomeAndKeepFocusOnFeatured() {
-        withScreen(seeded(withAlert = true)) {
+        withScreen(prepare = { seedDefault(it, withAlert = true) }) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             onNodeWithTag(homeAlertTag(Platform.PSN)).assertDoesNotExist()
             assertTrue(onAllNodesWithText("Volver a vincular").fetchSemanticsNodes().isEmpty())
@@ -481,8 +480,7 @@ class HomeScreenTest {
     }
 
     @Test fun laterEmissionsDoNotStealFocus() {
-        val repo = seeded()
-        withScreen(repo) {
+        withScreen { repo ->
             waitFocused(HOME_FEATURED_OPEN_TAG)
             onNodeWithTag(homeProfileTag(Platform.STEAM)).performScrollTo().requestFocus()
             waitFocused(homeProfileTag(Platform.STEAM))
@@ -504,32 +502,33 @@ class HomeScreenTest {
         return changed
     }
 
-    @Test fun noAccountsFocusesAddProfileWithVisibleHalo() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = HomeViewModel(newRepo(), null, scope)
-            lateinit var focus: FocusManager
-            setContent {
-                LogrosTheme {
-                    focus = LocalFocusManager.current
-                    HomeScreen(vm, null, {}, {}, {}, {})
+    @Test fun noAccountsFocusesAddProfileWithVisibleHalo() = openTestCore().use { core ->
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = HomeViewModel(core.achievements, null, scope)
+                lateinit var focus: FocusManager
+                setContent {
+                    LogrosTheme {
+                        focus = LocalFocusManager.current
+                        HomeScreen(vm, null, {}, {}, {}, {})
+                    }
                 }
+                waitFocused(HOME_ADD_PROFILE_TAG)
+                val focused = snapshot(HOME_ADD_PROFILE_TAG)
+                runOnIdle { focus.clearFocus() }
+                waitForIdle()
+                val unfocused = snapshot(HOME_ADD_PROFILE_TAG)
+                val changed = changedPixels(focused, unfocused)
+                assertTrue(changed > 300, "sin halo de foco: solo $changed pixeles cambian al enfocar")
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
-            waitFocused(HOME_ADD_PROFILE_TAG)
-            val focused = snapshot(HOME_ADD_PROFILE_TAG)
-            runOnIdle { focus.clearFocus() }
-            waitForIdle()
-            val unfocused = snapshot(HOME_ADD_PROFILE_TAG)
-            val changed = changedPixels(focused, unfocused)
-            assertTrue(changed > 300, "sin halo de foco: solo $changed pixeles cambian al enfocar")
-        } finally {
-            scope.cancel()
         }
     }
 
     @Test fun linkingFirstAccountMovesFocusToItsCard() {
-        val repo = newRepo()
-        withScreen(repo) {
+        withScreen(prepare = {}) { repo ->
             waitFocused(HOME_ADD_PROFILE_TAG)
             runBlocking { repo.upsertAccount(account(Platform.STEAM)) }
             waitFocused(homeProfileTag(Platform.STEAM))
@@ -542,34 +541,21 @@ class HomeScreenTest {
      * entero a la vista; volver a subir a «Ver logros» enseña el destacado entero (saludo incluido), no solo el botón.
      * Aquí el destacado y la tarjeta de progreso caben juntos: la tarjeta no es una parada y abajo van las portadas.
      */
-    @Test fun shortScreenKeepsHaloInViewAndShowsWholeHeroGoingUp() = runComposeUiTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val vm = HomeViewModel(seeded(), null, scope)
-            lateinit var focus: FocusManager
-            setContent {
-                LogrosTheme {
-                    focus = LocalFocusManager.current
-                    Box(Modifier.size(960.dp, 400.dp)) { HomeScreen(vm, null, {}, {}, {}, {}) }
-                }
-            }
-            waitForTag(homeRecentTag(alfa))
-            waitFocused(HOME_FEATURED_OPEN_TAG)
-            val root = onNodeWithTag(HOME_ROOT_TAG).getUnclippedBoundsInRoot()
-            fun heroTop() = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot().top
-            runOnIdle { focus.moveFocus(FocusDirection.Down) }
-            waitFocused(homeRecentTag(alfa))
-            waitUntil(timeoutMillis = 5_000) {
-                val cover = onNodeWithTag(homeRecentTag(alfa)).getUnclippedBoundsInRoot()
-                cover.bottom + GlowHaloWidth <= root.bottom && cover.top - GlowHaloWidth >= root.top
-            }
-            assertTrue(heroTop() < root.top, "las portadas tendrían que haber desplazado el destacado")
-            runOnIdle { focus.moveFocus(FocusDirection.Up) }
-            waitFocused(HOME_FEATURED_OPEN_TAG)
-            waitUntil(timeoutMillis = 5_000) { heroTop() >= root.top }
-            onNodeWithText("Hola, user-PSN").assertIsDisplayed()
-        } finally {
-            scope.cancel()
+    @Test fun shortScreenKeepsHaloInViewAndShowsWholeHeroGoingUp() = withSizedScreen(960.dp, 400.dp) { focus ->
+        waitForTag(homeRecentTag(alfa))
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        val root = onNodeWithTag(HOME_ROOT_TAG).getUnclippedBoundsInRoot()
+        fun heroTop() = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot().top
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(homeRecentTag(alfa))
+        waitUntil(timeoutMillis = 5_000) {
+            val cover = onNodeWithTag(homeRecentTag(alfa)).getUnclippedBoundsInRoot()
+            cover.bottom + GlowHaloWidth <= root.bottom && cover.top - GlowHaloWidth >= root.top
         }
+        assertTrue(heroTop() < root.top, "las portadas tendrían que haber desplazado el destacado")
+        runOnIdle { focus.moveFocus(FocusDirection.Up) }
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        waitUntil(timeoutMillis = 5_000) { heroTop() >= root.top }
+        onNodeWithText("Hola, user-PSN").assertIsDisplayed()
     }
 }

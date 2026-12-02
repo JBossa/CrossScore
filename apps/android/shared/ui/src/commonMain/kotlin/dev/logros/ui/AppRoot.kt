@@ -45,14 +45,10 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
-import dev.logros.connectors.psn.PsnAuth
-import dev.logros.connectors.psn.PsnConnector
-import dev.logros.connectors.steam.resolveSteamId
-import dev.logros.connectors.xbox.XboxAuth
-import dev.logros.connectors.xbox.XboxConnector
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
+import dev.logros.data.link.AccountService
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
@@ -67,8 +63,6 @@ import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
 import dev.logros.ui.components.FocusMemory
 import dev.logros.ui.di.AppScope
-import dev.logros.ui.di.raConnectorFactory
-import dev.logros.ui.di.steamConnectorFactory
 import dev.logros.ui.games.GAME_DETAIL_HINTS
 import dev.logros.ui.games.DetailOptions
 import dev.logros.ui.games.GameDetailScreen
@@ -82,7 +76,6 @@ import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.isGamepadPlatform
 import dev.logros.ui.input.onRootPadAction
-import dev.logros.ui.link.AccountLinker
 import dev.logros.ui.link.PsnLinkScreen
 import dev.logros.ui.link.PsnLinkViewModel
 import dev.logros.ui.link.RaLinkScreen
@@ -148,14 +141,14 @@ fun AppRoot() {
     AppContent(
         repo = remember { koin.get<AchievementRepository>() },
         engine = remember { koin.get<SyncEngine>() },
+        accountService = remember { koin.get<AccountService>() },
         secrets = remember { koin.get<SecretStore>() },
         settings = remember { koin.get<SettingsStore>() },
-        http = http,
         appScope = remember { koin.get<AppScope>() },
         cache = remember { koin.getOrNull<VideoCache>() },
         navigator = navigator,
         artRepo = remember { koin.getOrNull<GameArtRepository>() },
-        prefs = remember { koin.getOrNull<UserPreferencesRepository>() },
+        prefs = remember { koin.get<UserPreferencesRepository>() },
     )
 }
 
@@ -164,17 +157,16 @@ fun AppRoot() {
 fun AppContent(
     repo: AchievementRepository,
     engine: SyncEngine,
+    accountService: AccountService,
     secrets: SecretStore,
     settings: SettingsStore,
-    http: HttpClient,
     appScope: CoroutineScope,
     cache: VideoCache?,
     navigator: Navigator,
     artRepo: GameArtRepository? = null,
-    prefs: UserPreferencesRepository? = null,
+    prefs: UserPreferencesRepository,
 ) {
-    val userPrefs = remember(settings, prefs) { prefs ?: UserPreferencesRepository(settings) }
-    val userPreferences by userPrefs.preferences.collectAsState(UserPreferences())
+    val userPreferences by prefs.preferences.collectAsState(UserPreferences())
     val dest by navigator.current.collectAsState()
     val section by navigator.section.collectAsState()
     // null = aún sin cargar: no se decide nada sobre perfiles hasta tener las cuentas.
@@ -294,39 +286,14 @@ fun AppContent(
         if (navigator.stackOf(Section.PROFILES).firstOrNull() == d) select(Section.PROFILES) else switchTo(d)
     }
 
-    val linker = remember {
-        // Vincular y desvincular detienen la sincronización en curso (runExclusive). Tras vincular se lanza
-        // la primera sincronización en AppScope y se vuelve a Ajustes (Cuentas).
-        AccountLinker(
-            secrets, repo,
-            runExclusive = { block -> engine.runExclusive(block) },
-            onLinked = onLinkedHandler(appScope, { engine.syncAll() }) { navigator.switchTo(Dest.Settings) },
-            prefs = userPrefs,
-        )
+    val onLinked = remember {
+        // Tras vincular se lanza la primera sincronización en AppScope y se vuelve a Ajustes (Cuentas).
+        onLinkedHandler(appScope, { engine.syncAll() }) { navigator.switchTo(Dest.Settings) }
     }
-    val raViewModel = remember { RaLinkViewModel(raConnectorFactory(http), linker) }
-    val steamViewModel = remember {
-        SteamLinkViewModel(
-            resolve = { key, input -> resolveSteamId(http, key, input) },
-            connectorFactory = steamConnectorFactory(http),
-            linker = linker,
-        )
-    }
-    val psnViewModel = remember {
-        PsnLinkViewModel(
-            auth = PsnAuth(http),
-            connectorFactory = { store -> PsnConnector(http, store) },
-            linker = linker,
-        )
-    }
-    // Una sola XboxAuth por ViewModel: guarda la cookie del código de dispositivo entre start y finish.
-    val xboxViewModel = remember {
-        XboxLinkViewModel(
-            auth = XboxAuth(http),
-            connectorFactory = { store -> XboxConnector(http, store) },
-            linker = linker,
-        )
-    }
+    val raViewModel = remember { RaLinkViewModel(accountService, onLinked) }
+    val steamViewModel = remember { SteamLinkViewModel(accountService, onLinked) }
+    val psnViewModel = remember { PsnLinkViewModel(accountService, onLinked) }
+    val xboxViewModel = remember { XboxLinkViewModel(accountService, onLinked) }
 
     // En la raíz de una sección no hay adónde volver: el gesto atrás del sistema conserva su comportamiento.
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
@@ -407,7 +374,7 @@ fun AppContent(
                     sgdbStatus = ArtStatus.entries.firstOrNull { it.name == sgdbStatus },
                     onDownloadArt = { syncController.syncArtNow() },
                     preferences = userPreferences,
-                    onSyncInterval = { interval -> appScope.launch { userPrefs.setSyncInterval(interval) } },
+                    onSyncInterval = { interval -> appScope.launch { prefs.setSyncInterval(interval) } },
                     runSnapshot = runSnapshot,
                     dbStats = dbStats,
                     onSgdbKeyChanged = {
@@ -423,7 +390,7 @@ fun AppContent(
                     },
                     accounts = {
                         AccountsCard(
-                            repo = repo, engine = engine, secrets = secrets, linker = linker, appScope = appScope,
+                            repo = repo, engine = engine, secrets = secrets, accountService = accountService, appScope = appScope,
                             onLinkRa = { openLink(Platform.RETROACHIEVEMENTS, Dest.LinkRa) },
                             onLinkSteam = { openLink(Platform.STEAM, Dest.LinkSteam) },
                             onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
