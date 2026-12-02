@@ -148,13 +148,39 @@ async fn sends_post_form_and_json_with_their_content_types() {
 }
 
 #[tokio::test]
+async fn sends_user_agent_with_either_redirect_setting() {
+    let client = client();
+    for follow_redirects in [true, false] {
+        let (url, server) = serve_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").await;
+        let request = HttpRequest::get(&url);
+        let request = if follow_redirects {
+            request
+        } else {
+            request.no_redirects()
+        };
+        client.send("Servicio", request).await.unwrap();
+        let (head, _) = server.await.unwrap();
+        let user_agent = head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+            .map(|(_, value)| value.trim());
+        assert_eq!(
+            user_agent,
+            Some(concat!("Logros/", env!("CARGO_PKG_VERSION")))
+        );
+    }
+}
+
+#[tokio::test]
 #[ignore]
 async fn real_tls_handshake() {
-    client()
+    let response = client()
         .send(
             "RetroAchievements",
-            HttpRequest::get("https://retroachievements.org/"),
+            HttpRequest::get("https://retroachievements.org/robots.txt"),
         )
         .await
         .unwrap();
+    assert!(response.status < 400, "HTTP {}", response.status);
 }

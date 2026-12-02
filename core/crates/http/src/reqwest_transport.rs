@@ -5,8 +5,13 @@ use logros_model::ConnectorError;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method};
+use url::Url;
 
 use crate::{HttpRequest, HttpTransport, RawResponse, TransportError};
+
+/// Agente de usuario predeterminado del transporte HTTP de Logros.
+pub const USER_AGENT: &str = concat!("Logros/", env!("CARGO_PKG_VERSION"));
+const MAX_REDIRECT_HOPS: usize = 10;
 
 pub struct ReqwestTransport {
     follows_redirects: Client,
@@ -18,6 +23,7 @@ impl ReqwestTransport {
         fn build(policy: Policy) -> Result<Client, ConnectorError> {
             Client::builder()
                 .redirect(policy)
+                .user_agent(USER_AGENT)
                 .timeout(Duration::from_secs(30))
                 .connect_timeout(Duration::from_secs(15))
                 .build()
@@ -26,11 +32,24 @@ impl ReqwestTransport {
                 })
         }
 
+        let redirect_limit = Policy::limited(MAX_REDIRECT_HOPS);
         Ok(Self {
-            follows_redirects: build(Policy::default())?,
+            follows_redirects: build(Policy::custom(move |attempt| {
+                let previous = attempt.previous();
+                let hops = previous.len();
+                match previous.last() {
+                    Some(from) if allows_redirect(from, attempt.url(), hops) => attempt.follow(),
+                    _ if hops > MAX_REDIRECT_HOPS => redirect_limit.redirect(attempt),
+                    _ => attempt.stop(),
+                }
+            }))?,
             no_redirects: build(Policy::none())?,
         })
     }
+}
+
+fn allows_redirect(from: &Url, to: &Url, hops: usize) -> bool {
+    hops <= MAX_REDIRECT_HOPS && !(from.scheme() == "https" && to.scheme() == "http")
 }
 
 #[async_trait]
@@ -87,5 +106,31 @@ fn transport_error(error: reqwest::Error) -> TransportError {
         TransportError::Io
     } else {
         TransportError::Other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allows_redirect;
+    use url::Url;
+
+    #[test]
+    fn rejects_https_to_http_downgrades() {
+        let https = Url::parse("https://example.test/").unwrap();
+        let http = Url::parse("http://example.test/").unwrap();
+
+        assert!(!allows_redirect(&https, &http, 1));
+        assert!(allows_redirect(&https, &https, 1));
+        assert!(allows_redirect(&http, &https, 1));
+        assert!(allows_redirect(&http, &http, 1));
+    }
+
+    #[test]
+    fn allows_at_most_ten_redirect_hops() {
+        let from = Url::parse("https://example.test/").unwrap();
+        let to = Url::parse("https://other.example.test/").unwrap();
+
+        assert!(allows_redirect(&from, &to, 10));
+        assert!(!allows_redirect(&from, &to, 11));
     }
 }

@@ -15,5 +15,5 @@ pub mod testing;
 pub use client::{ApiClient, ApiResponse};
 pub use clock::{Clock, SystemClock};
 pub use request::HttpRequest;
-pub use reqwest_transport::ReqwestTransport;
+pub use reqwest_transport::{ReqwestTransport, USER_AGENT};
 pub use transport::{HttpTransport, RawResponse, TransportError};
