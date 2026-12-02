@@ -1,4 +1,18 @@
 //! Conector de Xbox: perfil, juegos y detalle de logros.
+//!
+//! La fachada de la fase 5 debe usar un runtime multihilo de Tokio
+//! (`new_multi_thread().enable_all()`) que viva tanto como `LogrosCore`. La
+//! renovación usa `tokio::spawn`, que entra en pánico fuera del runtime.
+//! `reqwest` y `SystemClock::sleep` requieren los controladores de E/S y tiempo.
+//!
+//! Al cerrar, la fachada debe esperar las renovaciones en curso con el runtime
+//! activo y prever el tiempo de petición (~30 s). Después debe cerrar el runtime
+//! con `shutdown_timeout` (~30 s). Tokio cancela las tareas asíncronas pendientes
+//! durante el apagado.
+//!
+//! El plan de la fase 5 debe incluir una prueba que suelte la sincronización
+//! durante la renovación mediante la fachada real (`block_on` y `cancel_sync`)
+//! y verifique que los tokens rotados quedan guardados.
 #![forbid(unsafe_code)]
 
 mod api;

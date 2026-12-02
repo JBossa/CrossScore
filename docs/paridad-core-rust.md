@@ -60,5 +60,7 @@ Rutas Kotlin relativas a `apps/android/shared/`.
 ## Notas para las fases siguientes
 
 - Desde la fase 2, `to_string()` de `ConnectorError::Unauthorized` y `ConnectorError::Unexpected` devuelve el texto interno tal cual, igual que `e.message` en Kotlin. `SyncEngine` puede guardar ese texto como error de sincronización para que la interfaz lo muestre.
-- En las fases 4 y 5, la fachada FFI debe llamar siempre a los conectores dentro de un runtime de Tokio. PSN y Xbox usan `tokio::spawn` al renovar tokens.
+- En las fases 4 y 5, la fachada FFI debe llamar a los conectores dentro de un runtime de Tokio. La fachada de la fase 5 debe crear un runtime **multihilo** con `new_multi_thread().enable_all()` que viva tanto como `LogrosCore`. PSN y Xbox usan `tokio::spawn` al renovar tokens y esta función entra en pánico fuera del runtime. `reqwest` y `SystemClock::sleep` requieren los controladores de E/S y tiempo.
+- Al cerrar `LogrosCore`, la fachada debe esperar las renovaciones en curso con el runtime activo y prever el tiempo de petición (~30 s). Después debe apagar el runtime con `shutdown_timeout` (~30 s). Tokio cancela las tareas asíncronas pendientes al iniciar el apagado.
+- El plan de la fase 5 debe incluir una prueba que, a través de la fachada real, inicie una sincronización con `block_on`, la suelte mediante `cancel_sync` durante una renovación y verifique que los tokens rotados quedan guardados.
 - Las funciones compartidas que reproducen el comportamiento JSON de kotlinx.serialization están en `logros-http::json`.
