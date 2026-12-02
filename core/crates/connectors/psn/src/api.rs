@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use logros_http::json::{
-    JsonObject, decode_or_unexpected, deserialize_lenient_string, deserialize_objects,
+    JsonObject, decode_lenient_or_unexpected, deserialize_lenient_string, deserialize_objects,
     deserialize_optional_lenient_bool, deserialize_optional_object, lenient_i64,
-    quote_bare_json_tokens,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
@@ -150,7 +149,7 @@ struct PsnTrophiesPageDto {
 }
 
 pub(super) struct PsnApi {
-    http: Arc<ApiClient>,
+    http: ApiClient,
     store: Arc<dyn PsnTokenStore>,
     clock: Arc<dyn Clock>,
     refresh_lock: Arc<Mutex<()>>,
@@ -159,7 +158,7 @@ pub(super) struct PsnApi {
 impl PsnApi {
     pub fn new(http: ApiClient, store: Arc<dyn PsnTokenStore>, clock: Arc<dyn Clock>) -> Self {
         Self {
-            http: Arc::new(http),
+            http,
             store,
             clock,
             refresh_lock: Arc::default(),
@@ -342,7 +341,7 @@ impl PsnApi {
         // Si se cancela la llamada, la tarea conserva el cerrojo hasta guardar los tokens rotados.
         tokio::spawn(async move {
             let _guard = guard;
-            let fresh = PsnAuth::new(http.as_ref().clone(), clock)
+            let fresh = PsnAuth::new(http, clock)
                 .refresh(&tokens.refresh_token)
                 .await?;
             let access_token = fresh.access_token.clone();
@@ -358,14 +357,7 @@ impl PsnApi {
 }
 
 fn decode<T: DeserializeOwned>(body: &str) -> Result<T, ConnectorError> {
-    let result = decode_or_unexpected::<JsonObject<T>>(PSN_SERVICE, body);
-    match result {
-        Ok(object) => Ok(object.0),
-        Err(error) => quote_bare_json_tokens(body)
-            .and_then(|json| serde_json::from_str::<JsonObject<T>>(&json).ok())
-            .map(|object| object.0)
-            .ok_or(error),
-    }
+    decode_lenient_or_unexpected::<JsonObject<T>>(PSN_SERVICE, body).map(|object| object.0)
 }
 
 fn session_expired() -> ConnectorError {

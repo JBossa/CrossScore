@@ -153,6 +153,34 @@ async fn maps_profile_with_level_and_background() {
 }
 
 #[tokio::test]
+async fn accepts_a_numeric_persona_name() {
+    let (http, _) = client(|endpoint| {
+        (endpoint == SUMMARIES).then(|| {
+            MockReply::new(
+                200,
+                r#"{"response":{"players":[{"communityvisibilitystate":3,"personaname":123}]}}"#,
+            )
+        })
+    });
+    let account = connector(http).fetch_profile().await.unwrap();
+    assert_eq!(account.username, "123");
+}
+
+#[tokio::test]
+async fn accepts_an_unquoted_persona_name() {
+    let (http, _) = client(|endpoint| {
+        (endpoint == SUMMARIES).then(|| {
+            MockReply::new(
+                200,
+                r#"{"response":{"players":[{"communityvisibilitystate":3,"personaname":Rabscuttle}]}}"#,
+            )
+        })
+    });
+    let account = connector(http).fetch_profile().await.unwrap();
+    assert_eq!(account.username, "Rabscuttle");
+}
+
+#[tokio::test]
 async fn private_profile_is_unauthorized_with_guide() {
     let (http, _) = client(|endpoint| {
         (endpoint == SUMMARIES)

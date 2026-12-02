@@ -3,8 +3,8 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use logros_http::json::{
-    JsonObject, decode_or_unexpected, deserialize_lenient_bool, deserialize_lenient_string,
-    deserialize_objects, deserialize_optional_object, lenient_f64, quote_bare_json_tokens,
+    JsonObject, decode_lenient_or_unexpected, deserialize_lenient_bool, deserialize_lenient_string,
+    deserialize_objects, deserialize_optional_object, lenient_f64,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
@@ -435,11 +435,6 @@ fn decode_response<T: DeserializeOwned>(response: &ApiResponse) -> Result<T, Con
             response.status
         )));
     }
-    let decoded = decode_or_unexpected::<JsonObject<T>>(XBOX_SERVICE, &response.body);
-    decoded
-        .or_else(|error| {
-            let json = quote_bare_json_tokens(&response.body).ok_or(error)?;
-            decode_or_unexpected(XBOX_SERVICE, &json)
-        })
+    decode_lenient_or_unexpected::<JsonObject<T>>(XBOX_SERVICE, &response.body)
         .map(|object| object.0)
 }

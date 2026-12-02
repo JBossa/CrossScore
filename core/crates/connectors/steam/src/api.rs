@@ -1,6 +1,6 @@
 use logros_http::json::{
-    JsonObject, decode_or_unexpected, deserialize_objects, deserialize_optional_object,
-    lenient_f64, lenient_i64,
+    JsonObject, decode_lenient_or_unexpected, deserialize_lenient_string, deserialize_objects,
+    deserialize_optional_object, lenient_f64, lenient_i64,
 };
 use logros_http::{ApiClient, HttpRequest};
 use logros_model::ConnectorError;
@@ -23,6 +23,7 @@ struct SteamResponse<T> {
 
 #[derive(Default, Deserialize)]
 pub(super) struct SteamResolveDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub steamid: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub success: Option<i64>,
@@ -36,10 +37,13 @@ struct SteamPlayersDto {
 
 #[derive(Deserialize)]
 pub(super) struct SteamPlayerDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub steamid: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub communityvisibilitystate: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub personaname: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub avatarfull: Option<String>,
 }
 
@@ -69,8 +73,11 @@ pub(super) struct SteamItemsDto {
 
 #[derive(Deserialize)]
 pub(super) struct SteamBackgroundDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub image_large: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub movie_webm: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub movie_mp4: Option<String>,
 }
 
@@ -86,11 +93,13 @@ struct SteamOwnedDto {
 pub(super) struct SteamOwnedGameDto {
     #[serde(default, deserialize_with = "lenient_i64")]
     pub appid: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub name: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub playtime_forever: Option<i64>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub rtime_last_played: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub img_icon_url: Option<String>,
 }
 
@@ -104,7 +113,11 @@ struct SteamRecentDto {
 pub(super) struct SteamRecentGameDto {
     #[serde(rename = "appid", default, deserialize_with = "lenient_i64")]
     _app_id: Option<i64>,
-    #[serde(rename = "name")]
+    #[serde(
+        rename = "name",
+        default,
+        deserialize_with = "deserialize_lenient_string"
+    )]
     _name: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub playtime_2weeks: Option<i64>,
@@ -119,6 +132,7 @@ struct SteamSchemaEnvelope {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct SteamSchemaGameDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub game_name: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_object")]
     pub available_game_stats: Option<SteamSchemaStatsDto>,
@@ -133,11 +147,15 @@ pub(super) struct SteamSchemaStatsDto {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct SteamSchemaAchievementDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub name: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub display_name: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub description: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub hidden: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub icon: Option<String>,
 }
 
@@ -150,7 +168,9 @@ struct SteamPlayerStatsEnvelope {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct SteamPlayerStatsDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub game_name: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     error: Option<String>,
     #[serde(default, deserialize_with = "deserialize_objects")]
     pub achievements: Vec<SteamPlayerAchievementDto>,
@@ -158,6 +178,7 @@ pub(super) struct SteamPlayerStatsDto {
 
 #[derive(Deserialize)]
 pub(super) struct SteamPlayerAchievementDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub apiname: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub achieved: Option<i64>,
@@ -179,6 +200,7 @@ struct SteamPercentagesDto {
 
 #[derive(Deserialize)]
 pub(super) struct SteamPercentDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub name: Option<String>,
     #[serde(default, deserialize_with = "lenient_f64")]
     pub percent: Option<f64>,
@@ -337,7 +359,7 @@ impl SteamApi {
 }
 
 fn decode<T: DeserializeOwned>(body: &str) -> Result<T, ConnectorError> {
-    decode_or_unexpected::<JsonObject<T>>(STEAM_SERVICE, body).map(|object| object.0)
+    decode_lenient_or_unexpected::<JsonObject<T>>(STEAM_SERVICE, body).map(|object| object.0)
 }
 
 fn has_no_stats_error(body: &str) -> bool {

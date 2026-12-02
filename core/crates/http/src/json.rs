@@ -17,6 +17,17 @@ pub fn decode_or_unexpected<T: DeserializeOwned>(
         .map_err(|_| ConnectorError::Unexpected(format!("Respuesta inesperada de {service}")))
 }
 
+/// Reintenta la lectura con claves y textos entrecomillados como con isLenient de kotlinx.
+pub fn decode_lenient_or_unexpected<T: DeserializeOwned>(
+    service: &str,
+    body: &str,
+) -> Result<T, ConnectorError> {
+    decode_or_unexpected(service, body).or_else(|error| {
+        let json = quote_bare_json_tokens(body).ok_or(error)?;
+        decode_or_unexpected(service, &json)
+    })
+}
+
 pub fn lenient_i64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
     Ok(match Value::deserialize(deserializer)? {
         Value::Number(n) => n.as_i64(),
@@ -196,9 +207,11 @@ pub fn parse_long(literal: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        JsonObject, deserialize_lenient_bool, deserialize_lenient_string, deserialize_long,
-        deserialize_optional_lenient_bool, parse_long, primitive_content, quote_bare_json_tokens,
+        JsonObject, decode_lenient_or_unexpected, deserialize_lenient_bool,
+        deserialize_lenient_string, deserialize_long, deserialize_optional_lenient_bool,
+        parse_long, primitive_content, quote_bare_json_tokens,
     };
+    use logros_model::ConnectorError;
     use serde::Deserialize;
     use serde_json::value::RawValue;
 
@@ -228,6 +241,26 @@ mod tests {
         for input in [r#"{name:"unterminated}"#, r#"{name:"bad\q"}"#] {
             assert_eq!(quote_bare_json_tokens(input), None, "{input}");
         }
+    }
+
+    #[test]
+    fn lenient_decode_accepts_bare_tokens() {
+        let decoded =
+            decode_lenient_or_unexpected::<serde_json::Value>("Servicio", "{name:jugador}")
+                .unwrap();
+        assert_eq!(decoded, serde_json::json!({"name": "jugador"}));
+    }
+
+    #[test]
+    fn lenient_decode_hides_a_malformed_body() {
+        let error = decode_lenient_or_unexpected::<serde_json::Value>("Servicio", "{name:SECRETO")
+            .unwrap_err();
+        assert_eq!(
+            error,
+            ConnectorError::Unexpected("Respuesta inesperada de Servicio".into())
+        );
+        assert!(!error.to_string().contains("SECRETO"));
+        assert!(!format!("{error:?}").contains("SECRETO"));
     }
 
     #[derive(Deserialize)]
