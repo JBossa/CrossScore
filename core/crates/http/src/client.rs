@@ -1,18 +1,99 @@
 use std::fmt;
+use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use logros_model::ConnectorError;
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 
 use crate::{HttpRequest, HttpTransport, TransportError};
+
+struct BackgroundTasks {
+    active: AtomicUsize,
+    drained: Notify,
+}
+
+impl BackgroundTasks {
+    fn new() -> Self {
+        Self {
+            active: AtomicUsize::new(0),
+            drained: Notify::new(),
+        }
+    }
+
+    fn track(self: &Arc<Self>) -> BackgroundTaskGuard {
+        self.active.fetch_add(1, Ordering::AcqRel);
+        BackgroundTaskGuard {
+            tasks: Arc::clone(self),
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.active.load(Ordering::Acquire)
+    }
+
+    async fn wait_idle(&self) {
+        loop {
+            let notified = self.drained.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.count() == 0 {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+struct BackgroundTaskGuard {
+    tasks: Arc<BackgroundTasks>,
+}
+
+impl Drop for BackgroundTaskGuard {
+    fn drop(&mut self) {
+        if self.tasks.active.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.tasks.drained.notify_waiters();
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct ApiClient {
     transport: Arc<dyn HttpTransport>,
+    background: Arc<BackgroundTasks>,
 }
 
 impl ApiClient {
     pub fn new(transport: Arc<dyn HttpTransport>) -> Self {
-        Self { transport }
+        Self {
+            transport,
+            background: Arc::new(BackgroundTasks::new()),
+        }
+    }
+
+    /// Lanza una tarea de fondo en el runtime actual de Tokio y la contabiliza hasta su
+    /// finalización (normal, por pánico o por aborto). El contador se comparte entre clones.
+    pub fn spawn_background<F>(&self, fut: F) -> JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        let guard = self.background.track();
+        tokio::spawn(async move {
+            let _guard = guard;
+            fut.await
+        })
+    }
+
+    /// Número de tareas de fondo actualmente en curso en este cliente y sus clones.
+    pub fn background_tasks(&self) -> usize {
+        self.background.count()
+    }
+
+    /// Espera de forma asíncrona hasta que terminen todas las tareas de fondo activas.
+    pub async fn wait_background_tasks(&self) {
+        self.background.wait_idle().await;
     }
 
     pub async fn send(

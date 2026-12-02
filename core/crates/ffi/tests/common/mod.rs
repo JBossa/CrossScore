@@ -240,6 +240,18 @@ pub struct FakeConnector {
     detail_gate: Mutex<Option<(Gate, Gate)>>,
     panic_next_profile: AtomicBool,
     profile_calls: AtomicUsize,
+    active_profile_calls: AtomicUsize,
+    max_concurrent_profile_calls: AtomicUsize,
+}
+
+struct ConcurrencyGuard<'a> {
+    active: &'a AtomicUsize,
+}
+
+impl Drop for ConcurrencyGuard<'_> {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl FakeConnector {
@@ -260,6 +272,8 @@ impl FakeConnector {
             detail_gate: Mutex::new(None),
             panic_next_profile: AtomicBool::new(false),
             profile_calls: AtomicUsize::new(0),
+            active_profile_calls: AtomicUsize::new(0),
+            max_concurrent_profile_calls: AtomicUsize::new(0),
         })
     }
 
@@ -301,6 +315,10 @@ impl FakeConnector {
     pub fn profile_calls(&self) -> usize {
         self.profile_calls.load(Ordering::Acquire)
     }
+
+    pub fn max_concurrent_profile_calls(&self) -> usize {
+        self.max_concurrent_profile_calls.load(Ordering::Acquire)
+    }
 }
 
 #[async_trait]
@@ -310,6 +328,12 @@ impl PlatformConnector for FakeConnector {
     }
 
     async fn fetch_profile(&self) -> Result<Account, ConnectorError> {
+        let in_flight = self.active_profile_calls.fetch_add(1, Ordering::AcqRel) + 1;
+        self.max_concurrent_profile_calls
+            .fetch_max(in_flight, Ordering::AcqRel);
+        let _concurrency_guard = ConcurrencyGuard {
+            active: &self.active_profile_calls,
+        };
         self.profile_calls.fetch_add(1, Ordering::AcqRel);
         if self.panic_next_profile.swap(false, Ordering::AcqRel) {
             panic!("pánico simulado en fetch_profile");

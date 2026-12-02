@@ -376,12 +376,13 @@ impl XboxApi {
     ) -> Result<XboxTokens, ConnectorError> {
         let api = self.clone();
         // La tarea conserva el cerrojo hasta guardar los tokens aunque se descarte la llamada.
-        tokio::spawn(async move {
-            let _guard = guard;
-            api.renew_chain(tokens).await
-        })
-        .await
-        .map_err(|_| unexpected())?
+        self.http
+            .spawn_background(async move {
+                let _guard = guard;
+                api.renew_chain(tokens).await
+            })
+            .await
+            .map_err(|_| unexpected())?
     }
 
     async fn renew_chain(&self, mut tokens: XboxTokens) -> Result<XboxTokens, ConnectorError> {

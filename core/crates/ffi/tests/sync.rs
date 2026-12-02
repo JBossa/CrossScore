@@ -268,6 +268,16 @@ fn two_threads_calling_sync_all_both_finish() {
     });
     barrier.wait();
 
+    // Heurística: damos un margen de 200 ms para que el segundo hilo llegue al cerrojo del motor
+    // y verificamos que sigue bloqueado mientras el primero no ha salido de `fetch_profile`.
+    thread::sleep(Duration::from_millis(200));
+    assert!(
+        !t2.is_finished(),
+        "el segundo hilo debe esperar serializado mientras corre la primera sincronización"
+    );
+    assert_eq!(factory.ra().profile_calls(), 1);
+    assert_eq!(factory.ra().max_concurrent_profile_calls(), 1);
+
     // Soltamos la primera sincronización; ambas deben completarse sin errores ni pánico.
     release_first.open();
 
@@ -276,6 +286,7 @@ fn two_threads_calling_sync_all_both_finish() {
     assert_eq!(r1.len(), 1);
     assert_eq!(r2.len(), 1);
     assert_eq!(factory.ra().profile_calls(), 2);
+    assert_eq!(factory.ra().max_concurrent_profile_calls(), 1);
 
     let state = core.sync_state().unwrap();
     assert!(!state.is_syncing);

@@ -339,20 +339,23 @@ impl PsnApi {
         let store = self.store.clone();
         let clock = self.clock.clone();
         // Si se cancela la llamada, la tarea conserva el cerrojo hasta guardar los tokens rotados.
-        tokio::spawn(async move {
-            let _guard = guard;
-            let fresh = PsnAuth::new(http, clock)
-                .refresh(&tokens.refresh_token)
-                .await?;
-            let access_token = fresh.access_token.clone();
-            store
-                .save(fresh)
-                .await
-                .map_err(|_| ConnectorError::Unauthorized(PSN_SESSION_SAVE_MESSAGE.into()))?;
-            Ok(access_token)
-        })
-        .await
-        .map_err(|_| ConnectorError::Unexpected(format!("Respuesta inesperada de {PSN_SERVICE}")))?
+        self.http
+            .spawn_background(async move {
+                let _guard = guard;
+                let fresh = PsnAuth::new(http, clock)
+                    .refresh(&tokens.refresh_token)
+                    .await?;
+                let access_token = fresh.access_token.clone();
+                store
+                    .save(fresh)
+                    .await
+                    .map_err(|_| ConnectorError::Unauthorized(PSN_SESSION_SAVE_MESSAGE.into()))?;
+                Ok(access_token)
+            })
+            .await
+            .map_err(|_| {
+                ConnectorError::Unexpected(format!("Respuesta inesperada de {PSN_SERVICE}"))
+            })?
     }
 }
 

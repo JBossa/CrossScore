@@ -416,7 +416,12 @@ async fn dropping_the_call_during_renew_still_saves_tokens() {
         saved: Notify::new(),
     });
     let transport = MockTransport::new(|req| Ok(ok(req)));
-    let c = connector_with_store(store.clone(), transport.clone());
+    let client = ApiClient::new(Arc::new(transport.clone()));
+    let c = PsnConnector::new(
+        client.clone(),
+        store.clone(),
+        Arc::new(ManualClock::new(1_000_000)),
+    );
     let mut call = Box::pin(c.fetch_profile());
     let deadline = Duration::from_secs(5);
     timeout(deadline, async {
@@ -428,6 +433,7 @@ async fn dropping_the_call_during_renew_still_saves_tokens() {
     .await
     .unwrap();
     assert_eq!(transport.requests().len(), 1);
+    assert_eq!(client.background_tasks(), 1);
     assert_eq!(store.load().await.unwrap().refresh_token, "OLD-REFRESH");
     drop(call);
 
@@ -439,8 +445,13 @@ async fn dropping_the_call_during_renew_still_saves_tokens() {
         () = tokio::task::yield_now() => {},
     }
     assert_eq!(transport.requests().len(), 1);
+    assert_eq!(client.background_tasks(), 1);
     store.resume.notify_one();
     timeout(deadline, store.saved.notified()).await.unwrap();
+    timeout(deadline, client.wait_background_tasks())
+        .await
+        .unwrap();
+    assert_eq!(client.background_tasks(), 0);
     let tokens = store.load().await.unwrap();
     assert_eq!(tokens.access_token, "ACCESS-TOKEN-1");
     assert_eq!(tokens.refresh_token, "REFRESH-TOKEN-1");

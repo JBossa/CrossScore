@@ -65,6 +65,7 @@ pub struct LogrosCore {
     pub(crate) store: Arc<Store>,
     pub(crate) engine: Arc<SyncEngine>,
     pub(crate) linker: Arc<AccountLinker>,
+    factory: Arc<dyn ConnectorFactory>,
     pub(crate) runtime: Mutex<Option<Runtime>>,
     pub(crate) handle: Handle,
     pub(crate) closed: Arc<AtomicBool>,
@@ -80,6 +81,17 @@ fn shutdown_runtime(runtime: Runtime) {
         runtime.shutdown_background();
     } else {
         runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+    }
+}
+
+fn map_join_result<T>(
+    res: Result<T, tokio::task::JoinError>,
+    aborted_err: CoreError,
+) -> Result<T, CoreError> {
+    match res {
+        Ok(value) => Ok(value),
+        Err(err) if err.is_panic() => Err(CoreError::Unexpected),
+        Err(_) => Err(aborted_err),
     }
 }
 
@@ -121,7 +133,7 @@ impl LogrosCore {
             secrets,
             Arc::clone(&store),
             Arc::clone(&engine),
-            factory,
+            Arc::clone(&factory),
         ));
 
         let runtime = Builder::new_multi_thread()
@@ -162,6 +174,7 @@ impl LogrosCore {
             store,
             engine,
             linker,
+            factory,
             runtime: Mutex::new(Some(runtime)),
             handle,
             closed,
@@ -192,8 +205,10 @@ impl LogrosCore {
     ///
     /// - Si el core está cerrado, devuelve [`CoreError::Closed`] antes de tocar el runtime.
     /// - Si el token ya está cancelado, devuelve [`CoreError::Cancelled`] sin lanzar tareas.
-    /// - Si se cancela por el token o por [`Self::shutdown`], aborta la tarea, espera su
-    ///   finalización (para liberar guardias del motor) y devuelve [`CoreError::Cancelled`].
+    /// - Si se cancela por el token, aborta la tarea, espera su finalización (para liberar
+    ///   guardias del motor) y devuelve [`CoreError::Cancelled`], o `Ok(v)` si ya había terminado.
+    /// - Si la corta [`Self::shutdown`], aborta la tarea, espera su finalización y devuelve
+    ///   [`CoreError::Closed`], o `Ok(v)` si ya había terminado.
     /// - Si la tarea entra en pánico, devuelve [`CoreError::Unexpected`].
     pub(crate) fn run_cancellable<T: Send + 'static>(
         &self,
@@ -240,20 +255,15 @@ impl LogrosCore {
 
         self.handle.block_on(async {
             tokio::select! {
-                res = &mut task => match res {
-                    Ok(value) => Ok(value),
-                    Err(err) if err.is_panic() => Err(CoreError::Unexpected),
-                    Err(_) => Err(CoreError::Cancelled),
-                },
+                biased;
+                res = &mut task => map_join_result(res, CoreError::Cancelled),
                 _ = cancel_rx.wait_for(|&cancelled| cancelled) => {
                     task.abort();
-                    let _ = task.await;
-                    Err(CoreError::Cancelled)
+                    map_join_result(task.await, CoreError::Cancelled)
                 }
                 _ = shutdown_rx.wait_for(|&shutting_down| shutting_down) => {
                     task.abort();
-                    let _ = task.await;
-                    Err(CoreError::Cancelled)
+                    map_join_result(task.await, CoreError::Closed)
                 }
             }
         })
@@ -583,8 +593,11 @@ impl LogrosCore {
     // -----------------------------------------------------------------------
 
     /// Marca el core como cerrado, cancela operaciones en curso, detiene los reenvíos y espera
-    /// hasta 30 s a que terminen las tareas vivas (p. ej. renovaciones de tokens) antes de apagar
-    /// el runtime.
+    /// hasta 30 s a que terminen las operaciones activas y las tareas de fondo registradas en la
+    /// fábrica (p. ej. renovaciones de tokens) antes de apagar el runtime.
+    ///
+    /// Si se invoca desde dentro de un runtime de Tokio, omite el bucle de drenaje para no
+    /// bloquear un worker y delega de inmediato en `shutdown_background`.
     ///
     /// No se llama `close` porque el binding de Kotlin ya genera `AutoCloseable.close()`.
     /// Es idempotente: llamarlo más de una vez no tiene efecto.
@@ -630,25 +643,81 @@ impl LogrosCore {
                 .unwrap_or_else(PoisonError::into_inner)
                 .take()
             {
-                let deadline = Instant::now() + SHUTDOWN_DRAIN_TIMEOUT;
-                loop {
-                    let alive_tasks = runtime.metrics().num_alive_tasks();
-                    let active_ops = self
-                        .lifecycle
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .active_ops;
-                    if alive_tasks == 0 && active_ops == 0 {
-                        break;
+                if Handle::try_current().is_ok() {
+                    runtime.shutdown_background();
+                } else {
+                    let deadline = Instant::now() + SHUTDOWN_DRAIN_TIMEOUT;
+                    loop {
+                        let active_ops = self
+                            .lifecycle
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .active_ops;
+                        if active_ops == 0 && self.factory.background_tasks() == 0 {
+                            break;
+                        }
+                        let remaining = deadline.saturating_duration_since(Instant::now());
+                        if remaining.is_zero() {
+                            break;
+                        }
+                        std::thread::sleep(remaining.min(SHUTDOWN_POLL_INTERVAL));
                     }
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
-                        break;
-                    }
-                    std::thread::sleep(remaining.min(SHUTDOWN_POLL_INTERVAL));
+                    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
                 }
-                shutdown_runtime(runtime);
             }
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::sync::Arc;
+
+    use logros_app::{HttpConnectorFactory, MemorySecretStore};
+    use logros_http::SystemClock;
+
+    use super::{CoreConfig, LogrosCore};
+    use crate::cancel::CancelToken;
+    use crate::listener::{CoreListener, DataTopic};
+    use crate::types::SyncState;
+
+    struct NoopListener;
+
+    impl CoreListener for NoopListener {
+        fn on_data_changed(&self, _topics: Vec<DataTopic>) {}
+        fn on_sync_state(&self, _state: SyncState) {}
+    }
+
+    #[test]
+    fn run_cancellable_returns_ok_when_task_completes_simultaneously_with_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("logros.db");
+        let core = LogrosCore::with_parts(
+            CoreConfig {
+                database_path: db.to_string_lossy().into_owned(),
+            },
+            Arc::new(MemorySecretStore::new()),
+            Arc::new(NoopListener),
+            Arc::new(HttpConnectorFactory::system().unwrap()),
+            Arc::new(SystemClock),
+        )
+        .unwrap();
+
+        // La tarea dispara el `CancelToken` y completa en el mismo frame sin ningún `.await`
+        // intermedio: `select!` sesgado (`biased;`) y la inspección de `task.await` deben
+        // devolver `Ok(42)` y nunca descartar un resultado ya producido.
+        for _ in 0..50 {
+            let token = CancelToken::new();
+            let token_in_task = Arc::clone(&token);
+            let res = core.run_cancellable(&token, async move {
+                token_in_task.cancel();
+                42_u32
+            });
+            assert_eq!(res, Ok(42));
+        }
+
+        core.shutdown();
     }
 }

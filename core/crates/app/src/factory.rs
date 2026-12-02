@@ -62,6 +62,10 @@ pub trait ConnectorFactory: Send + Sync {
     fn psn_auth(&self) -> Arc<dyn PsnAuthPort>;
     /// Devuelve una instancia nueva en cada llamada porque la cookie de dispositivo vive en ella.
     fn xbox_auth(&self) -> Arc<dyn XboxAuthPort>;
+    /// Número de tareas de fondo en curso asociadas a esta fábrica (p. ej. renovaciones de tokens).
+    fn background_tasks(&self) -> usize {
+        0
+    }
 }
 
 /// Fábrica real que construye los conectores sobre [`ApiClient`] y [`Clock`].
@@ -78,6 +82,11 @@ impl HttpConnectorFactory {
     pub fn system() -> Result<Self, ConnectorError> {
         let transport = Arc::new(ReqwestTransport::new()?);
         Ok(Self::new(ApiClient::new(transport), Arc::new(SystemClock)))
+    }
+
+    /// Número de tareas de fondo actualmente en curso en el cliente HTTP compartido.
+    pub fn background_tasks(&self) -> usize {
+        self.client.background_tasks()
     }
 }
 
@@ -129,5 +138,9 @@ impl ConnectorFactory for HttpConnectorFactory {
     fn xbox_auth(&self) -> Arc<dyn XboxAuthPort> {
         // Instancia nueva en cada llamada: la cookie de dispositivo vive en `XboxAuth`.
         Arc::new(XboxAuth::new(self.client.clone(), Arc::clone(&self.clock)))
+    }
+
+    fn background_tasks(&self) -> usize {
+        Self::background_tasks(self)
     }
 }

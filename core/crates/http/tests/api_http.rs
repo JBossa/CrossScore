@@ -237,3 +237,47 @@ fn displays_connector_messages_verbatim() {
     );
     assert_eq!(TokenSaveError.to_string(), "token save failed");
 }
+
+#[tokio::test]
+async fn spawn_background_tracks_completion_across_clones() {
+    let c = client(|_| Ok(MockReply::new(200, "")));
+    let cloned = c.clone();
+    assert_eq!(c.background_tasks(), 0);
+    assert_eq!(cloned.background_tasks(), 0);
+
+    let release = Arc::new(tokio::sync::Notify::new());
+    let wait_release = Arc::clone(&release);
+    let handle = cloned.spawn_background(async move {
+        wait_release.notified().await;
+        42_u32
+    });
+
+    // El contador sube de inmediato antes de hacer polling, compartido con todos los clones.
+    assert_eq!(c.background_tasks(), 1);
+    assert_eq!(cloned.background_tasks(), 1);
+
+    release.notify_one();
+    assert_eq!(handle.await.unwrap(), 42);
+    c.wait_background_tasks().await;
+    assert_eq!(c.background_tasks(), 0);
+    assert_eq!(cloned.background_tasks(), 0);
+}
+
+#[tokio::test]
+async fn spawn_background_decrements_on_panic_and_abort() {
+    let c = client(|_| Ok(MockReply::new(200, "")));
+
+    let panicking = c.spawn_background(async {
+        panic!("fallo simulado en tarea de fondo");
+    });
+    assert!(panicking.await.unwrap_err().is_panic());
+    assert_eq!(c.background_tasks(), 0);
+
+    let stuck = c.spawn_background(async {
+        std::future::pending::<()>().await;
+    });
+    assert_eq!(c.background_tasks(), 1);
+    stuck.abort();
+    assert!(stuck.await.unwrap_err().is_cancelled());
+    assert_eq!(c.background_tasks(), 0);
+}
