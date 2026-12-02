@@ -1,0 +1,56 @@
+# Paridad del core Kotlin → Rust
+
+Lista viva que exige el diseño (`docs/superpowers/specs/2026-12-01-core-rust-design.md`, §7): cada suite de pruebas del core Kotlin y dónde queda en Rust. Cada fase la actualiza. Un módulo Kotlin solo se borra (fase 5) cuando todas sus filas están en **Portada** o **Sustituida**.
+
+Estados: **Pendiente** · **Portada** (mismas comprobaciones en Rust) · **Sustituida** (la cubre otra prueba de Rust, indicada) · **No aplica** (con motivo).
+
+Rutas Kotlin relativas a `apps/android/shared/`.
+
+## core
+
+| Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
+|---|---:|---|---|---|
+| `core/…/model/ModelTest.kt` | 2 | 1 | `core/crates/model/tests/modelo.rs` | Portada |
+| `core/…/connector/ConnectorErrorTest.kt` | 1 | 2 | `logros-http` (saneo de errores de red) | Pendiente |
+| `core/…/metrics/DurationFormatTest.kt` | 5 | 4 | `logros-metrics` | Pendiente |
+| `core/…/metrics/MetricsTest.kt` | 10 | 4 | `logros-metrics` | Pendiente |
+| `core/…/metrics/PsnLevelTest.kt` | 8 | 4 | `logros-metrics` | Pendiente |
+| `core/…/metrics/StatsTest.kt` | 9 | 4 | `logros-metrics` | Pendiente |
+
+## connectors
+
+| Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
+|---|---:|---|---|---|
+| `connectors/common/…/ApiHttpTest.kt` | 7 | 2 | `logros-http` | Pendiente |
+| `connectors/retroachievements/…/RetroAchievementsConnectorTest.kt` | 24 | 2 | `logros-connector-ra` | Pendiente |
+| `connectors/retroachievements/…/RaApiMessagesTest.kt` | 1 | 2 | `logros-connector-ra` | Pendiente |
+| `connectors/steam/…/SteamGamesTest.kt` | 17 | 2 | `logros-connector-steam` | Pendiente |
+| `connectors/steam/…/SteamProfileTest.kt` | 10 | 2 | `logros-connector-steam` | Pendiente |
+| `connectors/psn/…/PsnAuthTest.kt` | 10 | 2 | `logros-connector-psn` | Pendiente |
+| `connectors/psn/…/PsnGamesTest.kt` | 13 | 2 | `logros-connector-psn` | Pendiente |
+| `connectors/psn/…/PsnProfileTest.kt` | 12 | 2 | `logros-connector-psn` | Pendiente |
+| `connectors/xbox/…/XboxAuthTest.kt` | 18 | 2 | `logros-connector-xbox` | Pendiente |
+| `connectors/xbox/…/XboxGamesTest.kt` | 14 | 2 | `logros-connector-xbox` | Pendiente |
+| `connectors/xbox/…/XboxProfileTest.kt` | 16 | 2 | `logros-connector-xbox` | Pendiente |
+| `connectors/steamgriddb/…/SteamGridDbApiTest.kt` | 15 | 2 | `logros-connector-steamgriddb` | Pendiente |
+| `connectors/steamgriddb/…/SteamGridDbArtSourceTest.kt` | 9 | 2 | `logros-connector-steamgriddb` | Pendiente |
+| `connectors/steamgriddb/…/TitleCleanerTest.kt` | 1 | 2 | `logros-connector-steamgriddb` | Pendiente |
+
+## data
+
+| Suite Kotlin | Pruebas | Fase | Destino Rust | Estado |
+|---|---:|---|---|---|
+| `data/…/repo/SqlAchievementRepositoryTest.kt` | 37 | 3 | `logros-store` | Pendiente |
+| `data/…/repo/ActivityQueriesTest.kt` | 3 | 3 | `logros-store` | Pendiente |
+| `data/…/repo/StatsQueriesTest.kt` | 4 | 3 | `logros-store` | Pendiente |
+| `data/…/art/SqlGameArtRepositoryTest.kt` | 9 | 3 | `logros-store` | Pendiente |
+| `data/…/db/DesktopDriverTest.kt` | 4 | 3 | `logros-store` (apertura y migraciones de la BD) | Pendiente |
+| `data/…/settings/SqlSettingsStoreTest.kt` | 2 | 4 | `logros-store` (preferencias) | Pendiente |
+| `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `logros-store` (preferencias) | Pendiente |
+| `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `logros-sync` | Pendiente |
+| `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `logros-sync` | Pendiente |
+| `data/…/secrets/DpapiSecretStoreTest.kt` | 6 | 6 | `apps/windows` (almacén DPAPI en C#, mismo formato de archivo) | Pendiente |
+
+## Notas para las fases siguientes
+
+- **Mensajes de `ConnectorError`:** en Kotlin, `Unauthorized(msg).message == msg`, y ese texto se guarda en la BD (errores de sincronización) y se muestra en la interfaz. En Rust, `to_string()` antepone `"unauthorized: "` / `"unexpected: "`. Al portar `SyncEngine` (fase 4) hay que guardar el texto interno, no `to_string()`, o cambiar esos `#[error]` a `"{0}"`.

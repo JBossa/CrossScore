@@ -89,10 +89,19 @@ val generateUniffiKotlin by tasks.registering(Exec::class) {
     )
 }
 
+val hostLibrary: File = coreDir.resolve("target/debug/${System.mapLibraryName("logros_ffi")}")
+
 val buildRustHost by tasks.registering(Exec::class) {
     group = "rust"
     description = "Compila logros-ffi para el PC, para las pruebas en la JVM."
     workingDir = coreDir
+    inputs.dir(coreDir.resolve("crates"))
+    inputs.files(
+        coreDir.resolve("Cargo.toml"),
+        coreDir.resolve("Cargo.lock"),
+        coreDir.resolve("rust-toolchain.toml"),
+    )
+    outputs.file(hostLibrary)
     doFirst { requireTool("cargo", "--version") }
     commandLine("cargo", "build", "-p", "logros-ffi")
 }
@@ -100,8 +109,12 @@ val buildRustHost by tasks.registering(Exec::class) {
 tasks.named("preBuild") { dependsOn(generateUniffiKotlin) }
 
 tasks.withType<Test>().configureEach {
-    dependsOn(buildRustHost)
-    systemProperty("jna.library.path", coreDir.resolve("target/debug").absolutePath)
+    // La biblioteca nativa es una entrada de las pruebas: si el core cambia (aunque su API no),
+    // las pruebas se vuelven a ejecutar en lugar de quedar UP-TO-DATE o salir de la caché.
+    inputs.files(buildRustHost)
+        .withPropertyName("rustHostLibrary")
+        .withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("jna.library.path", hostLibrary.parentFile.absolutePath)
 }
 
 dependencies {

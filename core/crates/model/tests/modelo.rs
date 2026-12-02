@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use logros_model::{
-    Account, ConnectorError, GameDetail, GameKey, GameSummary, Platform, PlatformConnector,
-    RaAwardKind, Tier, UNKNOWN_UNLOCK_TIME,
+    Account, AchievementKey, ConnectorError, GameDetail, GameKey, GameSummary, Platform,
+    PlatformConnector, RaAwardKind, Tier, UNKNOWN_UNLOCK_TIME,
 };
 
 #[test]
@@ -88,4 +88,38 @@ async fn default_detail_pacing_is_zero() {
     let c: Box<dyn PlatformConnector> = Box::new(FakeConnector);
     assert_eq!(c.detail_pacing(), Duration::ZERO);
     assert!(c.fetch_games().await.unwrap().is_empty());
+}
+
+// Portadas de ModelTest.kt.
+
+#[test]
+fn game_key_equality() {
+    assert_eq!(
+        GameKey {
+            platform: Platform::RetroAchievements,
+            external_id: "1".into()
+        },
+        GameKey {
+            platform: Platform::RetroAchievements,
+            external_id: "1".into()
+        },
+    );
+}
+
+#[test]
+fn achievement_key_with_different_game_is_not_equal() {
+    let game = |id: &str| GameKey {
+        platform: Platform::RetroAchievements,
+        external_id: id.into(),
+    };
+    assert_ne!(
+        AchievementKey {
+            game: game("1"),
+            external_id: "99".into()
+        },
+        AchievementKey {
+            game: game("2"),
+            external_id: "99".into()
+        },
+    );
 }
