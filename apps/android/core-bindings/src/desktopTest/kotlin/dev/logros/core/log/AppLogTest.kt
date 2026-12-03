@@ -73,6 +73,33 @@ class AppLogTest {
         )
     }
 
+    @Test
+    fun mirror_receives_redacted_text() {
+        val (_, initialized) = sharedLogDir
+        assertTrue(initialized, "AppLog.init debería devolver true")
+
+        val mirrored = mutableListOf<Triple<String, String, String>>()
+        AppLog.mirror = { level, origin, message ->
+            mirrored += Triple(level, origin, message)
+        }
+        try {
+            AppLog.info("test-redact", "peticion token=abc123def456 ok")
+        } finally {
+            AppLog.mirror = null
+        }
+
+        val entry = mirrored.firstOrNull { it.second == "test-redact" }
+        assertTrue(entry != null, "mirror debería haber recibido el evento redactado: $mirrored")
+        assertTrue(
+            "token=***" in entry.third,
+            "mirror debe recibir token=***; recibió: ${entry.third}",
+        )
+        assertTrue(
+            "abc123def456" !in entry.third,
+            "mirror nunca debe recibir el secreto en claro; recibió: ${entry.third}",
+        )
+    }
+
     private fun readLogs(dir: File): String =
         dir.listFiles { file -> file.isFile && file.name.startsWith("logros.") && file.name.endsWith(".log") }
             .orEmpty()

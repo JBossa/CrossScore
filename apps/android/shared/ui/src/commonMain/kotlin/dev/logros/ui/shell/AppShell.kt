@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -101,12 +100,9 @@ fun AppShell(
     val hasFocus = remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val currentOnDismissCrashNotice by rememberUpdatedState(onDismissCrashNotice)
-    var crashNoticeDismissed by remember { mutableStateOf(false) }
-    val showCrashNotice = crashNotice && !crashNoticeDismissed
-    LaunchedEffect(showCrashNotice) {
-        if (!showCrashNotice) return@LaunchedEffect
+    LaunchedEffect(crashNotice) {
+        if (!crashNotice) return@LaunchedEffect
         delay(CRASH_NOTICE_DURATION_MS)
-        crashNoticeDismissed = true
         currentOnDismissCrashNotice()
     }
     // Sin seleccionado a la vista (Perfiles mientras cargan las cuentas), Inicio.
@@ -139,12 +135,9 @@ fun AppShell(
                             // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
                             // secciones) no se rehace al cambiar de pantalla.
                             Box(Modifier.fillMaxSize().restoresFocusOnReturn()) { content() }
-                            if (showCrashNotice) {
+                            if (crashNotice) {
                                 CrashNoticeBanner(
-                                    onDismiss = {
-                                        crashNoticeDismissed = true
-                                        currentOnDismissCrashNotice()
-                                    },
+                                    onDismiss = { currentOnDismissCrashNotice() },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(horizontal = 16.dp, vertical = 12.dp),

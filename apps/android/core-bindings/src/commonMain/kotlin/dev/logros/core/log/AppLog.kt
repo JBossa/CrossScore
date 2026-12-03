@@ -8,6 +8,7 @@ import dev.logros.core.ffi.flushLogs
 import dev.logros.core.ffi.initLogging
 import dev.logros.core.ffi.logDir
 import dev.logros.core.ffi.logEvent
+import dev.logros.core.ffi.redactLogText
 import dev.logros.core.ffi.setLogLevel
 import kotlin.concurrent.Volatile
 
@@ -80,6 +81,8 @@ object AppLog {
 
     private fun emit(level: LogLevel, label: String, origin: String, message: String) {
         runCatching { logEvent(level, origin, message) }
-        runCatching { mirror?.invoke(label, origin, message) }
+        val sink = mirror ?: return
+        val safe = runCatching { redactLogText(message) }.getOrNull() ?: return
+        runCatching { sink.invoke(label, origin, safe) }
     }
 }

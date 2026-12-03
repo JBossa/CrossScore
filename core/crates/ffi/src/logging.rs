@@ -92,3 +92,10 @@ pub fn log_dir() -> Option<String> {
     }))
     .unwrap_or(None)
 }
+
+/// Redacta secretos en un texto de registro usando las mismas reglas que el archivo local.
+#[uniffi::export]
+pub fn redact_log_text(text: String) -> String {
+    catch_unwind(AssertUnwindSafe(move || logros_log::redact(&text)))
+        .unwrap_or_else(|_| "***".to_owned())
+}

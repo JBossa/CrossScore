@@ -388,3 +388,16 @@ fn art_phase_and_http_503_are_logged_with_expected_format() {
         "debe registrar 503 como estado=503 sin redactar el código; contenido:\n{content}"
     );
 }
+
+#[test]
+fn redact_log_text_masks_known_patterns() {
+    let redacted = logros_ffi::redact_log_text("https://x/API?y=ABCDEF123456&u=pepe".to_owned());
+    assert!(
+        redacted.contains("y=***"),
+        "debe enmascarar el parámetro sensible y=; resultado: {redacted}"
+    );
+    assert!(
+        !redacted.contains("ABCDEF123456"),
+        "el valor del parámetro sensible no debe aparecer; resultado: {redacted}"
+    );
+}

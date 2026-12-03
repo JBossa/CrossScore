@@ -25,7 +25,7 @@ pub use functions::{
 pub use listener::{CoreListener, DataTopic};
 pub use logging::{
     LogConfig, LogLevel, begin_session, end_session, flush_logs, init_logging, log_dir, log_event,
-    set_log_level,
+    redact_log_text, set_log_level,
 };
 pub use secrets::{FfiSecretStoreAdapter, SecretStore, SecretStoreError};
 pub use types::{

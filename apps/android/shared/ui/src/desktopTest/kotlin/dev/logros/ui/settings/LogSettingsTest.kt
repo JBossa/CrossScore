@@ -121,10 +121,11 @@ class LogSettingsTest {
     @Test
     fun crash_notice_shown_once() = runComposeUiTest {
         var dismissed = 0
+        var crashNotice by mutableStateOf(true)
         var recompositionTick by mutableStateOf(0)
         setContent {
             LogrosTheme {
-                // Fuerza una recomposición posterior manteniendo crashNotice = true para verificar que solo se muestra una vez.
+                // Fuerza una recomposición posterior tras descartar para verificar que el aviso no reaparece.
                 @Suppress("UNUSED_VARIABLE")
                 val tick = recompositionTick
                 AppShell(
@@ -138,8 +139,11 @@ class LogSettingsTest {
                     sync = SidebarSync("Nunca", SyncDot.NEVER),
                     onSync = {},
                     hints = emptyList(),
-                    crashNotice = true,
-                    onDismissCrashNotice = { dismissed++ },
+                    crashNotice = crashNotice,
+                    onDismissCrashNotice = {
+                        dismissed++
+                        crashNotice = false
+                    },
                 ) {
                     Text("contenido")
                 }
