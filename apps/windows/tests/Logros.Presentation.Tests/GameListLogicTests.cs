@@ -27,6 +27,19 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void SameRowsComparesContentNotListReferences()
+    {
+        GameListEntry[] juegos = [Entrada("a", new Progress(3, 10)), Entrada("b", new Progress(0, 10))];
+        GameRowUi[] Filas() => juegos.Select(juego => ToRowUi(juego)).ToArray();
+        Assert.True(SameRows(Filas(), Filas()));
+        Assert.False(SameRows(Filas(), Filas()[..1]));
+        Assert.False(SameRows(Filas(), [ToRowUi(Entrada("a", new Progress(4, 10))), Filas()[1]]));
+        var fila = Filas()[0];
+        Assert.True(SameRows([fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }], [fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }]));
+        Assert.False(SameRows([fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }], [fila with { EarnedByTier = [new TierCount(Tier.Gold, 2)] }]));
+    }
+
+    [Fact]
     public void PercentSortPutsUnknownLast()
     {
         GameListEntry[] juegos =

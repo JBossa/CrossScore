@@ -133,7 +133,11 @@ public sealed partial class GamesPage : Page, IDisposable
         var modelo = _modelo!;
         var filas = modelo.Rows;
         var clave = Selección;
-        Lista.ItemsSource = filas;
+        // Cada recarga publica filas nuevas aunque nada cambie; reasignar ItemsSource devolvería el scroll arriba.
+        if (Lista.ItemsSource is IReadOnlyList<GameRowUi> mostradas && GameListLogic.SameRows(mostradas, filas))
+            filas = mostradas;
+        else
+            Lista.ItemsSource = filas;
         Cantidad.Text = filas.Count == 1 ? "1 juego" : $"{Format.FormatThousands(filas.Count)} juegos";
         Vacío.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Vacío.Text = modelo.Query is { Platform: null, Filter: GameFilter.All }

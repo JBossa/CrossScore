@@ -89,6 +89,26 @@ public static class GameListLogic
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo);
     }
 
+    /// <summary>
+    /// Compara filas por contenido: el registro compara <see cref="GameRowUi.EarnedByTier"/> por referencia,
+    /// y cada recarga crea listas nuevas aunque nada haya cambiado.
+    /// </summary>
+    public static bool SameRows(IReadOnlyList<GameRowUi> a, IReadOnlyList<GameRowUi> b)
+    {
+        if (ReferenceEquals(a, b))
+            return true;
+        if (a.Count != b.Count)
+            return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            var x = a[i];
+            var y = b[i];
+            if (!x.EarnedByTier.SequenceEqual(y.EarnedByTier) || x with { EarnedByTier = y.EarnedByTier } != y)
+                return false;
+        }
+        return true;
+    }
+
     internal static string? PortraitArt(GameArt? arte) => arte?.PortraitThumbUrl ?? arte?.PortraitUrl;
 
     internal static bool BaseCompleta(GameListEntry entrada) =>
