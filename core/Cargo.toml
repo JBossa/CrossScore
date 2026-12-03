@@ -10,6 +10,7 @@ members = [
     "crates/connectors/steamgriddb",
     "crates/store",
     "crates/metrics",
+    "crates/log",
     "crates/sync",
     "crates/app",
     "crates/ffi",
@@ -38,6 +39,8 @@ regex = "1"
 unicode-normalization = "0.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "registry", "std"] }
 
 logros-model = { path = "crates/model" }
 logros-http = { path = "crates/http" }
@@ -48,6 +51,7 @@ logros-connector-xbox = { path = "crates/connectors/xbox" }
 logros-connector-steamgriddb = { path = "crates/connectors/steamgriddb" }
 logros-store = { path = "crates/store" }
 logros-metrics = { path = "crates/metrics" }
+logros-log = { path = "crates/log" }
 logros-sync = { path = "crates/sync" }
 logros-app = { path = "crates/app" }
 
