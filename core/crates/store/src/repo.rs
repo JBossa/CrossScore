@@ -43,69 +43,76 @@ LIMIT ?2
 "#;
 
 const SELECT_GAME_LIST: &str = r#"
+WITH ach_agg AS (
+    SELECT
+        a.platform,
+        a.game_id,
+        SUM(CASE WHEN ag.is_base = 1 THEN 1 ELSE 0 END) AS base_total,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL THEN 1 ELSE 0 END) AS base_earned,
+        SUM(CASE WHEN ag.is_base = 0 THEN 1 ELSE 0 END) AS dlc_total,
+        SUM(CASE WHEN ag.is_base = 0 AND u.achievement_id IS NOT NULL THEN 1 ELSE 0 END) AS dlc_earned,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL AND a.tier = 'PLATINUM' THEN 1 ELSE 0 END) AS base_platinum,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL AND a.tier = 'GOLD' THEN 1 ELSE 0 END) AS base_gold,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL AND a.tier = 'SILVER' THEN 1 ELSE 0 END) AS base_silver,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL AND a.tier = 'BRONZE' THEN 1 ELSE 0 END) AS base_bronze,
+        SUM(CASE WHEN ag.is_base = 1 AND a.points IS NOT NULL THEN 1 ELSE 0 END) AS base_points_known,
+        SUM(CASE WHEN ag.is_base = 1 THEN COALESCE(a.points, 0) ELSE 0 END) AS base_points_total,
+        SUM(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL THEN COALESCE(a.points, 0) ELSE 0 END) AS base_points_earned,
+        MIN(CASE WHEN u.achievement_id IS NOT NULL AND a.tier = 'PLATINUM' AND u.unlocked_at > 0 THEN u.unlocked_at END) AS platinum_at,
+        MAX(CASE WHEN ag.is_base = 1 AND u.achievement_id IS NOT NULL AND u.unlocked_at > 0 THEN u.unlocked_at END) AS last_base_unlock_at,
+        SUM(CASE WHEN u.achievement_id IS NOT NULL AND a.global_rarity_percent < 10 THEN 1 ELSE 0 END) AS rare_earned,
+        AVG(a.global_rarity_percent) AS mean_rarity
+    FROM achievement a
+    LEFT JOIN achievement_group ag
+        ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
+    LEFT JOIN unlock u
+        ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+    GROUP BY a.platform, a.game_id
+),
+grp_agg AS (
+    SELECT
+        platform,
+        game_id,
+        COUNT(*) AS dlc_groups
+    FROM achievement_group
+    WHERE is_base = 0
+    GROUP BY platform, game_id
+),
+unlock_agg AS (
+    SELECT
+        platform,
+        game_id,
+        MIN(CASE WHEN unlocked_at > 0 THEN unlocked_at END) AS first_unlock_at
+    FROM unlock
+    GROUP BY platform, game_id
+)
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
     g.last_played_at, g.playtime_minutes, g.last_activity_at,
     g.detail_synced_at, g.summary_earned, g.summary_total,
     r.kind AS award_kind, r.at AS award_at,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_total,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_earned,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 0) AS dlc_total,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 0) AS dlc_earned,
-    (SELECT COUNT(*) FROM achievement_group ag
-        WHERE ag.platform = g.platform AND ag.game_id = g.external_id AND ag.is_base = 0) AS dlc_groups,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'PLATINUM') AS base_platinum,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'GOLD') AS base_gold,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'SILVER') AS base_silver,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND a.tier = 'BRONZE') AS base_bronze,
-    (SELECT COUNT(a.points) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_known,
-    (SELECT COALESCE(SUM(a.points), 0) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_total,
-    (SELECT COALESCE(SUM(a.points), 0) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1) AS base_points_earned,
-    (SELECT MIN(u.unlocked_at) FROM achievement a
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.tier = 'PLATINUM' AND u.unlocked_at > 0) AS platinum_at,
-    (SELECT MIN(u.unlocked_at) FROM unlock u
-        WHERE u.platform = g.platform AND u.game_id = g.external_id AND u.unlocked_at > 0) AS first_unlock_at,
-    (SELECT MAX(u.unlocked_at) FROM achievement a
-        JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND u.unlocked_at > 0) AS last_base_unlock_at,
-    (SELECT COUNT(*) FROM achievement a
-        JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent < 10) AS rare_earned,
-    (SELECT AVG(a.global_rarity_percent) FROM achievement a
-        WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent IS NOT NULL) AS mean_rarity
+    COALESCE(aa.base_total, 0) AS base_total,
+    COALESCE(aa.base_earned, 0) AS base_earned,
+    COALESCE(aa.dlc_total, 0) AS dlc_total,
+    COALESCE(aa.dlc_earned, 0) AS dlc_earned,
+    COALESCE(ga.dlc_groups, 0) AS dlc_groups,
+    COALESCE(aa.base_platinum, 0) AS base_platinum,
+    COALESCE(aa.base_gold, 0) AS base_gold,
+    COALESCE(aa.base_silver, 0) AS base_silver,
+    COALESCE(aa.base_bronze, 0) AS base_bronze,
+    COALESCE(aa.base_points_known, 0) AS base_points_known,
+    COALESCE(aa.base_points_total, 0) AS base_points_total,
+    COALESCE(aa.base_points_earned, 0) AS base_points_earned,
+    aa.platinum_at,
+    ua.first_unlock_at,
+    aa.last_base_unlock_at,
+    COALESCE(aa.rare_earned, 0) AS rare_earned,
+    aa.mean_rarity
 FROM game g
 LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
+LEFT JOIN ach_agg aa ON aa.platform = g.platform AND aa.game_id = g.external_id
+LEFT JOIN grp_agg ga ON ga.platform = g.platform AND ga.game_id = g.external_id
+LEFT JOIN unlock_agg ua ON ua.platform = g.platform AND ua.game_id = g.external_id
 ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC
 "#;
 
