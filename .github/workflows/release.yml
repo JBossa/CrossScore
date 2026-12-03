@@ -5,19 +5,36 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.release-mode.outputs.publish }}
     steps:
+      - name: Determinar si la referencia se publica
+        id: release-mode
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
+            printf 'publish=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'publish=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Comprobar la versión de la etiqueta
-        if: github.event_name == 'push'
+        if: steps.release-mode.outputs.publish == 'true'
         shell: bash
         run: bash scripts/version.sh --check "$GITHUB_REF_NAME"
 
@@ -84,17 +101,28 @@ jobs:
         run: ./scripts/package-windows.ps1
 
       - name: Publicar la release con Velopack
+        if: steps.release-mode.outputs.publish == 'true'
         shell: pwsh
         env:
           VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" `
             --publish --releaseName "Logros $env:GITHUB_REF_NAME" --tag "$env:GITHUB_REF_NAME" `
-            --targetCommitish "$env:GITHUB_SHA" --outputDir dist/windows/releases
+            --outputDir dist/windows/releases
+
+      - name: Guardar los paquetes de Windows del simulacro
+        if: steps.release-mode.outputs.publish == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: logros-windows-${{ github.run_attempt }}
+          path: dist/windows/releases/
+          if-no-files-found: error
 
   android:
     runs-on: ubuntu-latest
     needs: windows
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -152,6 +180,15 @@ jobs:
           bash scripts/package-android.sh
 
       - name: Adjuntar el APK a la release
+        if: needs.windows.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/android/*.apk --clobber
+
+      - name: Guardar el APK del simulacro
+        if: needs.windows.outputs.publish == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: logros-android-${{ github.run_attempt }}
+          path: dist/android/*.apk
+          if-no-files-found: error
