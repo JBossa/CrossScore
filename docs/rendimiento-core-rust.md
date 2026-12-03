@@ -54,6 +54,8 @@ Resultados con el emulador apagado. Cada celda presenta mediana / p95 en ms.
 
 La medición empieza al lanzar cada ejecutable y termina cuando aparece una ventana principal con título. Los valores de memoria suman el proceso lanzado y sus descendientes tras 10 s, en MiB. El runtime de Compose se reconstruyó con todos los módulos del JDK. La ventana de Compose pertenece al proceso hijo que aloja la JVM. En la nueva app, WinUI, .NET y el núcleo Rust comparten el proceso principal. El flujo de vinculación de PlayStation inicializa WebView2 al abrir su visor y queda fuera de este arranque.
 
+El sondeo del árbol de procesos con CIM detecta la ventana con algo de retraso y sobreestima el tiempo de arranque. Esa demora pesa más sobre los arranques cortos, por lo que la comparación es conservadora para la app nueva.
+
 | Métrica (mediana / p95) | Kotlin | Rust | Δ % |
 |---|---:|---:|---:|
 | Arranque (ms) | 2 266,76 / 3 051,26 | 600,42 / 1 526,54 | −73,5 % |
@@ -68,7 +70,7 @@ Se midieron los APK de release verificados en `Pixel_7` (API 33) con firma de de
 |---|---:|---:|---:|
 | Arranque en frío (ms) | 1 586,5 / 1 838,0 | 1 417,5 / 1 666,0 | −10,7 % |
 
-El arnés completó los arranques y guardó `results.json`. La impresión de la tabla falló porque la salida de `adb install` quedó en el mismo valor que el resumen. Los tiempos de esta tabla proceden del objeto `cold_start_ms` guardado para cada versión. El resultado corresponde al emulador y al estado de instalación vacía.
+El arnés completó los arranques y guardó `results.json`. La impresión de la tabla falló porque la salida de `adb install` quedó en el mismo valor que el resumen (corregido en e1e9450). Los tiempos de esta tabla proceden del objeto `cold_start_ms` guardado para cada versión. Con 10 muestras por versión en el emulador y una pasada corta que dio +11,6 %, el −10,7 % queda dentro de la variación entre pasadas.
 
 ## Optimización de `game_list`
 
@@ -80,9 +82,9 @@ El nuevo plan materializa `ach_agg`, `grp_agg` y `unlock_agg`. Cada agregado rec
 
 ## Conclusiones
 
-Todas las medianas de Rust mejoraron en las dos bases y en las capas de aplicaciones. `game_list` fue 21 veces más rápida en la base real y 90 veces en la sintética. Esta última quedó por debajo del objetivo de 200 ms. El p95 de `database_stats` en la base sintética subió de 4,187 a 4,702 ms, con una reducción del 27 % en la mediana.
+Las medianas de Rust mejoraron en las dos bases y en la app de Windows. `game_list` fue 21 veces más rápida en la base real y 90 veces en la sintética. Esta última quedó por debajo del objetivo de 200 ms. El p95 de `database_stats` en la base sintética subió de 4,187 a 4,702 ms, con una reducción del 27 % en la mediana.
 
-En Windows, la reducción del 73,5 % corresponde al tiempo hasta la ventana con título. En el AVD, el arranque en frío bajó un 10,7 % con la instalación vacía.
+En Windows, la reducción del 73,5 % corresponde al tiempo hasta la ventana con título. En el AVD, el arranque en frío con instalación vacía quedó sin regresión apreciable.
 
 ## Cómo repetir la medición
 

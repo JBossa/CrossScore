@@ -107,7 +107,7 @@ cd apps/android
 
 La versión parte de `[workspace.package]` en `core/Cargo.toml`. Desde Bash, el dueño ejecuta `scripts/version.sh x.y.z` para actualizarla también en `Cargo.lock`, Windows y Android, comprueba el resultado con `bash scripts/version.sh --check vx.y.z` y hace commit de los cambios. Después etiqueta ese commit con `git tag vx.y.z` y envía la etiqueta con `git push origin vx.y.z`.
 
-El flujo de publicación se dispara al enviar una etiqueta `v*`. Comprueba que la versión coincide, publica los paquetes de Windows con Velopack y adjunta el APK a la misma release. Usa el `GITHUB_TOKEN` que GitHub Actions proporciona automáticamente. Una ejecución manual sobre una rama es un simulacro y guarda los paquetes como artefactos de la ejecución. [Flujo de publicación](.github/workflows/release.yml).
+El flujo de publicación se dispara al enviar una etiqueta `v*`. Comprueba que la versión coincide, publica los paquetes de Windows con Velopack y adjunta el APK y su mapa de R8 a la misma release. Usa el `GITHUB_TOKEN` que GitHub Actions proporciona automáticamente. Una ejecución manual sobre una rama es un simulacro y guarda los paquetes como artefactos de la ejecución. [Flujo de publicación](.github/workflows/release.yml).
 
 El flujo de CI verifica Rust, Windows y las pruebas JVM de Android en los pull requests y admite ejecución manual. [Flujo de CI](.github/workflows/ci.yml).
 
@@ -119,7 +119,9 @@ Genera la clave y guarda el archivo fuera del repositorio.
 keytool -genkeypair -v -keystore logros-release.jks -alias logros -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Para compilar localmente, configura `LOGROS_KEYSTORE` (ruta al archivo), `LOGROS_KEYSTORE_PASSWORD`, `LOGROS_KEY_ALIAS` y `LOGROS_KEY_PASSWORD` en `~/.gradle/gradle.properties` o como variables de entorno. Desde la raíz, `bash scripts/package-android.sh` genera `dist/android/logros-<versión>.apk` con R8 activado. Si falta algún dato, Gradle avisa y usa la clave de depuración.
+Para compilar localmente, configura `LOGROS_KEYSTORE` (ruta al archivo), `LOGROS_KEYSTORE_PASSWORD`, `LOGROS_KEY_ALIAS` y `LOGROS_KEY_PASSWORD` en `~/.gradle/gradle.properties` o como variables de entorno. Desde la raíz, `bash scripts/package-android.sh` genera `dist/android/logros-<versión>.apk` con R8 activado y `dist/android/logros-<versión>-mapping.txt`. Si falta algún dato, Gradle avisa y usa la clave de depuración.
+
+Pasar de un APK firmado con la clave de depuración a uno firmado con la clave de publicación exige desinstalar Logros. La desinstalación borra la base de datos, las cuentas vinculadas y los demás datos locales de la app.
 
 Configura estos secretos en GitHub Actions para firmar el APK de publicación.
 
@@ -130,7 +132,7 @@ Configura estos secretos en GitHub Actions para firmar el APK de publicación.
 | `LOGROS_KEY_ALIAS` | Alias de la clave, `logros` en el ejemplo |
 | `LOGROS_KEY_PASSWORD` | Contraseña de la clave |
 
-El flujo decodifica el keystore en un archivo temporal y pasa su ruta como `LOGROS_KEYSTORE`. Si falta alguno de estos secretos, el flujo avisa y el APK se firma con la clave de depuración.
+El flujo decodifica el keystore en un archivo temporal y pasa su ruta como `LOGROS_KEYSTORE`. Si falta algún secreto, el trabajo de Android falla en una publicación por etiqueta. En un simulacro emite un aviso y usa la clave de depuración.
 
 ## Licencia
 
