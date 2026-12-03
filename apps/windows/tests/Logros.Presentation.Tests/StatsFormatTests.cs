@@ -1,6 +1,7 @@
 // Datos de apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/stats/StatsScreenTest.kt.
 using System.Globalization;
 using Logros.Core.Ffi;
+using Logros.Presentation.Common;
 using Logros.Presentation.Stats;
 using Xunit;
 using static Logros.Presentation.Stats.StatsFormat;
@@ -59,6 +60,21 @@ public class StatsFormatTests
             new[] { Rarity.UltraRare, Rarity.VeryRare, Rarity.Rare, Rarity.Uncommon, Rarity.Common }.Select(RarityColor));
         Assert.Equal([0xFFE8B84Au, 0xFF9FD3FFu, 0xFFA78BFAu, 0xFF34D399u, 0xFFC0C4CCu, 0xFFA39EB8u, 0xFFA39EB8u],
             new[] { Rank.S, Rank.A, Rank.B, Rank.C, Rank.D, Rank.E, Rank.F }.Select(RankColor));
+    }
+
+    [Theory]
+    [InlineData(true, 0xFF60A5FAu, 0xFFA39EB8u, 0xFF34D399u, 0xFF66C0F4u)]
+    [InlineData(false, 0xFF2563EBu, 0xFF5B5670u, 0xFF12B76Au, 0xFF2A475Eu)]
+    public void LosColoresDeDistribuciónSiguenElTemaYElAcento(
+        bool oscuro, uint línea, uint tenue, uint éxito, uint steam)
+    {
+        Assert.Equal(línea, RarityColor(Rarity.VeryRare, oscuro, AccentColor.Azul));
+        Assert.Equal(tenue, RarityColor(Rarity.Common, oscuro, AccentColor.Azul));
+        Assert.Equal(línea, RankColor(Rank.B, oscuro, AccentColor.Azul));
+        Assert.Equal(éxito, RankColor(Rank.C, oscuro, AccentColor.Azul));
+        Assert.Equal(línea, CompletionColor(CompletionBucket.NearFull, oscuro, AccentColor.Azul));
+        Assert.Equal(0xFFE8B84Au, CompletionColor(CompletionBucket.Complete, oscuro, AccentColor.Azul));
+        Assert.Equal(steam, PlatformColor(Platform.Steam, oscuro));
     }
 }
 
