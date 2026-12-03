@@ -56,7 +56,7 @@ public static class Log
             var depuración = error is null
                 ? $"ERROR [{origenSeguro}] {mensajeSeguro}"
                 : $"ERROR [{origenSeguro}] {mensajeSeguro} ({error.GetType().Name})";
-            Debug.WriteLine(depuración);
+            Debug.WriteLine(LogrosFfiMethods.RedactLogText(depuración));
         }
         catch (Exception) { }
 #endif
@@ -95,7 +95,7 @@ public static class Log
         catch (Exception) { }
 
 #if DEBUG
-        try { Debug.WriteLine($"{etiqueta} [{origenSeguro}] {mensajeSeguro}"); }
+        try { Debug.WriteLine(LogrosFfiMethods.RedactLogText($"{etiqueta} [{origenSeguro}] {mensajeSeguro}")); }
         catch (Exception) { }
 #endif
     }

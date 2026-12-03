@@ -36,6 +36,8 @@ internal sealed class VelopackUpdateService : IUpdateService
         if (!gestor.IsInstalled || gestor.UpdatePendingRestart is not { } pendiente)
             return;
 
+        Log.Info("update", $"aplicando al iniciar la actualización {pendiente.Version}");
+        Log.Flush();
         gestor.ApplyUpdatesAndRestart(pendiente);
         Log.Warn("update", "La aplicación de la actualización al iniciar volvió sin reiniciar.");
     }
