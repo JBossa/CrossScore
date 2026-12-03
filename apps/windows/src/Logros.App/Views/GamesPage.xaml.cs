@@ -164,6 +164,7 @@ public sealed partial class GamesPage : Page, IDisposable
         {
             _porRestaurar = null;
             _modelo?.SetPlatform((Platform?)item.Tag);
+            IrAlInicio();
         }
     }
 
@@ -173,10 +174,24 @@ public sealed partial class GamesPage : Page, IDisposable
         {
             _porRestaurar = null;
             _modelo?.SetFilter((GameFilter)Filtros.SelectedIndex);
+            IrAlInicio();
         }
     }
 
-    private void AlCambiarOrden(object sender, RoutedEventArgs args) => _modelo?.CycleSort();
+    private void AlCambiarOrden(object sender, RoutedEventArgs args)
+    {
+        _modelo?.CycleSort();
+        IrAlInicio();
+    }
+
+    // La lista conserva el desplazamiento en las recargas (KeepScrollOffset); al cambiar la consulta
+    // el orden es otro, así que se vuelve arriba, como antes. Prioridad baja: tras aplicar las filas nuevas.
+    private void IrAlInicio() =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_filas.Count > 0)
+                Lista.ScrollIntoView(_filas[0]);
+        });
 
     private void AlAbrirJuego(object sender, ItemClickEventArgs args)
     {

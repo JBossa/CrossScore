@@ -20,7 +20,15 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        await Task.Run(PsnWebLoginControl.LimpiarPerfilesHuérfanos);
+        try
+        {
+            await Task.Run(PsnWebLoginControl.LimpiarPerfilesHuérfanos);
+        }
+        catch (Exception error)
+        {
+            // Limpieza de cortesía: nunca debe impedir el arranque (estamos en un async void).
+            Debug.WriteLine($"No se pudieron limpiar los perfiles temporales de PlayStation ({error.GetType().Name}).");
+        }
         var ventana = new MainWindow();
         _ventana = ventana;
 
