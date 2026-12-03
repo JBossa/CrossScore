@@ -211,26 +211,45 @@ function Measure-DesktopApp {
             throw "No se pudo lanzar $ExePath"
         }
 
+        $windowProc = $null
         try {
             $deadline = [DateTime]::UtcNow.AddSeconds(60)
-            $windowReady = $false
             while ([DateTime]::UtcNow -lt $deadline) {
                 $proc.Refresh()
-                if ($proc.HasExited) {
-                    throw "$Label termino inesperadamente antes de mostrar ventana (codigo $($proc.ExitCode))"
-                }
-                if ($proc.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($proc.MainWindowTitle)) {
-                    $windowReady = $true
+                if (-not $proc.HasExited -and $proc.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($proc.MainWindowTitle)) {
+                    $startupMs = $sw.Elapsed.TotalMilliseconds
+                    $windowProc = $proc
                     break
+                }
+
+                $childIds = @(Get-ProcessTreeIds -RootPid $proc.Id | Where-Object { $_ -ne $proc.Id })
+                foreach ($childId in $childIds) {
+                    $child = Get-Process -Id $childId -ErrorAction SilentlyContinue
+                    if ($null -eq $child) { continue }
+
+                    try {
+                        if ($child.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($child.MainWindowTitle)) {
+                            $startupMs = $sw.Elapsed.TotalMilliseconds
+                            $windowProc = $child
+                            break
+                        }
+                    } catch [System.InvalidOperationException] {
+                        # El hijo pudo cerrarse entre la enumeracion y la lectura.
+                    } finally {
+                        if ($null -eq $windowProc) { $child.Dispose() }
+                    }
+                }
+                if ($null -ne $windowProc) { break }
+                if ($proc.HasExited -and $childIds.Count -eq 0) {
+                    throw "$Label termino inesperadamente antes de mostrar ventana (codigo $($proc.ExitCode))"
                 }
                 Start-Sleep -Milliseconds 10
             }
 
-            if (-not $windowReady) {
+            if ($null -eq $windowProc) {
                 throw "$Label no mostro ventana principal en 60 s"
             }
 
-            $startupMs = $sw.Elapsed.TotalMilliseconds
             $startupSamples.Add($startupMs)
 
             # Espera 10 s en reposo antes de muestrear memoria (incluyendo WebView2 / hijos).
@@ -253,9 +272,18 @@ function Measure-DesktopApp {
             $wsSamples.Add($totalWs / 1MB)
             $privSamples.Add($totalPriv / 1MB)
         } finally {
+            if ($null -ne $windowProc) {
+                try {
+                    [void]$windowProc.CloseMainWindow()
+                    if ($windowProc -ne $proc) { [void]$windowProc.WaitForExit(5000) }
+                } catch {
+                    # Ignora errores al cerrar un proceso ya terminado.
+                } finally {
+                    if ($windowProc -ne $proc) { $windowProc.Dispose() }
+                }
+            }
             try {
                 if (-not $proc.HasExited) {
-                    [void]$proc.CloseMainWindow()
                     if (-not $proc.WaitForExit(5000)) {
                         $proc.Kill()
                         [void]$proc.WaitForExit(3000)
@@ -326,7 +354,7 @@ function Reset-BenchDataDir {
 
     # Copia consistente (VACUUM INTO / WAL-safe) de SOLO logros.db; nunca secrets.bin.
     $destDb = Join-Path $logrosDir "logros.db"
-    & $BenchExe --copy-db $SourceDb --out $destDb
+    & $BenchExe --copy-db $SourceDb --out $destDb | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "No se pudo crear copia consistente de $SourceDb en $destDb"
     }
@@ -336,7 +364,7 @@ function Reset-BenchDataDir {
         Remove-Item -LiteralPath $secretsCheck -Force
     }
 
-    & $BenchExe --set-sync-manual $destDb
+    & $BenchExe --set-sync-manual $destDb | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "No se pudo fijar sync.interval = MANUAL en $destDb"
     }
@@ -553,7 +581,7 @@ function Measure-AndroidApk {
     Invoke-BestEffort { & adb -s $DeviceId uninstall dev.logros.android }
 
     Write-Host "[Android/$Label] Instalando $ApkPath..."
-    & adb -s $DeviceId install -r $ApkPath
+    & adb -s $DeviceId install -r $ApkPath | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "Error instalando APK ($Label): $ApkPath"
     }
@@ -720,6 +748,10 @@ try {
     # Anade dependencias de compilacion necesarias y tarea JavaExec temporal en el worktree descartable.
     $desktopBuildFile = Join-Path $mainDesktopDir "build.gradle.kts"
     $originalBuild = [System.IO.File]::ReadAllText($desktopBuildFile, $Utf8NoBom)
+    if (-not $SkipApps) {
+        # El runtime de Compose necesita java.net.http para inicializar Ktor.
+        $originalBuild = $originalBuild.Replace('nativeDistributions {', "nativeDistributions {`n            includeAllModules = true")
+    }
     $benchGradleAddon = @"
 
 // --- Inyectado temporalmente por scripts/bench/run.ps1 (worktree descartable) ---

@@ -86,16 +86,12 @@ En Windows, la reducción del 73,5 % corresponde al tiempo hasta la ventana con 
 
 ## Cómo repetir la medición
 
-Desde la raíz del repo, con las dos revisiones indicadas y sin compilaciones en segundo plano, usa el arnés de [scripts/bench](../scripts/bench/README.md). Para la capa de apps, copia `run.ps1` junto a él como `run.local.ps1` y aplica estos ajustes a la copia.
-
-1. Añade `includeAllModules = true` en `nativeDistributions`, dentro del `desktopApp/build.gradle.kts` del worktree descartable, antes de `:desktopApp:createDistributable`. El runtime predeterminado omite `java.net.http` y la aplicación falla al crear el cliente Ktor.
-2. En `Measure-DesktopApp`, comprueba el proceso lanzado y sus descendientes al buscar una ventana principal con título. El lanzador de Compose crea la ventana en un hijo. Registra el tiempo al detectar la ventana y usa su proceso para cerrarla.
-3. En `Measure-AndroidApk`, envía la salida de `adb install` a `Out-Host` para que el valor devuelto contenga los tiempos. Con la salida original, extrae del JSON el elemento que tiene `cold_start_ms` en cada versión.
+Ejecuta `run.ps1` desde la raíz del repo, con `main` en la revisión de Kotlin indicada y sin compilaciones en segundo plano. Los arreglos del arnés para Windows y Android se incorporaron después de la medición. Consulta los requisitos y las opciones en [scripts/bench](../scripts/bench/README.md).
 
 Para medir las apps, inicia `Pixel_9_Pro` o `Pixel_7` y comprueba `adb shell getprop sys.boot_completed`. Puedes pausar el AVD con `adb emu avd stop` durante la parte de Windows y reanudarlo con `adb emu avd start` al comenzar la fase Android. Apaga al terminar el AVD que arrancaste. Si existe `dist/windows/publish/Logros.exe`, verifica que sea de la revisión medida. El arnés publica WinUI en una carpeta temporal cuando falta ese binario.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/bench/run.local.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -AppRuns 10
+powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -AppRuns 10
 powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -SkipApps -SkipAndroid
 powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Synthetic 2000x30 -Runs 30 -SkipApps -SkipAndroid
 ```

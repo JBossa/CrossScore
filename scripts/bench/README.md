@@ -28,10 +28,11 @@ Todas las operaciones usan una copia aislada y consistente de la base de datos (
 
 Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una carpeta temporal si no existe) contra el distribuible `logros.exe` de `desktopApp` de `main` (`./gradlew :desktopApp:createDistributable`).
 
+- Antes de empaquetar `desktopApp`, configura todos los módulos del JDK en el `build.gradle.kts` del worktree temporal para incluir `java.net.http`.
 - Antes de medir cada app regenera `%TEMP%\logros-bench\data\logros\logros.db` (con `sync.interval = MANUAL`, sin `secrets.bin`) para que ninguna herede archivos WAL, cachés o registros de la otra.
 - Lanza cada app `AppRuns` veces con `APPDATA=%TEMP%\logros-bench\data`.
-- Mide el tiempo desde el lanzamiento hasta que `MainWindowHandle != 0` y el título de la ventana no está vacío (sondeo cada 10 ms).
-- Tras 10 s en reposo mide `WorkingSet64` y `PrivateMemorySize64` sumando el proceso principal y todo su árbol de procesos hijo (incluyendo WebView2), y cierra la ventana con `CloseMainWindow`.
+- Mide el tiempo desde el lanzamiento hasta que detecta una ventana principal con título en el proceso lanzado o en uno de sus descendientes. Espera 10 ms entre sondeos.
+- Tras 10 s en reposo suma `WorkingSet64` y `PrivateMemorySize64` del proceso lanzado y de todos sus descendientes (incluyendo WebView2). Cierra la ventana con `CloseMainWindow` en el proceso que la abrió.
 
 ### 3. Capa Android (opcional, omitible con `-SkipAndroid`)
 
