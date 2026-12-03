@@ -6,6 +6,10 @@ internal sealed class FakeTimeProvider : TimeProvider
     private readonly List<Temporizador> _temporizadores = [];
     private DateTimeOffset _ahora = DateTimeOffset.UnixEpoch;
 
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => GetUtcNow().UtcTicks;
+
     public override DateTimeOffset GetUtcNow()
     {
         lock (_cerrojo)
