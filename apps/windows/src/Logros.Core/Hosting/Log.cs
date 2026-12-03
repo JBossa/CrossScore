@@ -105,14 +105,25 @@ public static class Log
         if (error is null)
             return message;
 
-        var actual = error is AggregateException { InnerExceptions.Count: 1 } agregada
-            ? agregada.InnerExceptions[0]
-            : error;
-        var tipo = actual.GetType().FullName ?? actual.GetType().Name;
-        var detalle = string.IsNullOrEmpty(actual.Message) ? tipo : $"{tipo}: {actual.Message}";
-        var línea = string.IsNullOrEmpty(message) ? detalle : $"{message} — {detalle}";
-        return string.IsNullOrWhiteSpace(actual.StackTrace)
-            ? línea
-            : $"{línea}\n{actual.StackTrace}";
+        const int profundidadMáxima = 16;
+        var partes = new List<string>();
+        string? traza = null;
+        var actual = error;
+        for (var profundidad = 0; actual is not null && profundidad < profundidadMáxima; profundidad++)
+        {
+            var tipo = actual.GetType().FullName ?? actual.GetType().Name;
+            var detalle = string.IsNullOrEmpty(actual.Message) ? tipo : $"{tipo}: {actual.Message}";
+            partes.Add(profundidad == 0
+                ? (string.IsNullOrEmpty(message) ? detalle : $"{message} — {detalle}")
+                : $"---> {detalle}");
+            if (!string.IsNullOrWhiteSpace(actual.StackTrace))
+                traza = actual.StackTrace;
+            actual = actual.InnerException;
+        }
+
+        if (!string.IsNullOrWhiteSpace(traza))
+            partes.Add(traza);
+
+        return string.Join("\n", partes);
     }
 }

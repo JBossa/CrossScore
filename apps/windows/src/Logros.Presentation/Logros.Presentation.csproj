@@ -3,6 +3,7 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Logros.Presentation.Tests" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <ProjectReference Include="..\Logros.Core\Logros.Core.csproj" />
   </ItemGroup>

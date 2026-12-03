@@ -207,6 +207,52 @@ public sealed class SettingsViewModelTests
         Assert.Equal(1, entorno.LogsFolder.OpenCalls);
     }
 
+    [Fact]
+    public async Task Verbose_toggle_reverts_property_and_log_level_when_write_fails()
+    {
+        using var host = TestCores.OpenTemp();
+        var ui = new ImmediateDispatcher();
+        var sync = new FakeSyncService();
+        using var controller = new SyncController(sync, host, ui);
+        using var apariencia = new AppearanceSettings(host);
+        var llamadasNivel = new List<bool>();
+        var fallaEscritura = true;
+        using var vm = new SettingsViewModel(host, sync, new FakeAccountService(), new MemorySecretStore(),
+            controller, apariencia, ui, new FakeLogsFolder(),
+            setVerbose: valor => { lock (llamadasNivel) llamadasNivel.Add(valor); },
+            writeLogLevel: valor => fallaEscritura
+                ? Task.FromException(new IOException("disco lleno"))
+                : host.WriteAsync(core => core.PutSetting(SettingsViewModel.LogLevelSettingKey, valor)));
+
+        vm.VerboseLogging = true;
+        await Esperas.Hasta(() =>
+        {
+            lock (llamadasNivel)
+                return !vm.VerboseLogging && llamadasNivel.Count >= 2;
+        });
+        lock (llamadasNivel)
+            Assert.Equal([true, false], llamadasNivel);
+
+        // Dirección inversa: parte de debug guardado y falla al desactivar.
+        fallaEscritura = false;
+        vm.VerboseLogging = true;
+        await Esperas.HastaAsync(async () =>
+            await host.ReadAsync(core => core.Setting("log.level")) == "debug");
+        await Esperas.Hasta(() => vm.VerboseLogging);
+
+        lock (llamadasNivel)
+            llamadasNivel.Clear();
+        fallaEscritura = true;
+        vm.VerboseLogging = false;
+        await Esperas.Hasta(() =>
+        {
+            lock (llamadasNivel)
+                return vm.VerboseLogging && llamadasNivel.Count >= 2;
+        });
+        lock (llamadasNivel)
+            Assert.Equal([false, true], llamadasNivel);
+    }
+
     private sealed class Entorno : IDisposable
     {
         public CoreHost Host { get; } = TestCores.OpenTemp();

@@ -23,6 +23,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private readonly SyncController _controller;
     private readonly AppearanceSettings _apariencia;
     private readonly IUiDispatcher _ui;
+    private readonly Action<bool> _aplicarNivelRegistro;
+    private readonly Func<string, Task> _escribirNivelRegistro;
     private readonly IDisposable[] _recargas;
     private readonly LiveReload<Platform[]> _recargaVinculadas;
     private readonly LiveReload<(SyncInterval Intervalo, bool ClaveInválida, bool RegistroDetallado)> _recargaAjustes;
@@ -41,6 +43,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private bool _tieneClave;
     private bool _claveInválida;
     private bool _registroDetallado;
+    private bool _registroPersistido;
     private long _versiónClave;
     private long _versiónRegistro;
     private int _escriturasRegistroPendientes;
@@ -50,6 +53,13 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     public SettingsViewModel(CoreHost host, ISyncService sync, IAccountService accounts, SecretStore secrets,
         SyncController controller, AppearanceSettings appearance, IUiDispatcher ui, ILogsFolder logsFolder)
+        : this(host, sync, accounts, secrets, controller, appearance, ui, logsFolder, null, null)
+    {
+    }
+
+    internal SettingsViewModel(CoreHost host, ISyncService sync, IAccountService accounts, SecretStore secrets,
+        SyncController controller, AppearanceSettings appearance, IUiDispatcher ui, ILogsFolder logsFolder,
+        Action<bool>? setVerbose, Func<string, Task>? writeLogLevel)
     {
         _host = host;
         _sync = sync;
@@ -58,6 +68,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         _controller = controller;
         _apariencia = appearance;
         _ui = ui;
+        _aplicarNivelRegistro = setVerbose ?? Log.SetVerbose;
+        _escribirNivelRegistro = writeLogLevel ?? (valor => _host.WriteAsync(core => core.PutSetting(LogLevelSettingKey, valor)));
         OpenLogsFolderCommand = new RelayCommand(logsFolder.Open);
         var estado = sync.State;
         _ejecución = estado.Snapshot;
@@ -77,8 +89,12 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             {
                 SetProperty(ref _intervalo, ajustes.Intervalo, nameof(SyncInterval));
                 SetProperty(ref _claveInválida, ajustes.ClaveInválida, nameof(HasInvalidSgdbKey));
-                if (Volatile.Read(ref _escriturasRegistroPendientes) == 0)
-                    SetProperty(ref _registroDetallado, ajustes.RegistroDetallado, nameof(VerboseLogging));
+                Volatile.Write(ref _registroPersistido, ajustes.RegistroDetallado);
+                if (Volatile.Read(ref _escriturasRegistroPendientes) == 0 &&
+                    SetProperty(ref _registroDetallado, ajustes.RegistroDetallado, nameof(VerboseLogging)))
+                {
+                    _aplicarNivelRegistro(ajustes.RegistroDetallado);
+                }
             });
         _recargas =
         [
@@ -127,7 +143,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _registroDetallado, value))
                 return;
 
-            Log.SetVerbose(value);
+            _aplicarNivelRegistro(value);
             Interlocked.Increment(ref _escriturasRegistroPendientes);
             var versión = Interlocked.Increment(ref _versiónRegistro);
             _ = PersistirNivelRegistroAsync(value, versión);
@@ -281,10 +297,14 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             if (versión == Volatile.Read(ref _versiónRegistro))
             {
                 var valor = detallado ? "debug" : "info";
-                await _host.WriteAsync(core => core.PutSetting(LogLevelSettingKey, valor)).ConfigureAwait(false);
+                await _escribirNivelRegistro(valor).ConfigureAwait(false);
+                Volatile.Write(ref _registroPersistido, detallado);
             }
         }
-        catch (CoreException.Closed) { }
+        catch (CoreException.Closed)
+        {
+            falló = true;
+        }
         catch (Exception error)
         {
             falló = true;
@@ -294,7 +314,18 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         {
             _operacionesRegistro.Release();
             if (Interlocked.Decrement(ref _escriturasRegistroPendientes) == 0 && falló && Volatile.Read(ref _cerrado) == 0)
+            {
+                var restaurar = Volatile.Read(ref _registroPersistido);
+                EnUi(() =>
+                {
+                    if (Volatile.Read(ref _escriturasRegistroPendientes) == 0 &&
+                        SetProperty(ref _registroDetallado, restaurar, nameof(VerboseLogging)))
+                    {
+                        _aplicarNivelRegistro(restaurar);
+                    }
+                });
                 _ = _recargaAjustes.RefreshAsync();
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Logros.Core.Hosting;
 using Xunit;
 
@@ -71,6 +72,52 @@ public sealed class LogTests(LogFixture fixture)
         Assert.DoesNotContain("abc123def456", línea);
         Assert.Contains(nameof(Error_with_exception_includes_type_and_redacts), línea);
     }
+
+    [Fact]
+    public void Error_with_inner_exception_chain_includes_all_types_messages_innermost_trace_and_redacts()
+    {
+        Assert.True(fixture.Initialized);
+
+        Exception envoltura;
+        try
+        {
+            LanzarEnvoltura();
+            throw new UnreachableException();
+        }
+        catch (Exception error)
+        {
+            envoltura = error;
+        }
+
+        var marca = $"prueba-cadena-{Guid.NewGuid():N}"[..22];
+        Log.Error("test", marca, envoltura);
+        Log.Flush();
+
+        var líneas = LeerRegistro(fixture.Dir).Split('\n');
+        var línea = Assert.Single(líneas, l => l.Contains(marca, StringComparison.Ordinal));
+        Assert.Contains("ERROR [test]", línea);
+        Assert.Contains("TargetInvocationException", línea);
+        Assert.Contains("fallo al invocar", línea);
+        Assert.Contains("InvalidOperationException", línea);
+        Assert.Contains("causa raiz con token=***", línea);
+        Assert.DoesNotContain("abc123def456", línea);
+        Assert.Contains(nameof(LanzarCausaRaíz), línea);
+    }
+
+    private static void LanzarEnvoltura()
+    {
+        try
+        {
+            LanzarCausaRaíz();
+        }
+        catch (InvalidOperationException raíz)
+        {
+            throw new System.Reflection.TargetInvocationException("fallo al invocar", raíz);
+        }
+    }
+
+    private static void LanzarCausaRaíz() =>
+        throw new InvalidOperationException("causa raiz con token=abc123def456");
 
     [Fact]
     public void Begin_end_session()

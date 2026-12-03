@@ -52,8 +52,12 @@ public static class Program
 
     private static void RedirigirActivación(AppInstance destino, AppActivationArguments argumentos)
     {
-        using var completado = new ManualResetEvent(false);
-        _ = Task.Run(() =>
+        // Cede el derecho de primer plano al proceso principal para que SetForegroundWindow funcione
+        // incluso cuando su ventana está tapada (sin minimizar) por otra aplicación.
+        _ = AllowSetForegroundWindow(unchecked((int)destino.ProcessId));
+
+        var completado = new ManualResetEvent(false);
+        var redirección = Task.Run(() =>
         {
             try
             {
@@ -85,7 +89,16 @@ public static class Program
             if (referencia)
                 manejador.DangerousRelease();
         }
+
+        // Solo libera el evento si la tarea ya terminó; si expiró el tiempo de espera, un Set()
+        // tardío sobre un evento liberado lanzaría ObjectDisposedException antes de salir del proceso.
+        if (redirección.IsCompleted)
+            completado.Dispose();
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
     [DllImport("ole32.dll")]
     private static extern int CoWaitForMultipleObjects(

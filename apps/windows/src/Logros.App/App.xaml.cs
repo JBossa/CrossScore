@@ -39,7 +39,6 @@ public partial class App : Application
         }
 
         var ventana = new MainWindow();
-        _ventana = ventana;
 
         AppServices servicios;
         try
@@ -49,22 +48,23 @@ public partial class App : Application
         catch (CoreException.UnsupportedDatabaseVersion error)
         {
             Log.Error("app", "Versión de base de datos no soportada.", error);
-            await ventana.MostrarErrorDeAperturaAsync("Versión de base de datos no soportada");
             Log.Flush();
             Log.EndSession();
+            await ventana.MostrarErrorDeAperturaAsync("Versión de base de datos no soportada");
             return;
         }
         catch (Exception error)
         {
             Log.Error("app", "No se pudo abrir la base de datos local.", error);
-            await ventana.MostrarErrorDeAperturaAsync("No se pudo abrir la base de datos local.");
             Log.Flush();
             Log.EndSession();
+            await ventana.MostrarErrorDeAperturaAsync("No se pudo abrir la base de datos local.");
             return;
         }
 
         ventana.Conectar(servicios);
         ventana.Activate();
+        _ventana = ventana;
     }
 
     private static void AlOcurrirExcepciónDeInterfaz(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args)

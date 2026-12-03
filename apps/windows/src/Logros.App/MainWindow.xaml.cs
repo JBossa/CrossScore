@@ -32,6 +32,7 @@ public sealed partial class MainWindow : Window
     private AppServices? _servicios;
     private NavigationService? _navegación;
     private ThemeApplier? _tema;
+    private bool _lista;
     private bool _cerrada;
 
     public MainWindow()
@@ -57,11 +58,12 @@ public sealed partial class MainWindow : Window
         ActualizarAvisoDeFallo();
         ActualizarSelección();
         Panel.Visibility = Visibility.Visible;
+        _lista = true;
     }
 
     internal void TraerAlFrente()
     {
-        if (_cerrada)
+        if (_cerrada || !_lista)
             return;
 
         var hwnd = WindowNative.GetWindowHandle(this);
@@ -71,7 +73,12 @@ public sealed partial class MainWindow : Window
             presentador.Restore();
         AppWindow.Show();
         Activate();
-        _ = SetForegroundWindow(hwnd);
+        if (!SetForegroundWindow(hwnd))
+        {
+            _ = SetWindowPos(hwnd, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            _ = SetWindowPos(hwnd, HwndNoTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+            _ = SetForegroundWindow(hwnd);
+        }
     }
 
     internal async Task MostrarErrorDeAperturaAsync(string texto)
@@ -292,6 +299,11 @@ public sealed partial class MainWindow : Window
     }
 
     private const int SwRestore = 9;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+    private static readonly IntPtr HwndTopMost = new(-1);
+    private static readonly IntPtr HwndNoTopMost = new(-2);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -300,6 +312,10 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
