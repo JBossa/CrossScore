@@ -27,7 +27,6 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var cierreInesperado = Log.BeginSession();
         try
         {
             await Task.Run(PsnWebLoginControl.LimpiarPerfilesHuérfanos);
@@ -39,33 +38,40 @@ public partial class App : Application
         }
 
         var ventana = new MainWindow();
+        _ventana = ventana;
+        if (ventana.FinDeSesión)
+            return;
+
+        var cierreInesperado = Log.BeginSession();
 
         AppServices servicios;
         try
         {
-            servicios = await AppServices.OpenAsync(ventana.DispatcherQueue, cierreInesperado);
+            servicios = await ventana.AbrirServiciosAsync(cierreInesperado);
         }
         catch (CoreException.UnsupportedDatabaseVersion error)
         {
             Log.Error("app", "Versión de base de datos no soportada.", error);
-            Log.Flush();
-            Log.EndSession();
-            await ventana.MostrarErrorDeAperturaAsync("Versión de base de datos no soportada");
+            SystemSessionEnd.FinishSession();
+            if (!ventana.FinDeSesión)
+                await ventana.MostrarErrorDeAperturaAsync("Versión de base de datos no soportada");
             return;
         }
         catch (Exception error)
         {
             Log.Error("app", "No se pudo abrir la base de datos local.", error);
-            Log.Flush();
-            Log.EndSession();
-            await ventana.MostrarErrorDeAperturaAsync("No se pudo abrir la base de datos local.");
+            SystemSessionEnd.FinishSession();
+            if (!ventana.FinDeSesión)
+                await ventana.MostrarErrorDeAperturaAsync("No se pudo abrir la base de datos local.");
             return;
         }
+
+        if (ventana.FinDeSesión)
+            return;
 
         ventana.Conectar(servicios);
         servicios.StartUpdateChecks();
         ventana.Activate();
-        _ventana = ventana;
     }
 
     private static void AlOcurrirExcepciónDeInterfaz(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args)

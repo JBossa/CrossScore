@@ -45,11 +45,12 @@ internal sealed class AppServices : IDisposable
 
     public static async Task<AppServices> OpenAsync(DispatcherQueue dispatcher, bool previousSessionCrashed)
     {
+        // El fin de sesión puede esperar la apertura desde el hilo de la ventana.
         var secretos = new DpapiSecretStore();
-        var host = await Task.Run(() => CoreHost.Open(CorePaths.DatabasePath(), secretos));
+        var host = await Task.Run(() => CoreHost.Open(CorePaths.DatabasePath(), secretos)).ConfigureAwait(false);
         try
         {
-            var nivel = await host.ReadAsync(core => core.Setting(SettingsViewModel.LogLevelSettingKey));
+            var nivel = await host.ReadAsync(core => core.Setting(SettingsViewModel.LogLevelSettingKey)).ConfigureAwait(false);
             Log.SetVerbose(SettingsViewModel.IsVerboseLevel(nivel));
         }
         catch
@@ -128,8 +129,7 @@ internal sealed class AppServices : IDisposable
             }
             finally
             {
-                Log.Flush();
-                Log.EndSession();
+                SystemSessionEnd.FinishSession();
             }
         }
     }

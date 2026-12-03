@@ -7,6 +7,7 @@ using Logros.App.Composition;
 using Logros.App.Navigation;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
+using Logros.Core.Hosting;
 using Logros.Presentation.Common;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
@@ -27,8 +28,11 @@ public sealed partial class MainWindow : Window
 {
     private const int Ancho = 1280;
     private const int Alto = 720;
+    private const uint WmNcDestroy = 0x0082;
+    private readonly SubclassProc _procedimientoDeVentana;
     private readonly Navigator _navegador = new();
     private readonly Dictionary<Platform, NavigationViewItem> _perfiles = [];
+    private Task<AppServices>? _aperturaServicios;
     private AppServices? _servicios;
     private NavigationService? _navegación;
     private ThemeApplier? _tema;
@@ -38,6 +42,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _procedimientoDeVentana = AlRecibirMensaje;
+        if (!SetWindowSubclass(WindowNative.GetWindowHandle(this), _procedimientoDeVentana, 0, 0))
+            Log.Warn("app", "No se pudo registrar el aviso de fin de sesión de Windows.");
+
         if (AppWindow.Presenter is OverlappedPresenter ventana)
         {
             ventana.PreferredMinimumWidth = Ancho;
@@ -47,6 +55,35 @@ public sealed partial class MainWindow : Window
         var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "logros.ico");
         if (File.Exists(rutaIcono))
             AppWindow.SetIcon(rutaIcono);
+    }
+
+    internal bool FinDeSesión { get; private set; }
+
+    internal Task<AppServices> AbrirServiciosAsync(bool cierreInesperado) =>
+        _aperturaServicios = AppServices.OpenAsync(DispatcherQueue, cierreInesperado);
+
+    private nint AlRecibirMensaje(nint hwnd, uint mensaje, nuint wParam, nint lParam, nuint id, nuint datos)
+    {
+        if (mensaje == WmNcDestroy)
+            _ = RemoveWindowSubclass(hwnd, _procedimientoDeVentana, id);
+        else if (!FinDeSesión && SystemSessionEnd.IsConfirmed(mensaje, wParam))
+        {
+            FinDeSesión = true;
+            var apertura = _aperturaServicios;
+            SystemSessionEnd.WaitForShutdown(async () =>
+            {
+                if (apertura is null)
+                {
+                    SystemSessionEnd.FinishSession();
+                    return;
+                }
+
+                var servicios = await apertura.ConfigureAwait(false);
+                await servicios.ShutdownCleanAsync().ConfigureAwait(false);
+            });
+        }
+
+        return DefSubclassProc(hwnd, mensaje, wParam, lParam);
     }
 
     internal void Conectar(AppServices servicios)
@@ -124,7 +161,7 @@ public sealed partial class MainWindow : Window
 
     private void AlActivar(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState != WindowActivationState.Deactivated)
+        if (!FinDeSesión && args.WindowActivationState != WindowActivationState.Deactivated)
             _servicios?.Scheduler.Start();
     }
 
@@ -146,7 +183,8 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            servicios.Dispose();
+            if (!FinDeSesión)
+                servicios.Dispose();
         }
     }
 
@@ -350,4 +388,17 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    private delegate nint SubclassProc(nint hwnd, uint message, nuint wParam, nint lParam, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint hwnd, SubclassProc callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint hwnd, SubclassProc callback, nuint id);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint hwnd, uint message, nuint wParam, nint lParam);
 }
