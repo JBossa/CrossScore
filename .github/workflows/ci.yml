@@ -1,0 +1,114 @@
+name: Comprobaciones
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Instalar Rust según core/rust-toolchain.toml
+        run: rustup toolchain install --no-self-update --no-update
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+
+      - run: cargo test --workspace --all-features
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo fmt --check
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Instalar Rust según core/rust-toolchain.toml
+        working-directory: core
+        run: rustup toolchain install --no-self-update --no-update
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+          cache-bin: 'false'
+
+      - name: Cachear uniffi-bindgen-cs
+        id: bindgen-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/uniffi-bindgen-cs.exe
+          key: ${{ runner.os }}-${{ runner.arch }}-uniffi-bindgen-cs-v0.12.0+v0.32.0-${{ hashFiles('core/rust-toolchain.toml') }}
+
+      - name: Instalar uniffi-bindgen-cs
+        if: steps.bindgen-cache.outputs.cache-hit != 'true'
+        working-directory: core
+        run: cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0 --locked
+
+      - name: Resolver el SDK de .NET
+        id: dotnet-sdk
+        shell: pwsh
+        run: |
+          $config = Get-Content global.json -Raw | ConvertFrom-Json
+          if ($config.sdk.version) {
+            'global-json-file=global.json' >> $env:GITHUB_OUTPUT
+          } else {
+            'dotnet-version=10.0.x' >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/logros-dotnet
+        with:
+          global-json-file: ${{ steps.dotnet-sdk.outputs.global-json-file }}
+          dotnet-version: ${{ steps.dotnet-sdk.outputs.dotnet-version }}
+
+      - name: Ejecutar las pruebas de Windows
+        run: dotnet test apps/windows/Logros.slnx -p:Platform=x64
+
+  android-jvm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
+
+      - name: Instalar Rust según core/rust-toolchain.toml
+        working-directory: core
+        run: rustup toolchain install --no-self-update --no-update
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+
+      - name: Ejecutar las pruebas JVM
+        working-directory: apps/android
+        run: |
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          bash ./gradlew :core-bindings:desktopTest :shared:ui:desktopTest
