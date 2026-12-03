@@ -12,8 +12,8 @@ android {
         applicationId = "dev.logros.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 700
+        versionName = "0.7.0"
         // Solo las ABIs para las que se compila el core en Rust: si el APK trajera otras (JNA trae
         // armeabi-v7a, x86…), esos dispositivos instalarían la app y se caería al no hallar liblogros_ffi.so.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

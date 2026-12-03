@@ -20,8 +20,17 @@
             <KeyboardAccelerator Key="F5" Invoked="AlPulsarF5" />
             <KeyboardAccelerator Key="Escape" Invoked="AlPulsarEscape" />
         </Grid.KeyboardAccelerators>
-        <InfoBar x:Name="AvisoDeFallo" Grid.Row="0" Severity="Warning" IsClosable="True"
-                 IsOpen="False" Closed="AlCerrarAvisoDeFallo" />
+        <StackPanel Grid.Row="0">
+            <InfoBar x:Name="AvisoDeFallo" Severity="Warning" IsClosable="True"
+                     IsOpen="False" Closed="AlCerrarAvisoDeFallo" />
+            <InfoBar x:Name="AvisoDeActualización" Severity="Informational" IsClosable="True"
+                     IsOpen="False">
+                <InfoBar.ActionButton>
+                    <Button x:Name="ReiniciarActualización" Content="Reiniciar"
+                            Click="AlReiniciarParaActualizar" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
         <NavigationView x:Name="Panel" Grid.Row="1" Visibility="Collapsed" PaneDisplayMode="Auto"
                         OpenPaneLength="264" IsSettingsVisible="False" IsBackButtonVisible="Visible"
                         IsBackEnabled="False" BackRequested="AlPedirAtrás" ItemInvoked="AlInvocarElemento">

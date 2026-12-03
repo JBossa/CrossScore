@@ -44,6 +44,9 @@ public sealed partial class MainWindow : Window
             ventana.PreferredMinimumHeight = Alto;
         }
         AppWindow.Resize(new SizeInt32(Ancho, Alto));
+        var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "logros.ico");
+        if (File.Exists(rutaIcono))
+            AppWindow.SetIcon(rutaIcono);
     }
 
     internal void Conectar(AppServices servicios)
@@ -53,9 +56,11 @@ public sealed partial class MainWindow : Window
         _navegación = new NavigationService(Contenido, _navegador, servicios);
         _navegador.Changed += ActualizarSelección;
         servicios.Shell.PropertyChanged += CambióElArmazón;
+        servicios.Shell.RestartToUpdateCommand.CanExecuteChanged += CambióReinicioActualización;
         ActualizarPerfiles();
         ActualizarSync();
         ActualizarAvisoDeFallo();
+        ActualizarAvisoDeActualización();
         ActualizarSelección();
         Panel.Visibility = Visibility.Visible;
         _lista = true;
@@ -133,8 +138,8 @@ public sealed partial class MainWindow : Window
         try
         {
             AppWindow.Hide();
-            servicios.Scheduler.Stop();
             servicios.Shell.PropertyChanged -= CambióElArmazón;
+            servicios.Shell.RestartToUpdateCommand.CanExecuteChanged -= CambióReinicioActualización;
             _navegador.Changed -= ActualizarSelección;
             _navegación?.Dispose();
             _tema?.Dispose();
@@ -203,6 +208,10 @@ public sealed partial class MainWindow : Window
         {
             ActualizarAvisoDeFallo();
         }
+        else if (args.PropertyName is nameof(ShellViewModel.UpdateVersion) or nameof(ShellViewModel.UpdateText))
+        {
+            ActualizarAvisoDeActualización();
+        }
     }
 
     private void ActualizarAvisoDeFallo()
@@ -214,6 +223,27 @@ public sealed partial class MainWindow : Window
 
     private void AlCerrarAvisoDeFallo(InfoBar sender, InfoBarClosedEventArgs args) =>
         _servicios?.Shell.DismissCrashNotice();
+
+    private void ActualizarAvisoDeActualización()
+    {
+        var armazón = _servicios!.Shell;
+        var disponible = !string.IsNullOrEmpty(armazón.UpdateVersion);
+        AvisoDeActualización.Message = armazón.UpdateText;
+        ReiniciarActualización.IsEnabled = armazón.RestartToUpdateCommand.CanExecute(null);
+        AvisoDeActualización.IsOpen = disponible;
+    }
+
+    private void CambióReinicioActualización(object? sender, EventArgs args)
+    {
+        if (_servicios is { } servicios)
+            ReiniciarActualización.IsEnabled = servicios.Shell.RestartToUpdateCommand.CanExecute(null);
+    }
+
+    private void AlReiniciarParaActualizar(object sender, RoutedEventArgs args)
+    {
+        if (_servicios?.Shell.RestartToUpdateCommand is { } comando && comando.CanExecute(null))
+            comando.Execute(null);
+    }
 
     private void ActualizarPerfiles()
     {

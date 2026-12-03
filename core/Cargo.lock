@@ -788,7 +788,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "logros-app"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "logros-bench"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "logros-metrics",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "logros-connector-psn"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "logros-http",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "logros-connector-ra"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -850,7 +850,7 @@ dependencies = [
 
 [[package]]
 name = "logros-connector-steam"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "logros-http",
@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "logros-connector-steamgriddb"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "logros-http",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "logros-connector-xbox"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "logros-ffi"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "logros-http"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "logros-model",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "logros-log"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "regex",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "logros-metrics"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "logros-model",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "logros-model"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "logros-store"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "logros-model",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "logros-sync"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.1.0"
+version = "0.7.0"
 dependencies = [
  "uniffi",
 ]

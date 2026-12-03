@@ -3,6 +3,7 @@
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/SyncStatus.kt.
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Infrastructure;
@@ -16,10 +17,15 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private readonly SyncController _controller;
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _reloj;
+    private readonly IUpdateService? _actualizaciones;
+    private readonly Func<Task>? _cierreLimpio;
+    private readonly AsyncRelayCommand _reiniciarParaActualizar;
     private readonly IDisposable[] _recargas;
     private readonly ITimer _minuto;
     private readonly ITimer _caducidad;
     private readonly Lock _estadoSync = new();
+    private readonly Lock _estadoActualizaciones = new();
+    private readonly CancellationTokenSource _cierreActualizaciones = new();
     private IReadOnlyList<SidebarProfile> _perfiles = [];
     private IReadOnlyList<Platform> _vinculadas = [];
     private DatabaseStats? _estadísticas;
@@ -34,18 +40,25 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     // mostrarse aunque empiece otra sincronización; solo un aviso nuevo lo sustituye.
     private SyncNotice? _caducado;
     private bool _avisoDeFallo;
+    private string? _versiónActualización;
+    private int _reiniciando;
     private int _cerrado;
 
     public const string CrashNoticeMessage =
         "La app se cerró inesperadamente la última vez. Los registros están en Ajustes → Registros.";
+    public static readonly TimeSpan DefaultUpdateFirstDelay = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan DefaultUpdateInterval = TimeSpan.FromHours(24);
 
     public ShellViewModel(CoreHost host, ISyncService sync, SyncController controller, IUiDispatcher ui, TimeProvider time,
-        bool previousSessionCrashed = false)
+        bool previousSessionCrashed = false, IUpdateService? updateService = null, Func<Task>? cleanShutdown = null)
     {
         _sync = sync;
         _controller = controller;
         _ui = ui;
         _reloj = time;
+        _actualizaciones = updateService;
+        _cierreLimpio = cleanShutdown;
+        _reiniciarParaActualizar = new AsyncRelayCommand(ReiniciarParaActualizarAsync, PuedeReiniciarParaActualizar);
         _avisoDeFallo = previousSessionCrashed;
         _caducidad = time.CreateTimer(_ => ActualizarPorTiempo(), null,
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -85,13 +98,62 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public DatabaseStats? Stats => _estadísticas;
     public bool ShowCrashNotice => _avisoDeFallo;
     public string CrashNoticeText => CrashNoticeMessage;
+    public string? UpdateVersion => _versiónActualización;
+    public string UpdateText => _versiónActualización is null
+        ? ""
+        : $"Hay una versión nueva ({_versiónActualización}). Reiniciar para actualizar.";
+    public IRelayCommand RestartToUpdateCommand => _reiniciarParaActualizar;
 
     public void DismissCrashNotice() => SetProperty(ref _avisoDeFallo, false, nameof(ShowCrashNotice));
+
+    public async Task StartUpdateChecksAsync(TimeSpan firstDelay, TimeSpan interval, CancellationToken ct)
+    {
+        if (_actualizaciones is null || !_actualizaciones.IsInstalled)
+            return;
+
+        CancellationTokenSource vinculado;
+        lock (_estadoActualizaciones)
+        {
+            if (Volatile.Read(ref _cerrado) != 0)
+                return;
+            vinculado = CancellationTokenSource.CreateLinkedTokenSource(ct, _cierreActualizaciones.Token);
+        }
+
+        using (vinculado)
+        {
+            var token = vinculado.Token;
+            try
+            {
+                if (firstDelay > TimeSpan.Zero)
+                    await Task.Delay(firstDelay, _reloj, token).ConfigureAwait(false);
+
+                while (!token.IsCancellationRequested)
+                {
+                    if (await ComprobarActualizaciónAsync(token).ConfigureAwait(false))
+                        return;
+
+                    if (interval <= TimeSpan.Zero)
+                        return;
+
+                    await Task.Delay(interval, _reloj, token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+        }
+    }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _cerrado, 1) != 0)
             return;
+
+        lock (_estadoActualizaciones)
+        {
+            _cierreActualizaciones.Cancel();
+            _cierreActualizaciones.Dispose();
+        }
 
         _sync.StateChanged -= EstadoCambiado;
         _controller.PropertyChanged -= ControllerCambió;
@@ -101,6 +163,78 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         {
             _minuto.Dispose();
             _caducidad.Dispose();
+        }
+    }
+
+    private async Task<bool> ComprobarActualizaciónAsync(CancellationToken ct)
+    {
+        string? versión;
+        try
+        {
+            versión = await _actualizaciones!.CheckAndDownloadAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            Log.Info("update", $"comprobación fallida {error.GetType().Name}");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(versión))
+            return false;
+
+        _ui.Post(() =>
+        {
+            if (Volatile.Read(ref _cerrado) != 0)
+                return;
+
+            if (SetProperty(ref _versiónActualización, versión, nameof(UpdateVersion)))
+            {
+                OnPropertyChanged(nameof(UpdateText));
+                _reiniciarParaActualizar.NotifyCanExecuteChanged();
+            }
+        });
+        return true;
+    }
+
+    private bool PuedeReiniciarParaActualizar() =>
+        _actualizaciones is not null &&
+        !string.IsNullOrEmpty(_versiónActualización) &&
+        Volatile.Read(ref _reiniciando) == 0;
+
+    private async Task ReiniciarParaActualizarAsync()
+    {
+        if (_actualizaciones is null || string.IsNullOrEmpty(_versiónActualización))
+            return;
+        if (Interlocked.Exchange(ref _reiniciando, 1) != 0)
+            return;
+
+        _ui.Post(() =>
+        {
+            if (Volatile.Read(ref _cerrado) == 0)
+                _reiniciarParaActualizar.NotifyCanExecuteChanged();
+        });
+
+        Log.Info("update", $"Reiniciando para aplicar la versión {_versiónActualización}.");
+        try
+        {
+            if (_cierreLimpio is not null)
+                await _cierreLimpio().ConfigureAwait(false);
+            _actualizaciones.ApplyAndRestart();
+        }
+        catch (Exception error)
+        {
+            Log.Error("update", "No se pudo reiniciar para aplicar la actualización.", error);
+            Log.Flush();
+            Interlocked.Exchange(ref _reiniciando, 0);
+            _ui.Post(() =>
+            {
+                if (Volatile.Read(ref _cerrado) == 0)
+                    _reiniciarParaActualizar.NotifyCanExecuteChanged();
+            });
         }
     }
 

@@ -8,3 +8,4 @@ build/
 .kotlin/
 hs_err_pid*.log
 docs/superpowers/capturas/
+dist/

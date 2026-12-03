@@ -17,4 +17,13 @@ cargo install uniffi-bindgen-cs \
   --git https://github.com/NordSecurity/uniffi-bindgen-cs \
   --tag v0.12.0+v0.32.0 --locked
 
+echo "==> vpk (empaquetado de Windows con Velopack)"
+VPK_VERSION="1.2.161"
+if dotnet tool list -g | grep -qiE "^vpk[[:space:]]+${VPK_VERSION}([[:space:]]|\$)"; then
+  echo "vpk ${VPK_VERSION} ya está instalado."
+else
+  dotnet tool install -g vpk --version "${VPK_VERSION}" \
+    || dotnet tool update -g vpk --version "${VPK_VERSION}" --allow-downgrade
+fi
+
 echo "Listo."

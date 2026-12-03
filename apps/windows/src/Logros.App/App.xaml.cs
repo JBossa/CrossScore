@@ -63,6 +63,7 @@ public partial class App : Application
         }
 
         ventana.Conectar(servicios);
+        servicios.StartUpdateChecks();
         ventana.Activate();
         _ventana = ventana;
     }

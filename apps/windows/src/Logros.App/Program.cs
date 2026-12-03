@@ -3,6 +3,7 @@ using Logros.Core.Hosting;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Velopack;
 using WinRT;
 
 namespace Logros.App;
@@ -14,6 +15,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        VelopackApp.Build().Run();
+
         ComWrappersSupport.InitializeComWrappers();
 
         var instancia = AppInstance.FindOrRegisterForKey(ClaveInstancia);
