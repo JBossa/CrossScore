@@ -1,3 +1,7 @@
+# Conserva las líneas de la traza para reconstruirla con el mapa de R8.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # JNI y JNA resuelven nombres de clases, métodos y campos en tiempo de ejecución.
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }

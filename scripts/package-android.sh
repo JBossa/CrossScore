@@ -19,7 +19,8 @@ fi
 cd -- "$repo_dir/apps/android"
 bash ./gradlew :androidApp:assembleRelease
 
-destination="$repo_dir/dist/android/logros-$version.apk"
+destination="$repo_dir/dist/android/logros-$version"
 mkdir -p -- "$(dirname -- "$destination")"
-cp -- androidApp/build/outputs/apk/release/androidApp-release.apk "$destination"
-printf 'APK generado en %s\n' "$destination"
+cp -- androidApp/build/outputs/apk/release/androidApp-release.apk "$destination.apk"
+cp -- androidApp/build/outputs/mapping/release/mapping.txt "$destination-mapping.txt"
+printf 'APK generado en %s\nMapa de R8 generado en %s\n' "$destination.apk" "$destination-mapping.txt"
