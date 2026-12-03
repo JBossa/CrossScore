@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use logros_http::Clock;
@@ -57,6 +57,7 @@ pub struct SyncEngine {
 }
 
 struct SyncOneOk {
+    games: usize,
     games_updated: i32,
     skipped: i32,
 }
@@ -285,6 +286,8 @@ impl SyncEngine {
             self.run_snapshot.send_modify(|snap| {
                 snap.active_platform = Some(platform);
             });
+            let started = Instant::now();
+            tracing::info!(target: "logros_sync", "sync {platform} inicio");
             let outcome = match self.sync_one(c.as_ref()).await {
                 Ok(ok) => Ok(ok),
                 Err(SyncOneError::Stopped) => {
@@ -303,9 +306,15 @@ impl SyncEngine {
             };
             let result = match outcome {
                 Ok(SyncOneOk {
+                    games,
                     games_updated,
                     skipped,
                 }) => {
+                    tracing::info!(
+                        target: "logros_sync",
+                        "sync {platform} fin juegos={games} actualizados={games_updated} omitidos={skipped} en {} ms",
+                        started.elapsed().as_millis()
+                    );
                     self.update_platform_run(platform, false, |entry| {
                         entry.phase = SyncPhase::Done;
                         entry.games_updated = games_updated;
@@ -327,6 +336,11 @@ impl SyncEngine {
                         });
                         continue;
                     }
+                    tracing::warn!(
+                        target: "logros_sync",
+                        "sync {platform} error {}",
+                        connector_error_kind(&err)
+                    );
                     let err_for_snap = err.clone();
                     self.update_platform_run(platform, false, |entry| {
                         entry.phase = SyncPhase::Failed;
@@ -366,9 +380,12 @@ impl SyncEngine {
             return;
         };
 
+        let started = Instant::now();
         let mut any_ok = false;
         let mut invalid_key = false;
         let mut failures_in_a_row: u32 = 0;
+        let mut found_count: usize = 0;
+        let mut not_found_count: usize = 0;
 
         let total = i32::try_from(games.len()).unwrap_or(i32::MAX);
         self.progress.send_replace(SyncProgress {
@@ -392,12 +409,18 @@ impl SyncEngine {
                 Ok(found) => {
                     failures_in_a_row = 0;
                     let now = self.now();
+                    let is_found = found.is_some();
                     let saved = match found {
                         Some(art) => repo.save_art_found(&game.key, &art, now),
                         None => repo.save_art_not_found(&game.key, now),
                     };
                     if saved.is_err() {
                         break;
+                    }
+                    if is_found {
+                        found_count += 1;
+                    } else {
+                        not_found_count += 1;
                     }
                     any_ok = true;
                 }
@@ -446,6 +469,11 @@ impl SyncEngine {
                 let _ = settings.put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::Ok.as_str()));
             }
         }
+        tracing::info!(
+            target: "logros_sync",
+            "arte fin encontrados={found_count} sin_arte={not_found_count} en {} ms",
+            started.elapsed().as_millis()
+        );
     }
 
     fn persist_outcome(&self, platform: Platform, result: &PlatformSyncResult) {
@@ -489,6 +517,7 @@ impl SyncEngine {
             entry.phase = SyncPhase::Games;
         });
         let summaries = self.with_retry(|| connector.fetch_games()).await?;
+        let games = summaries.len();
         self.check_stop()?;
 
         let states = self
@@ -594,6 +623,7 @@ impl SyncEngine {
             .map_err(|_| SyncOneError::Store)?;
         self.record_profile_snapshot_safely(&profile, synced_at);
         Ok(SyncOneOk {
+            games,
             games_updated: updated,
             skipped,
         })
@@ -704,6 +734,15 @@ impl SyncEngine {
                 Err(err) => return Err(RetryError::Connector(err)),
             }
         }
+    }
+}
+
+fn connector_error_kind(err: &ConnectorError) -> &'static str {
+    match err {
+        ConnectorError::Unauthorized(_) => "Unauthorized",
+        ConnectorError::RateLimited { .. } => "RateLimited",
+        ConnectorError::Network(_) => "Network",
+        ConnectorError::Unexpected(_) => "Unexpected",
     }
 }
 

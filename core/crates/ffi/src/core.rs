@@ -170,6 +170,8 @@ impl LogrosCore {
 
         let (shutdown_tx, _shutdown_rx) = watch::channel(false);
 
+        tracing::info!(target: "logros_ffi", "core abierto");
+
         Ok(Arc::new(Self {
             store,
             engine,
@@ -637,6 +639,7 @@ impl LogrosCore {
 
             self.events.stop();
 
+            let drain_started = Instant::now();
             if let Some(runtime) = self
                 .runtime
                 .lock()
@@ -665,6 +668,11 @@ impl LogrosCore {
                     runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
                 }
             }
+            tracing::info!(
+                target: "logros_ffi",
+                "core cerrado drenaje={} ms",
+                drain_started.elapsed().as_millis()
+            );
         }));
     }
 }

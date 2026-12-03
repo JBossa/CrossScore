@@ -9,6 +9,7 @@ mod error;
 mod functions;
 mod link;
 mod listener;
+mod logging;
 mod secrets;
 mod sync;
 mod types;
@@ -22,7 +23,11 @@ pub use functions::{
     psn_web_login_url, rank, rarity,
 };
 pub use listener::{CoreListener, DataTopic};
-pub use secrets::{SecretStore, SecretStoreError};
+pub use logging::{
+    LogConfig, LogLevel, begin_session, end_session, flush_logs, init_logging, log_dir, log_event,
+    set_log_level,
+};
+pub use secrets::{FfiSecretStoreAdapter, SecretStore, SecretStoreError};
 pub use types::{
     Account, Achievement, AchievementGroup, AchievementKey, ArtRunProgress, AwardCount,
     CategorySlice, CompletionBucket, CompletionBucketSlice, CompletionRecord, ConnectorFailure,

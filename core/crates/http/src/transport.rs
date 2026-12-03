@@ -27,6 +27,17 @@ pub enum TransportError {
     Other,
 }
 
+impl TransportError {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Timeout => "Timeout",
+            Self::Connect => "Connect",
+            Self::Io => "Io",
+            Self::Other => "Other",
+        }
+    }
+}
+
 #[async_trait]
 pub trait HttpTransport: Send + Sync {
     async fn send(&self, req: &HttpRequest) -> Result<RawResponse, TransportError>;

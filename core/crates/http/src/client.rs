@@ -124,9 +124,20 @@ impl ApiClient {
         };
         let retry_after_seconds = header("retry-after").and_then(|value| value.trim().parse().ok());
         if raw.status == 429 {
+            tracing::warn!(
+                target: "logros_http",
+                "error de transporte RateLimited estado=429"
+            );
             return Err(ConnectorError::RateLimited {
                 retry_after_seconds,
             });
+        }
+        if raw.status >= 500 {
+            tracing::warn!(
+                target: "logros_http",
+                "error de transporte Http estado={}",
+                raw.status
+            );
         }
 
         Ok(ApiResponse {

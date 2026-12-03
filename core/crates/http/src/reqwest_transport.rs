@@ -76,7 +76,10 @@ impl HttpTransport for ReqwestTransport {
             request = request.body(json.to_owned());
         }
 
-        let response = request.send().await.map_err(transport_error)?;
+        let response = request
+            .send()
+            .await
+            .map_err(|err| transport_error(err, None))?;
         let status = response.status().as_u16();
         let headers = response
             .headers()
@@ -88,7 +91,10 @@ impl HttpTransport for ReqwestTransport {
                 )
             })
             .collect();
-        let body = response.text().await.map_err(transport_error)?;
+        let body = response
+            .text()
+            .await
+            .map_err(|err| transport_error(err, Some(status)))?;
         Ok(RawResponse {
             status,
             headers,
@@ -97,8 +103,8 @@ impl HttpTransport for ReqwestTransport {
     }
 }
 
-fn transport_error(error: reqwest::Error) -> TransportError {
-    if error.is_timeout() {
+fn transport_error(error: reqwest::Error, known_status: Option<u16>) -> TransportError {
+    let kind = if error.is_timeout() {
         TransportError::Timeout
     } else if error.is_connect() {
         TransportError::Connect
@@ -106,7 +112,21 @@ fn transport_error(error: reqwest::Error) -> TransportError {
         TransportError::Io
     } else {
         TransportError::Other
+    };
+    let status = known_status.or_else(|| error.status().map(|s| s.as_u16()));
+    match status {
+        Some(status) => tracing::warn!(
+            target: "logros_http",
+            "error de transporte {} estado={status}",
+            kind.as_str()
+        ),
+        None => tracing::warn!(
+            target: "logros_http",
+            "error de transporte {} estado=-",
+            kind.as_str()
+        ),
     }
+    kind
 }
 
 #[cfg(test)]

@@ -379,7 +379,16 @@ impl XboxApi {
         self.http
             .spawn_background(async move {
                 let _guard = guard;
-                api.renew_chain(tokens).await
+                let result = api.renew_chain(tokens).await;
+                match &result {
+                    Ok(_) => tracing::info!(target: "logros_connector_xbox", "tokens renovados"),
+                    Err(err) => tracing::warn!(
+                        target: "logros_connector_xbox",
+                        "renovación de tokens fallida {}",
+                        error_kind(err)
+                    ),
+                }
+                result
             })
             .await
             .map_err(|_| unexpected())?
@@ -411,6 +420,15 @@ impl XboxApi {
             .save(tokens.clone())
             .await
             .map_err(|_| ConnectorError::Unauthorized(XBOX_SESSION_SAVE_MESSAGE.into()))
+    }
+}
+
+fn error_kind(err: &ConnectorError) -> &'static str {
+    match err {
+        ConnectorError::Unauthorized(_) => "Unauthorized",
+        ConnectorError::RateLimited { .. } => "RateLimited",
+        ConnectorError::Network(_) => "Network",
+        ConnectorError::Unexpected(_) => "Unexpected",
     }
 }
 

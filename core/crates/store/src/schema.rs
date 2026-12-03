@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
@@ -202,6 +202,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
 /// ejecutan de forma atómica bajo una transacción `IMMEDIATE`, evitando carreras
 /// entre aperturas concurrentes y sin alterar archivos de versiones futuras.
 pub(crate) fn open_file(path: &Path) -> Result<Connection, StoreError> {
+    let started = Instant::now();
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -210,15 +211,26 @@ pub(crate) fn open_file(path: &Path) -> Result<Connection, StoreError> {
 
     let mut conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
-    ensure_schema(&mut conn)?;
+    let migrations = ensure_schema(&mut conn)?;
+    tracing::info!(
+        target: "logros_store",
+        "BD abierta esquema={SCHEMA_VERSION} migraciones={migrations} en {} ms",
+        started.elapsed().as_millis()
+    );
     Ok(conn)
 }
 
 /// Abre una base de datos SQLite en memoria con el esquema actual ya aplicado.
 pub(crate) fn open_in_memory() -> Result<Connection, StoreError> {
+    let started = Instant::now();
     let mut conn = Connection::open_in_memory()?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
-    ensure_schema(&mut conn)?;
+    let migrations = ensure_schema(&mut conn)?;
+    tracing::info!(
+        target: "logros_store",
+        "BD abierta esquema={SCHEMA_VERSION} migraciones={migrations} en {} ms",
+        started.elapsed().as_millis()
+    );
     Ok(conn)
 }
 
@@ -230,12 +242,12 @@ pub(crate) fn read_user_version(conn: &Connection) -> Result<u32, StoreError> {
     })
 }
 
-fn ensure_schema(conn: &mut Connection) -> Result<(), StoreError> {
+fn ensure_schema(conn: &mut Connection) -> Result<u32, StoreError> {
     // Lectura rápida para el caso común (BD ya en v6 o versión futura) sin adquirir
     // bloqueo de escritura ni mutar el archivo.
     let initial_version = read_user_version(conn)?;
     if initial_version == SCHEMA_VERSION {
-        return Ok(());
+        return Ok(0);
     }
     if initial_version > SCHEMA_VERSION {
         return Err(StoreError::UnsupportedSchemaVersion {
@@ -250,7 +262,7 @@ fn ensure_schema(conn: &mut Connection) -> Result<(), StoreError> {
     let version = read_user_version(&tx)?;
     if version == SCHEMA_VERSION {
         tx.commit()?;
-        return Ok(());
+        return Ok(0);
     }
     if version > SCHEMA_VERSION {
         return Err(StoreError::UnsupportedSchemaVersion {
@@ -259,6 +271,7 @@ fn ensure_schema(conn: &mut Connection) -> Result<(), StoreError> {
         });
     }
 
+    let mut migrations: u32 = 0;
     if version == 0 {
         // Base nueva o base heredada anterior al versionado (`user_version = 0` con tablas):
         // se eliminan atómicamente los objetos antiguos antes de recrear el esquema actual.
@@ -268,12 +281,13 @@ fn ensure_schema(conn: &mut Connection) -> Result<(), StoreError> {
         for &(from_version, sql) in MIGRATIONS {
             if from_version >= version {
                 tx.execute_batch(sql)?;
+                migrations = migrations.saturating_add(1);
             }
         }
     }
     tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
     tx.commit()?;
-    Ok(())
+    Ok(migrations)
 }
 
 fn drop_all_user_objects(tx: &Transaction<'_>) -> Result<(), StoreError> {

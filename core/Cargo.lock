@@ -817,6 +817,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "url",
 ]
 
@@ -869,6 +870,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -882,14 +884,17 @@ dependencies = [
  "logros-connector-psn",
  "logros-connector-xbox",
  "logros-http",
+ "logros-log",
  "logros-metrics",
  "logros-model",
  "logros-store",
  "logros-sync",
  "rusqlite",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "tracing",
  "uniffi",
 ]
 
@@ -903,6 +908,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "url",
 ]
 
@@ -947,6 +953,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -965,6 +972,7 @@ dependencies = [
  "logros-model",
  "logros-store",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

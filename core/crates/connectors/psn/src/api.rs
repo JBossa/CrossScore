@@ -342,20 +342,40 @@ impl PsnApi {
         self.http
             .spawn_background(async move {
                 let _guard = guard;
-                let fresh = PsnAuth::new(http, clock)
-                    .refresh(&tokens.refresh_token)
-                    .await?;
-                let access_token = fresh.access_token.clone();
-                store
-                    .save(fresh)
-                    .await
-                    .map_err(|_| ConnectorError::Unauthorized(PSN_SESSION_SAVE_MESSAGE.into()))?;
-                Ok(access_token)
+                let result: Result<String, ConnectorError> = async {
+                    let fresh = PsnAuth::new(http, clock)
+                        .refresh(&tokens.refresh_token)
+                        .await?;
+                    let access_token = fresh.access_token.clone();
+                    store.save(fresh).await.map_err(|_| {
+                        ConnectorError::Unauthorized(PSN_SESSION_SAVE_MESSAGE.into())
+                    })?;
+                    Ok(access_token)
+                }
+                .await;
+                match &result {
+                    Ok(_) => tracing::info!(target: "logros_connector_psn", "tokens renovados"),
+                    Err(err) => tracing::warn!(
+                        target: "logros_connector_psn",
+                        "renovación de tokens fallida {}",
+                        error_kind(err)
+                    ),
+                }
+                result
             })
             .await
             .map_err(|_| {
                 ConnectorError::Unexpected(format!("Respuesta inesperada de {PSN_SERVICE}"))
             })?
+    }
+}
+
+fn error_kind(err: &ConnectorError) -> &'static str {
+    match err {
+        ConnectorError::Unauthorized(_) => "Unauthorized",
+        ConnectorError::RateLimited { .. } => "RateLimited",
+        ConnectorError::Network(_) => "Network",
+        ConnectorError::Unexpected(_) => "Unexpected",
     }
 }
 
