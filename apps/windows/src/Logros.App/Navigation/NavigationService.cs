@@ -1,0 +1,56 @@
+// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt.
+using Logros.App.Composition;
+using Logros.App.Views;
+using Logros.Presentation.Navigation;
+using Logros.Presentation.Shell;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+
+namespace Logros.App.Navigation;
+
+internal sealed class NavigationService : IDisposable
+{
+    private readonly Frame _frame;
+    private readonly Navigator _navegador;
+    private readonly AppServices _servicios;
+    private Dest? _destino;
+    private Section? _sección;
+    private bool _mostrarCuentas;
+
+    public NavigationService(Frame frame, Navigator navegador, AppServices servicios)
+    {
+        _frame = frame;
+        _navegador = navegador;
+        _servicios = servicios;
+        navegador.Changed += MostrarDestino;
+        MostrarDestino();
+    }
+
+    public void OpenAccounts()
+    {
+        _mostrarCuentas = true;
+        _navegador.SwitchTo(new Dest.Settings());
+    }
+
+    public void Dispose()
+    {
+        _navegador.Changed -= MostrarDestino;
+        (_frame.Content as IDisposable)?.Dispose();
+    }
+
+    private void MostrarDestino()
+    {
+        var destino = _navegador.Current;
+        if (!_mostrarCuentas && _destino == destino && _sección == _navegador.Section)
+            return;
+
+        _destino = destino;
+        _sección = _navegador.Section;
+        var página = destino is Dest.Settings ? typeof(SettingsPage) : typeof(PlaceholderPage);
+        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas);
+        _mostrarCuentas = false;
+        _frame.Navigate(página, visita, new SuppressNavigationTransitionInfo());
+    }
+}
+
+internal sealed record PageVisit(AppServices Services, Navigator Navigator, Dest Destination, bool ShowAccounts);

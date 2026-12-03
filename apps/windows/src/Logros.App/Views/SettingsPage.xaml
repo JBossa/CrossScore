@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/settings/SettingsScreen.kt
+     y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/accounts/AccountsScreen.kt. -->
+<Page
+    x:Class="Logros.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <Style x:Key="Tarjeta" TargetType="Border">
+            <Setter Property="Padding" Value="20" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="TítuloTarjeta" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="TextoSecundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="TextoError" TargetType="TextBlock" BasedOn="{StaticResource TextoSecundario}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </Page.Resources>
+    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="32,24,32,32" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="12">
+            <TextBlock Text="Ajustes" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,4"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Apariencia" Style="{StaticResource TítuloTarjeta}" />
+                    <RadioButtons x:Name="Modos" Header="Modo" MaxColumns="3" SelectionChanged="AlCambiarModo" />
+                    <RadioButtons x:Name="Acentos" Header="Acento" MaxColumns="6" SelectionChanged="AlCambiarAcento" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="Cuentas" Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Cuentas" Style="{StaticResource TítuloTarjeta}" />
+                    <StackPanel x:Name="FilasDeCuentas" Spacing="12" />
+                    <TextBlock x:Name="EsperaCuentas" Text="Esperando a que termine la sincronización…"
+                               Style="{StaticResource TextoSecundario}" Visibility="Collapsed" />
+                    <TextBlock x:Name="ErrorCuenta" Style="{StaticResource TextoError}" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="SteamGridDB (opcional)" Style="{StaticResource TítuloTarjeta}" />
+                    <TextBlock Text="Clave de API para descargar carátulas, portadas y logos en alta resolución desde SteamGridDB."
+                               Style="{StaticResource TextoSecundario}" />
+                    <HyperlinkButton Content="Obtener clave de API en SteamGridDB" Padding="0"
+                                     NavigateUri="https://www.steamgriddb.com/profile/preferences/api" />
+                    <StackPanel x:Name="ClaveGuardada" Spacing="8" Visibility="Collapsed">
+                        <TextBlock x:Name="EstadoClave" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="DescripciónClave" Style="{StaticResource TextoSecundario}" />
+                        <TextBlock x:Name="ProgresoCarátulas" Style="{StaticResource TextoSecundario}" Visibility="Collapsed" />
+                        <ProgressBar x:Name="BarraCarátulas" Visibility="Collapsed" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="DescargarCarátulas" Content="Descargar carátulas ahora" Click="AlDescargarCarátulas" />
+                            <Button x:Name="CambiarClave" Content="Cambiar clave" Click="AlCambiarClave" />
+                            <Button x:Name="QuitarClave" Content="Quitar" Click="AlQuitarClave" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="EdiciónClave" Spacing="8">
+                        <PasswordBox x:Name="Clave" Header="Clave de SteamGridDB" MaxWidth="420"
+                                     HorizontalAlignment="Left" MinWidth="300" PasswordChanged="AlIntroducirClave" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="GuardarClave" Content="Guardar" IsEnabled="False" Click="AlGuardarClave" />
+                            <Button x:Name="CancelarClave" Content="Cancelar" Visibility="Collapsed" Click="AlCancelarClave" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="Arte: SteamGridDB" Style="{StaticResource TextoSecundario}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Sincronización" Style="{StaticResource TítuloTarjeta}" />
+                    <ComboBox x:Name="Intervalos" Header="Frecuencia automática" MinWidth="156"
+                              SelectionChanged="AlCambiarIntervalo" />
+                    <TextBlock x:Name="ÚltimaSync" Style="{StaticResource TextoSecundario}" />
+                    <TextBlock x:Name="ResultadoSync" TextWrapping="Wrap" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <ItemsControl x:Name="ProgresoPorPlataforma">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button x:Name="Sincronizar" Content="Sincronizar ahora" Style="{StaticResource AccentButtonStyle}"
+                            Click="AlSincronizar" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="BaseDeDatos" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Base de datos local" Style="{StaticResource TítuloTarjeta}" />
+                    <ItemsControl x:Name="EstadísticasLocales">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                        Padding="12,6" Margin="0,0,8,8" CornerRadius="4">
+                                    <TextBlock Text="{Binding}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="ErrorAjustes" Style="{StaticResource TextoError}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

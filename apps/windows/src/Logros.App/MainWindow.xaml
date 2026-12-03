@@ -2,12 +2,51 @@
 <Window
     x:Class="Logros.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
-        <TextBlock
-            x:Name="CoreVersionText"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Style="{StaticResource SubtitleTextBlockStyle}" />
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:backdrops="using:Microsoft.UI.Xaml.Media"
+    Title="Logros"
+    Activated="AlActivar"
+    Closed="AlCerrar">
+    <Window.SystemBackdrop>
+        <backdrops:MicaBackdrop />
+    </Window.SystemBackdrop>
+    <!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/Sidebar.kt. -->
+    <Grid x:Name="Raíz" Language="es" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F5" Invoked="AlPulsarF5" />
+            <KeyboardAccelerator Key="Escape" Invoked="AlPulsarEscape" />
+        </Grid.KeyboardAccelerators>
+        <NavigationView x:Name="Panel" Visibility="Collapsed" PaneDisplayMode="Auto"
+                        OpenPaneLength="264" IsSettingsVisible="False" IsBackButtonVisible="Visible"
+                        IsBackEnabled="False" BackRequested="AlPedirAtrás" ItemInvoked="AlInvocarElemento">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="Inicio" Content="Inicio" Icon="Home" Loaded="AlCargarInicio" />
+                <NavigationViewItem x:Name="Juegos" Content="Juegos" Icon="Library" />
+                <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemHeader Content="Perfiles" />
+                <NavigationViewItem x:Name="AgregarPerfil" Content="Agregar perfil" Icon="Add"
+                                    SelectsOnInvoked="False" />
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="Ajustes" Content="Ajustes" Icon="Setting">
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge x:Name="AvisoAjustes" Visibility="Collapsed"
+                                   AutomationProperties.Name="Error al sincronizar"
+                                   Background="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+            <NavigationView.PaneFooter>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="20,8,12,12">
+                    <Ellipse x:Name="PuntoSync" Width="8" Height="8" VerticalAlignment="Center" />
+                    <TextBlock x:Name="EstadoSync" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" MaxWidth="196" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </NavigationView.PaneFooter>
+            <Frame x:Name="Contenido" IsNavigationStackEnabled="False" />
+        </NavigationView>
     </Grid>
 </Window>

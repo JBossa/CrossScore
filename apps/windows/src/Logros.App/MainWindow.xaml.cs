@@ -1,15 +1,257 @@
+// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt,
+// apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/Sidebar.kt
+// y apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt.
+using System.ComponentModel;
+using Logros.App.Composition;
+using Logros.App.Navigation;
+using Logros.App.Theming;
 using Logros.Core.Ffi;
+using Logros.Presentation.Common;
+using Logros.Presentation.Navigation;
+using Logros.Presentation.Shell;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics;
 
 namespace Logros.App;
 
 public sealed partial class MainWindow : Window
 {
+    private const int Ancho = 1280;
+    private const int Alto = 720;
+    private readonly Navigator _navegador = new();
+    private readonly Dictionary<Platform, NavigationViewItem> _perfiles = [];
+    private AppServices? _servicios;
+    private NavigationService? _navegación;
+    private ThemeApplier? _tema;
+
     public MainWindow()
     {
         InitializeComponent();
-        Title = "Logros";
-        // Fase 1 de la migración: comprueba que el core en Rust carga.
-        CoreVersionText.Text = $"Core {LogrosFfiMethods.CoreVersion()}";
+        if (AppWindow.Presenter is OverlappedPresenter ventana)
+        {
+            ventana.PreferredMinimumWidth = Ancho;
+            ventana.PreferredMinimumHeight = Alto;
+        }
+        AppWindow.Resize(new SizeInt32(Ancho, Alto));
+    }
+
+    internal void Conectar(AppServices servicios)
+    {
+        _servicios = servicios;
+        _tema = new ThemeApplier(Raíz, servicios.Appearance);
+        _navegación = new NavigationService(Contenido, _navegador, servicios);
+        _navegador.Changed += ActualizarSelección;
+        servicios.Shell.PropertyChanged += CambióElArmazón;
+        ActualizarPerfiles();
+        ActualizarSync();
+        ActualizarSelección();
+        Panel.Visibility = Visibility.Visible;
+    }
+
+    internal async Task MostrarErrorDeAperturaAsync(string texto)
+    {
+        var diálogo = new ContentDialog
+        {
+            Title = Title,
+            Content = texto,
+            CloseButtonText = "Cerrar",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        Raíz.Children.Add(diálogo);
+        var cargado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Raíz.Loaded += AlCargar;
+        Activate();
+        try
+        {
+            if (!Raíz.IsLoaded)
+                await cargado.Task;
+
+            await diálogo.ShowAsync(ContentDialogPlacement.InPlace);
+        }
+        finally
+        {
+            Raíz.Loaded -= AlCargar;
+            Close();
+        }
+
+        void AlCargar(object sender, RoutedEventArgs args) => cargado.TrySetResult();
+    }
+
+    private void AlCargarInicio(object sender, RoutedEventArgs args)
+    {
+        Inicio.Loaded -= AlCargarInicio;
+        Inicio.Focus(FocusState.Programmatic);
+    }
+
+    private void AlActivar(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != WindowActivationState.Deactivated)
+            _servicios?.Scheduler.Start();
+    }
+
+    private void AlCerrar(object sender, WindowEventArgs args)
+    {
+        if (_servicios is not { } servicios)
+            return;
+
+        _servicios = null;
+        servicios.Scheduler.Stop();
+        try
+        {
+            servicios.Shell.PropertyChanged -= CambióElArmazón;
+            _navegador.Changed -= ActualizarSelección;
+            _navegación?.Dispose();
+            _tema?.Dispose();
+        }
+        finally
+        {
+            servicios.Dispose();
+        }
+    }
+
+    private void AlPulsarF5(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (_servicios is not { } servicios)
+            return;
+
+        servicios.Sync.SyncNow();
+        args.Handled = true;
+    }
+
+    private void AlPulsarEscape(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        args.Handled = _navegador.Back();
+
+    private void AlPedirAtrás(NavigationView sender, NavigationViewBackRequestedEventArgs args) => _navegador.Back();
+
+    private void AlInvocarElemento(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        var elemento = args.InvokedItemContainer;
+        if (elemento == Inicio)
+            _navegador.SelectSection(Section.Home, () => new Dest.Home());
+        else if (elemento == Juegos)
+            _navegador.SelectSection(Section.Games, () => new Dest.Games());
+        else if (elemento == Estadísticas)
+            _navegador.SelectSection(Section.Stats, () => new Dest.Stats());
+        else if (elemento == Ajustes)
+            _navegador.SelectSection(Section.Settings, () => new Dest.Settings());
+        else if (elemento == AgregarPerfil)
+            _navegación?.OpenAccounts();
+        else if (elemento?.Tag is Platform plataforma)
+            AbrirPerfil(plataforma);
+    }
+
+    private void AbrirPerfil(Platform plataforma)
+    {
+        var destino = new Dest.Profile(plataforma);
+        if (_navegador.Section == Section.Profiles && _navegador.Current == destino)
+            return;
+
+        if (_navegador.StackOf(Section.Profiles).FirstOrDefault() == destino)
+            _navegador.SelectSection(Section.Profiles, () => destino);
+        else
+            _navegador.SwitchTo(destino);
+    }
+
+    private void CambióElArmazón(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ShellViewModel.Profiles))
+        {
+            ActualizarPerfiles();
+            ActualizarSelección();
+        }
+        else if (args.PropertyName is nameof(ShellViewModel.Sync) or nameof(ShellViewModel.HasSyncErrors))
+        {
+            ActualizarSync();
+        }
+    }
+
+    private void ActualizarPerfiles()
+    {
+        var armazón = _servicios!.Shell;
+        foreach (var elemento in _perfiles.Values)
+            Panel.MenuItems.Remove(elemento);
+        _perfiles.Clear();
+
+        foreach (var perfil in armazón.Profiles)
+        {
+            var etiqueta = $"{perfil.Username} · {Labels.PlatformLabel(perfil.Platform)}";
+            var avatar = new PersonPicture { DisplayName = perfil.Username, Width = 28, Height = 28 };
+            if (Uri.TryCreate(perfil.AvatarUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                avatar.ProfilePicture = new BitmapImage(uri);
+
+            var elemento = new NavigationViewItem
+            {
+                Tag = perfil.Platform,
+                Icon = new SymbolIcon(Symbol.Contact),
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children =
+                    {
+                        avatar,
+                        new TextBlock
+                        {
+                            Text = etiqueta,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                        },
+                    },
+                },
+            };
+            AutomationProperties.SetName(elemento, etiqueta);
+            ToolTipService.SetToolTip(elemento, etiqueta);
+            Panel.MenuItems.Insert(Panel.MenuItems.IndexOf(AgregarPerfil), elemento);
+            _perfiles.Add(perfil.Platform, elemento);
+        }
+
+        _navegador.Prune(destino => destino switch
+        {
+            Dest.Profile perfil => !armazón.Linked.Contains(perfil.Platform),
+            Dest.GameDetail juego => !armazón.Linked.Contains(juego.Key.Platform),
+            _ => false,
+        });
+        if (_navegador.Section == Section.Profiles &&
+            _navegador.Current is Dest.Profile actual && !armazón.Linked.Contains(actual.Platform))
+        {
+            _navegador.SwitchTo(new Dest.Home());
+            _navegador.ResetSection(Section.Profiles);
+        }
+    }
+
+    private void ActualizarSelección()
+    {
+        var perfil = _navegador.StackOf(Section.Profiles).OfType<Dest.Profile>().LastOrDefault();
+        Panel.SelectedItem = _navegador.Section switch
+        {
+            Section.Home => Inicio,
+            Section.Games => Juegos,
+            Section.Stats => Estadísticas,
+            Section.Settings => Ajustes,
+            Section.Profiles when perfil is not null => _perfiles.GetValueOrDefault(perfil.Platform),
+            _ => null,
+        };
+        Panel.IsBackEnabled = _navegador.CanGoBack;
+    }
+
+    private void ActualizarSync()
+    {
+        var armazón = _servicios!.Shell;
+        EstadoSync.Text = armazón.Sync.Text;
+        AvisoAjustes.Visibility = armazón.HasSyncErrors ? Visibility.Visible : Visibility.Collapsed;
+        PuntoSync.Fill = new SolidColorBrush(armazón.Sync.Dot switch
+        {
+            SyncDot.Ok => Colors.SeaGreen,
+            SyncDot.Syncing => Colors.DodgerBlue,
+            SyncDot.Error => Colors.IndianRed,
+            _ => Colors.Gray,
+        });
     }
 }
