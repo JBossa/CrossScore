@@ -2,7 +2,7 @@
 
 Lista viva que exige el diseño (`docs/superpowers/specs/2026-12-01-core-rust-design.md`, §7): cada suite de pruebas del core Kotlin y dónde queda en Rust. Cada fase la actualiza. Un módulo Kotlin solo se borra (fase 5) cuando todas sus filas están en **Portada** o **Sustituida**.
 
-En la fase 5 se borraron los módulos `shared/core`, `shared/data` y `shared/connectors` al pasar Android y la interfaz Compose al core en Rust, con todas sus filas de lógica en **Portada** o **Sustituida** (la única excepción de plataforma es `DpapiSecretStoreTest.kt`, movida a `apps/android/core-bindings/src/desktopTest/` hasta la fase 6).
+En la fase 5 se borraron los módulos `shared/core`, `shared/data` y `shared/connectors` al pasar Android y la interfaz Compose al core en Rust, con todas sus filas de lógica en **Portada** o **Sustituida**. `DpapiSecretStoreTest.kt` pasó temporalmente a `core-bindings/src/desktopTest/`, se portó a C# en la fase 6 y se borró de Kotlin en la fase 7.
 
 Estados: **Pendiente** · **Portada** (comprobaciones equivalentes en Rust o C#) · **Sustituida** (la cubre otra prueba, indicada) · **No aplica** (con motivo).
 
@@ -57,11 +57,11 @@ Rutas Kotlin relativas a `apps/android/shared/` (salvo indicación explícita).
 | `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `core/crates/store/tests/settings.rs` | Portada |
 | `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `core/crates/sync/tests/engine.rs` | Portada (algunas traducidas, ver nota) |
 | `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `core/crates/sync/tests/engine_art.rs` | Portada (una prueba **Sustituida**, ver nota) |
-| `apps/android/core-bindings/src/desktopTest/kotlin/dev/logros/data/secrets/DpapiSecretStoreTest.kt` *(antes `data/…/secrets/DpapiSecretStoreTest.kt`)* | 6 | 6 | `apps/windows/tests/Logros.Core.Tests/DpapiSecretStoreTests.cs` | **Portada** |
+| `data/…/secrets/DpapiSecretStoreTest.kt` *(después en `core-bindings/src/desktopTest/`)* | 6 | 6 | `apps/windows/tests/Logros.Core.Tests/DpapiSecretStoreTests.cs` | **Portada**. La copia Kotlin se borró en la fase 7 |
 
 ## Diferencias de la fase 3
 
-- En `StatsQueriesTest.kt`, las 3 pruebas de consultas, instantáneas y migración v5→v6 quedaron portadas en `core/crates/store/tests/stats.rs`. La prueba restante (`syncEngineSavesProfileSnapshotWithoutDuplicatesWhenUnchanged`) ejecuta `SyncEngine.syncAll()` y queda pendiente para la fase 4 (`logros-sync`).
+- En `StatsQueriesTest.kt`, las 3 pruebas de consultas, instantáneas y migración v5→v6 quedaron portadas en `core/crates/store/tests/stats.rs`. La prueba de sincronización y deduplicación de instantáneas se portó en la fase 4 a `core/crates/sync/tests/profile_snapshot.rs`.
 - La reconstrucción de bases heredadas (`user_version = 0` con tablas) y las migraciones `1.db`…`5.db` → v6 se ejecutan dentro de una transacción `IMMEDIATE`, serializando aperturas concurrentes y evitando modificar archivos con `user_version` futuro antes de devolver `StoreError::UnsupportedSchemaVersion`.
 - Si un entero leído de SQLite (p. ej. una suma de puntos) desborda `i32`, Rust devuelve `StoreError::InvalidInteger` en lugar de truncar silenciosamente como `Long.toInt()` en Kotlin.
 - `Progress` vive en `logros-model` para que `logros-store` y `logros-metrics` lo compartan sin crear dependencia entre ellos (spec §5).
@@ -166,6 +166,25 @@ Capturas de WinUI de la fase 6 con los alias y avatares cubiertos. [Inicio](supe
 - La barra lateral WinUI conserva «Agregar perfil» como acceso a Cuentas con las cuatro plataformas vinculadas. Compose oculta esa fila al completar las cuatro.
 - Quedan fuera de esta fase el vídeo de fondo, el mando y sus pistas de botones, las animaciones de deslizamiento y la restauración fina de foco. El modo Sistema/Claro/Oscuro y el acento se conservan como ajustes compartidos.
 
+## Fase 7
+
+Se retiraron `desktopApp` y la implementación Kotlin de `DpapiSecretStore` con su suite ya portada a C#. Los destinos JVM de `core-bindings` y `shared/ui` siguen ejecutando `desktopTest`.
+
+El crate `logros-log` escribe los registros y expone sus operaciones a las apps mediante `core/crates/ffi/src/logging.rs`. Ambas apps ofrecen el ajuste de registro detallado y avisan de un cierre inesperado. Windows redirige las nuevas activaciones a la instancia principal.
+
+| Suite | Cobertura |
+|---|---|
+| [`logros-log`](../core/crates/log/tests) | Redacción, rotación, retención, tope por archivo, pánicos y marcador de sesión |
+| [`ffi/tests/logging.rs`](../core/crates/ffi/tests/logging.rs) | Registro a través de la fachada, cambio de nivel, sesión y redacción de secretos durante la sincronización |
+| [`LogTests`](../apps/windows/tests/Logros.Core.Tests/LogTests.cs) | Adaptador C# de registros, redacción de cadenas de excepciones y sesión |
+| [`UpdateTests`](../apps/windows/tests/Logros.Presentation.Tests/UpdateTests.cs) | Fallo silencioso, aviso de actualización y cierre limpio antes de reiniciar |
+| [`AppLogTest`](../apps/android/core-bindings/src/desktopTest/kotlin/dev/logros/core/log/AppLogTest.kt) | Adaptador Kotlin, registro de excepciones y redacción en la salida secundaria |
+| [`LogSettingsTest`](../apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/settings/LogSettingsTest.kt) | Persistencia del nivel, acción de compartir y aviso de cierre inesperado |
+
+Las pruebas de versión de Rust, Windows y Android comprueban la versión que devuelve el core. `bash scripts/version.sh --check v0.7.0` verifica la versión de publicación, incluida la de Android con `versionCode = 700`.
+
+Todas las filas de paridad están en **Portada**, **Sustituida** o **No aplica**. No queda ninguna fila **Pendiente**. Los resultados y el procedimiento de medición están en [Rendimiento del núcleo Rust frente a Kotlin](rendimiento-core-rust.md).
+
 ## Notas para las fases siguientes
 
 ### Resueltas en la fase 5
@@ -180,21 +199,20 @@ Capturas de WinUI de la fase 6 con los alias y avatares cubiertos. [Inicio](supe
 - **Prueba multihilo de serialización:** añadida a través de la fachada en `two_threads_calling_sync_all_both_finish` (`core/crates/ffi/tests/sync.rs`).
 - **`sync_art_only` en FFI:** exportado con `limit: Option<u32>` y convertido internamente a `Option<usize>`.
 
-### Vigentes (referencia general y fase 7)
+### Vigentes
 
 - Desde la fase 2, `to_string()` de `ConnectorError::Unauthorized` y `ConnectorError::Unexpected` devuelve el texto interno tal cual, igual que `e.message` en Kotlin. `SyncEngine` solo guarda el texto de `Unauthorized` como error de sincronización para que la interfaz lo muestre; el texto de `Unexpected` nunca se guarda.
 - Las funciones compartidas que reproducen el comportamiento JSON de kotlinx.serialization están en `logros-http::json`.
-- `SyncEngine` llama a `Store` (SQLite síncrono bajo un `std::sync::Mutex`) dentro de código asíncrono. Con el runtime multihilo esto ocupa un hilo trabajador mientras dura cada consulta; valorar `spawn_blocking` o `block_in_place` en la fase 7 si se nota en las mediciones de rendimiento.
+- `SyncEngine` llama a `Store` (SQLite síncrono bajo un `std::sync::Mutex`) dentro de código asíncrono. Con el runtime multihilo esto ocupa un hilo trabajador mientras dura cada consulta.
 - Las pruebas de concurrencia de `logros-sync` siguen corriendo en `current_thread` con bucles de `tokio::task::yield_now()` (10 iteraciones); si se pasan a `multi_thread`, hay que sustituirlos por sincronización explícita. Tampoco hay prueba aislada de la ruta de pánico dentro de `run_exclusive`.
 
-### Windows nativo y retirada de Compose en la fase 7
+### Windows nativo
 
 - Los bindings de C# (`apps/windows/src/Logros.Core`) ya exponen la fachada completa de `logros-ffi` (`LogrosCore`, `CancelToken`, lecturas, escrituras, sincronización, vinculación y funciones puras).
 - `SecretStore` y `CoreListener` son *callback interfaces* (`public interface SecretStore` y `public interface CoreListener` en C#). Los avisos llegan desde el hilo `logros-core-events`; las implementaciones de C# no deben bloquear esperando al hilo que cierra el core.
-- C# y Kotlin guardan `secrets.bin` como un objeto JSON en UTF-8 cifrado con DPAPI para el usuario actual de Windows. Las pruebas C# comprueban la lectura del formato Kotlin y el formato de lo escrito por C#.
-- Retirar `desktopApp` en la fase 7, tras confirmar la continuidad de cuentas e historial y completar las comprobaciones de paridad y estabilidad. Al quitar el último consumidor del almacén DPAPI de Kotlin, quitar también `DpapiSecretStore.kt` de `core-bindings/src/desktopMain/` y su suite de `core-bindings/src/desktopTest/`. Android mantiene su almacén de secretos y la interfaz Compose.
+- C# guarda `secrets.bin` como un objeto JSON en UTF-8 cifrado con DPAPI para el usuario actual de Windows. Las pruebas C# comprueban la lectura de archivos de la versión Kotlin y el formato de lo escrito por C#.
 - En C#, `LogrosCore` implementa `IDisposable` (`Dispose()`) y además expone `Shutdown()`. `Dispose()` solo suelta la referencia: si es la última, el `Drop` de Rust llama a `shutdown()`. Al cerrar la aplicación conviene llamar a `Shutdown()` de forma explícita para drenar las renovaciones en curso y detener el hilo de avisos aunque queden otras referencias vivas.
-- Notas menores diferidas del ledger de la fase 5 para evaluar en la fase 7:
+- Notas de la fase 5 sobre avisos y apagado:
   - El canal `mpsc` de `SyncState` hacia el hilo `logros-core-events` no coalesce actualizaciones consecutivas rápidas.
   - La lógica de apagado del runtime está duplicada entre `shutdown()` y `shutdown_runtime()` en `core/crates/ffi/src/core.rs` (y `shutdown()` llamado desde dentro de un runtime Tokio descarta renovaciones pendientes sin documentarlo).
 

@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-03
 **Rama:** `feat/core-rust`
-**Estado:** aprobado por el dueño ("haz tus recomendados").
+**Estado:** fase cerrada el 2026-12-03.
 **Diseño padre:** `docs/superpowers/specs/2026-12-01-core-rust-design.md` (§8, fase 7).
 
 ## 1. Intención

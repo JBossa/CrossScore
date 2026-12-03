@@ -135,14 +135,14 @@ En Windows, `Logros.App` compone las dependencias y adapta el despachador de Win
 | **4. Lógica** | `metrics`, `sync`, arte (SteamGridDB), preferencias | Paridad con `SyncEngine` y métricas |
 | **5. Android sobre Rust** | Fachada completa; ViewModels consumen el core; se borra el core Kotlin | La app Android hace todo lo que hace hoy |
 | **6. Windows nativo** | App WinUI 3 con todas las pantallas (Fluent estándar), vinculación de cuentas, sincronización | La app de Windows hace todo lo que hace la de escritorio actual |
-| **7. Estabilización** | Registros, manejo de fallos, empaquetado, medición de rendimiento contra la versión Kotlin; se borra `desktopApp` | Lista de paridad completa y sin regresiones |
+| **7. Estabilización** | Registros, manejo de fallos, empaquetado, medición de rendimiento contra la versión Kotlin y retirada del escritorio Compose | **Hecha el 2026-12-03.** [Paridad completa](../../paridad-core-rust.md) y [resultados de rendimiento](../../rendimiento-core-rust.md) |
 | **8. Después** | Plan 6 (ajustes y motor de estadísticas) en Rust; rediseño UI/UX por plataforma | — |
 
 Cada fase tiene su propio plan en `docs/superpowers/plans/`.
 
 ## 9. Decisiones tomadas por Claude (corregibles)
 
-- WinUI 3 en C# con **.NET 10 (LTS)**, app **sin empaquetar** durante el desarrollo (`dotnet run`); MSIX o instalador en la fase 7.
+- WinUI 3 en C# con **.NET 10 (LTS)** y ejecución sin empaquetar durante el desarrollo (`dotnet run`). Desde la fase 7, la distribución usa un instalador de Velopack por usuario y actualizaciones desde GitHub Releases. La propuesta de MSIX quedó descartada en el [diseño de estabilización](2026-12-03-fase7-estabilizacion-design.md#41-empaquetado-de-windows).
 - `uniffi 0.32` fijado por compatibilidad con el generador de C#.
 - Frontera bloqueante con avisos de cambio en lugar de `async` y streaming (ver §6.1).
 - El plan 6 se rehace en Rust después de alcanzar la paridad, no antes, para no mezclar migración con funciones nuevas.
