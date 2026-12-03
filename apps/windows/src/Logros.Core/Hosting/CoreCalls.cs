@@ -29,12 +29,17 @@ public sealed partial class CoreHost
     }
 
     public Task<IReadOnlyList<PlatformSyncOutcome>> SyncAllAsync(CancellationToken ct = default) =>
-        RunCancellableAsync<IReadOnlyList<PlatformSyncOutcome>>((core, token) => core.SyncAll(token), ct);
+        RunCancellableAsync<IReadOnlyList<PlatformSyncOutcome>>((core, token) =>
+        {
+            try { return core.SyncAll(token); }
+            finally { RefrescarEstado(core); }
+        }, ct);
 
     public Task SyncArtOnlyAsync(uint? limit = null, CancellationToken ct = default) =>
         RunCancellableAsync((core, token) =>
         {
-            core.SyncArtOnly(limit, token);
+            try { core.SyncArtOnly(limit, token); }
+            finally { RefrescarEstado(core); }
             return true;
         }, ct);
 
@@ -58,7 +63,26 @@ public sealed partial class CoreHost
         VincularAsync((core, token) => core.FinishXboxLink(token), ct);
 
     public Task<LinkResult> UnlinkAsync(Platform platform) =>
-        ResultadoSeguroAsync(ReadAsync(core => core.Unlink(platform)), new LinkResult.Error(MensajeErrorDesvinculacion));
+        ResultadoSeguroAsync(EjecutarAsync(core => core.Unlink(platform)), new LinkResult.Error(MensajeErrorDesvinculacion));
+
+    /// <summary>
+    /// Toma el estado actual al volver una sincronización: los avisos de Rust llegan por otro hilo y pueden ir por
+    /// detrás del retorno. Un aviso atrasado puede volver a pisarlo un momento, pero el último aviso siempre es el
+    /// estado final.
+    /// </summary>
+    private void RefrescarEstado(LogrosCore core)
+    {
+        if (Cerrado)
+            return;
+        try
+        {
+            Volatile.Write(ref _estado, core.SyncState());
+        }
+        catch (Exception)
+        {
+            // Core cerrado entre medias: el estado deja de importar.
+        }
+    }
 
     private Task<LinkResult> VincularAsync(Func<LogrosCore, CancelToken, LinkResult> operacion, CancellationToken ct) =>
         ResultadoSeguroAsync(RunCancellableAsync(operacion, ct), new LinkResult.Error(MensajeErrorVinculacion));

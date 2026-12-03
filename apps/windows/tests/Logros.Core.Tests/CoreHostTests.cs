@@ -118,7 +118,26 @@ public sealed class CoreHostTests
         var resultados = await host.SyncAllAsync(TestContext.Current.CancellationToken);
 
         Assert.All(resultados, resultado => Assert.IsType<PlatformSyncResult.Ok>(resultado.Result));
+        // Los avisos de estado pueden llegar después del retorno: se espera al estado final con un límite.
+        var limite = Stopwatch.StartNew();
+        while (host.State.IsSyncing && limite.Elapsed < TimeSpan.FromSeconds(5))
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         Assert.False(host.State.IsSyncing);
+    }
+
+    [Fact]
+    public async Task Link_and_unlink_on_closed_host_return_error_texts()
+    {
+        var host = TestCores.OpenTemp();
+        host.Shutdown();
+
+        var desvincular = await host.UnlinkAsync(Platform.Steam);
+        var vincular = await host.LinkPsnWithCodeAsync("codigo", TestContext.Current.CancellationToken);
+        var xbox = await host.StartXboxLinkAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(new LinkResult.Error("No se pudo desvincular la cuenta. Inténtalo de nuevo."), desvincular);
+        Assert.Equal(new LinkResult.Error("No se pudo validar la cuenta. Inténtalo de nuevo."), vincular);
+        Assert.Equal(new XboxLinkStep.Error("No se pudo validar la cuenta. Inténtalo de nuevo."), xbox);
     }
 
     [Fact]
