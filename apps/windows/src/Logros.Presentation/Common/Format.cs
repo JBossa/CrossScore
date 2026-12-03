@@ -1,4 +1,6 @@
-// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/Format.kt.
+// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/Format.kt,
+// apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/ProfileLogic.kt
+// y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/stats/parts/StatsFormat.kt.
 using System.Globalization;
 using Logros.Core.Ffi;
 using static System.FormattableString;
@@ -15,7 +17,13 @@ public static class Format
     private static readonly string[] Meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
     private static readonly NumberFormatInfo Miles = new() { NumberGroupSeparator = "." };
 
-    public static string FormatThousands(int n) => n.ToString("N0", Miles);
+    public static string FormatThousands(int n) => FormatThousands((long)n);
+
+    internal static string FormatThousands(long n) => n.ToString("N0", Miles);
+
+    internal static int? IntStat(Account cuenta, string clave) =>
+        int.TryParse(cuenta.NativeStats.GetValueOrDefault(clave), NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture, out var valor) ? valor : null;
 
     public static string FormatDate(long atMs, TimeZoneInfo zone)
     {

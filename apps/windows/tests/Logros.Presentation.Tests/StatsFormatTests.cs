@@ -1,0 +1,93 @@
+// Datos de apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/stats/StatsScreenTest.kt.
+using System.Globalization;
+using Logros.Core.Ffi;
+using Logros.Presentation.Stats;
+using Xunit;
+using static Logros.Presentation.Stats.StatsFormat;
+
+namespace Logros.Presentation.Tests;
+
+public class StatsFormatTests
+{
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void FormatsDoNotDependOnCurrentCulture(string cultura)
+    {
+        var anterior = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultura);
+
+            Assert.Equal("ene 26", YearMonthShortLabel(new(2026, 1)));
+            Assert.Equal("mar 26", YearMonthShortLabel(new(2026, 3)));
+            Assert.Equal("Enero 2026", YearMonthFullLabel(new(2026, 1)));
+            Assert.Equal("Marzo 2026", YearMonthFullLabel(new(2026, 3)));
+            Assert.Equal("100%", CompletionBucketLabel(CompletionBucket.Complete));
+            Assert.Equal("0", FormatLongThousands(0));
+            Assert.Equal("3", FormatLongThousands(3));
+            Assert.Equal("18.611", FormatLongThousands(18_611));
+            Assert.Equal("-9.223.372.036.854.775.808", FormatLongThousands(long.MinValue));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = anterior;
+        }
+    }
+
+    [Theory]
+    [InlineData(CompletionBucket.Zero, "0%")]
+    [InlineData(CompletionBucket.Low, "1–24%")]
+    [InlineData(CompletionBucket.MidLow, "25–49%")]
+    [InlineData(CompletionBucket.MidHigh, "50–74%")]
+    [InlineData(CompletionBucket.NearFull, "75–99%")]
+    [InlineData(CompletionBucket.Complete, "100%")]
+    public void CompletionBucketLabels(CompletionBucket tramo, string texto) =>
+        Assert.Equal(texto, CompletionBucketLabel(tramo));
+
+    [Fact]
+    public void MonthLabelsClampToTheYear()
+    {
+        Assert.Equal("ene 26", YearMonthShortLabel(new(2026, 0)));
+        Assert.Equal("Diciembre 2026", YearMonthFullLabel(new(2026, uint.MaxValue)));
+    }
+
+    [Fact]
+    public void RarityAndRankUseDarkPaletteArgb()
+    {
+        Assert.Equal([0xFFE8B84Au, 0xFFA78BFAu, 0xFF9FD3FFu, 0xFF34D399u, 0xFFA39EB8u],
+            new[] { Rarity.UltraRare, Rarity.VeryRare, Rarity.Rare, Rarity.Uncommon, Rarity.Common }.Select(RarityColor));
+        Assert.Equal([0xFFE8B84Au, 0xFF9FD3FFu, 0xFFA78BFAu, 0xFF34D399u, 0xFFC0C4CCu, 0xFFA39EB8u, 0xFFA39EB8u],
+            new[] { Rank.S, Rank.A, Rank.B, Rank.C, Rank.D, Rank.E, Rank.F }.Select(RankColor));
+    }
+}
+
+public class StatsInputsTests
+{
+    [Fact]
+    public void GameInputCopiesFieldsAndPrefersPortraitArtwork()
+    {
+        var juego = new Game(new GameKey(Platform.Psn, "psn-1"), "Astro Bot", "portada", null, "PS5", null, null);
+        var progreso = new Progress(2, 2);
+        var dlc = new Progress(1, 2);
+        var premio = new RaGameAward(RaAwardKind.Mastered, 20_000);
+        var entrada = new GameListEntry(juego, true, progreso, dlc, 1, [], null,
+            20_000, 10_000, 20_000, premio, 20_000, 1, 2.5);
+        var esperado = new StatGameInput(juego.Key, "Astro Bot", "PS5", progreso, dlc, 20_000, 10_000, 20_000, premio, "miniatura");
+        var arte = new GameArt(1, "hero", "logo", "retrato", "miniatura");
+
+        Assert.Equal(esperado, StatsInputs.ToStatGameInput(entrada, arte));
+        Assert.Equal(esperado with { CoverUrl = "retrato" },
+            StatsInputs.ToStatGameInput(entrada, arte with { PortraitThumbUrl = null }));
+        Assert.Equal(esperado with { CoverUrl = "portada" }, StatsInputs.ToStatGameInput(entrada));
+    }
+
+    [Fact]
+    public void UnlockInputCopiesFields()
+    {
+        var clave = new AchievementKey(new GameKey(Platform.Psn, "psn-1"), "p1");
+        var fila = new UnlockStatRow(clave, "Astro Bot", "Platino Astro", Tier.Platinum, 50, 2.5, 10_000, 20_000, "icono");
+        var esperado = new StatUnlockInput(clave, "Astro Bot", "Platino Astro", Tier.Platinum, 50, 2.5, 10_000, 20_000, "icono");
+        Assert.Equal(esperado, StatsInputs.ToStatUnlockInput(fila));
+    }
+}

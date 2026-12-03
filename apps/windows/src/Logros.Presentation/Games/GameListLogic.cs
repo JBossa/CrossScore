@@ -1,4 +1,6 @@
-// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListLogic.kt.
+// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListLogic.kt,
+// con auxiliares compartidos con apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/home/HomeLogic.kt
+// y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/ProfileLogic.kt.
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
 using Logros.Presentation.Sync;
@@ -74,7 +76,7 @@ public static class GameListLogic
             Key: e.Game.Key,
             Title: e.Game.Title,
             CoverUrl: e.Game.CoverUrl,
-            CoverArtUrl: art?.PortraitThumbUrl ?? art?.PortraitUrl,
+            CoverArtUrl: PortraitArt(art),
             Platform: plataforma,
             SubPlatform: e.Game.SubPlatform,
             Percent: porcentaje,
@@ -87,8 +89,16 @@ public static class GameListLogic
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo);
     }
 
-    private static bool Completado(GameListEntry entrada) =>
+    internal static string? PortraitArt(GameArt? arte) => arte?.PortraitThumbUrl ?? arte?.PortraitUrl;
+
+    internal static bool BaseCompleta(GameListEntry entrada) =>
+        entrada.Base.Total > 0 && entrada.Base.Earned == entrada.Base.Total;
+
+    internal static bool Completado(GameListEntry entrada) =>
         LogrosFfiMethods.IsCompleted(entrada.Base, entrada.PlatinumAtMs.HasValue, entrada.RaAward?.Kind);
+
+    internal static double? MediaDeObtención(IEnumerable<GameListEntry> juegos) =>
+        LogrosFfiMethods.MeanCompletion(juegos.Select(juego => juego.Base).ToArray());
 
     private static long Ganados(GameListEntry entrada) => (long)entrada.Base.Earned + entrada.Dlc.Earned;
 
