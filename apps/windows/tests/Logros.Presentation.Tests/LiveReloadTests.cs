@@ -4,6 +4,7 @@ using Logros.Core.Hosting;
 using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Tests.Fakes;
 using Xunit;
+using static System.FormattableString;
 
 namespace Logros.Presentation.Tests;
 
@@ -43,6 +44,62 @@ public sealed class LiveReloadTests
             await lenta.ConLímite();
         }
         Assert.Equal([2], valores);
+    }
+
+    [Fact]
+    public async Task LiveReload_coalesces_events_during_a_read_and_applies_the_final_value()
+    {
+        const int escrituras = 50;
+        using var host = TestCores.OpenTemp();
+        using var liberar = new ManualResetEventSlim();
+        var primeraConsulta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var últimoAviso = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var valorFinal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var valores = new ConcurrentQueue<string?>();
+        var lecturas = 0;
+        var avisos = 0;
+        var esperado = Invariant($"{escrituras}");
+        using var recarga = new LiveReload<string?>(host, new ImmediateDispatcher(), [DataTopic.Settings], core =>
+        {
+            var número = Interlocked.Increment(ref lecturas);
+            var valor = core.Setting("ráfaga");
+            if (número == 1)
+            {
+                primeraConsulta.SetResult();
+                if (!liberar.Wait(TimeSpan.FromSeconds(15)))
+                    throw new TimeoutException();
+            }
+            return valor;
+        }, valor =>
+        {
+            valores.Enqueue(valor);
+            if (valor == esperado)
+                valorFinal.TrySetResult();
+        });
+        host.DataChanged += temas =>
+        {
+            if (temas.Contains(DataTopic.Settings) && Interlocked.Increment(ref avisos) == escrituras)
+                últimoAviso.SetResult();
+        };
+
+        var inicial = recarga.Current!;
+        try
+        {
+            await primeraConsulta.Task.ConLímite();
+            for (var i = 1; i <= escrituras; i++)
+                await host.WriteAsync(core => core.PutSetting("ráfaga", Invariant($"{i}")));
+            await últimoAviso.Task.ConLímite();
+            Assert.Same(inicial, recarga.Current);
+        }
+        finally
+        {
+            liberar.Set();
+            await inicial.ConLímite();
+        }
+
+        await valorFinal.Task.ConLímite();
+        Assert.Equal(2, Volatile.Read(ref lecturas));
+        Assert.Equal([null, esperado], valores);
     }
 
     [Fact]

@@ -171,8 +171,11 @@ public sealed class SyncControllerTests
         await Esperas.Hasta(() => !controller.Busy);
         tiempo.Advance(TimeSpan.FromSeconds(9));
         Assert.Equal("Sincronizado: 1 juego", shell.Sync.Text);
+        Assert.Equal("Sincronizado: 1 juego", shell.ShownNotice);
         tiempo.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal("Sincronizado hace un momento", shell.Sync.Text);
+        Assert.Null(shell.ShownNotice);
+        Assert.Equal("Sincronizado: 1 juego", controller.Status?.Text);
 
         controller.SyncNow();
         await Esperas.Hasta(() => !controller.Busy);

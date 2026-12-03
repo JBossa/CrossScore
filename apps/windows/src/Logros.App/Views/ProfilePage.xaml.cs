@@ -15,6 +15,7 @@ namespace Logros.App.Views;
 public sealed partial class ProfilePage : Page, IDisposable
 {
     private const int LímiteExpositor = 4;
+    private const string MensajeErrorExpositor = "No se pudo guardar la vitrina. Inténtalo de nuevo.";
     private PageVisit? _visita;
     private ProfileViewModel? _modelo;
     private ContentDialog? _diálogo;
@@ -142,6 +143,24 @@ public sealed partial class ProfilePage : Page, IDisposable
         if (_diálogo is not null || _modelo is not { State: ProfileUi.Steam steam } modelo)
             return;
 
+        try
+        {
+            ErrorExpositor.IsOpen = false;
+            await MostrarExpositorAsync(modelo, steam);
+        }
+        catch (Exception)
+        {
+            if (_modelo == modelo)
+            {
+                ErrorExpositor.Message = MensajeErrorExpositor;
+                ErrorExpositor.IsOpen = true;
+            }
+        }
+        finally { _diálogo = null; }
+    }
+
+    private async Task MostrarExpositorAsync(ProfileViewModel modelo, ProfileUi.Steam steam)
+    {
         var candidatos = modelo.ShowcaseCandidates.Select(entrada => new ListViewItem
         {
             Content = entrada.Game.Title,
@@ -161,7 +180,7 @@ public sealed partial class ProfilePage : Page, IDisposable
         {
             IsClosable = false,
             Severity = InfoBarSeverity.Error,
-            Message = "No se pudo guardar la vitrina. Inténtalo de nuevo.",
+            Message = MensajeErrorExpositor,
         };
         var diálogo = new ContentDialog
         {
@@ -206,7 +225,7 @@ public sealed partial class ProfilePage : Page, IDisposable
             {
                 await modelo.SetShowcaseAsync(orden);
             }
-            catch (CoreException)
+            catch (Exception)
             {
                 click.Cancel = true;
                 error.IsOpen = true;
@@ -221,8 +240,7 @@ public sealed partial class ProfilePage : Page, IDisposable
         };
 
         _diálogo = diálogo;
-        try { await diálogo.ShowAsync(); }
-        finally { _diálogo = null; }
+        await diálogo.ShowAsync();
     }
 
     private void AlAbrirJuego(object sender, RoutedEventArgs args)

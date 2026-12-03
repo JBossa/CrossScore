@@ -28,6 +28,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private bool _sincronizando;
     private long? _últimaSync;
     private SyncNotice? _aviso;
+    private string? _avisoMostrado;
     private long _avisoCambióEn;
     // Por identidad, como `expired` de rememberShownNotice (shell/SyncStatus.kt): un aviso caducado no vuelve a
     // mostrarse aunque empiece otra sincronización; solo un aviso nuevo lo sustituye.
@@ -72,6 +73,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public IReadOnlyList<SidebarProfile> Profiles => _perfiles;
     public IReadOnlyList<Platform> Linked => _vinculadas;
     public SidebarSync Sync => _barra;
+    public string? ShownNotice => _avisoMostrado;
     public bool HasSyncErrors => _errores;
     public bool IsSyncing => _sincronizando;
     public DatabaseStats? Stats => _estadísticas;
@@ -175,6 +177,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             : ShellLogic.ShownNotice(_aviso, _sincronizando, _avisoCambióEn, ahora);
         var texto = ShellLogic.ShellStatus(aviso, _últimaSync, ahora) ?? ShellLogic.NeverSyncedText;
         var punto = ShellLogic.SyncDotOf(_sincronizando, _errores, _últimaSync);
+        SetProperty(ref _avisoMostrado, aviso, nameof(ShownNotice));
         SetProperty(ref _barra, new SidebarSync(texto, punto), nameof(Sync));
     }
 }

@@ -1,4 +1,5 @@
 // Puerto de apps/android/shared/ui/src/androidMain/kotlin/dev/logros/ui/link/PsnWebLogin.android.kt.
+using System.Diagnostics;
 using Logros.Core.Ffi;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,7 +9,8 @@ namespace Logros.App.Views.Link;
 
 public sealed partial class PsnWebLoginControl : UserControl, IDisposable
 {
-    private readonly string _perfilTemporal = Path.Combine(Path.GetTempPath(), $"logros-psn-{Guid.NewGuid():N}");
+    private const string PrefijoPerfil = "logros-psn-";
+    private readonly string _perfilTemporal = Path.Combine(Path.GetTempPath(), $"{PrefijoPerfil}{Guid.NewGuid():N}");
     private readonly string _redirección = LogrosFfiMethods.PsnRedirectUri();
     private bool _inicializando;
     private bool _cerrado;
@@ -23,6 +25,38 @@ public sealed partial class PsnWebLoginControl : UserControl, IDisposable
     {
         try { return !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
         catch (Exception) { return false; }
+    }
+
+    internal static void LimpiarPerfilesHuérfanos()
+    {
+        try
+        {
+            var temporal = Path.GetFullPath(Path.GetTempPath());
+            var carpetas = Directory.GetDirectories(temporal, $"{PrefijoPerfil}*");
+            if (carpetas.Length == 0)
+                return;
+
+            // Otra instancia puede estar usando uno de los perfiles encontrados.
+            using var actual = Process.GetCurrentProcess();
+            var instancias = Process.GetProcessesByName(actual.ProcessName);
+            try
+            {
+                if (instancias.Any(proceso => proceso.Id != actual.Id))
+                    return;
+            }
+            finally
+            {
+                foreach (var proceso in instancias)
+                    proceso.Dispose();
+            }
+
+            foreach (var carpeta in carpetas)
+            {
+                try { Directory.Delete(carpeta, recursive: true); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
     }
 
     internal async Task<bool> IniciarAsync()

@@ -1,4 +1,6 @@
 // Puerto de apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/games/GameListLogicTest.kt
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using Logros.Core.Ffi;
 using Logros.Presentation.Games;
 using Xunit;
@@ -27,16 +29,46 @@ public class GameListLogicTests
     }
 
     [Fact]
-    public void SameRowsComparesContentNotListReferences()
+    public void ReconcileRowsReplacesOnlyTheRowWhoseContentChanged()
     {
-        GameListEntry[] juegos = [Entrada("a", new Progress(3, 10)), Entrada("b", new Progress(0, 10))];
-        GameRowUi[] Filas() => juegos.Select(juego => ToRowUi(juego)).ToArray();
-        Assert.True(SameRows(Filas(), Filas()));
-        Assert.False(SameRows(Filas(), Filas()[..1]));
-        Assert.False(SameRows(Filas(), [ToRowUi(Entrada("a", new Progress(4, 10))), Filas()[1]]));
-        var fila = Filas()[0];
-        Assert.True(SameRows([fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }], [fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }]));
-        Assert.False(SameRows([fila with { EarnedByTier = [new TierCount(Tier.Gold, 1)] }], [fila with { EarnedByTier = [new TierCount(Tier.Gold, 2)] }]));
+        var a = ToRowUi(Entrada("a", new Progress(3, 10))) with { EarnedByTier = [new(Tier.Gold, 1)] };
+        var b = ToRowUi(Entrada("b"));
+        ObservableCollection<GameRowUi> filas = [a, b];
+        var cambios = new List<NotifyCollectionChangedEventArgs>();
+        filas.CollectionChanged += (_, cambio) => cambios.Add(cambio);
+
+        ReconcileRows(filas, [a with { EarnedByTier = [new(Tier.Gold, 1)] }, b with { }]);
+        Assert.Empty(cambios);
+        Assert.Same(a, filas[0]);
+
+        var actualizado = a with { EarnedByTier = [new(Tier.Gold, 2)] };
+        ReconcileRows(filas, [actualizado, b with { }]);
+
+        var reemplazo = Assert.Single(cambios);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, reemplazo.Action);
+        Assert.Equal(0, reemplazo.NewStartingIndex);
+        Assert.Same(actualizado, filas[0]);
+        Assert.Same(b, filas[1]);
+    }
+
+    [Fact]
+    public void ReconcileRowsRemovesMovesAndInsertsByGameKey()
+    {
+        var a = ToRowUi(Entrada("a"));
+        var b = ToRowUi(Entrada("b"));
+        var c = ToRowUi(Entrada("c"));
+        var nuevo = ToRowUi(Entrada("a", plataforma: Platform.Psn));
+        ObservableCollection<GameRowUi> filas = [a, b, c];
+        var cambios = new List<NotifyCollectionChangedAction>();
+        filas.CollectionChanged += (_, cambio) => cambios.Add(cambio.Action);
+
+        ReconcileRows(filas, [c with { }, nuevo, a with { }]);
+
+        Assert.Equal([NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Move,
+            NotifyCollectionChangedAction.Add], cambios);
+        Assert.Equal([c.Key, nuevo.Key, a.Key], filas.Select(fila => fila.Key));
+        Assert.Same(c, filas[0]);
+        Assert.Same(a, filas[2]);
     }
 
     [Fact]

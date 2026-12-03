@@ -1,4 +1,5 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListScreen.kt.
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Logros.App.Navigation;
 using Logros.Core.Ffi;
@@ -14,6 +15,7 @@ namespace Logros.App.Views;
 
 public sealed partial class GamesPage : Page, IDisposable
 {
+    private readonly ObservableCollection<GameRowUi> _filas = [];
     private PageVisit? _visita;
     private GameListViewModel? _modelo;
     private GameKey? _porRestaurar;
@@ -23,6 +25,7 @@ public sealed partial class GamesPage : Page, IDisposable
     {
         InitializeComponent();
         Filtros.ItemsSource = new[] { "Todos", "En progreso", "Completados", "Sin empezar" };
+        Lista.ItemsSource = _filas;
     }
 
     internal GameListQuery? Consulta => _modelo?.Query;
@@ -131,22 +134,18 @@ public sealed partial class GamesPage : Page, IDisposable
     private void ActualizarFilas()
     {
         var modelo = _modelo!;
-        var filas = modelo.Rows;
         var clave = Selección;
-        // Cada recarga publica filas nuevas aunque nada cambie; reasignar ItemsSource devolvería el scroll arriba.
-        if (Lista.ItemsSource is IReadOnlyList<GameRowUi> mostradas && GameListLogic.SameRows(mostradas, filas))
-            filas = mostradas;
-        else
-            Lista.ItemsSource = filas;
-        Cantidad.Text = filas.Count == 1 ? "1 juego" : $"{Format.FormatThousands(filas.Count)} juegos";
-        Vacío.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        GameListLogic.ReconcileRows(_filas, modelo.Rows);
+        Cantidad.Text = _filas.Count == 1 ? "1 juego" : $"{Format.FormatThousands(_filas.Count)} juegos";
+        Vacío.Visibility = _filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Vacío.Text = modelo.Query is { Platform: null, Filter: GameFilter.All }
             ? "Aún no hay juegos. Vincula una cuenta en Ajustes."
             : "Ningún juego coincide con este filtro.";
 
-        if (clave is not null && filas.FirstOrDefault(fila => fila.Key == clave) is { } seleccionada)
+        if (clave is not null && _filas.FirstOrDefault(fila => fila.Key == clave) is { } seleccionada)
         {
-            Lista.SelectedItem = seleccionada;
+            if (!ReferenceEquals(Lista.SelectedItem, seleccionada))
+                Lista.SelectedItem = seleccionada;
             if (_porRestaurar is not null)
             {
                 _porRestaurar = null;

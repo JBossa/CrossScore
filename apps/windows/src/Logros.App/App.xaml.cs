@@ -2,6 +2,7 @@
 // y apps/android/core-bindings/src/commonMain/kotlin/dev/logros/core/rust/CoreCalls.kt.
 using System.Diagnostics;
 using Logros.App.Composition;
+using Logros.App.Views.Link;
 using Logros.Core.Ffi;
 using Microsoft.UI.Xaml;
 
@@ -19,6 +20,7 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        await Task.Run(PsnWebLoginControl.LimpiarPerfilesHuérfanos);
         var ventana = new MainWindow();
         _ventana = ventana;
 

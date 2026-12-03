@@ -16,6 +16,8 @@ public sealed class LiveReload<T> : IDisposable
     private readonly Lock _aplicación = new();
     private Task? _actual;
     private long _versión;
+    private int _enCurso;
+    private bool _pendiente;
     private bool _cerrado;
 
     public LiveReload(CoreHost host, IUiDispatcher ui, IReadOnlyCollection<DataTopic> topics,
@@ -26,8 +28,11 @@ public sealed class LiveReload<T> : IDisposable
         _temas = [.. topics];
         _consulta = query;
         _aplicar = apply;
-        host.DataChanged += DatosCambiados;
-        _ = RefreshAsync();
+        lock (_programación)
+        {
+            host.DataChanged += DatosCambiados;
+            IniciarConsulta(_versión);
+        }
     }
 
     /// <summary>Última consulta programada. Termina cuando su resultado se ha publicado al dispatcher.</summary>
@@ -40,11 +45,7 @@ public sealed class LiveReload<T> : IDisposable
             if (_cerrado)
                 return Task.CompletedTask;
 
-            var versión = Interlocked.Increment(ref _versión);
-            // Aun con un dispatcher inmediato, el lector de avisos solo programa la recarga.
-            var tarea = Task.Run(() => CargarAsync(versión));
-            Volatile.Write(ref _actual, tarea);
-            return tarea;
+            return IniciarConsulta(Interlocked.Increment(ref _versión));
         }
     }
 
@@ -63,8 +64,45 @@ public sealed class LiveReload<T> : IDisposable
 
     private void DatosCambiados(IReadOnlyList<DataTopic> temas)
     {
-        if (_temas.Overlaps(temas))
-            _ = RefreshAsync();
+        if (!_temas.Overlaps(temas))
+            return;
+
+        lock (_programación)
+        {
+            if (_cerrado)
+                return;
+
+            if (_enCurso > 0)
+                _pendiente = true;
+            else
+                IniciarConsulta(_versión);
+        }
+    }
+
+    private Task IniciarConsulta(long versión)
+    {
+        _enCurso++;
+        // Aun con un dispatcher inmediato, el lector de avisos solo programa la recarga.
+        var tarea = Task.Run(async () =>
+        {
+            try
+            {
+                await CargarAsync(versión).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_programación)
+                {
+                    if (--_enCurso == 0 && _pendiente && !_cerrado)
+                    {
+                        _pendiente = false;
+                        IniciarConsulta(_versión);
+                    }
+                }
+            }
+        });
+        Volatile.Write(ref _actual, tarea);
+        return tarea;
     }
 
     private async Task CargarAsync(long versión)
@@ -85,6 +123,7 @@ public sealed class LiveReload<T> : IDisposable
             // Con el dispatcher inmediato, dos resultados pueden llegar desde hilos distintos.
             lock (_aplicación)
             {
+                // Los avisos publican en orden. Solo una recarga explícita o el cierre invalidan un resultado pendiente de aplicar.
                 if (versión != Volatile.Read(ref _versión))
                     return;
                 try

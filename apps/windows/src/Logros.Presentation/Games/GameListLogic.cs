@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListLogic.kt,
 // con auxiliares compartidos con apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/home/HomeLogic.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/ProfileLogic.kt.
+using System.Collections.ObjectModel;
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
 using Logros.Presentation.Sync;
@@ -89,25 +90,38 @@ public static class GameListLogic
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo);
     }
 
-    /// <summary>
-    /// Compara filas por contenido: el registro compara <see cref="GameRowUi.EarnedByTier"/> por referencia,
-    /// y cada recarga crea listas nuevas aunque nada haya cambiado.
-    /// </summary>
-    public static bool SameRows(IReadOnlyList<GameRowUi> a, IReadOnlyList<GameRowUi> b)
+    public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas)
     {
-        if (ReferenceEquals(a, b))
-            return true;
-        if (a.Count != b.Count)
-            return false;
-        for (var i = 0; i < a.Count; i++)
+        var claves = filas.Select(fila => fila.Key).ToHashSet();
+        for (var i = mostradas.Count - 1; i >= 0; i--)
         {
-            var x = a[i];
-            var y = b[i];
-            if (!x.EarnedByTier.SequenceEqual(y.EarnedByTier) || x with { EarnedByTier = y.EarnedByTier } != y)
-                return false;
+            if (!claves.Contains(mostradas[i].Key))
+                mostradas.RemoveAt(i);
         }
-        return true;
+
+        for (var i = 0; i < filas.Count; i++)
+        {
+            var fila = filas[i];
+            var origen = i;
+            while (origen < mostradas.Count && mostradas[origen].Key != fila.Key)
+                origen++;
+
+            if (origen == mostradas.Count)
+            {
+                mostradas.Insert(i, fila);
+                continue;
+            }
+
+            if (origen != i)
+                mostradas.Move(origen, i);
+            if (!MismoContenido(mostradas[i], fila))
+                mostradas[i] = fila;
+        }
     }
+
+    // Cada recarga crea listas de trofeos nuevas, incluso cuando tienen el mismo contenido.
+    private static bool MismoContenido(GameRowUi a, GameRowUi b) =>
+        a.EarnedByTier.SequenceEqual(b.EarnedByTier) && a with { EarnedByTier = b.EarnedByTier } == b;
 
     internal static string? PortraitArt(GameArt? arte) => arte?.PortraitThumbUrl ?? arte?.PortraitUrl;
 

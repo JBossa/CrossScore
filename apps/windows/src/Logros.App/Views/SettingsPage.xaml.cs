@@ -180,12 +180,18 @@ public sealed partial class SettingsPage : Page, IDisposable
         }
     }
 
-    private void CambióLaSincronización(object? sender, PropertyChangedEventArgs args) => ActualizarSync();
+    private void CambióLaSincronización(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(SyncController.Busy))
+            ActualizarSync();
+    }
 
     private void CambióElEstado(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ShellViewModel.Sync))
             ActualizarÚltimaSync();
+        else if (args.PropertyName == nameof(ShellViewModel.ShownNotice))
+            ActualizarAviso();
     }
 
     private void ActualizarSelecciones()
@@ -266,11 +272,13 @@ public sealed partial class SettingsPage : Page, IDisposable
         var ajustes = _ajustes!;
         var controlador = _visita!.Services.Sync;
         ActualizarÚltimaSync();
-        ActualizarTexto(ResultadoSync, controlador.Status?.Text);
+        ActualizarAviso();
         ProgresoPorPlataforma.ItemsSource = ajustes.PlatformProgress.Select(progreso =>
             $"{Labels.PlatformLabel(progreso.Platform)} · {SyncTexts.PlatformRunProgressText(progreso)}").ToArray();
         Sincronizar.IsEnabled = !ajustes.IsSyncing && !controlador.Busy;
     }
+
+    private void ActualizarAviso() => ActualizarTexto(ResultadoSync, _visita!.Services.Shell.ShownNotice);
 
     private void ActualizarÚltimaSync()
     {

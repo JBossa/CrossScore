@@ -66,9 +66,8 @@ public sealed partial class CoreHost
         ResultadoSeguroAsync(EjecutarAsync(core => core.Unlink(platform)), new LinkResult.Error(MensajeErrorDesvinculacion));
 
     /// <summary>
-    /// Toma el estado actual al volver una sincronización: los avisos de Rust llegan por otro hilo y pueden ir por
-    /// detrás del retorno. Un aviso atrasado puede volver a pisarlo un momento, pero el último aviso siempre es el
-    /// estado final.
+    /// Toma el estado actual al volver una sincronización. Un aviso atrasado de Rust puede sobrescribirlo:
+    /// se cuenta con que Rust emita un aviso final con IsSyncing en false para restablecer el estado.
     /// </summary>
     private void RefrescarEstado(LogrosCore core)
     {

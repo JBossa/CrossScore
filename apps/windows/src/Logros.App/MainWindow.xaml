@@ -46,7 +46,7 @@
                                TextWrapping="Wrap" MaxWidth="196" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
             </NavigationView.PaneFooter>
-            <Frame x:Name="Contenido" IsNavigationStackEnabled="False" />
+            <Frame x:Name="Contenido" />
         </NavigationView>
     </Grid>
 </Window>

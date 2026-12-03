@@ -25,6 +25,7 @@ internal sealed class NavigationService : IDisposable
     public NavigationService(Frame frame, Navigator navegador, AppServices servicios)
     {
         _frame = frame;
+        _frame.IsNavigationStackEnabled = false;
         _navegador = navegador;
         _servicios = servicios;
         navegador.Changed += MostrarDestino;

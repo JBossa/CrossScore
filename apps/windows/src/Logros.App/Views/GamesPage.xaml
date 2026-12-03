@@ -34,6 +34,11 @@
         </StackPanel>
         <ListView x:Name="Lista" Grid.Row="1" IsItemClickEnabled="True" ItemClick="AlAbrirJuego"
                   ContainerContentChanging="AlPrepararFila" SelectionMode="Single" AutomationProperties.Name="Juegos">
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

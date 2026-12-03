@@ -226,7 +226,6 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             if (clave is not null)
                 _ = DescargarAlQuedarLibreAsync(versión);
         }
-        catch (Exception) { Debug.WriteLine("logros: no se pudo actualizar la clave de SteamGridDB."); }
         finally { _operacionesClave.Release(); }
     }
 

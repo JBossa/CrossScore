@@ -102,9 +102,10 @@ public sealed partial class MainWindow : Window
             return;
 
         _servicios = null;
-        servicios.Scheduler.Stop();
         try
         {
+            AppWindow.Hide();
+            servicios.Scheduler.Stop();
             servicios.Shell.PropertyChanged -= CambióElArmazón;
             _navegador.Changed -= ActualizarSelección;
             _navegación?.Dispose();

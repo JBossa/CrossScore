@@ -63,6 +63,7 @@
                         <Button x:Name="EditarExpositor" Grid.Column="1" Content="Editar vitrina"
                                 Click="AlEditarExpositor" />
                     </Grid>
+                    <InfoBar x:Name="ErrorExpositor" IsClosable="False" Severity="Error" />
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                   VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
                         <ItemsControl x:Name="Expositor">

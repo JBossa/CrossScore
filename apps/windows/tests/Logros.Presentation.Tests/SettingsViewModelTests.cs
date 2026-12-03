@@ -31,6 +31,21 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task Failed_sgdb_key_write_reaches_the_page_and_allows_retry()
+    {
+        var secretos = new AlmacénConFallo();
+        using var entorno = new Entorno(secretos);
+
+        await Assert.ThrowsAsync<IOException>(() => entorno.Vm.SaveSgdbKeyAsync("clave").ConLímite());
+        Assert.False(entorno.Vm.HasSgdbKey);
+        Assert.Equal(0, entorno.Sync.ArtCalls);
+
+        secretos.Falla = false;
+        await entorno.Vm.SaveSgdbKeyAsync("clave").ConLímite();
+        Assert.True(entorno.Vm.HasSgdbKey);
+    }
+
+    [Fact]
     public async Task Saving_sgdb_key_defers_art_until_sync_ends_even_after_leaving_settings()
     {
         using var entorno = new Entorno();
@@ -159,12 +174,12 @@ public sealed class SettingsViewModelTests
         private readonly AppearanceSettings _apariencia;
         public SettingsViewModel Vm { get; }
 
-        public Entorno()
+        public Entorno(SecretStore? secretos = null)
         {
             var ui = new ImmediateDispatcher();
             _controller = new(Sync, Host, ui);
             _apariencia = new(Host);
-            Vm = new(Host, Sync, Cuentas, Secretos, _controller, _apariencia, ui);
+            Vm = new(Host, Sync, Cuentas, secretos ?? Secretos, _controller, _apariencia, ui);
         }
 
         public void Dispose()
@@ -173,6 +188,22 @@ public sealed class SettingsViewModelTests
             _apariencia.Dispose();
             _controller.Dispose();
             Host.Dispose();
+        }
+    }
+
+    private sealed class AlmacénConFallo : SecretStore
+    {
+        private readonly MemorySecretStore _almacén = new();
+        public bool Falla { get; set; } = true;
+
+        public string? Get(string clave) => _almacén.Get(clave);
+        public void Remove(string clave) => _almacén.Remove(clave);
+
+        public void Put(string clave, string valor)
+        {
+            if (Falla)
+                throw new IOException();
+            _almacén.Put(clave, valor);
         }
     }
 }
