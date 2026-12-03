@@ -1,5 +1,4 @@
 // Puerto de apps/android/core-bindings/src/commonMain/kotlin/dev/logros/core/rust/LiveQueries.kt.
-using System.Diagnostics;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 
@@ -112,9 +111,13 @@ public sealed class LiveReload<T> : IDisposable
         {
             resultado = await _host.ReadAsync(_consulta).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (CoreException.Closed)
         {
-            Debug.WriteLine("logros: no se pudo recargar la vista.");
+            return;
+        }
+        catch (Exception error)
+        {
+            Log.Error("ui", "No se pudo recargar la vista.", error);
             return;
         }
 
@@ -130,9 +133,9 @@ public sealed class LiveReload<T> : IDisposable
                 {
                     _aplicar(resultado);
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
-                    Debug.WriteLine("logros: no se pudo aplicar la recarga de la vista.");
+                    Log.Error("ui", "No se pudo aplicar la recarga de la vista.", error);
                 }
             }
         });

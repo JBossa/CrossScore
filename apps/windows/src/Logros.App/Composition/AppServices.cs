@@ -1,5 +1,6 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt
 // y apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt.
+using System.Diagnostics;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Games;
@@ -22,8 +23,9 @@ internal sealed class AppServices : IDisposable
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _reloj = TimeProvider.System;
     private readonly GameDetailMemory _memoriaDeJuegos = new();
+    private readonly ILogsFolder _carpetaRegistros = new CarpetaRegistros();
 
-    private AppServices(CoreHost host, DpapiSecretStore secretos, IUiDispatcher ui)
+    private AppServices(CoreHost host, DpapiSecretStore secretos, IUiDispatcher ui, bool previousSessionCrashed)
     {
         _host = host;
         _secretos = secretos;
@@ -31,16 +33,18 @@ internal sealed class AppServices : IDisposable
         Sync = new SyncController(host, host, ui);
         Scheduler = new SyncScheduler(host, host, _reloj);
         Appearance = new AppearanceSettings(host, ui);
-        Shell = new ShellViewModel(host, host, Sync, ui, _reloj);
+        Shell = new ShellViewModel(host, host, Sync, ui, _reloj, previousSessionCrashed);
     }
 
-    public static async Task<AppServices> OpenAsync(DispatcherQueue dispatcher)
+    public static async Task<AppServices> OpenAsync(DispatcherQueue dispatcher, bool previousSessionCrashed)
     {
         var secretos = new DpapiSecretStore();
         var host = await Task.Run(() => CoreHost.Open(CorePaths.DatabasePath(), secretos));
         try
         {
-            return new AppServices(host, secretos, new WinUiDispatcher(dispatcher));
+            var nivel = await host.ReadAsync(core => core.Setting(SettingsViewModel.LogLevelSettingKey));
+            Log.SetVerbose(SettingsViewModel.IsVerboseLevel(nivel));
+            return new AppServices(host, secretos, new WinUiDispatcher(dispatcher), previousSessionCrashed);
         }
         catch
         {
@@ -54,7 +58,7 @@ internal sealed class AppServices : IDisposable
     public AppearanceSettings Appearance { get; }
     public ShellViewModel Shell { get; }
 
-    public SettingsViewModel CreateSettings() => new(_host, _host, _host, _secretos, Sync, Appearance, _ui);
+    public SettingsViewModel CreateSettings() => new(_host, _host, _host, _secretos, Sync, Appearance, _ui, _carpetaRegistros);
     public HomeViewModel CreateHome() => new(_host, _ui, _reloj);
     public GameListViewModel CreateGameList() => new(_host, _ui, _reloj);
     public GameDetailViewModel CreateGameDetail(GameKey clave) => new(_host, _ui, _reloj, clave, memory: _memoriaDeJuegos);
@@ -70,7 +74,7 @@ internal sealed class AppServices : IDisposable
     {
         try { await _host.SyncAllAsync().ConfigureAwait(false); }
         catch (Exception error) when (error is OperationCanceledException or CoreException.Closed) { }
-        catch (Exception) { System.Diagnostics.Debug.WriteLine("logros: falló la sincronización tras vincular."); }
+        catch (Exception error) { Log.Error("sync", "Falló la sincronización tras vincular.", error); }
     }
 
     public void Dispose()
@@ -83,7 +87,37 @@ internal sealed class AppServices : IDisposable
         }
         finally
         {
-            _host.Shutdown();
+            try
+            {
+                _host.Shutdown();
+            }
+            finally
+            {
+                Log.Flush();
+                Log.EndSession();
+            }
+        }
+    }
+
+    private sealed class CarpetaRegistros : ILogsFolder
+    {
+        public void Open()
+        {
+            var dir = Log.Dir;
+            if (string.IsNullOrWhiteSpace(dir))
+                dir = CorePaths.LogsDir();
+
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var inicio = new ProcessStartInfo("explorer.exe");
+                inicio.ArgumentList.Add(dir);
+                using var _ = Process.Start(inicio);
+            }
+            catch (Exception error)
+            {
+                Log.Error("settings", "No se pudo abrir la carpeta de registros.", error);
+            }
         }
     }
 }

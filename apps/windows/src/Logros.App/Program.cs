@@ -1,0 +1,97 @@
+using System.Runtime.InteropServices;
+using Logros.Core.Hosting;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using WinRT;
+
+namespace Logros.App;
+
+public static class Program
+{
+    private const string ClaveInstancia = "logros-main";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        ComWrappersSupport.InitializeComWrappers();
+
+        var instancia = AppInstance.FindOrRegisterForKey(ClaveInstancia);
+        if (!instancia.IsCurrent)
+        {
+            RedirigirActivación(instancia, AppInstance.GetCurrent().GetActivatedEventArgs());
+            return 0;
+        }
+
+        Log.Init(CorePaths.LogsDir());
+
+        App? app = null;
+        void AlActivarOtraInstancia(object? sender, AppActivationArguments argumentos)
+        {
+            Log.Info("app", "Activación recibida de otra instancia.");
+            Volatile.Read(ref app)?.TraerAlFrente();
+        }
+
+        instancia.Activated += AlActivarOtraInstancia;
+        try
+        {
+            Application.Start(_ =>
+            {
+                var contexto = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                SynchronizationContext.SetSynchronizationContext(contexto);
+                Volatile.Write(ref app, new App());
+            });
+        }
+        finally
+        {
+            instancia.Activated -= AlActivarOtraInstancia;
+        }
+
+        return 0;
+    }
+
+    private static void RedirigirActivación(AppInstance destino, AppActivationArguments argumentos)
+    {
+        using var completado = new ManualResetEvent(false);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                destino.RedirectActivationToAsync(argumentos).AsTask().Wait();
+            }
+            catch (Exception)
+            {
+                // Si la instancia principal cerró durante la redirección, esta sale sin bloquearse.
+            }
+            finally
+            {
+                completado.Set();
+            }
+        });
+
+        var manejador = completado.SafeWaitHandle;
+        var referencia = false;
+        manejador.DangerousAddRef(ref referencia);
+        try
+        {
+            const uint CwmoDefault = 0;
+            const uint TiempoEsperaMs = 10_000;
+            var hr = CoWaitForMultipleObjects(CwmoDefault, TiempoEsperaMs, 1, [manejador.DangerousGetHandle()], out _);
+            if (hr != 0)
+                completado.WaitOne((int)TiempoEsperaMs);
+        }
+        finally
+        {
+            if (referencia)
+                manejador.DangerousRelease();
+        }
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int CoWaitForMultipleObjects(
+        uint dwFlags,
+        uint dwTimeout,
+        int cHandles,
+        IntPtr[] pHandles,
+        out uint lpdwindex);
+}

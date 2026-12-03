@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/androidMain/kotlin/dev/logros/ui/link/PsnWebLogin.android.kt.
 using System.Diagnostics;
 using Logros.Core.Ffi;
+using Logros.Core.Hosting;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -56,7 +57,10 @@ public sealed partial class PsnWebLoginControl : UserControl, IDisposable
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn("psn", $"No se pudieron limpiar los perfiles temporales de PlayStation ({error.GetType().Name}).");
+        }
     }
 
     internal async Task<bool> IniciarAsync()
@@ -77,7 +81,11 @@ public sealed partial class PsnWebLoginControl : UserControl, IDisposable
             Navegador.CoreWebView2.Navigate(LogrosFfiMethods.PsnAuthorizeUrl());
             return true;
         }
-        catch (Exception) { return false; }
+        catch (Exception error)
+        {
+            Log.Error("psn", "No se pudo iniciar WebView2 para PlayStation.", error);
+            return false;
+        }
         finally
         {
             _inicializando = false;

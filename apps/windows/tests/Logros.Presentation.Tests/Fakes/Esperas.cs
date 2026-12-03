@@ -20,4 +20,14 @@ internal static class Esperas
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
     }
+
+    public static async Task HastaAsync(Func<Task<bool>> condición)
+    {
+        var tiempo = Stopwatch.StartNew();
+        while (!await condición())
+        {
+            Assert.True(tiempo.Elapsed < TimeSpan.FromSeconds(5), "La condición no se cumplió a tiempo.");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
 }

@@ -1,5 +1,4 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/sync/SyncController.kt.
-using System.Diagnostics;
 using System.Threading.Channels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Logros.Core.Ffi;
@@ -96,7 +95,7 @@ public sealed class SyncController : ObservableObject, IDisposable
         using (_cierre)
         {
             try { await _cierre.CancelAsync().ConfigureAwait(false); }
-            catch (Exception) { Debug.WriteLine("logros: no se pudo cancelar la sincronización."); }
+            catch (Exception error) { Log.Error("sync", "No se pudo cancelar la sincronización.", error); }
         }
     }
 

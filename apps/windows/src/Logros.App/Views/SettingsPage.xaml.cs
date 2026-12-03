@@ -1,10 +1,10 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/settings/SettingsScreen.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/accounts/AccountsScreen.kt.
 using System.ComponentModel;
-using System.Diagnostics;
 using Logros.App.Navigation;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
+using Logros.Core.Hosting;
 using Logros.Presentation.Common;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Settings;
@@ -57,6 +57,7 @@ public sealed partial class SettingsPage : Page, IDisposable
         ajustes.PropertyChanged += CambiaronLosAjustes;
         visita.Services.Sync.PropertyChanged += CambióLaSincronización;
         visita.Services.Shell.PropertyChanged += CambióElEstado;
+        AbrirRegistros.Command = ajustes.OpenLogsFolderCommand;
         if (visita.ShowAccounts)
             Loaded += MostrarCuentas;
 
@@ -78,6 +79,7 @@ public sealed partial class SettingsPage : Page, IDisposable
         _visita = null;
         Loaded -= MostrarCuentas;
         Clave.Password = "";
+        AbrirRegistros.Command = null;
         ajustes.PropertyChanged -= CambiaronLosAjustes;
         visita.Services.Sync.PropertyChanged -= CambióLaSincronización;
         visita.Services.Shell.PropertyChanged -= CambióElEstado;
@@ -149,6 +151,7 @@ public sealed partial class SettingsPage : Page, IDisposable
             case nameof(SettingsViewModel.Mode):
             case nameof(SettingsViewModel.Accent):
             case nameof(SettingsViewModel.SyncInterval):
+            case nameof(SettingsViewModel.VerboseLogging):
                 ActualizarSelecciones();
                 break;
             case nameof(SettingsViewModel.Linked):
@@ -203,6 +206,7 @@ public sealed partial class SettingsPage : Page, IDisposable
             Modos.SelectedIndex = Array.IndexOf(OpcionesModo, ajustes.Mode);
             Acentos.SelectedIndex = Array.IndexOf(OpcionesAcento, ajustes.Accent);
             Intervalos.SelectedIndex = Array.IndexOf(OpcionesIntervalo, ajustes.SyncInterval);
+            RegistroDetallado.IsOn = ajustes.VerboseLogging;
         }
         finally
         {
@@ -327,6 +331,12 @@ public sealed partial class SettingsPage : Page, IDisposable
             await GuardarAsync(vm => vm.SetSyncIntervalAsync(OpcionesIntervalo[Intervalos.SelectedIndex]));
     }
 
+    private void AlCambiarRegistroDetallado(object sender, RoutedEventArgs args)
+    {
+        if (!_aplicandoSelección && _ajustes is { } ajustes && RegistroDetallado.IsOn != ajustes.VerboseLogging)
+            ajustes.VerboseLogging = RegistroDetallado.IsOn;
+    }
+
     private void AlSincronizar(object sender, RoutedEventArgs args) => _ajustes?.SyncNow();
     private void AlDescargarCarátulas(object sender, RoutedEventArgs args) => _ajustes?.SyncArtNow();
 
@@ -375,9 +385,9 @@ public sealed partial class SettingsPage : Page, IDisposable
 
         ActualizarTexto(ErrorAjustes, null);
         try { await operación(ajustes); }
-        catch (Exception)
+        catch (Exception error)
         {
-            Debug.WriteLine("logros: no se pudo actualizar el ajuste.");
+            Log.Error("settings", "No se pudo actualizar el ajuste.", error);
             if (_ajustes == ajustes)
             {
                 ActualizarSelecciones();

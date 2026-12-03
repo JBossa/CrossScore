@@ -1,8 +1,8 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/settings/SettingsScreen.kt,
 // apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/accounts/AccountsScreen.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt.
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Common;
@@ -13,6 +13,7 @@ namespace Logros.Presentation.Settings;
 
 public sealed class SettingsViewModel : ObservableObject, IDisposable
 {
+    public const string LogLevelSettingKey = "log.level";
     private const string ClaveEstadoSgdb = "sgdb.status";
 
     private readonly CoreHost _host;
@@ -24,7 +25,9 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _ui;
     private readonly IDisposable[] _recargas;
     private readonly LiveReload<Platform[]> _recargaVinculadas;
+    private readonly LiveReload<(SyncInterval Intervalo, bool ClaveInválida, bool RegistroDetallado)> _recargaAjustes;
     private readonly SemaphoreSlim _operacionesClave = new(1);
+    private readonly SemaphoreSlim _operacionesRegistro = new(1);
 
     private IReadOnlyList<Account> _cuentas = [];
     private IReadOnlyList<Platform> _vinculadas = [];
@@ -37,13 +40,16 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private string? _error;
     private bool _tieneClave;
     private bool _claveInválida;
+    private bool _registroDetallado;
     private long _versiónClave;
+    private long _versiónRegistro;
+    private int _escriturasRegistroPendientes;
     private long _versiónDesvinculación;
     private int _desvinculando;
     private int _cerrado;
 
     public SettingsViewModel(CoreHost host, ISyncService sync, IAccountService accounts, SecretStore secrets,
-        SyncController controller, AppearanceSettings appearance, IUiDispatcher ui)
+        SyncController controller, AppearanceSettings appearance, IUiDispatcher ui, ILogsFolder logsFolder)
     {
         _host = host;
         _sync = sync;
@@ -52,6 +58,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         _controller = controller;
         _apariencia = appearance;
         _ui = ui;
+        OpenLogsFolderCommand = new RelayCommand(logsFolder.Open);
         var estado = sync.State;
         _ejecución = estado.Snapshot;
         _sincronizando = estado.IsSyncing;
@@ -63,6 +70,16 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             _vinculadas = plataformas;
             OnPropertyChanged(nameof(Linked));
         });
+        _recargaAjustes = new(host, ui, [DataTopic.Settings],
+            core => (core.UserPreferences().SyncInterval, core.Setting(ClaveEstadoSgdb) == "INVALID_KEY",
+                IsVerboseLevel(core.Setting(LogLevelSettingKey))),
+            ajustes =>
+            {
+                SetProperty(ref _intervalo, ajustes.Intervalo, nameof(SyncInterval));
+                SetProperty(ref _claveInválida, ajustes.ClaveInválida, nameof(HasInvalidSgdbKey));
+                if (Volatile.Read(ref _escriturasRegistroPendientes) == 0)
+                    SetProperty(ref _registroDetallado, ajustes.RegistroDetallado, nameof(VerboseLogging));
+            });
         _recargas =
         [
             _recargaVinculadas,
@@ -75,19 +92,15 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             new LiveReload<long?>(host, ui, [DataTopic.SyncState],
                 core => core.SyncStates().Select(fecha => (long?)fecha.AtMs).Max(),
                 última => SetProperty(ref _últimaSync, última, nameof(LastSyncMs))),
-            new LiveReload<(SyncInterval Intervalo, bool ClaveInválida)>(host, ui, [DataTopic.Settings],
-                core => (core.UserPreferences().SyncInterval, core.Setting(ClaveEstadoSgdb) == "INVALID_KEY"),
-                ajustes =>
-                {
-                    SetProperty(ref _intervalo, ajustes.Intervalo, nameof(SyncInterval));
-                    SetProperty(ref _claveInválida, ajustes.ClaveInválida, nameof(HasInvalidSgdbKey));
-                }),
+            _recargaAjustes,
             new LiveReload<DatabaseStats>(host, ui,
                 [DataTopic.Accounts, DataTopic.Games, DataTopic.Achievements, DataTopic.GameArt],
                 core => core.DatabaseStats(), datos => SetProperty(ref _estadísticas, datos, nameof(Stats))),
         ];
         _ = LeerClaveAsync();
     }
+
+    public static bool IsVerboseLevel(string? value) => string.Equals(value, "debug", StringComparison.Ordinal);
 
     public ThemeMode Mode => _apariencia.Mode;
     public AccentColor Accent => _apariencia.Accent;
@@ -104,6 +117,22 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     public bool HasInvalidSgdbKey => _claveInválida;
     public string? Error => _error;
     public bool IsUnlinking => Volatile.Read(ref _desvinculando) != 0;
+    public IRelayCommand OpenLogsFolderCommand { get; }
+
+    public bool VerboseLogging
+    {
+        get => _registroDetallado;
+        set
+        {
+            if (!SetProperty(ref _registroDetallado, value))
+                return;
+
+            Log.SetVerbose(value);
+            Interlocked.Increment(ref _escriturasRegistroPendientes);
+            var versión = Interlocked.Increment(ref _versiónRegistro);
+            _ = PersistirNivelRegistroAsync(value, versión);
+        }
+    }
 
     public Task SetModeAsync(ThemeMode mode) => _apariencia.SetModeAsync(mode);
     public Task SetAccentAsync(AccentColor accent) => _apariencia.SetAccentAsync(accent);
@@ -203,7 +232,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             var guardada = await Task.Run(() => TieneSecreto(SecretKeys.SgdbApiKey)).ConfigureAwait(false);
             EnUi(() => SetProperty(ref _tieneClave, guardada, nameof(HasSgdbKey)));
         }
-        catch (Exception) { Debug.WriteLine("logros: no se pudo leer la clave de SteamGridDB."); }
+        catch (Exception error) { Log.Error("settings", "No se pudo leer la clave de SteamGridDB.", error); }
         finally { _operacionesClave.Release(); }
     }
 
@@ -222,7 +251,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             var versión = Interlocked.Increment(ref _versiónClave);
             EnUi(() => SetProperty(ref _tieneClave, clave is not null, nameof(HasSgdbKey)));
             try { await _host.WriteAsync(core => core.PutSetting(ClaveEstadoSgdb, null)).ConfigureAwait(false); }
-            catch (Exception) { Debug.WriteLine("logros: no se pudo limpiar el estado de SteamGridDB."); }
+            catch (Exception error) { Log.Error("settings", "No se pudo limpiar el estado de SteamGridDB.", error); }
             if (clave is not null)
                 _ = DescargarAlQuedarLibreAsync(versión);
         }
@@ -237,6 +266,35 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
                 TieneSecreto(SecretKeys.SgdbApiKey) && versión == Volatile.Read(ref _versiónClave))).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { Debug.WriteLine("logros: no se pudo preparar la descarga de carátulas."); }
+        catch (Exception error) { Log.Error("settings", "No se pudo preparar la descarga de carátulas.", error); }
+    }
+
+    private async Task PersistirNivelRegistroAsync(bool detallado, long versión)
+    {
+        var falló = false;
+        await _operacionesRegistro.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _cerrado) != 0)
+                return;
+
+            if (versión == Volatile.Read(ref _versiónRegistro))
+            {
+                var valor = detallado ? "debug" : "info";
+                await _host.WriteAsync(core => core.PutSetting(LogLevelSettingKey, valor)).ConfigureAwait(false);
+            }
+        }
+        catch (CoreException.Closed) { }
+        catch (Exception error)
+        {
+            falló = true;
+            Log.Error("settings", "No se pudo guardar el nivel de registro.", error);
+        }
+        finally
+        {
+            _operacionesRegistro.Release();
+            if (Interlocked.Decrement(ref _escriturasRegistroPendientes) == 0 && falló && Volatile.Read(ref _cerrado) == 0)
+                _ = _recargaAjustes.RefreshAsync();
+        }
     }
 }

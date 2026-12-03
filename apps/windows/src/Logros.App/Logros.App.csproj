@@ -8,6 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- Sin empaquetar durante el desarrollo (dotnet run); MSIX/instalador en la fase 7. -->
     <WindowsPackageType>None</WindowsPackageType>
     <!-- Lleva el runtime del Windows App SDK: no hay que instalar nada aparte. -->

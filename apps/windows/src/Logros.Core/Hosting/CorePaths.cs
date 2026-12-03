@@ -8,6 +8,7 @@ public static class CorePaths
     public static string DatabasePath() => DatabasePath(Environment.GetEnvironmentVariable);
     public static string SecretsPath() => SecretsPath(Environment.GetEnvironmentVariable);
     public static string CacheDir() => CacheDir(Environment.GetEnvironmentVariable);
+    public static string LogsDir() => LogsDir(Environment.GetEnvironmentVariable);
 
     internal static string ConfigDir(Func<string, string?> env)
     {
@@ -30,6 +31,7 @@ public static class CorePaths
     }
 
     internal static string CacheDir(Func<string, string?> env) => Path.Combine(ConfigDir(env), "cache");
+    internal static string LogsDir(Func<string, string?> env) => Path.Combine(ConfigDir(env), "logs");
 
     private static string Perfil(Func<string, string?> env)
     {

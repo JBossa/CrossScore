@@ -1,25 +1,33 @@
 // Puerto de apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt
 // y apps/android/core-bindings/src/commonMain/kotlin/dev/logros/core/rust/CoreCalls.kt.
-using System.Diagnostics;
 using Logros.App.Composition;
 using Logros.App.Views.Link;
 using Logros.Core.Ffi;
+using Logros.Core.Hosting;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
 namespace Logros.App;
 
 public partial class App : Application
 {
+    private readonly DispatcherQueue _colaUi;
     private MainWindow? _ventana;
 
     public App()
     {
         InitializeComponent();
-        UnhandledException += AlOcurrirExcepciónNoControlada;
+        _colaUi = DispatcherQueue.GetForCurrentThread();
+        UnhandledException += AlOcurrirExcepciónDeInterfaz;
+        AppDomain.CurrentDomain.UnhandledException += AlOcurrirExcepciónDelDominio;
+        TaskScheduler.UnobservedTaskException += AlOcurrirExcepciónDeTarea;
     }
+
+    internal void TraerAlFrente() => _colaUi.TryEnqueue(() => _ventana?.TraerAlFrente());
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var cierreInesperado = Log.BeginSession();
         try
         {
             await Task.Run(PsnWebLoginControl.LimpiarPerfilesHuérfanos);
@@ -27,25 +35,31 @@ public partial class App : Application
         catch (Exception error)
         {
             // Limpieza de cortesía: nunca debe impedir el arranque (estamos en un async void).
-            Debug.WriteLine($"No se pudieron limpiar los perfiles temporales de PlayStation ({error.GetType().Name}).");
+            Log.Warn("psn", $"No se pudieron limpiar los perfiles temporales de PlayStation ({error.GetType().Name}).");
         }
+
         var ventana = new MainWindow();
         _ventana = ventana;
 
         AppServices servicios;
         try
         {
-            servicios = await AppServices.OpenAsync(ventana.DispatcherQueue);
+            servicios = await AppServices.OpenAsync(ventana.DispatcherQueue, cierreInesperado);
         }
-        catch (CoreException.UnsupportedDatabaseVersion)
+        catch (CoreException.UnsupportedDatabaseVersion error)
         {
+            Log.Error("app", "Versión de base de datos no soportada.", error);
             await ventana.MostrarErrorDeAperturaAsync("Versión de base de datos no soportada");
+            Log.Flush();
+            Log.EndSession();
             return;
         }
         catch (Exception error)
         {
-            RegistrarExcepción(error);
+            Log.Error("app", "No se pudo abrir la base de datos local.", error);
             await ventana.MostrarErrorDeAperturaAsync("No se pudo abrir la base de datos local.");
+            Log.Flush();
+            Log.EndSession();
             return;
         }
 
@@ -53,9 +67,24 @@ public partial class App : Application
         ventana.Activate();
     }
 
-    private static void AlOcurrirExcepciónNoControlada(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args) =>
-        RegistrarExcepción(args.Exception);
+    private static void AlOcurrirExcepciónDeInterfaz(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args)
+    {
+        Log.Error("app", "Excepción no controlada en la interfaz.", args.Exception);
+        Log.Flush();
+    }
 
-    private static void RegistrarExcepción(Exception error) =>
-        Debug.WriteLine($"logros: excepción de la aplicación ({error.GetType().Name}).");
+    private static void AlOcurrirExcepciónDelDominio(object sender, System.UnhandledExceptionEventArgs args)
+    {
+        if (args.ExceptionObject is Exception error)
+            Log.Error("app", "Excepción no controlada en el proceso.", error);
+        else
+            Log.Error("app", $"Excepción no controlada en el proceso ({args.ExceptionObject?.GetType().Name ?? "desconocida"}).");
+        Log.Flush();
+    }
+
+    private static void AlOcurrirExcepciónDeTarea(object? sender, UnobservedTaskExceptionEventArgs args)
+    {
+        Log.Error("app", "Excepción no observada en una tarea.", args.Exception);
+        Log.Flush();
+    }
 }

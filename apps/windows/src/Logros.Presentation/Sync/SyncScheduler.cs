@@ -1,6 +1,5 @@
 // Puerto de apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt
 // y apps/android/core-bindings/src/commonMain/kotlin/dev/logros/data/settings/UserPreferences.kt.
-using System.Diagnostics;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Infrastructure;
@@ -85,7 +84,7 @@ public sealed class SyncScheduler(ISyncService sync, CoreHost host, TimeProvider
         using (cancelación)
         {
             try { await cancelación.CancelAsync().ConfigureAwait(false); }
-            catch (Exception) { Debug.WriteLine("logros: no se pudo cancelar la sincronización programada."); }
+            catch (Exception error) { Log.Error("sync", "No se pudo cancelar la sincronización programada.", error); }
             await ciclo.ConfigureAwait(false);
         }
     }
@@ -107,7 +106,7 @@ public sealed class SyncScheduler(ISyncService sync, CoreHost host, TimeProvider
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (CoreException.Closed) { }
-        catch (Exception) { Debug.WriteLine("logros: falló el temporizador de sincronización."); }
+        catch (Exception error) { Log.Error("sync", "Falló el temporizador de sincronización.", error); }
     }
 
     private async Task SincronizarAsync(CancellationToken ct)
@@ -116,6 +115,6 @@ public sealed class SyncScheduler(ISyncService sync, CoreHost host, TimeProvider
         try { await sync.SyncAllAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (CoreException.Closed) { throw; }
-        catch (Exception) { Debug.WriteLine("logros: falló la sincronización programada."); }
+        catch (Exception error) { Log.Error("sync", "Falló la sincronización programada.", error); }
     }
 }

@@ -109,6 +109,17 @@
                     </ItemsControl>
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Registros" Style="{StaticResource TítuloTarjeta}" />
+                    <ToggleSwitch x:Name="RegistroDetallado" Header="Registro detallado"
+                                  OnContent="Activado" OffContent="Desactivado"
+                                  Toggled="AlCambiarRegistroDetallado" />
+                    <TextBlock Text="Guarda más detalles para diagnosticar problemas. Ocupa más espacio."
+                               Style="{StaticResource TextoSecundario}" />
+                    <Button x:Name="AbrirRegistros" Content="Abrir carpeta de registros" />
+                </StackPanel>
+            </Border>
             <TextBlock x:Name="ErrorAjustes" Style="{StaticResource TextoError}" Visibility="Collapsed"
                        AutomationProperties.LiveSetting="Polite" />
         </StackPanel>

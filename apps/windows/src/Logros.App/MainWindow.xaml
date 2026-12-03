@@ -12,11 +12,17 @@
     </Window.SystemBackdrop>
     <!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/Sidebar.kt. -->
     <Grid x:Name="Raíz" Language="es" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F5" Invoked="AlPulsarF5" />
             <KeyboardAccelerator Key="Escape" Invoked="AlPulsarEscape" />
         </Grid.KeyboardAccelerators>
-        <NavigationView x:Name="Panel" Visibility="Collapsed" PaneDisplayMode="Auto"
+        <InfoBar x:Name="AvisoDeFallo" Grid.Row="0" Severity="Warning" IsClosable="True"
+                 IsOpen="False" Closed="AlCerrarAvisoDeFallo" />
+        <NavigationView x:Name="Panel" Grid.Row="1" Visibility="Collapsed" PaneDisplayMode="Auto"
                         OpenPaneLength="264" IsSettingsVisible="False" IsBackButtonVisible="Visible"
                         IsBackEnabled="False" BackRequested="AlPedirAtrás" ItemInvoked="AlInvocarElemento">
             <NavigationView.MenuItems>

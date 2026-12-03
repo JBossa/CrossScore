@@ -24,6 +24,7 @@ public sealed class CoreHostTests
         Assert.Equal(Path.Combine(carpeta, "logros.db"), CorePaths.DatabasePath(Entorno));
         Assert.Equal(Path.Combine(carpeta, "secrets.bin"), CorePaths.SecretsPath(Entorno));
         Assert.Equal(Path.Combine(carpeta, "cache"), CorePaths.CacheDir(Entorno));
+        Assert.Equal(Path.Combine(carpeta, "logs"), CorePaths.LogsDir(Entorno));
 
         foreach (var valor in new[] { null, "", " " })
         {
@@ -34,6 +35,7 @@ public sealed class CoreHostTests
             Assert.Equal(Path.Combine(perfil, "AppData", "Roaming", "logros", "secrets.bin"),
                 CorePaths.SecretsPath(Entorno));
             Assert.Equal(Path.Combine(alternativa, "cache"), CorePaths.CacheDir(Entorno));
+            Assert.Equal(Path.Combine(alternativa, "logs"), CorePaths.LogsDir(Entorno));
         }
     }
 

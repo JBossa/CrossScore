@@ -164,12 +164,56 @@ public sealed class SettingsViewModelTests
         await Esperas.Hasta(() => entorno.Vm.Linked.Count == 0);
     }
 
+    [Fact]
+    public async Task Verbose_toggle_persists_log_level()
+    {
+        using var entorno = new Entorno();
+        Assert.False(entorno.Vm.VerboseLogging);
+
+        entorno.Vm.VerboseLogging = true;
+        await Esperas.HastaAsync(async () =>
+            await entorno.Host.ReadAsync(core => core.Setting("log.level")) == "debug");
+        Assert.True(entorno.Vm.VerboseLogging);
+
+        entorno.Vm.VerboseLogging = false;
+        await Esperas.HastaAsync(async () =>
+            await entorno.Host.ReadAsync(core => core.Setting("log.level")) == "info");
+        Assert.False(entorno.Vm.VerboseLogging);
+    }
+
+    [Fact]
+    public async Task Verbose_loads_from_setting()
+    {
+        using var host = TestCores.OpenTemp();
+        await host.WriteAsync(core => core.PutSetting("log.level", "debug"));
+        var ui = new ImmediateDispatcher();
+        var sync = new FakeSyncService();
+        using var controller = new SyncController(sync, host, ui);
+        using var apariencia = new AppearanceSettings(host);
+        using var vm = new SettingsViewModel(host, sync, new FakeAccountService(), new MemorySecretStore(),
+            controller, apariencia, ui, new FakeLogsFolder());
+
+        await Esperas.Hasta(() => vm.VerboseLogging);
+        Assert.True(vm.VerboseLogging);
+    }
+
+    [Fact]
+    public void Open_logs_folder_calls_port()
+    {
+        using var entorno = new Entorno();
+
+        entorno.Vm.OpenLogsFolderCommand.Execute(null);
+
+        Assert.Equal(1, entorno.LogsFolder.OpenCalls);
+    }
+
     private sealed class Entorno : IDisposable
     {
         public CoreHost Host { get; } = TestCores.OpenTemp();
         public MemorySecretStore Secretos { get; } = new();
         public FakeSyncService Sync { get; } = new();
         public FakeAccountService Cuentas { get; } = new();
+        public FakeLogsFolder LogsFolder { get; } = new();
         private readonly SyncController _controller;
         private readonly AppearanceSettings _apariencia;
         public SettingsViewModel Vm { get; }
@@ -179,7 +223,7 @@ public sealed class SettingsViewModelTests
             var ui = new ImmediateDispatcher();
             _controller = new(Sync, Host, ui);
             _apariencia = new(Host);
-            Vm = new(Host, Sync, Cuentas, secretos ?? Secretos, _controller, _apariencia, ui);
+            Vm = new(Host, Sync, Cuentas, secretos ?? Secretos, _controller, _apariencia, ui, LogsFolder);
         }
 
         public void Dispose()
@@ -189,6 +233,12 @@ public sealed class SettingsViewModelTests
             _controller.Dispose();
             Host.Dispose();
         }
+    }
+
+    private sealed class FakeLogsFolder : ILogsFolder
+    {
+        public int OpenCalls { get; private set; }
+        public void Open() => OpenCalls++;
     }
 
     private sealed class AlmacénConFallo : SecretStore

@@ -33,14 +33,20 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     // Por identidad, como `expired` de rememberShownNotice (shell/SyncStatus.kt): un aviso caducado no vuelve a
     // mostrarse aunque empiece otra sincronización; solo un aviso nuevo lo sustituye.
     private SyncNotice? _caducado;
+    private bool _avisoDeFallo;
     private int _cerrado;
 
-    public ShellViewModel(CoreHost host, ISyncService sync, SyncController controller, IUiDispatcher ui, TimeProvider time)
+    public const string CrashNoticeMessage =
+        "La app se cerró inesperadamente la última vez. Los registros están en Ajustes → Registros.";
+
+    public ShellViewModel(CoreHost host, ISyncService sync, SyncController controller, IUiDispatcher ui, TimeProvider time,
+        bool previousSessionCrashed = false)
     {
         _sync = sync;
         _controller = controller;
         _ui = ui;
         _reloj = time;
+        _avisoDeFallo = previousSessionCrashed;
         _caducidad = time.CreateTimer(_ => ActualizarPorTiempo(), null,
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         var minuto = TimeSpan.FromMinutes(1);
@@ -77,6 +83,10 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public bool HasSyncErrors => _errores;
     public bool IsSyncing => _sincronizando;
     public DatabaseStats? Stats => _estadísticas;
+    public bool ShowCrashNotice => _avisoDeFallo;
+    public string CrashNoticeText => CrashNoticeMessage;
+
+    public void DismissCrashNotice() => SetProperty(ref _avisoDeFallo, false, nameof(ShowCrashNotice));
 
     public void Dispose()
     {

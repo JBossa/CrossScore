@@ -2,6 +2,7 @@
 // apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/Sidebar.kt
 // y apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt.
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using Logros.App.Composition;
 using Logros.App.Navigation;
 using Logros.App.Theming;
@@ -18,6 +19,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
+using WinRT.Interop;
 
 namespace Logros.App;
 
@@ -30,6 +32,7 @@ public sealed partial class MainWindow : Window
     private AppServices? _servicios;
     private NavigationService? _navegación;
     private ThemeApplier? _tema;
+    private bool _cerrada;
 
     public MainWindow()
     {
@@ -51,8 +54,24 @@ public sealed partial class MainWindow : Window
         servicios.Shell.PropertyChanged += CambióElArmazón;
         ActualizarPerfiles();
         ActualizarSync();
+        ActualizarAvisoDeFallo();
         ActualizarSelección();
         Panel.Visibility = Visibility.Visible;
+    }
+
+    internal void TraerAlFrente()
+    {
+        if (_cerrada)
+            return;
+
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (IsIconic(hwnd))
+            _ = ShowWindow(hwnd, SwRestore);
+        else if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presentador)
+            presentador.Restore();
+        AppWindow.Show();
+        Activate();
+        _ = SetForegroundWindow(hwnd);
     }
 
     internal async Task MostrarErrorDeAperturaAsync(string texto)
@@ -64,6 +83,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = "Cerrar",
             DefaultButton = ContentDialogButton.Close,
         };
+        Grid.SetRowSpan(diálogo, 2);
         Raíz.Children.Add(diálogo);
         var cargado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Raíz.Loaded += AlCargar;
@@ -98,6 +118,7 @@ public sealed partial class MainWindow : Window
 
     private void AlCerrar(object sender, WindowEventArgs args)
     {
+        _cerrada = true;
         if (_servicios is not { } servicios)
             return;
 
@@ -171,7 +192,21 @@ public sealed partial class MainWindow : Window
         {
             ActualizarSync();
         }
+        else if (args.PropertyName == nameof(ShellViewModel.ShowCrashNotice))
+        {
+            ActualizarAvisoDeFallo();
+        }
     }
+
+    private void ActualizarAvisoDeFallo()
+    {
+        var armazón = _servicios!.Shell;
+        AvisoDeFallo.Message = armazón.CrashNoticeText;
+        AvisoDeFallo.IsOpen = armazón.ShowCrashNotice;
+    }
+
+    private void AlCerrarAvisoDeFallo(InfoBar sender, InfoBarClosedEventArgs args) =>
+        _servicios?.Shell.DismissCrashNotice();
 
     private void ActualizarPerfiles()
     {
@@ -255,4 +290,18 @@ public sealed partial class MainWindow : Window
             _ => Colors.Gray,
         });
     }
+
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 }
