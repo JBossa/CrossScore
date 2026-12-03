@@ -9,9 +9,15 @@
     <Project Path="src/Logros.Core/Logros.Core.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="src/Logros.Presentation/Logros.Presentation.csproj">
+      <Platform Project="x64" />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Logros.Core.Tests/Logros.Core.Tests.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="tests/Logros.Presentation.Tests/Logros.Presentation.Tests.csproj">
       <Platform Project="x64" />
     </Project>
   </Folder>

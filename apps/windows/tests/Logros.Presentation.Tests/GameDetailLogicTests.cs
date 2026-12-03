@@ -1,0 +1,268 @@
+// Puerto de apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/games/GameDetailLogicTest.kt
+using System.Globalization;
+using Logros.Core.Ffi;
+using Logros.Presentation.Common;
+using Logros.Presentation.Games;
+using Xunit;
+using static Logros.Presentation.Games.GameDetailLogic;
+
+namespace Logros.Presentation.Tests;
+
+public class GameDetailLogicTests
+{
+    private static readonly GameKey Psn = new(Platform.Psn, "NPWR1");
+    private static readonly Achievement Platino = Logro(Psn, "plat", "base", 0, Tier.Platinum, 4.1);
+    private static readonly Achievement Oro = Logro(Psn, "gold", "base", 1, Tier.Gold, 30);
+    private static readonly Achievement Plata = Logro(Psn, "silver", "base", 2, Tier.Silver, 60, oculto: true);
+    private static readonly Achievement Bronce = Logro(Psn, "bronze", "base", 3, Tier.Bronze, null);
+    private static readonly Achievement Dlc1 = Logro(Psn, "dlc1", "001", 4, Tier.Gold, 2);
+    private static readonly Achievement Dlc2 = Logro(Psn, "dlc2", "001", 5, Tier.Bronze, 50);
+    private static readonly long FechaPlatino = Instante("2026-08-17T12:38:00Z");
+    private static readonly long FechaOro = Instante("2026-08-01T10:00:00Z");
+    private static readonly long FechaDlc = Instante("2026-07-26T10:00:00Z");
+
+    [Fact]
+    public void TabsBaseFirstWithProgress()
+    {
+        var detalle = Detalle();
+        Assert.Equal(["Juego base", "Artorias"], detalle.Tabs.Select(p => p.Title));
+        Assert.Equal(new Progress(3, 4), detalle.Tabs[0].Progress);
+        Assert.Equal(new Progress(1, 2), detalle.Tabs[1].Progress);
+    }
+
+    [Fact]
+    public void DateSortPutsUnknownAfterDatedAndLockedLast()
+    {
+        Assert.Equal(["plat", "gold", "bronze", "silver"], Ids(Detalle()));
+    }
+
+    [Fact]
+    public void RaritySortPutsUnknownLast()
+    {
+        Assert.Equal(["plat", "gold", "silver", "bronze"], Ids(Detalle(opciones: new(Sort: AchievementSort.Rarity))));
+    }
+
+    [Fact]
+    public void TypeSortOrdersTiers()
+    {
+        var sinTipo = Logro(Psn, "none", "base", 4, null, null);
+        var oro2 = Logro(Psn, "gold2", "base", 5, Tier.Gold, 10, puntos: 90);
+        var oro3 = Logro(Psn, "gold3", "base", 6, Tier.Gold, 10, puntos: 15);
+        var datos = DatosPsn([sinTipo, Bronce, oro3, Plata, oro2, Oro, Platino], []);
+        Assert.Equal(["plat", "gold2", "gold3", "gold", "silver", "bronze", "none"],
+            Ids(Detalle(datos, new(Sort: AchievementSort.Type))));
+    }
+
+    [Fact]
+    public void SortNextCycles()
+    {
+        Assert.Equal(AchievementSort.Rarity, AchievementSort.Date.Next());
+        Assert.Equal(AchievementSort.Type, AchievementSort.Rarity.Next());
+        Assert.Equal(AchievementSort.Date, AchievementSort.Type.Next());
+    }
+
+    [Fact]
+    public void HideEarnedLeavesOnlyLocked()
+    {
+        Assert.Equal(["silver"], Ids(Detalle(opciones: new(HideEarned: true))));
+        var ganados = DatosPsn(desbloqueos:
+        [
+            Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro),
+            Desbloqueo(Plata, FechaOro), Desbloqueo(Bronce, FechaOro),
+        ]);
+        Assert.Empty(Detalle(ganados, new(HideEarned: true)).Rows);
+    }
+
+    [Fact]
+    public void HiddenLockedIsMaskedUntilRevealed()
+    {
+        var oculto = Assert.Single(Detalle().Rows, fila => fila.Key == Plata.Key);
+        Assert.True(oculto.Masked);
+        Assert.Equal("Logro oculto", oculto.Name);
+        Assert.Equal("Pulsa Enter para revelarlo", oculto.Description);
+
+        var revelado = Assert.Single(Detalle(opciones: new(Revealed: new HashSet<AchievementKey> { Plata.Key })).Rows,
+            fila => fila.Key == Plata.Key);
+        Assert.False(revelado.Masked);
+        Assert.Equal("name-silver", revelado.Name);
+        Assert.Equal("desc-silver", revelado.Description);
+    }
+
+    [Fact]
+    public void EarnedHiddenIsNeverMasked()
+    {
+        var datos = DatosPsn(desbloqueos: [Desbloqueo(Plata, FechaOro)]);
+        var fila = Assert.Single(Detalle(datos).Rows, fila => fila.Key == Plata.Key);
+        Assert.False(fila.Masked);
+        Assert.Equal("name-silver", fila.Name);
+    }
+
+    [Fact]
+    public void RarestEarnedLooksAtAllTabs()
+    {
+        var raro = Assert.IsType<AchievementRowUi>(Detalle().RarestEarned);
+        Assert.Equal("dlc1", raro.Key.ExternalId);
+        Assert.Equal("2,0% · Ultra raro", raro.RarityText);
+        Assert.Null(Detalle(DatosPsn(desbloqueos: [])).RarestEarned);
+    }
+
+    [Fact]
+    public void ChartSkipsUnknownDates()
+    {
+        var gráfica = Detalle().Chart;
+        Assert.Equal([FechaDlc, FechaOro, FechaPlatino], gráfica.Select(p => p.AtMs));
+        Assert.Equal([1, 2, 3], gráfica.Select(p => p.Cumulative));
+    }
+
+    [Fact]
+    public void HeaderShowsPlatinumDates()
+    {
+        var cabecera = Detalle().Header;
+        Assert.Equal("Platino en 3 semanas, 1 día", cabecera.CompletionText);
+        Assert.Equal("Primer trofeo 26/7/2026 · Platino 17/8/2026", cabecera.DatesText);
+        Assert.Equal(Rank.B, cabecera.Rank);
+        Assert.Equal(new Progress(3, 4), cabecera.Base);
+        Assert.Equal("PS4 · JBossa100", cabecera.Subtitle);
+        Assert.Equal([new TierCount(Tier.Platinum, 1), new TierCount(Tier.Gold, 1), new TierCount(Tier.Bronze, 1)],
+            cabecera.EarnedByTier);
+        Assert.Null(cabecera.PointsText);
+    }
+
+    [Fact]
+    public void HeaderCarriesArt()
+    {
+        var cabecera = BuildDetailUi(DatosPsn(), new DetailOptions(), TimeZoneInfo.Utc, new GameArt(1, "h", "l", "p", null)).Header;
+        Assert.Equal("h", cabecera.HeroUrl);
+        Assert.Equal("l", cabecera.LogoUrl);
+        Assert.Equal(75.0, cabecera.Percent);
+        var sinArte = Detalle().Header;
+        Assert.Null(sinArte.HeroUrl);
+        Assert.Null(sinArte.LogoUrl);
+    }
+
+    [Fact]
+    public void HeaderWithFirstUnlockButNoCompletion()
+    {
+        var cabecera = Detalle(DatosPsn(desbloqueos: [Desbloqueo(Dlc1, FechaDlc)])).Header;
+        Assert.Null(cabecera.CompletionText);
+        Assert.Equal("Primer trofeo 26/7/2026", cabecera.DatesText);
+        Assert.Null(Detalle(DatosPsn(desbloqueos: [])).Header.DatesText);
+    }
+
+    [Fact]
+    public void RaHardcoreFlag()
+    {
+        var ra = new GameKey(Platform.RetroAchievements, "1");
+        var a = Logro(ra, "a", "base", 0, null, 10, puntos: 10);
+        var b = Logro(ra, "b", "base", 1, null, 10, puntos: 5);
+        var datos = new GameDetailData(new Game(ra, "Sonic", null, null, null, null, null), null, null, true,
+            [new AchievementGroup(ra, "base", "Base", true)], [a, b],
+            [Desbloqueo(a, FechaOro, FechaOro), Desbloqueo(b, FechaPlatino)], null);
+        var detalle = Detalle(datos);
+        var filaA = Assert.Single(detalle.Rows, fila => fila.Key == a.Key);
+        Assert.True(filaA.Hardcore);
+        Assert.False(Assert.Single(detalle.Rows, fila => fila.Key == b.Key).Hardcore);
+        Assert.Equal("10 pts", filaA.PointsText);
+        Assert.Equal("15/15 pts", detalle.Header.PointsText);
+        Assert.Equal("", detalle.Header.Subtitle);
+        Assert.Equal("Primer logro 1/8/2026 · 100% 17/8/2026", detalle.Header.DatesText);
+    }
+
+    [Fact]
+    public void XboxPointsAndNoRarity()
+    {
+        var xbox = new GameKey(Platform.Xbox, "1");
+        var a = Logro(xbox, "a", "base", 0, null, null, puntos: 10);
+        var datos = new GameDetailData(new Game(xbox, "Halo", null, null, null, null, null), "me", null, true,
+            [new AchievementGroup(xbox, "base", "Base", true)], [a], [], null);
+        var detalle = Detalle(datos);
+        var fila = Assert.Single(detalle.Rows);
+        Assert.Equal("—", fila.RarityText);
+        Assert.Equal("10 G", fila.PointsText);
+        Assert.Null(fila.TimeText);
+        Assert.Equal("0/10 G", detalle.Header.PointsText);
+        Assert.Equal("me", detalle.Header.Subtitle);
+    }
+
+    [Fact]
+    public void WithoutDetailHasNoTabs()
+    {
+        var detalle = Detalle(DatosPsn([], [], false), new(Tab: 3));
+        Assert.False(detalle.HasDetail);
+        Assert.Empty(detalle.Tabs);
+        Assert.Empty(detalle.Rows);
+        Assert.Equal(0, detalle.SelectedTab);
+    }
+
+    [Fact]
+    public void WithoutDetailHeaderUsesSummaryCounts()
+    {
+        var datos = DatosPsn([], [], false);
+        var cabecera = Detalle(datos with { Summary = new Progress(4, 10) }).Header;
+        Assert.Equal(new Progress(4, 10), cabecera.Base);
+        Assert.Equal("10", cabecera.TotalText);
+        Assert.Equal(Rank.C, cabecera.Rank);
+        var sinResumen = Detalle(datos).Header;
+        Assert.Equal(new Progress(0, 0), sinResumen.Base);
+        Assert.Equal("—", sinResumen.TotalText);
+        Assert.Null(sinResumen.Rank);
+        Assert.Equal("—", Detalle(datos with { Summary = new Progress(3, 0) }).Header.TotalText);
+        Assert.Equal(new Progress(3, 4), Detalle(DatosPsn() with { Summary = new Progress(1, 99) }).Header.Base);
+    }
+
+    [Fact]
+    public void TabIndexIsClamped()
+    {
+        Assert.Equal(1, Detalle(opciones: new(Tab: 9)).SelectedTab);
+        Assert.Equal(0, Detalle(opciones: new(Tab: -2)).SelectedTab);
+        Assert.Equal(["dlc1", "dlc2"], Ids(Detalle(opciones: new(Tab: 1))));
+    }
+
+    [Fact]
+    public void MetricsSummaryComputesBreakdownsAxesAndHiddenState()
+    {
+        var detalle = Detalle();
+        Assert.Equal([Plata.Key], detalle.UnearnedHiddenKeys);
+        Assert.False(detalle.AllHiddenRevealed);
+        Assert.True(Detalle(opciones: new(Revealed: new HashSet<AchievementKey> { Plata.Key })).AllHiddenRevealed);
+
+        var métricas = detalle.Metrics;
+        Assert.Equal(4, métricas.TotalEarned);
+        Assert.Equal(6, métricas.TotalAchievements);
+        Assert.Equal(3, métricas.DatedUnlocks);
+        Assert.Equal(1, métricas.UndatedUnlocks);
+        Assert.Equal("26 jul", métricas.ChartStartLabel);
+        Assert.Equal("17 ago", métricas.ChartEndLabel);
+        Assert.Equal(6, métricas.ChartMaxY);
+        Assert.Equal(1, métricas.UnknownRarityEarned);
+        Assert.Equal(1, métricas.UnknownRarityTotal);
+        Assert.Equal(4, métricas.TierBreakdown.Count);
+        Assert.NotEmpty(métricas.RarityBreakdown);
+        Assert.NotNull(métricas.PaceText);
+    }
+
+    private static Achievement Logro(GameKey juego, string id, string grupo, int orden, Tier? tipo, double? porcentaje,
+        bool oculto = false, int? puntos = null) =>
+        new(new AchievementKey(juego, id), grupo, $"name-{id}", $"desc-{id}", null, tipo, puntos, porcentaje, oculto, orden);
+
+    private static Unlock Desbloqueo(Achievement logro, long fecha, long? hardcore = null) =>
+        new(logro.Key, fecha, hardcore);
+
+    private static GameDetailData DatosPsn(Achievement[]? logros = null, Unlock[]? desbloqueos = null, bool conDetalle = true) =>
+        new(new Game(Psn, "Dark Souls", "cover", null, "PS4", null, null), "JBossa100", null, conDetalle,
+            [new AchievementGroup(Psn, "base", "Base", true), new AchievementGroup(Psn, "001", "Artorias", false)],
+            logros ?? [Platino, Oro, Plata, Bronce, Dlc1, Dlc2],
+            desbloqueos ??
+            [
+                Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro),
+                Desbloqueo(Bronce, Instants.UnknownUnlockTimeMs), Desbloqueo(Dlc1, FechaDlc),
+            ], null);
+
+    private static DetailUi Detalle(GameDetailData? datos = null, DetailOptions? opciones = null) =>
+        BuildDetailUi(datos ?? DatosPsn(), opciones ?? new DetailOptions(), TimeZoneInfo.Utc);
+
+    private static IEnumerable<string> Ids(DetailUi detalle) => detalle.Rows.Select(fila => fila.Key.ExternalId);
+
+    private static long Instante(string iso) =>
+        DateTimeOffset.Parse(iso, CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
+}

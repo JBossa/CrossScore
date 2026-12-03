@@ -1,0 +1,116 @@
+// Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/Format.kt.
+using System.Globalization;
+using Logros.Core.Ffi;
+using static System.FormattableString;
+
+namespace Logros.Presentation.Common;
+
+public enum CompletionKind { Platinum, Full, RaCompleted, RaMastered }
+
+public sealed record Completion(CompletionKind Kind, long FirstAtMs, long DoneAtMs);
+
+public static class Format
+{
+    private const string FechaDesconocida = "Fecha desconocida";
+    private static readonly string[] Meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    private static readonly NumberFormatInfo Miles = new() { NumberGroupSeparator = "." };
+
+    public static string FormatThousands(int n) => n.ToString("N0", Miles);
+
+    public static string FormatDate(long atMs, TimeZoneInfo zone)
+    {
+        if (atMs == Instants.UnknownUnlockTimeMs)
+            return FechaDesconocida;
+
+        var fecha = Instants.ToLocalDate(atMs, zone);
+        return Invariant($"{fecha.Day}/{fecha.Month}/{fecha.Year}");
+    }
+
+    public static string FormatAxisDate(long atMs, TimeZoneInfo zone, bool includeYear = false)
+    {
+        if (atMs == Instants.UnknownUnlockTimeMs)
+            return "—";
+
+        var fecha = Instants.ToLocalDate(atMs, zone);
+        var mes = Meses[fecha.Month - 1];
+        return includeYear ? Invariant($"{fecha.Day} {mes} {fecha.Year % 100}") : Invariant($"{fecha.Day} {mes}");
+    }
+
+    public static string FormatYearMonthShort(int year, int month) =>
+        Invariant($"{Meses[Math.Clamp(month, 1, 12) - 1]} {year % 100}");
+
+    public static string FormatOneDecimal(double value)
+    {
+        var décimas = long.CreateSaturating(Math.Max(value, 0) * 10 + 0.5);
+        return Invariant($"{décimas / 10},{décimas % 10}");
+    }
+
+    public static string FormatUnlockTime(long atMs, TimeZoneInfo zone)
+    {
+        if (atMs == Instants.UnknownUnlockTimeMs)
+            return FechaDesconocida;
+
+        var fecha = Instants.ToLocal(atMs, zone);
+        var hora = (fecha.Hour + 11) % 12 + 1;
+        var sufijo = fecha.Hour < 12 ? "a. m." : "p. m.";
+        return Invariant($"{fecha.Day}/{fecha.Month}/{fecha.Year} · {hora}:{fecha.Minute:D2} {sufijo}");
+    }
+
+    public static string RarityName(Rarity r) => r switch
+    {
+        Rarity.UltraRare => "Ultra raro",
+        Rarity.VeryRare => "Muy raro",
+        Rarity.Rare => "Raro",
+        Rarity.Uncommon => "Poco común",
+        Rarity.Common => "Común",
+        _ => throw new ArgumentOutOfRangeException(nameof(r)),
+    };
+
+    public static string RarityLabel(double? percent) =>
+        percent is double valor ? $"{FormatOneDecimal(valor)}% · {RarityName(LogrosFfiMethods.Rarity(valor))}" : "—";
+
+    public static string? PointsLabel(Platform p, Progress points) =>
+        PointsUnit(p) is string unidad ? $"{FormatThousands(points.Earned)}/{FormatThousands(points.Total)} {unidad}" : null;
+
+    internal static string? PointsUnit(Platform plataforma) => plataforma switch
+    {
+        Platform.Xbox => "G",
+        Platform.RetroAchievements => "pts",
+        _ => null,
+    };
+
+    public static Completion? Completion(Progress @base, long? platinumAtMs, RaGameAward? raAward,
+        long? firstUnlockAtMs, long? lastBaseUnlockAtMs)
+    {
+        if (firstUnlockAtMs is not long primero)
+            return null;
+
+        var completado = raAward switch
+        {
+            { Kind: RaAwardKind.Completed } => new Completion(CompletionKind.RaCompleted, primero, raAward.AtMs),
+            { Kind: RaAwardKind.Mastered } => new Completion(CompletionKind.RaMastered, primero, raAward.AtMs),
+            not null => null,
+            _ when platinumAtMs is long platino => new Completion(CompletionKind.Platinum, primero, platino),
+            _ when lastBaseUnlockAtMs is long último && LogrosFfiMethods.IsCompleted(@base, false, null) =>
+                new Completion(CompletionKind.Full, primero, último),
+            _ => null,
+        };
+        return completado is { } && completado.DoneAtMs >= primero ? completado : null;
+    }
+
+    public static string CompletionText(Completion c) =>
+        $"{CompletionLabel(c.Kind)} en {LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs)}";
+
+    internal static string CompletionLabel(CompletionKind tipo) => tipo switch
+    {
+        CompletionKind.Platinum => "Platino",
+        CompletionKind.Full => "100%",
+        CompletionKind.RaCompleted => Labels.AwardLabel(RaAwardKind.Completed),
+        CompletionKind.RaMastered => Labels.AwardLabel(RaAwardKind.Mastered),
+        _ => throw new ArgumentOutOfRangeException(nameof(tipo)),
+    };
+
+    // La frontera expone el promedio filtrado, pero el porcentaje de una fila incluye el 0 %.
+    internal static double? ProgressPercent(Progress progreso) =>
+        progreso.Total == 0 ? null : progreso.Earned * 100.0 / progreso.Total;
+}
