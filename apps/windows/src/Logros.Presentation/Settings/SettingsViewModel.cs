@@ -27,7 +27,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private readonly Func<string, Task> _escribirNivelRegistro;
     private readonly IDisposable[] _recargas;
     private readonly LiveReload<Platform[]> _recargaVinculadas;
-    private readonly LiveReload<(SyncInterval Intervalo, bool ClaveInválida, bool RegistroDetallado)> _recargaAjustes;
+    private readonly LiveReload<(SyncInterval Intervalo, bool ClaveInválida, bool RegistroDetallado, long VersiónRegistro, int PendientesAlLeer)> _recargaAjustes;
     private readonly SemaphoreSlim _operacionesClave = new(1);
     private readonly SemaphoreSlim _operacionesRegistro = new(1);
 
@@ -83,17 +83,26 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(Linked));
         });
         _recargaAjustes = new(host, ui, [DataTopic.Settings],
-            core => (core.UserPreferences().SyncInterval, core.Setting(ClaveEstadoSgdb) == "INVALID_KEY",
-                IsVerboseLevel(core.Setting(LogLevelSettingKey))),
+            core =>
+            {
+                // Orden inverso al setter (pendientes -> versión): si versión ya reflejó un cambio
+                // en curso, pendientesAlLeer será > 0 hasta que su escritura haya terminado en BD.
+                var versión = Volatile.Read(ref _versiónRegistro);
+                var pendientes = Volatile.Read(ref _escriturasRegistroPendientes);
+                return (core.UserPreferences().SyncInterval, core.Setting(ClaveEstadoSgdb) == "INVALID_KEY",
+                    IsVerboseLevel(core.Setting(LogLevelSettingKey)), versión, pendientes);
+            },
             ajustes =>
             {
                 SetProperty(ref _intervalo, ajustes.Intervalo, nameof(SyncInterval));
                 SetProperty(ref _claveInválida, ajustes.ClaveInválida, nameof(HasInvalidSgdbKey));
-                Volatile.Write(ref _registroPersistido, ajustes.RegistroDetallado);
-                if (Volatile.Read(ref _escriturasRegistroPendientes) == 0 &&
-                    SetProperty(ref _registroDetallado, ajustes.RegistroDetallado, nameof(VerboseLogging)))
+                if (ajustes.PendientesAlLeer == 0 &&
+                    ajustes.VersiónRegistro == Volatile.Read(ref _versiónRegistro) &&
+                    Volatile.Read(ref _escriturasRegistroPendientes) == 0)
                 {
-                    _aplicarNivelRegistro(ajustes.RegistroDetallado);
+                    Volatile.Write(ref _registroPersistido, ajustes.RegistroDetallado);
+                    if (SetProperty(ref _registroDetallado, ajustes.RegistroDetallado, nameof(VerboseLogging)))
+                        _aplicarNivelRegistro(ajustes.RegistroDetallado);
                 }
             });
         _recargas =

@@ -25,18 +25,21 @@ public sealed class ShellViewModelTests
         Assert.True(shell.ShowCrashNotice);
         Assert.Equal(TextoEsperado, shell.CrashNoticeText);
 
-        var cambios = new List<string?>();
-        shell.PropertyChanged += (_, args) => cambios.Add(args.PropertyName);
+        var notificaciones = 0;
+        shell.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ShellViewModel.ShowCrashNotice))
+                Interlocked.Increment(ref notificaciones);
+        };
 
         shell.DismissCrashNotice();
 
         Assert.False(shell.ShowCrashNotice);
-        Assert.Contains(nameof(ShellViewModel.ShowCrashNotice), cambios);
+        Assert.Equal(1, Volatile.Read(ref notificaciones));
 
-        cambios.Clear();
         shell.DismissCrashNotice();
         Assert.False(shell.ShowCrashNotice);
-        Assert.DoesNotContain(nameof(ShellViewModel.ShowCrashNotice), cambios);
+        Assert.Equal(1, Volatile.Read(ref notificaciones));
     }
 
     [Fact]
