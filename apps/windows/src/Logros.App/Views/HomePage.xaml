@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/home/HomeScreen.kt
+     y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/home/parts/. -->
+<Page x:Class="Logros.App.Views.HomePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controles="using:Logros.App.Controls"
+      xmlns:inicio="using:Logros.Presentation.Home"
+      xmlns:comun="using:Logros.Presentation.Common">
+    <Page.Resources>
+        <Style x:Key="Tarjeta" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style x:Key="Sección" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="Secundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Page.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1200" Padding="32,24,32,32" Spacing="16">
+            <TextBlock Text="Inicio" Style="{StaticResource TitleTextBlockStyle}"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <InfoBar x:Name="Vincular" IsClosable="False" Title="Vincula una cuenta para empezar" Visibility="Collapsed">
+                <InfoBar.ActionButton>
+                    <Button Content="Agregar perfil" Click="AlAbrirCuentas" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <ItemsControl x:Name="Alertas" Visibility="Collapsed">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="inicio:SyncAlertUi">
+                        <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Margin="0,0,0,8"
+                                 Message="{x:Bind Message}">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton Content="Ajustes" Click="AlAbrirAjustes" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel x:Name="Resumen" Spacing="16" Visibility="Collapsed">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="Saludo" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="Estado" Style="{StaticResource Secundario}" />
+                    </StackPanel>
+                    <StackPanel x:Name="ControlesDelDestacado" Grid.Column="1" Orientation="Horizontal"
+                                Spacing="6" VerticalAlignment="Bottom" Visibility="Collapsed">
+                        <Button x:Name="DestacadoAnterior" Click="AlRetrocederDestacado"
+                                AutomationProperties.Name="Destacado anterior">
+                            <SymbolIcon Symbol="Back" />
+                        </Button>
+                        <Button x:Name="DestacadoSiguiente" Click="AlAvanzarDestacado"
+                                AutomationProperties.Name="Destacado siguiente">
+                            <SymbolIcon Symbol="Forward" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <FlipView x:Name="Destacados" Height="186" SelectionChanged="AlCambiarDestacado"
+                          AutomationProperties.Name="Destacado" Visibility="Collapsed">
+                    <FlipView.ItemTemplate>
+                        <DataTemplate x:DataType="inicio:FeaturedUi">
+                            <Grid ColumnSpacing="16"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4*" />
+                                    <ColumnDefinition Width="5*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Spacing="6" Margin="32,8,0,8">
+                                    <TextBlock Text="Sigue jugando" Style="{StaticResource Secundario}" />
+                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                    <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" Style="{StaticResource Secundario}" />
+                                    <TextBlock Text="{x:Bind ProgressText}" Style="{StaticResource Secundario}" />
+                                    <Button Content="Ver logros" Tag="{x:Bind}" Click="AlAbrirJuego" />
+                                </StackPanel>
+                                <controles:CoverImage Grid.Column="1" Url="{x:Bind HeroUrl}" />
+                            </Grid>
+                        </DataTemplate>
+                    </FlipView.ItemTemplate>
+                </FlipView>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" />
+                        <ColumnDefinition Width="6*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Tarjeta}">
+                        <Grid ColumnSpacing="12" RowSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="2">
+                                <controles:ProgressRing x:Name="Media" Width="52" Height="52" HorizontalAlignment="Left" />
+                                <TextBlock Text="Completado medio" Style="{StaticResource Secundario}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                                <TextBlock x:Name="Platinos" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Platinos / 100%" Style="{StaticResource Secundario}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1">
+                                <TextBlock x:Name="Completados" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Completados" Style="{StaticResource Secundario}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1">
+                                <TextBlock x:Name="Logros" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Logros totales" Style="{StaticResource Secundario}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource Tarjeta}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Actividad (12 semanas)" Style="{StaticResource Sección}" TextWrapping="Wrap" />
+                            <controles:WeeklyBarChart x:Name="Semanas" Height="96"
+                                                    Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <StackPanel x:Name="SecciónRecientes" Spacing="8">
+                    <TextBlock Text="Jugado recientemente" Style="{StaticResource Sección}" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                        <ItemsControl x:Name="Recientes">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="inicio:RecentTileUi">
+                                    <Button Tag="{x:Bind}" Click="AlAbrirJuego" Padding="6" Width="118"
+                                            AutomationProperties.Name="{x:Bind Title}">
+                                        <StackPanel Spacing="4">
+                                            <controles:CoverImage Url="{x:Bind PortraitUrl}" FallbackUrl="{x:Bind CoverUrl}"
+                                                                  Height="128" Width="104" />
+                                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
+                                                       Style="{StaticResource CaptionTextBlockStyle}" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+                <StackPanel x:Name="SecciónActividad" Spacing="8">
+                    <TextBlock Text="Actividad reciente" Style="{StaticResource Sección}" />
+                    <ItemsControl x:Name="Actividad">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="inicio:ActivityRowUi">
+                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Margin="0,0,0,4" Tag="{x:Bind}" Click="AlAbrirJuego">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controles:CoverImage Url="{x:Bind IconUrl}" Width="42" Height="42" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind GameAndPlatform}" Style="{StaticResource Secundario}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                            <TextBlock Text="{x:Bind PointsText}" TextAlignment="Right" />
+                                            <TextBlock Text="{x:Bind AgoText}" Style="{StaticResource Secundario}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Resumen por plataforma" Style="{StaticResource Sección}" />
+                    <ItemsControl x:Name="Plataformas">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="inicio:PlatformSummaryUi">
+                                <Button Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Tag="{x:Bind Platform}" Click="AlAbrirPerfil">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controles:CoverImage Url="{x:Bind AvatarUrl}" Width="42" Height="42" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{x:Bind Username}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind Line}" Style="{StaticResource Secundario}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" HorizontalAlignment="Right" />
+                                            <ProgressBar Maximum="1" Value="{x:Bind Completion}" Width="100" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Próximo objetivo" Style="{StaticResource Sección}" />
+                    <TextBlock x:Name="SinObjetivo" Text="Sin objetivos pendientes" Style="{StaticResource Secundario}" />
+                    <Button x:Name="Objetivo" Click="AlAbrirJuego" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <controles:CoverImage x:Name="PortadaObjetivo" Width="48" Height="64" />
+                            <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock x:Name="TextoObjetivo" TextWrapping="Wrap" />
+                                <ProgressBar x:Name="ProgresoObjetivo" Maximum="1" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

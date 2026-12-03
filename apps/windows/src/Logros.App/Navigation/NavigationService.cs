@@ -2,6 +2,8 @@
 using Logros.App.Composition;
 using Logros.App.Views;
 using Logros.App.Views.Link;
+using Logros.Core.Ffi;
+using Logros.Presentation.Games;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
 using Microsoft.UI.Xaml.Controls;
@@ -17,6 +19,8 @@ internal sealed class NavigationService : IDisposable
     private Dest? _destino;
     private Section? _sección;
     private bool _mostrarCuentas;
+    private GameListQuery? _consultaDeJuegos;
+    private GameKey? _juegoSeleccionado;
 
     public NavigationService(Frame frame, Navigator navegador, AppServices servicios)
     {
@@ -45,10 +49,19 @@ internal sealed class NavigationService : IDisposable
         if (!_mostrarCuentas && _destino == destino && _sección == _navegador.Section)
             return;
 
+        if (_frame.Content is GamesPage juegos)
+        {
+            _consultaDeJuegos = juegos.Consulta;
+            _juegoSeleccionado = juegos.Selección;
+        }
+
         _destino = destino;
         _sección = _navegador.Section;
         var página = destino switch
         {
+            Dest.Home => typeof(HomePage),
+            Dest.Games => typeof(GamesPage),
+            Dest.GameDetail => typeof(GameDetailPage),
             Dest.Settings => typeof(SettingsPage),
             Dest.LinkRa => typeof(RaLinkPage),
             Dest.LinkSteam => typeof(SteamLinkPage),
@@ -56,10 +69,12 @@ internal sealed class NavigationService : IDisposable
             Dest.LinkXbox => typeof(XboxLinkPage),
             _ => typeof(PlaceholderPage),
         };
-        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas);
+        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas, OpenAccounts,
+            _consultaDeJuegos, _juegoSeleccionado);
         _mostrarCuentas = false;
         _frame.Navigate(página, visita, new SuppressNavigationTransitionInfo());
     }
 }
 
-internal sealed record PageVisit(AppServices Services, Navigator Navigator, Dest Destination, bool ShowAccounts);
+internal sealed record PageVisit(AppServices Services, Navigator Navigator, Dest Destination, bool ShowAccounts,
+    Action OpenAccounts, GameListQuery? GameQuery, GameKey? SelectedGame);

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListScreen.kt. -->
+<Page x:Class="Logros.App.Views.GamesPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controles="using:Logros.App.Controls"
+      xmlns:juegos="using:Logros.Presentation.Games"
+      xmlns:vistas="using:Logros.App.Views">
+    <Page.Resources>
+        <Style x:Key="Secundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Page.Resources>
+    <Grid MaxWidth="1200" Padding="32,24,32,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="Juegos" Style="{StaticResource TitleTextBlockStyle}"
+                           AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="Cantidad" Style="{StaticResource Secundario}" VerticalAlignment="Bottom"
+                           Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <SelectorBar x:Name="Plataformas" SelectionChanged="AlCambiarPlataforma"
+                             AutomationProperties.Name="Plataforma" />
+                <ComboBox x:Name="Filtros" SelectionChanged="AlCambiarFiltro" MinWidth="132"
+                          AutomationProperties.Name="Filtro" VerticalAlignment="Center" />
+                <Button x:Name="Orden" Click="AlCambiarOrden" VerticalAlignment="Center" />
+            </StackPanel>
+        </StackPanel>
+        <ListView x:Name="Lista" Grid.Row="1" IsItemClickEnabled="True" ItemClick="AlAbrirJuego"
+                  ContainerContentChanging="AlPrepararFila" SelectionMode="Single" AutomationProperties.Name="Juegos">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Margin" Value="0,0,6,4" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="juegos:GameRowUi">
+                    <Grid ColumnSpacing="12" Padding="4,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <controles:CoverImage Width="56" Height="74" Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind PlatformCaption}" Style="{StaticResource Secundario}" />
+                            <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, DlcText)}"
+                                       Style="{StaticResource Secundario}"
+                                       Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, DlcText)}" />
+                            <ProgressBar Maximum="100" Value="{x:Bind vistas:GamesPage.ValorProgreso(Percent)}"
+                                         Visibility="{x:Bind vistas:GamesPage.MostrarProgreso(Percent)}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MinWidth="60">
+                            <TextBlock Text="{x:Bind ProgressText}" HorizontalAlignment="Right" />
+                            <TextBlock Text="{x:Bind Rank}" HorizontalAlignment="Right"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="Vacío" Grid.Row="1" Visibility="Collapsed"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Secundario}" />
+    </Grid>
+</Page>
