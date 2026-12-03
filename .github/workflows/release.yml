@@ -160,6 +160,7 @@ jobs:
       - name: Firmar y empaquetar para Android
         shell: bash
         env:
+          PUBLISH_RELEASE: ${{ needs.windows.outputs.publish }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           LOGROS_KEYSTORE_PASSWORD: ${{ secrets.LOGROS_KEYSTORE_PASSWORD }}
           LOGROS_KEY_ALIAS: ${{ secrets.LOGROS_KEY_ALIAS }}
@@ -169,6 +170,10 @@ jobs:
                 -z "${LOGROS_KEYSTORE_PASSWORD//[[:space:]]/}" ||
                 -z "${LOGROS_KEY_ALIAS//[[:space:]]/}" ||
                 -z "${LOGROS_KEY_PASSWORD//[[:space:]]/}" ]]; then
+            if [[ "$PUBLISH_RELEASE" != 'false' ]]; then
+              printf '%s\n' '::error::Faltan secretos de firma de Android. La publicación requiere ANDROID_KEYSTORE_BASE64, LOGROS_KEYSTORE_PASSWORD, LOGROS_KEY_ALIAS y LOGROS_KEY_PASSWORD.'
+              exit 1
+            fi
             printf '%s\n' '::warning::Faltan secretos de firma de Android. El APK se firmará con la clave de depuración.'
             unset LOGROS_KEYSTORE LOGROS_KEYSTORE_PASSWORD LOGROS_KEY_ALIAS LOGROS_KEY_PASSWORD
           else
@@ -179,16 +184,18 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64
           bash scripts/package-android.sh
 
-      - name: Adjuntar el APK a la release
+      - name: Adjuntar el APK y el mapa de R8 a la release
         if: needs.windows.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/android/*.apk --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/android/*.apk dist/android/*-mapping.txt --clobber
 
-      - name: Guardar el APK del simulacro
+      - name: Guardar el APK y el mapa de R8 del simulacro
         if: needs.windows.outputs.publish == 'false'
         uses: actions/upload-artifact@v7
         with:
           name: logros-android-${{ github.run_attempt }}
-          path: dist/android/*.apk
+          path: |
+            dist/android/*.apk
+            dist/android/*-mapping.txt
           if-no-files-found: error
