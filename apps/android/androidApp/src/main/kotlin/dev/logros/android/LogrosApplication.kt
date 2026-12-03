@@ -4,12 +4,14 @@ import android.app.Application
 import android.util.Log
 import dev.logros.android.sync.SyncWorker
 import dev.logros.core.ffi.coreVersion
+import dev.logros.core.log.AppLog
 import dev.logros.core.rust.RustCore
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.androidModule
 import dev.logros.ui.di.sharedModule
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.context.startKoin
 import kotlin.concurrent.thread
@@ -17,19 +19,41 @@ import kotlin.concurrent.thread
 class LogrosApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(filesDir.resolve("logs").path, "android")
+        AppLog.mirror = { level, origin, message ->
+            val line = "[$origin] $message"
+            when (level) {
+                "ERROR" -> Log.e("Logros", line)
+                "WARN" -> Log.w("Logros", line)
+                "DEBUG" -> Log.d("Logros", line)
+                else -> Log.i("Logros", line)
+            }
+        }
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            AppLog.error("crash", "Excepción no controlada en hilo ${thread.name}", throwable)
+            AppLog.flush()
+            previousHandler?.uncaughtException(thread, throwable)
+        }
         // Comprueba al arrancar que el core en Rust carga.
-        Log.i("Logros", "core ${coreVersion()}")
+        AppLog.info("app", "core ${coreVersion()}")
         val koin = startKoin { modules(sharedModule, androidModule(this@LogrosApplication)) }.koin
         val appScope = koin.get<AppScope>()
         // Precarga el core (y abre/migra la BD) fuera del hilo principal; Koin sincroniza los single,
         // así que cualquier acceso posterior espera la misma instancia sin abrirla dos veces.
         thread(name = "logros-core-open") {
-            val prefs = try {
-                koin.get<RustCore>()
-                koin.get<UserPreferencesRepository>()
+            val core: RustCore
+            val prefs: UserPreferencesRepository
+            try {
+                core = koin.get<RustCore>()
+                prefs = koin.get<UserPreferencesRepository>()
             } catch (e: Throwable) {
-                Log.e("Logros", "No se pudo abrir el core (${e::class.simpleName})")
+                AppLog.error("app", "No se pudo abrir el core", e)
                 return@thread
+            }
+            appScope.launch {
+                val level = runCatching { core.settings.observe(AppLog.LEVEL_SETTING_KEY).first() }.getOrNull()
+                AppLog.setVerbose(AppLog.isVerboseLevel(level))
             }
             appScope.launch {
                 prefs.syncInterval.distinctUntilChanged().collect { interval ->

@@ -1,12 +1,19 @@
 package dev.logros.ui.shell
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -23,14 +31,20 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.design.LogrosBackground
+import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.glass
 import dev.logros.ui.input.Hint
 import dev.logros.ui.nav.Section
+import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.PanelShape
 import kotlinx.coroutines.delay
 
 private val PROFILE_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETROACHIEVEMENTS, Platform.XBOX)
@@ -54,6 +68,11 @@ fun sidebarProfiles(accounts: List<Account>): List<SidebarProfile> =
  */
 private const val FOCUS_FALLBACK_DELAY_MS = 1_500L
 private const val FOCUS_FALLBACK_RETRY_MS = 250L
+private const val CRASH_NOTICE_DURATION_MS = 8_000L
+
+const val CRASH_NOTICE_TAG = "shell.crash.notice"
+const val CRASH_NOTICE_TEXT =
+    "La app se cerró inesperadamente la última vez. Los registros están en Ajustes → Registros."
 
 /**
  * Armazón de la app: el fondo, la barra lateral a la izquierda (expandida desde [SIDEBAR_EXPANDED_MIN_WIDTH_DP] dp de
@@ -74,11 +93,22 @@ fun AppShell(
     onSync: () -> Unit,
     hints: List<Hint>,
     settingsAlert: Boolean = false,
+    crashNotice: Boolean = false,
+    onDismissCrashNotice: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val sidebarFocus = remember { SidebarFocus() }
     val hasFocus = remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val currentOnDismissCrashNotice by rememberUpdatedState(onDismissCrashNotice)
+    var crashNoticeDismissed by remember { mutableStateOf(false) }
+    val showCrashNotice = crashNotice && !crashNoticeDismissed
+    LaunchedEffect(showCrashNotice) {
+        if (!showCrashNotice) return@LaunchedEffect
+        delay(CRASH_NOTICE_DURATION_MS)
+        crashNoticeDismissed = true
+        currentOnDismissCrashNotice()
+    }
     // Sin seleccionado a la vista (Perfiles mientras cargan las cuentas), Inicio.
     val barFallback by rememberUpdatedState(
         sidebarFocus.selected(section, currentProfile, profiles) ?: sidebarFocus.of(Section.HOME),
@@ -105,9 +135,22 @@ fun AppShell(
             Layout(
                 content = {
                     Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
-                        // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
-                        // secciones) no se rehace al cambiar de pantalla.
-                        Box(Modifier.weight(1f).fillMaxWidth().restoresFocusOnReturn()) { content() }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
+                            // secciones) no se rehace al cambiar de pantalla.
+                            Box(Modifier.fillMaxSize().restoresFocusOnReturn()) { content() }
+                            if (showCrashNotice) {
+                                CrashNoticeBanner(
+                                    onDismiss = {
+                                        crashNoticeDismissed = true
+                                        currentOnDismissCrashNotice()
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
                         HintLine(hints, Modifier.align(Alignment.End).padding(top = 8.dp))
                     }
                     Sidebar(
@@ -156,4 +199,22 @@ private fun Modifier.restoresFocusOnReturn(): Modifier {
             onEnter = { if (requestedFocusDirection != FocusDirection.Enter) group.restoreFocusedChild() }
         }
         .focusGroup()
+}
+
+@Composable
+private fun CrashNoticeBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val p = Logros.palette
+    Row(
+        modifier
+            .testTag(CRASH_NOTICE_TAG)
+            .glass(PanelShape)
+            .border(1.dp, p.danger.copy(alpha = 0.65f), PanelShape)
+            .clickable(role = Role.Button, onClick = onDismiss)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LogrosIcons.Warning, contentDescription = null, tint = p.danger, modifier = Modifier.size(20.dp))
+        Text(CRASH_NOTICE_TEXT, style = Logros.type.body, color = p.text)
+    }
 }

@@ -5,6 +5,8 @@ import dev.logros.core.rust.RustCore
 import dev.logros.data.secrets.AndroidSecretStore
 import dev.logros.data.secrets.SecretStore
 import dev.logros.ui.media.VideoCache
+import dev.logros.ui.settings.AndroidLogSharing
+import dev.logros.ui.settings.LogSharing
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
@@ -24,4 +26,5 @@ fun androidModule(context: Context) = module {
     }
     // Las descargas viven en el ámbito de la app: salir de la pantalla no las cancela.
     single { VideoCache(get(), ctx.cacheDir.absolutePath, get<AppScope>()) }
+    single<LogSharing> { AndroidLogSharing(ctx) }
 }

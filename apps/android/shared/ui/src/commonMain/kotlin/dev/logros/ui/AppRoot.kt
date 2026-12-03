@@ -45,6 +45,7 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import dev.logros.core.log.AppLog
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
@@ -59,6 +60,7 @@ import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
 import dev.logros.ui.settings.AppearanceRepository
+import dev.logros.ui.settings.LogSharing
 import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
 import dev.logros.ui.components.FocusMemory
@@ -128,7 +130,10 @@ private class ShownDest {
 /** Requiere que Koin ya esté iniciado por la app anfitriona. */
 @OptIn(ExperimentalCoilApi::class)
 @Composable
-fun AppRoot() {
+fun AppRoot(
+    crashNotice: Boolean = false,
+    onDismissCrashNotice: () -> Unit = {},
+) {
     val koin = remember { KoinPlatform.getKoin() }
     val http = remember { koin.get<HttpClient>() }
 
@@ -149,6 +154,9 @@ fun AppRoot() {
         navigator = navigator,
         artRepo = remember { koin.getOrNull<GameArtRepository>() },
         prefs = remember { koin.get<UserPreferencesRepository>() },
+        logSharing = remember { koin.getOrNull<LogSharing>() },
+        crashNotice = crashNotice,
+        onDismissCrashNotice = onDismissCrashNotice,
     )
 }
 
@@ -165,6 +173,9 @@ fun AppContent(
     navigator: Navigator,
     artRepo: GameArtRepository? = null,
     prefs: UserPreferencesRepository,
+    logSharing: LogSharing? = null,
+    crashNotice: Boolean = false,
+    onDismissCrashNotice: () -> Unit = {},
 ) {
     val userPreferences by prefs.preferences.collectAsState(UserPreferences())
     val dest by navigator.current.collectAsState()
@@ -216,6 +227,8 @@ fun AppContent(
     // Apariencia elegida en Ajustes: tema de toda la app. Null mientras no se ha leído la guardada (ver más abajo).
     val appearanceRepository = remember(settings) { AppearanceRepository(settings) }
     val sgdbStatus by remember(settings) { settings.observe(ArtStatus.SETTING_KEY) }.collectAsState(null)
+    val logLevelSetting by remember(settings) { settings.observe(AppLog.LEVEL_SETTING_KEY) }.collectAsState(null)
+    val verboseLogging = AppLog.isVerboseLevel(logLevelSetting)
     val appearance by appearanceRepository.appearance.collectAsState(null)
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
@@ -377,6 +390,12 @@ fun AppContent(
                     onSyncInterval = { interval -> appScope.launch { prefs.setSyncInterval(interval) } },
                     runSnapshot = runSnapshot,
                     dbStats = dbStats,
+                    verboseLogging = verboseLogging,
+                    onVerboseLoggingChange = { verbose ->
+                        AppLog.setVerbose(verbose)
+                        appScope.launch { settings.put(AppLog.LEVEL_SETTING_KEY, AppLog.levelSettingValue(verbose)) }
+                    },
+                    onShareLogs = { logSharing?.shareLatest() },
                     onSgdbKeyChanged = {
                         appScope.launch {
                             // Limpia estado anterior y lanza solo la descarga de arte en cuanto no haya otra sincronización
@@ -490,6 +509,8 @@ fun AppContent(
                 onSync = { syncController.syncNow() },
                 hints = hints,
                 settingsAlert = syncErrors.isNotEmpty(),
+                crashNotice = crashNotice,
+                onDismissCrashNotice = onDismissCrashNotice,
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,6 +59,8 @@ object LogrosIcons {
     val Storage: ImageVector get() = Icons.Outlined.Storage
     val Edit: ImageVector get() = Icons.Outlined.Edit
     val Tune: ImageVector get() = Icons.Outlined.Tune
+    val Logs: ImageVector get() = Icons.Outlined.Description
+    val Warning: ImageVector get() = Icons.Outlined.WarningAmber
     /** Rellenos: el triángulo del botón principal y la estrella de la pastilla del destacado. */
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
     val Star: ImageVector get() = Icons.Rounded.Star

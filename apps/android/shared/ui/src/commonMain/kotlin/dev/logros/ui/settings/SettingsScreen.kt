@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +97,8 @@ const val SETTINGS_SGDB_REMOVE_TAG = "settings.sgdb.remove"
 const val SETTINGS_SGDB_LINK_TAG = "settings.sgdb.link"
 const val SETTINGS_SGDB_DOWNLOAD_TAG = "settings.sgdb.download"
 const val SETTINGS_SYNC_NOW_TAG = "settings.sync.now"
+const val SETTINGS_LOG_VERBOSE_TAG = "settings.log.verbose"
+const val SETTINGS_LOG_SHARE_TAG = "settings.log.share"
 
 private val SwatchSize = 36.dp
 private val SwatchRingGap = 3.dp
@@ -132,6 +137,9 @@ fun SettingsScreen(
     onSyncInterval: (SyncInterval) -> Unit = {},
     runSnapshot: SyncRunSnapshot = SyncRunSnapshot(),
     dbStats: DatabaseStats? = null,
+    verboseLogging: Boolean = false,
+    onVerboseLoggingChange: (Boolean) -> Unit = {},
+    onShareLogs: () -> Unit = {},
 ) {
     val modeRequesters = remember { ThemeMode.entries.associateWith { FocusRequester() } }
     val accountsRequester = remember { FocusRequester() }
@@ -245,6 +253,49 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+        SettingsCard("Registros", LogrosIcons.Logs) {
+            val p = Logros.palette
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SETTINGS_LOG_VERBOSE_TAG)
+                    .focusGlow(PanelShape, grow = false)
+                    .toggleable(
+                        value = verboseLogging,
+                        role = Role.Switch,
+                        onValueChange = onVerboseLoggingChange,
+                    )
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Registro detallado", style = Logros.type.body, color = p.text)
+                    Text(
+                        "Guarda más detalles para diagnosticar problemas. Ocupa más espacio.",
+                        style = Logros.type.label,
+                        color = p.textMuted,
+                    )
+                }
+                Switch(
+                    checked = verboseLogging,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = p.onAccent,
+                        checkedTrackColor = p.accentFill,
+                        uncheckedThumbColor = p.textMuted,
+                        uncheckedTrackColor = p.track,
+                        uncheckedBorderColor = p.outline,
+                    ),
+                )
+            }
+            PadButton(
+                text = "Compartir registros",
+                style = PadButtonStyle.OUTLINED,
+                onClick = onShareLogs,
+                modifier = Modifier.testTag(SETTINGS_LOG_SHARE_TAG),
+            )
         }
     }
 }

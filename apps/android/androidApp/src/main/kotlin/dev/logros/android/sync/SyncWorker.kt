@@ -8,8 +8,11 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.logros.core.log.AppLog
 import dev.logros.data.settings.SyncInterval
+import dev.logros.data.sync.PlatformSyncResult
 import dev.logros.data.sync.SyncEngine
+import kotlinx.coroutines.CancellationException
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
@@ -33,8 +36,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val engine: SyncEngine by inject()
 
     override suspend fun doWork(): Result {
-        engine.syncAll()
-        return Result.success()
+        AppLog.info("sync-worker", "Inicio de sincronización periódica")
+        return try {
+            val results = engine.syncAll()
+            val failed = results.values.count { it is PlatformSyncResult.Failed }
+            AppLog.info(
+                "sync-worker",
+                "Fin de sincronización periódica (plataformas=${results.size}, fallos=$failed)",
+            )
+            Result.success()
+        } catch (e: CancellationException) {
+            AppLog.info("sync-worker", "Sincronización periódica cancelada")
+            throw e
+        } catch (e: Throwable) {
+            AppLog.error("sync-worker", "Fallo en sincronización periódica (${e::class.simpleName})")
+            throw e
+        }
     }
 
     companion object {

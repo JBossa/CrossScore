@@ -7,10 +7,15 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import dev.logros.core.log.AppLog
 import dev.logros.ui.AppRoot
 import dev.logros.ui.input.Trigger
 import dev.logros.ui.input.TriggerEdge
 import dev.logros.ui.input.TriggerKeys
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
     private val triggerKeys = TriggerKeys()
@@ -18,7 +23,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AppRoot() }
+        setContent {
+            val crashNotice by crashNoticeState.collectAsState()
+            AppRoot(
+                crashNotice = crashNotice,
+                onDismissCrashNotice = { crashNoticeState.value = false },
+            )
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val crashed = AppLog.beginSession()
+        if (firstStartDone.compareAndSet(false, true) && crashed) {
+            crashNoticeState.value = true
+        }
+    }
+
+    override fun onStop() {
+        AppLog.flush()
+        AppLog.endSession()
+        super.onStop()
     }
 
     /**
@@ -79,5 +104,10 @@ class MainActivity : ComponentActivity() {
         super.dispatchKeyEvent(
             KeyEvent(downTime, now, action, keyCode, 0, 0, device, 0, 0, InputDevice.SOURCE_GAMEPAD),
         )
+    }
+
+    private companion object {
+        val firstStartDone = AtomicBoolean(false)
+        val crashNoticeState = MutableStateFlow(false)
     }
 }
