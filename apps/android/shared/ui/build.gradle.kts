@@ -27,15 +27,11 @@ kotlin {
             implementation(libs.ktor.client.android)
             implementation(libs.androidx.activity.compose)
         }
+        // Solo para las pruebas JVM; no hay app de escritorio desde la fase 7.
         val desktopTest by getting {
             dependencies {
                 implementation(libs.compose.ui.test)
                 implementation(compose.desktop.currentOs)
-            }
-        }
-        val desktopMain by getting {
-            dependencies {
-                implementation(libs.ktor.client.java)
             }
         }
         commonTest.dependencies {

@@ -1,3 +1,4 @@
+// Solo para las pruebas JVM; no hay app de escritorio desde la fase 7.
 package dev.logros.ui.media
 
 import io.github.kdroidfilter.composemediaplayer.VideoPlayerState
@@ -59,8 +60,7 @@ class BackgroundVideoPlayers internal constructor(private val factory: () -> Vid
     }
 }
 
-/** Los reproductores del fondo animado de la app. Al cerrar la ventana: `BackgroundVideo.releaseAll()`. */
-val BackgroundVideo = BackgroundVideoPlayers { createVideoPlayerState(audioMode = BackgroundAudioMode) }
+private val BackgroundVideo = BackgroundVideoPlayers { createVideoPlayerState(audioMode = BackgroundAudioMode) }
 
 internal actual fun createBackgroundVideoPlayer(): VideoPlayerState = BackgroundVideo.create()
 

@@ -36,4 +36,3 @@ rootProject.name = "logros"
 include(":shared:ui")
 include(":core-bindings")
 include(":androidApp")
-include(":desktopApp")

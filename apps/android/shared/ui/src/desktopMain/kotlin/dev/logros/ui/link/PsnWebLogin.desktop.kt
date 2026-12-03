@@ -1,3 +1,4 @@
+// Solo para las pruebas JVM; no hay app de escritorio desde la fase 7.
 package dev.logros.ui.link
 
 import androidx.compose.runtime.Composable

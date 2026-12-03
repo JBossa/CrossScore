@@ -4,7 +4,7 @@ import org.gradle.api.file.RelativePath
 import javax.inject.Inject
 
 // Módulo KMP del core en Rust (UniFFI) y el dominio de Kotlin.
-// Compila core/ para el host (escritorio y generación de bindings) y con cargo-ndk para Android.
+// Compila core/ para el host (pruebas JVM y generación de bindings) y con cargo-ndk para Android.
 // Nada de lo generado se versiona.
 plugins {
     id("logros.kmp.library")
@@ -130,12 +130,11 @@ kotlin {
             implementation(libs.tink.android)
             implementation(libs.androidx.datastore.preferences)
         }
+        // Solo para las pruebas JVM; no hay app de escritorio desde la fase 7.
         val desktopMain by getting {
             resources.srcDir(syncRustHostResources)
             dependencies {
                 implementation(libs.jna)
-                implementation(libs.jna.platform)
-                implementation(libs.kotlinx.serialization.json)
             }
         }
         val desktopTest by getting {
