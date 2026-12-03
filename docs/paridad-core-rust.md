@@ -4,7 +4,7 @@ Lista viva que exige el diseño (`docs/superpowers/specs/2026-12-01-core-rust-de
 
 En la fase 5 se borraron los módulos `shared/core`, `shared/data` y `shared/connectors` al pasar Android y la interfaz Compose al core en Rust, con todas sus filas de lógica en **Portada** o **Sustituida** (la única excepción de plataforma es `DpapiSecretStoreTest.kt`, movida a `apps/android/core-bindings/src/desktopTest/` hasta la fase 6).
 
-Estados: **Pendiente** · **Portada** (mismas comprobaciones en Rust) · **Sustituida** (la cubre otra prueba de Rust, indicada) · **No aplica** (con motivo).
+Estados: **Pendiente** · **Portada** (comprobaciones equivalentes en Rust o C#) · **Sustituida** (la cubre otra prueba, indicada) · **No aplica** (con motivo).
 
 Rutas Kotlin relativas a `apps/android/shared/` (salvo indicación explícita).
 
@@ -57,7 +57,7 @@ Rutas Kotlin relativas a `apps/android/shared/` (salvo indicación explícita).
 | `data/…/settings/UserPreferencesRepositoryTest.kt` | 4 | 4 | `core/crates/store/tests/settings.rs` | Portada |
 | `data/…/sync/SyncEngineTest.kt` | 31 | 4 | `core/crates/sync/tests/engine.rs` | Portada (algunas traducidas, ver nota) |
 | `data/…/sync/SyncEngineArtTest.kt` | 14 | 4 | `core/crates/sync/tests/engine_art.rs` | Portada (una prueba **Sustituida**, ver nota) |
-| `apps/android/core-bindings/src/desktopTest/kotlin/dev/logros/data/secrets/DpapiSecretStoreTest.kt` *(antes `data/…/secrets/DpapiSecretStoreTest.kt`)* | 6 | 6 | `apps/windows` (almacén DPAPI en C#, mismo formato de archivo `secrets.bin`) | Pendiente (sigue en Kotlin hasta la fase 6) |
+| `apps/android/core-bindings/src/desktopTest/kotlin/dev/logros/data/secrets/DpapiSecretStoreTest.kt` *(antes `data/…/secrets/DpapiSecretStoreTest.kt`)* | 6 | 6 | `apps/windows/tests/Logros.Core.Tests/DpapiSecretStoreTests.cs` | **Portada** |
 
 ## Diferencias de la fase 3
 
@@ -105,6 +105,67 @@ Suites de `apps/android/shared/ui/src/desktopTest/` cuya lógica de conectores o
 - Las operaciones largas de la fachada (sincronización y vinculación) reciben un `CancelToken` para la cancelación cooperativa desde Kotlin o C#.
 - Las pruebas de la interfaz en `apps/android/shared/ui/src/desktopTest/` corren contra el core real en Rust mediante `openTestCore()` (sin SQLDelight ni red).
 
+## Interfaz de Windows (fase 6)
+
+Suites vigentes de `apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/`. Los archivos C# de la tabla viven en `apps/windows/tests/Logros.Presentation.Tests/`. Las suites de interfaz Compose siguen ejecutándose en Gradle. Cuando hay cobertura para una parte de su comportamiento en C#, la columna de estado indica el alcance.
+
+| Suite Kotlin | Estado | Suite C# o motivo |
+|---|---|---|
+| `accounts/AccountsFocusTest.kt` | **No aplica** | Foco de cuentas en Compose |
+| `components/ProgressColorTest.kt` | **No aplica** | Colores del indicador de progreso en la vista Compose |
+| `design/FramedIconTest.kt` | **No aplica** | Componente visual Compose |
+| `design/GlassTest.kt` | **No aplica** | Componente visual Compose |
+| `design/PlatformTagTest.kt` | **No aplica** | Componente visual Compose |
+| `games/FormatTest.kt` | **Portada** | `FormatTests.cs` |
+| `games/GameDetailLogicTest.kt` | **Portada** | `GameDetailLogicTests.cs`. La aserción «Pulsa A para revelarlo» es **No aplica** por mando. La prueba de teclado verifica «Pulsa Enter para revelarlo» |
+| `games/GameDetailScreenTest.kt` | **No aplica** | Vista Compose, sus interacciones y su foco |
+| `games/GameListLogicTest.kt` | **Portada** | `GameListLogicTests.cs` |
+| `games/GameListScreenTest.kt` | **No aplica** | Vista Compose, sus interacciones y su foco |
+| `games/GameViewModelsTest.kt` | **Portada** | `GameViewModelTests.cs` |
+| `games/parts/DetailPartsTest.kt` | **No aplica** | Componentes visuales Compose |
+| `games/parts/DetailSheetTest.kt` | **No aplica** | Vista Compose del panel de logro y su foco |
+| `home/HomeLogicTest.kt` | **Portada** | `HomeLogicTests.cs` |
+| `home/HomeScreenTest.kt` | **No aplica** | Vista Compose, su foco y las pistas de mando |
+| `home/HomeViewModelsTest.kt` | **Portada** | `HomeViewModelTests.cs` |
+| `home/parts/HomePartsTest.kt` | **No aplica** | Componentes visuales Compose |
+| `input/PadTest.kt` | **No aplica** | Mando |
+| `input/TriggerKeysTest.kt` | **No aplica** | Gatillos del mando |
+| `link/LinkScreensFocusTest.kt` | **No aplica** | Foco de los formularios Compose |
+| `link/PsnLinkViewModelTest.kt` | **Portada** | `LinkViewModelTests.cs` |
+| `link/RaLinkViewModelTest.kt` | **Portada** | `LinkViewModelTests.cs` |
+| `link/SteamLinkViewModelTest.kt` | **Portada** | `LinkViewModelTests.cs` |
+| `link/XboxLinkViewModelTest.kt` | **Portada** | `LinkViewModelTests.cs` |
+| `media/AnimatedBackgroundTest.kt` | **No aplica** | Vídeo de fondo |
+| `media/BackgroundVideoPlayersTest.kt` | **No aplica** | Reproducción de vídeo de fondo |
+| `media/VideoCacheTest.kt` | **No aplica** | Caché del vídeo de fondo |
+| `nav/NavigatorTest.kt` | **Portada** | `NavigatorTests.cs` |
+| `profile/ProfileLogicTest.kt` | **Portada** | `ProfileLogicTests.cs` |
+| `profile/ProfileScreenTest.kt` | **No aplica** | Vista Compose. `ProfileViewModelTests.cs` cubre por separado el estado de perfil y el guardado del expositor |
+| `settings/AppearanceTest.kt` | **Portada** (ajustes) | `SettingsViewModelTests.cs` comprueba valores alternativos y persistencia. La aplicación visual de la paleta Compose es **No aplica** |
+| `settings/SettingsScreenTest.kt` | **No aplica** | Vista Compose. `SettingsViewModelTests.cs` cubre por separado cuentas, intervalo, arte y estadísticas locales |
+| `shell/AppNavigationTest.kt` | **No aplica** | Integración de vistas Compose, foco, mando y transiciones. `NavigatorTests.cs`, `SettingsViewModelTests.cs` y `GameViewModelTests.cs` cubren la lógica de navegación, ajustes y memoria |
+| `shell/AppShellTest.kt` | **No aplica** | Vista Compose, foco y pistas de mando |
+| `shell/LeavingSectionTest.kt` | **No aplica** | Captura de teclas en la transición animada de Compose |
+| `shell/ShellFocusTest.kt` | **No aplica** | Foco y mando |
+| `shell/ShellLogicTest.kt` | **Portada** | `ShellLogicTests.cs` |
+| `shell/ShownNoticeTest.kt` | **Portada** | `ShellLogicTests.cs` y `SyncControllerTests.cs` comprueban caducidad y permanencia |
+| `shell/SidebarTest.kt` | **No aplica** | Vista y foco de la barra Compose. `ShellLogicTests.cs` cubre por separado los datos de la barra |
+| `shell/SyncStatusTest.kt` | **Portada** | `SyncControllerTests.cs` |
+| `stats/StatsScreenTest.kt` | **No aplica** | Vista Compose. `StatsViewModelTests.cs` cubre por separado la agregación y el filtro de plataforma |
+| `stats/StatsViewModelTest.kt` | **Portada** | `StatsViewModelTests.cs` |
+| `sync/SyncMessagesTest.kt` | **Portada** | `SyncTextsTests.cs` |
+| `theme/ThemeTest.kt` | **No aplica** | Tokens y composición visual del tema Compose |
+
+Capturas de WinUI de la fase 6 con los alias y avatares cubiertos. [Inicio](superpowers/capturas/fase6-inicio.png), [Juegos](superpowers/capturas/fase6-juegos.png), [Detalle de juego](superpowers/capturas/fase6-detalle.png), [Perfil](superpowers/capturas/fase6-perfil.png), [Estadísticas](superpowers/capturas/fase6-estadisticas.png) y [Ajustes](superpowers/capturas/fase6-ajustes.png).
+
+## Diferencias de la fase 6
+
+- `GameDetailMemory` usa `GameKey` en Windows. La pestaña, el orden y la selección del mismo juego se comparten al abrirlo desde otra sección. Compose guarda el estado por sección y juego.
+- Windows usa textos fijos propios para la apertura de la base de datos («No se pudo abrir la base de datos local.») y el guardado de ajustes («No se pudo guardar el ajuste.»). En Cuentas, los nombres accesibles de vinculación incluyen la plataforma, como «Volver a vincular PlayStation». El diálogo nativo de la vitrina de Steam añade la instrucción «Elige hasta 4 juegos. Deja la selección vacía para usar el expositor automático.» y el error «No se pudo guardar la vitrina. Inténtalo de nuevo.».
+- Tras vincular, Windows llama directamente a `CoreHost.SyncAllAsync()`, como `OnLinked.kt` llama a `engine.syncAll()`. La fachada serializa la llamada incluso si ya hay una sincronización en curso. La barra lateral recibe el estado del core. El aviso final del comando manual corresponde a «Sincronizar ahora».
+- La barra lateral WinUI conserva «Agregar perfil» como acceso a Cuentas con las cuatro plataformas vinculadas. Compose oculta esa fila al completar las cuatro.
+- Quedan fuera de esta fase el vídeo de fondo, el mando y sus pistas de botones, las animaciones de deslizamiento y la restauración fina de foco. El modo Sistema/Claro/Oscuro y el acento se conservan como ajustes compartidos.
+
 ## Notas para las fases siguientes
 
 ### Resueltas en la fase 5
@@ -126,13 +187,14 @@ Suites de `apps/android/shared/ui/src/desktopTest/` cuya lógica de conectores o
 - `SyncEngine` llama a `Store` (SQLite síncrono bajo un `std::sync::Mutex`) dentro de código asíncrono. Con el runtime multihilo esto ocupa un hilo trabajador mientras dura cada consulta; valorar `spawn_blocking` o `block_in_place` en la fase 7 si se nota en las mediciones de rendimiento.
 - Las pruebas de concurrencia de `logros-sync` siguen corriendo en `current_thread` con bucles de `tokio::task::yield_now()` (10 iteraciones); si se pasan a `multi_thread`, hay que sustituirlos por sincronización explícita. Tampoco hay prueba aislada de la ruta de pánico dentro de `run_exclusive`.
 
-### Para la fase 6 (Windows nativo)
+### Windows nativo y retirada de Compose en la fase 7
 
 - Los bindings de C# (`apps/windows/src/Logros.Core`) ya exponen la fachada completa de `logros-ffi` (`LogrosCore`, `CancelToken`, lecturas, escrituras, sincronización, vinculación y funciones puras).
 - `SecretStore` y `CoreListener` son *callback interfaces* (`public interface SecretStore` y `public interface CoreListener` en C#). Los avisos llegan desde el hilo `logros-core-events`; las implementaciones de C# no deben bloquear esperando al hilo que cierra el core.
-- Hay que implementar el almacén de secretos con DPAPI en C# respetando el **mismo formato de archivo `secrets.bin`** que `DpapiSecretStore.kt` (actualmente en `apps/android/core-bindings/src/desktopMain/…`) para conservar las cuentas vinculadas al migrar desde `desktopApp`, y portar las 6 pruebas de `DpapiSecretStoreTest.kt`.
+- C# y Kotlin guardan `secrets.bin` como un objeto JSON en UTF-8 cifrado con DPAPI para el usuario actual de Windows. Las pruebas C# comprueban la lectura del formato Kotlin y el formato de lo escrito por C#.
+- Retirar `desktopApp` en la fase 7, tras confirmar la continuidad de cuentas e historial y completar las comprobaciones de paridad y estabilidad. Al quitar el último consumidor del almacén DPAPI de Kotlin, quitar también `DpapiSecretStore.kt` de `core-bindings/src/desktopMain/` y su suite de `core-bindings/src/desktopTest/`. Android mantiene su almacén de secretos y la interfaz Compose.
 - En C#, `LogrosCore` implementa `IDisposable` (`Dispose()`) y además expone `Shutdown()`. `Dispose()` solo suelta la referencia: si es la última, el `Drop` de Rust llama a `shutdown()`. Al cerrar la aplicación conviene llamar a `Shutdown()` de forma explícita para drenar las renovaciones en curso y detener el hilo de avisos aunque queden otras referencias vivas.
-- Notas menores diferidas del ledger de la fase 5 (para evaluar en fase 6/7):
+- Notas menores diferidas del ledger de la fase 5 para evaluar en la fase 7:
   - El canal `mpsc` de `SyncState` hacia el hilo `logros-core-events` no coalesce actualizaciones consecutivas rápidas.
   - La lógica de apagado del runtime está duplicada entre `shutdown()` y `shutdown_runtime()` en `core/crates/ffi/src/core.rs` (y `shutdown()` llamado desde dentro de un runtime Tokio descarta renovaciones pendientes sin documentarlo).
 

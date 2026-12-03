@@ -72,6 +72,12 @@ logros/
 ├─ apps/
 │  ├─ android/                    proyecto Gradle (app + interfaz Compose + core-bindings KMP)
 │  └─ windows/                    solución WinUI 3 (C#)
+│     ├─ Logros.slnx              solución x64
+│     ├─ src/
+│     │  ├─ Logros.App/           ventana, navegación, páginas XAML y composición
+│     │  ├─ Logros.Presentation/ ViewModels, estado, formato y lógica de presentación
+│     │  └─ Logros.Core/          bindings UniFFI, CoreHost, rutas y almacén DPAPI
+│     └─ tests/                   Logros.Core.Tests y Logros.Presentation.Tests
 ├─ scripts/                       compilar el core por plataforma y generar bindings
 └─ docs/
 ```
@@ -79,6 +85,8 @@ logros/
 Reglas de dependencias del core (de abajo arriba): `model` ← `http` ← `connectors/*` ; `model` ← `store` ; `model` ← `metrics` ; `connectors/*` + `store` + `metrics` ← `sync` ; `connectors/*` + `store` + `sync` ← `app` ← `ffi` (y `metrics` ← `ffi`). Ningún crate excepto `ffi` conoce UniFFI. Ningún conector conoce la base de datos.
 
 Durante la migración, el proyecto Gradle se movió a `apps/android/` con `git mv` (conserva historial). Desde la fase 5, `apps/android/core-bindings` es un módulo KMP que expone los bindings UniFFI, el dominio Kotlin y el adaptador `RustCore`; los módulos Kotlin `shared/core`, `shared/data` y `shared/connectors` ya no existen (se borraron al pasar Android y la interfaz Compose al core en Rust). `desktopApp` (Compose) sigue hasta que Windows nativo tenga paridad (fase 7).
+
+En Windows, `Logros.App` compone las dependencias y adapta el despachador de WinUI para `Logros.Presentation`. Presentación depende de `Logros.Core`, que genera los bindings C# al compilar y ejecuta las llamadas bloqueantes de la interfaz mediante `CoreHost` y `Task.Run`. Las dos bibliotecas se prueban sin abrir una ventana WinUI.
 
 ## 6. Arquitectura del core
 

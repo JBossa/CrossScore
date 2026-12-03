@@ -2,7 +2,7 @@
 
 Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
 
-> **Migración en curso:** el core se está rehaciendo en **Rust** para montar encima apps nativas por plataforma: **Windows (WinUI 3)** y **Android (Compose)** primero. Diseño: [`docs/superpowers/specs/2026-12-01-core-rust-design.md`](docs/superpowers/specs/2026-12-01-core-rust-design.md). Estado: **fase 5 de 8** (Android y la interfaz Compose corren sobre el core en Rust; el core Kotlin fue eliminado).
+> **Fase 6 de 8.** Windows (WinUI 3) y Android (Compose) funcionan sobre el core en Rust. El escritorio Compose sigue disponible durante la transición a Windows nativo. [Diseño de la migración](docs/superpowers/specs/2026-12-01-core-rust-design.md).
 
 ## Organización
 
@@ -25,7 +25,11 @@ apps/
 │  ├─ shared/ui/              interfaz Compose Multiplatform, ViewModels y DI
 │  ├─ core-bindings/          módulo KMP: bindings UniFFI, dominio Kotlin y RustCore
 │  └─ build-logic/            plugins de convención de Gradle
-└─ windows/                   solución WinUI 3 (C#): src/Logros.App, src/Logros.Core y tests/Logros.Core.Tests
+└─ windows/                   solución WinUI 3 (C#)
+   ├─ src/Logros.App/          ventanas, páginas XAML y composición
+   ├─ src/Logros.Presentation/ ViewModels y lógica de presentación
+   ├─ src/Logros.Core/         bindings UniFFI, CoreHost y secretos DPAPI
+   └─ tests/                   suites de Core y Presentación
 scripts/                      instalación de la cadena de herramientas
 docs/                         diseños, planes, bocetos y lista de paridad
 ```
@@ -52,24 +56,35 @@ Las apps compilan el core por su cuenta y generan los bindings (Kotlin y C#) a p
   No pongas `org.gradle.java.home` en el `gradle.properties` del proyecto: es una ruta de una máquina concreta.
 - La distribución de Gradle del wrapper se valida con `distributionSha256Sum`.
 
-## Compilar, probar y ejecutar
+## Compilar, probar y ejecutar Windows
+
+Ejecuta estos comandos desde la raíz del repositorio en Windows x64. La compilación necesita `cargo` y `uniffi-bindgen-cs` en el PATH.
+
+```powershell
+dotnet build apps/windows/Logros.slnx -c Debug -p:Platform=x64
+dotnet test apps/windows/Logros.slnx -p:Platform=x64
+dotnet run --project apps/windows/src/Logros.App -p:Platform=x64
+```
+
+La app se ejecuta sin empaquetar e incluye el runtime del Windows App SDK. El inicio de sesión integrado de PlayStation requiere el runtime de Microsoft Edge WebView2.
+
+WinUI y `desktopApp` comparten `%APPDATA%\logros\logros.db` y `%APPDATA%\logros\secrets.bin`. Para conservar el historial y las cuentas, abre WinUI con el mismo usuario de Windows después de cerrar Compose. Durante la transición, ejecuta una sola aplicación de escritorio a la vez.
+
+## Compilar y probar el core, Android y escritorio Compose
 
 ```
 # Core en Rust
 cd core
 cargo test --workspace --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo fmt --check
+cd ..
 
 # Android y escritorio Compose
 cd apps/android
 ./gradlew :androidApp:assembleDebug                         # APK (arm64-v8a y x86_64)
 ./gradlew :core-bindings:desktopTest :shared:ui:desktopTest # bindings y UI contra el core en Rust
 ./gradlew :desktopApp:run                                   # app de escritorio Compose (hasta la fase 7)
-
-# Windows
-dotnet test --solution apps/windows/Logros.slnx -p:Platform=x64
-dotnet build apps/windows/Logros.slnx -p:Platform=x64
-dotnet run --project apps/windows/src/Logros.App -p:Platform=x64
 ```
 
 ## Licencia
