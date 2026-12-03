@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/link/PsnLinkScreen.kt. -->
+<link:LinkPage
+    x:Class="Logros.App.Views.Link.PsnLinkPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:link="using:Logros.App.Views.Link"
+    xmlns:textos="using:Logros.Presentation.Link">
+    <Grid>
+        <ScrollViewer x:Name="Formulario" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
+            <Border Style="{StaticResource TarjetaDeVinculación}">
+                <StackPanel MaxWidth="420" Spacing="12">
+                    <TextBlock Text="{x:Bind textos:LinkTexts.PsnTitle}" Style="{StaticResource TítuloDeVinculación}" />
+                    <StackPanel x:Name="AccesoWeb" Spacing="12" Visibility="Collapsed">
+                        <Button x:Name="IniciarSesión" Content="{x:Bind textos:LinkTexts.PsnWebLogin}"
+                                Click="AlIniciarSesión" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" />
+                        <TextBlock Text="{x:Bind textos:LinkTexts.PsnNpssoAlternative}"
+                                   Style="{StaticResource AyudaDeVinculación}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{x:Bind textos:LinkTexts.PsnNpssoStep1}" Style="{StaticResource AyudaDeVinculación}" />
+                        <HyperlinkButton x:Name="AbrirPlayStation" Content="{x:Bind textos:LinkTexts.PsnOpenPlayStation}" Padding="0" />
+                        <TextBlock Text="{x:Bind textos:LinkTexts.PsnNpssoStep2}" Style="{StaticResource AyudaDeVinculación}" />
+                        <HyperlinkButton x:Name="AbrirCódigo" Content="{x:Bind textos:LinkTexts.PsnOpenNpssoPage}" Padding="0" />
+                        <TextBlock Text="{x:Bind textos:LinkTexts.PsnNpssoStep3}" Style="{StaticResource AyudaDeVinculación}" />
+                    </StackPanel>
+                    <PasswordBox x:Name="Npsso" Header="{x:Bind textos:LinkTexts.PsnNpsso}" PasswordRevealMode="Hidden" />
+                    <TextBlock Text="{x:Bind textos:LinkTexts.PsnNpssoStep4}" Style="{StaticResource AyudaDeVinculación}" />
+                    <InfoBar x:Name="Aviso" Severity="Error" IsClosable="False" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                        <Button Content="{x:Bind textos:LinkTexts.Back}" Click="AlVolver" />
+                        <Button x:Name="Vincular" Content="{x:Bind textos:LinkTexts.Link}" Click="AlVincular"
+                                Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+        <ContentControl x:Name="VisorWeb" Visibility="Collapsed"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Grid>
+</link:LinkPage>

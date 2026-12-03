@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/link/XboxLinkScreen.kt. -->
+<link:LinkPage
+    x:Class="Logros.App.Views.Link.XboxLinkPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:link="using:Logros.App.Views.Link"
+    xmlns:textos="using:Logros.Presentation.Link">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
+        <Border Style="{StaticResource TarjetaDeVinculación}">
+            <StackPanel MaxWidth="420" Spacing="12">
+                <TextBlock Text="{x:Bind textos:LinkTexts.XboxTitle}" Style="{StaticResource TítuloDeVinculación}" />
+                <StackPanel x:Name="Inicio" HorizontalAlignment="Center" Spacing="12">
+                    <Button x:Name="IniciarSesión" Content="{x:Bind textos:LinkTexts.XboxStart}" Click="AlIniciarSesión"
+                            Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="PidiendoCódigo" Text="{x:Bind textos:LinkTexts.XboxRequestingCode}"
+                               Style="{StaticResource AyudaDeVinculación}" HorizontalAlignment="Center" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+                <StackPanel x:Name="Confirmación" Spacing="12" Visibility="Collapsed">
+                    <TextBlock x:Name="Código" FontFamily="Consolas" FontSize="36" IsTextSelectionEnabled="True"
+                               HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="Url" IsTextSelectionEnabled="True" HorizontalAlignment="Center" />
+                    <TextBlock Text="{x:Bind textos:LinkTexts.XboxCodeHelp}" Style="{StaticResource AyudaDeVinculación}"
+                               TextAlignment="Center" />
+                    <Button Content="{x:Bind textos:LinkTexts.XboxOpenCodePage}" Click="AlAbrirNavegador"
+                            Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" />
+                    <Button x:Name="Copiar" Content="{x:Bind textos:LinkTexts.XboxCopyCode}" Click="AlCopiar"
+                            HorizontalAlignment="Center" />
+                    <TextBlock Text="{x:Bind textos:LinkTexts.XboxWaitingForConfirmation}"
+                               Style="{StaticResource AyudaDeVinculación}" HorizontalAlignment="Center" />
+                </StackPanel>
+                <InfoBar x:Name="Aviso" Severity="Error" IsClosable="False" />
+                <Button x:Name="Volver" Content="{x:Bind textos:LinkTexts.Back}" Click="AlVolver" HorizontalAlignment="Center" />
+                <Button x:Name="Cancelar" Content="{x:Bind textos:LinkTexts.Cancel}" Click="AlCancelar" HorizontalAlignment="Center"
+                        Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</link:LinkPage>

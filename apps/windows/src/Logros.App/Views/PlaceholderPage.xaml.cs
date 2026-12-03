@@ -18,10 +18,6 @@ public sealed partial class PlaceholderPage : Page
         {
             Dest.Profile perfil => $"Perfil · {Labels.PlatformLabel(perfil.Platform)}",
             Dest.GameDetail => "Detalle del juego",
-            Dest.LinkRa => "Vincular RetroAchievements",
-            Dest.LinkSteam => "Vincular Steam",
-            Dest.LinkPsn => "Vincular PlayStation",
-            Dest.LinkXbox => "Vincular Xbox",
             _ => Labels.SectionLabel(Navigator.SectionOf(destino)),
         };
     }

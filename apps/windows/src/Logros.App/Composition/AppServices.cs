@@ -65,6 +65,14 @@ internal sealed class AppServices : IDisposable
     public PsnLinkViewModel CreatePsnLink(Func<Task> alVincular) => new(_host, alVincular);
     public XboxLinkViewModel CreateXboxLink(Func<Task> alVincular) => new(_host, alVincular);
 
+    // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/link/OnLinked.kt.
+    public async Task SyncAfterLinkAsync()
+    {
+        try { await _host.SyncAllAsync().ConfigureAwait(false); }
+        catch (Exception error) when (error is OperationCanceledException or CoreException.Closed) { }
+        catch (Exception) { System.Diagnostics.Debug.WriteLine("logros: falló la sincronización tras vincular."); }
+    }
+
     public void Dispose()
     {
         try

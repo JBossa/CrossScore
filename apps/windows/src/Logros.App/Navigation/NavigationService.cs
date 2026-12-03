@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt.
 using Logros.App.Composition;
 using Logros.App.Views;
+using Logros.App.Views.Link;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
 using Microsoft.UI.Xaml.Controls;
@@ -46,7 +47,15 @@ internal sealed class NavigationService : IDisposable
 
         _destino = destino;
         _sección = _navegador.Section;
-        var página = destino is Dest.Settings ? typeof(SettingsPage) : typeof(PlaceholderPage);
+        var página = destino switch
+        {
+            Dest.Settings => typeof(SettingsPage),
+            Dest.LinkRa => typeof(RaLinkPage),
+            Dest.LinkSteam => typeof(SteamLinkPage),
+            Dest.LinkPsn => typeof(PsnLinkPage),
+            Dest.LinkXbox => typeof(XboxLinkPage),
+            _ => typeof(PlaceholderPage),
+        };
         var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas);
         _mostrarCuentas = false;
         _frame.Navigate(página, visita, new SuppressNavigationTransitionInfo());
