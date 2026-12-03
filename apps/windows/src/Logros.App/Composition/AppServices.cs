@@ -14,6 +14,7 @@ using Logros.Presentation.Shell;
 using Logros.Presentation.Stats;
 using Logros.Presentation.Sync;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 
 namespace Logros.App.Composition;
 
@@ -26,12 +27,11 @@ internal sealed class AppServices : IDisposable
     private readonly GameDetailMemory _memoriaDeJuegos = new();
     private readonly ILogsFolder _carpetaRegistros = new CarpetaRegistros();
     private readonly Lock _cerrojoCierre = new();
-    private readonly CancellationTokenSource _cierreActualizaciones = new();
     private bool _actualizacionesIniciadas;
-    private bool _cerrado;
+    private Task? _tareaCierre;
 
     private AppServices(CoreHost host, DpapiSecretStore secretos, IUiDispatcher ui, bool previousSessionCrashed,
-        IUpdateService updateService)
+        IUpdateService? updateService)
     {
         _host = host;
         _secretos = secretos;
@@ -40,7 +40,7 @@ internal sealed class AppServices : IDisposable
         Scheduler = new SyncScheduler(host, host, _reloj);
         Appearance = new AppearanceSettings(host, ui);
         Shell = new ShellViewModel(host, host, Sync, ui, _reloj, previousSessionCrashed,
-            updateService, ShutdownCleanAsync);
+            updateService, ShutdownCleanAsync, () => Application.Current.Exit());
     }
 
     public static async Task<AppServices> OpenAsync(DispatcherQueue dispatcher, bool previousSessionCrashed)
@@ -51,14 +51,16 @@ internal sealed class AppServices : IDisposable
         {
             var nivel = await host.ReadAsync(core => core.Setting(SettingsViewModel.LogLevelSettingKey));
             Log.SetVerbose(SettingsViewModel.IsVerboseLevel(nivel));
-            var actualizaciones = new VelopackUpdateService();
-            return new AppServices(host, secretos, new WinUiDispatcher(dispatcher), previousSessionCrashed, actualizaciones);
         }
         catch
         {
             host.Shutdown();
             throw;
         }
+
+        // Un fallo al inicializar Velopack nunca debe presentarse como error de apertura de BD.
+        var actualizaciones = VelopackUpdateService.CreateOrFallback();
+        return new AppServices(host, secretos, new WinUiDispatcher(dispatcher), previousSessionCrashed, actualizaciones);
     }
 
     public SyncController Sync { get; }
@@ -89,25 +91,28 @@ internal sealed class AppServices : IDisposable
     {
         lock (_cerrojoCierre)
         {
-            if (_cerrado || _actualizacionesIniciadas)
+            if (_tareaCierre is not null || _actualizacionesIniciadas)
                 return;
             _actualizacionesIniciadas = true;
-            _ = EjecutarComprobacionesAsync(_cierreActualizaciones.Token);
         }
+
+        _ = EjecutarComprobacionesAsync();
     }
 
-    public Task ShutdownCleanAsync() => Task.Run(ShutdownClean);
-
-    public void ShutdownClean()
+    public Task ShutdownCleanAsync()
     {
         lock (_cerrojoCierre)
         {
-            if (_cerrado)
-                return;
-            _cerrado = true;
-            _cierreActualizaciones.Cancel();
+            return _tareaCierre ??= Task.Run(EjecutarCierreLimpio);
         }
+    }
 
+    public void ShutdownClean() => ShutdownCleanAsync().GetAwaiter().GetResult();
+
+    public void Dispose() => ShutdownClean();
+
+    private void EjecutarCierreLimpio()
+    {
         try
         {
             Scheduler.Stop();
@@ -125,24 +130,19 @@ internal sealed class AppServices : IDisposable
             {
                 Log.Flush();
                 Log.EndSession();
-                _cierreActualizaciones.Dispose();
             }
         }
     }
 
-    public void Dispose() => ShutdownClean();
-
-    private async Task EjecutarComprobacionesAsync(CancellationToken ct)
+    private async Task EjecutarComprobacionesAsync()
     {
         try
         {
+            // Shell cancela sus comprobaciones al cerrar.
             await Shell.StartUpdateChecksAsync(
                 ShellViewModel.DefaultUpdateFirstDelay,
                 ShellViewModel.DefaultUpdateInterval,
-                ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception error)
         {

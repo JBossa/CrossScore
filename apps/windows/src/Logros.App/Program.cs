@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Logros.App.Updates;
 using Logros.Core.Hosting;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -15,7 +16,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
 
         ComWrappersSupport.InitializeComWrappers();
 
@@ -27,6 +28,16 @@ public static class Program
         }
 
         Log.Init(CorePaths.LogsDir());
+
+        // En este punto solo la instancia principal puede aplicar un paquete pendiente.
+        try
+        {
+            VelopackUpdateService.ApplyPendingOnStartup();
+        }
+        catch (Exception error)
+        {
+            Log.Warn("update", $"No se pudo aplicar la actualización al iniciar ({error.GetType().Name}).");
+        }
 
         App? app = null;
         void AlActivarOtraInstancia(object? sender, AppActivationArguments argumentos)

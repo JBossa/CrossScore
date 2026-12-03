@@ -12,10 +12,36 @@ internal sealed class VelopackUpdateService : IUpdateService
     private readonly UpdateManager _gestor;
     private VelopackAsset? _pendiente;
 
-    public VelopackUpdateService()
+    private VelopackUpdateService()
     {
-        _gestor = new UpdateManager(new GithubSource(RepoUrl, null, false));
+        _gestor = CrearGestor();
     }
+
+    public static IUpdateService? CreateOrFallback()
+    {
+        try
+        {
+            return new VelopackUpdateService();
+        }
+        catch (Exception error)
+        {
+            Log.Warn("update", $"No se pudo inicializar el servicio de actualizaciones ({error.GetType().Name}).");
+            return null;
+        }
+    }
+
+    public static void ApplyPendingOnStartup()
+    {
+        var gestor = CrearGestor();
+        if (!gestor.IsInstalled || gestor.UpdatePendingRestart is not { } pendiente)
+            return;
+
+        gestor.ApplyUpdatesAndRestart(pendiente);
+        Log.Warn("update", "La aplicación de la actualización al iniciar volvió sin reiniciar.");
+    }
+
+    private static UpdateManager CrearGestor() =>
+        new(new GithubSource(RepoUrl, null, false));
 
     public bool IsInstalled => _gestor.IsInstalled;
 
@@ -59,7 +85,7 @@ internal sealed class VelopackUpdateService : IUpdateService
     {
         var pendiente = Volatile.Read(ref _pendiente) ?? _gestor.UpdatePendingRestart;
         if (pendiente is null)
-            return;
+            throw new InvalidOperationException("No hay ninguna actualización pendiente de aplicar.");
 
         _gestor.ApplyUpdatesAndRestart(pendiente);
     }

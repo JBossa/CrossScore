@@ -9,9 +9,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
+    <!-- Activa la inclusión de Logros.pri con los recursos XAML compilados al ejecutar dotnet publish. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <!-- Sin empaquetar durante el desarrollo (dotnet run); MSIX/instalador en la fase 7. -->
+    <!-- La app se ejecuta sin paquete MSIX y se distribuye con el instalador de Velopack. -->
     <WindowsPackageType>None</WindowsPackageType>
     <!-- Lleva el runtime del Windows App SDK: no hay que instalar nada aparte. -->
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>

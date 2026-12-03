@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http;
+using CommunityToolkit.Mvvm.Input;
 using Logros.Core.Hosting;
 using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Shell;
@@ -133,15 +134,70 @@ public sealed class UpdateTests
         await ciclo.ConLímite();
 
         Assert.True(shell.RestartToUpdateCommand.CanExecute(null));
-        shell.RestartToUpdateCommand.Execute(null);
+        var reinicio = ((IAsyncRelayCommand)shell.RestartToUpdateCommand).ExecuteAsync(null);
 
         await inicioCierre.Task.ConLímite();
         Assert.Equal(0, updates.ApplyCalls);
 
         liberarCierre.TrySetResult();
-        await Esperas.Hasta(() => updates.ApplyCalls == 1);
+        await reinicio.ConLímite();
 
         Assert.Equal(["shutdown:start", "shutdown:end", "apply"], orden.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Restart_failure_exits_app(bool lanzarEnApply)
+    {
+        using var host = TestCores.OpenTemp();
+        var sync = new FakeSyncService();
+        var ui = new TrackingDispatcher();
+        var tiempo = new FakeTimeProvider();
+        using var controller = new SyncController(sync, host, ui);
+
+        var orden = new List<string>();
+        var salidaEnUi = false;
+
+        var updates = new FakeUpdateService
+        {
+            IsInstalled = true,
+            OnCheckAndDownload = _ => Task.FromResult<string?>("0.8.0"),
+            OnApplyAndRestart = () =>
+            {
+                orden.Add("apply");
+                if (lanzarEnApply)
+                    throw new InvalidOperationException("fallo simulado al aplicar");
+            },
+        };
+
+        using var shell = new ShellViewModel(
+            host,
+            sync,
+            controller,
+            ui,
+            tiempo,
+            updateService: updates,
+            cleanShutdown: () =>
+            {
+                orden.Add("shutdown");
+                return Task.CompletedTask;
+            },
+            exitApp: () =>
+            {
+                salidaEnUi = ui.IsInPost;
+                orden.Add("exit");
+            });
+
+        var ciclo = shell.StartUpdateChecksAsync(
+            TimeSpan.Zero, TimeSpan.FromHours(24), TestContext.Current.CancellationToken);
+        await ciclo.ConLímite();
+
+        await ((IAsyncRelayCommand)shell.RestartToUpdateCommand).ExecuteAsync(null).ConLímite();
+
+        Assert.True(salidaEnUi);
+        Assert.Equal(["shutdown", "apply", "exit"], orden);
+        Assert.False(shell.RestartToUpdateCommand.CanExecute(null));
     }
 
     [Fact]
@@ -192,6 +248,21 @@ public sealed class UpdateTests
         {
             Interlocked.Increment(ref _applyCalls);
             OnApplyAndRestart?.Invoke();
+        }
+    }
+
+    private sealed class TrackingDispatcher : IUiDispatcher
+    {
+        [ThreadStatic]
+        private static int _profundidad;
+
+        public bool IsInPost => _profundidad > 0;
+
+        public void Post(Action action)
+        {
+            _profundidad++;
+            try { action(); }
+            finally { _profundidad--; }
         }
     }
 }

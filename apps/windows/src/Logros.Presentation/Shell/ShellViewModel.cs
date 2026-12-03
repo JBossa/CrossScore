@@ -19,6 +19,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private readonly TimeProvider _reloj;
     private readonly IUpdateService? _actualizaciones;
     private readonly Func<Task>? _cierreLimpio;
+    private readonly Action? _salirApp;
     private readonly AsyncRelayCommand _reiniciarParaActualizar;
     private readonly IDisposable[] _recargas;
     private readonly ITimer _minuto;
@@ -50,7 +51,8 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public static readonly TimeSpan DefaultUpdateInterval = TimeSpan.FromHours(24);
 
     public ShellViewModel(CoreHost host, ISyncService sync, SyncController controller, IUiDispatcher ui, TimeProvider time,
-        bool previousSessionCrashed = false, IUpdateService? updateService = null, Func<Task>? cleanShutdown = null)
+        bool previousSessionCrashed = false, IUpdateService? updateService = null, Func<Task>? cleanShutdown = null,
+        Action? exitApp = null)
     {
         _sync = sync;
         _controller = controller;
@@ -58,6 +60,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         _reloj = time;
         _actualizaciones = updateService;
         _cierreLimpio = cleanShutdown;
+        _salirApp = exitApp;
         _reiniciarParaActualizar = new AsyncRelayCommand(ReiniciarParaActualizarAsync, PuedeReiniciarParaActualizar);
         _avisoDeFallo = previousSessionCrashed;
         _caducidad = time.CreateTimer(_ => ActualizarPorTiempo(), null,
@@ -224,18 +227,17 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             if (_cierreLimpio is not null)
                 await _cierreLimpio().ConfigureAwait(false);
             _actualizaciones.ApplyAndRestart();
+            Log.Warn("update", "ApplyAndRestart volvió sin reiniciar. Se cerrará la aplicación.");
         }
         catch (Exception error)
         {
-            Log.Error("update", "No se pudo reiniciar para aplicar la actualización.", error);
-            Log.Flush();
-            Interlocked.Exchange(ref _reiniciando, 0);
-            _ui.Post(() =>
-            {
-                if (Volatile.Read(ref _cerrado) == 0)
-                    _reiniciarParaActualizar.NotifyCanExecuteChanged();
-            });
+            Log.Error("update", $"No se pudo reiniciar para aplicar la actualización ({error.GetType().Name}).");
         }
+
+        // Si Velopack devuelve el control, el core ya está cerrado.
+        Log.Flush();
+        if (_salirApp is { } salir)
+            _ui.Post(salir);
     }
 
     private void AplicarCuentas(Account[] cuentas)
