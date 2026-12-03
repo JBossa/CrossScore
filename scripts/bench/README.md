@@ -36,12 +36,16 @@ Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una 
 
 ### 3. Capa Android (opcional, omitible con `-SkipAndroid`)
 
-Si `adb devices` muestra un dispositivo o emulador en estado `device`:
+Por defecto, el arnés solo selecciona emuladores en estado `device`. Verifica que el serial empiece por `emulator-` y que `ro.kernel.qemu` o `ro.boot.qemu` valga `1`. Si no encuentra un emulador que cumpla esas condiciones, omite Android con un aviso.
+
+Usa `-AndroidSerial <serial>` para elegir un destino concreto. Para usar un dispositivo físico también debes pasar `-AllowPhysicalDevice`. El arnés avisa antes de desinstalar Logros y borrar su base de datos, sus cuentas y los demás datos locales de la app. Todas las operaciones sobre el dispositivo se dirigen al serial seleccionado.
+
+Con un destino válido:
 
 - Compila el APK de release de `main` y el de la rama (`:androidApp:assembleRelease`).
 - Verifica cada APK con `apksigner verify` (desde `build-tools` del SDK de Android). Si alguno viene sin firmar (`*-unsigned.apk`), lo firma en una copia temporal con `~/.android/debug.keystore` (alias `androiddebugkey`, contraseñas `android`; lo crea con `keytool` si no existe) y vuelve a verificarlo con `apksigner verify`.
 - Solo toca el dispositivo si **ambos** APKs quedan firmados y verificados; si algo falla, emite un aviso y omite la capa Android sin desinstalar nada.
-- Mide el **arranque en frío con instalación vacía** de cada versión por turnos: desinstala, instala y ejecuta `1` iteración inicial de calentamiento (dexopt, descartada) más `AppRuns` iteraciones medidas; antes de cada lanzamiento ejecuta `adb shell pm clear dev.logros.android` (deja instalación vacía) + `adb shell am force-stop dev.logros.android` y luego `adb shell am start -W -n dev.logros.android/.MainActivity`, registrando `TotalTime`.
+- Mide el **arranque en frío con instalación vacía** de cada versión por turnos: desinstala, instala y ejecuta `1` iteración inicial de calentamiento (dexopt, descartada) más `AppRuns` iteraciones medidas; antes de cada lanzamiento ejecuta `adb -s <serial> shell pm clear dev.logros.android` (deja instalación vacía) + `adb -s <serial> shell am force-stop dev.logros.android` y luego `adb -s <serial> shell am start -W -n dev.logros.android/.MainActivity`, registrando `TotalTime`.
 - Al terminar (en `finally`) reinstala el APK firmado de la rama; si la reinstalación falla, avisa de forma visible (`Write-Warning`).
 
 ## Uso
@@ -58,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Synthetic 2000x3
 powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -SkipApps -SkipAndroid
 ```
 
-### Completo (núcleo + Windows + Android si hay dispositivo)
+### Completo (núcleo + Windows + Android si hay emulador)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -AppRuns 10

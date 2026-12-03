@@ -17,7 +17,9 @@ param(
     [int]$Warmup = 5,
     [int]$AppRuns = 10,
     [switch]$SkipApps,
-    [switch]$SkipAndroid
+    [switch]$SkipAndroid,
+    [string]$AndroidSerial,
+    [switch]$AllowPhysicalDevice
 )
 
 Set-StrictMode -Version Latest
@@ -316,9 +318,26 @@ function Measure-DesktopApp {
     }
 }
 
+function Test-AndroidEmulator {
+    param([string]$Serial)
+
+    if ($Serial -cnotlike 'emulator-*') {
+        return $false
+    }
+    $ErrorActionPreference = 'Continue'
+    foreach ($property in @('ro.kernel.qemu', 'ro.boot.qemu')) {
+        $value = & adb -s $Serial shell getprop $property 2>$null
+        if ($LASTEXITCODE -eq 0 -and [string]$value -eq '1') {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Get-ConnectedAndroidDevice {
-    $adbCmd = Get-Command adb -ErrorAction SilentlyContinue
-    if ($null -eq $adbCmd) {
+    param([string]$Serial, [switch]$AllowPhysical)
+
+    if ($null -eq (Get-Command adb -ErrorAction SilentlyContinue)) {
         return $null
     }
     $prevEap = $ErrorActionPreference
@@ -333,8 +352,20 @@ function Get-ConnectedAndroidDevice {
         return $null
     }
     foreach ($line in $lines) {
-        if ($line -match "^(\S+)\s+device$") {
-            return $Matches[1]
+        if ($line -notmatch '^(\S+)\s+device\s*$') {
+            continue
+        }
+        $device = $Matches[1]
+        if ($Serial -and $device -cne $Serial) {
+            continue
+        }
+        if (Test-AndroidEmulator -Serial $device) {
+            Write-Host "==> Emulador Android verificado ($device)."
+            return [pscustomobject]@{ Serial = $device; IsEmulator = $true }
+        }
+        if ($Serial -and $AllowPhysical) {
+            Write-Warning "Dispositivo Android sin verificar como emulador ($device). El benchmark desinstalara dev.logros.android y borrara su base local, cuentas y otros datos."
+            return [pscustomobject]@{ Serial = $device; IsEmulator = $false }
         }
     }
     return $null
@@ -750,7 +781,15 @@ try {
     $originalBuild = [System.IO.File]::ReadAllText($desktopBuildFile, $Utf8NoBom)
     if (-not $SkipApps) {
         # El runtime de Compose necesita java.net.http para inicializar Ktor.
-        $originalBuild = $originalBuild.Replace('nativeDistributions {', "nativeDistributions {`n            includeAllModules = true")
+        $nativeDistributions = [regex]::Match($originalBuild, '(?m)^([ \t]*)nativeDistributions[ \t]*\{')
+        if (-not $nativeDistributions.Success) {
+            throw "No se encontro el bloque 'nativeDistributions {' en $desktopBuildFile."
+        }
+        if ($originalBuild -notmatch '(?m)^\s*includeAllModules\s*=') {
+            $indent = $nativeDistributions.Groups[1].Value + '    '
+            $originalBuild = $originalBuild.Insert($nativeDistributions.Index + $nativeDistributions.Length,
+                "`n${indent}includeAllModules = true")
+        }
     }
     $benchGradleAddon = @"
 
@@ -843,12 +882,13 @@ tasks.register<JavaExec>("runBench") {
         }
     }
 
-    # 5. Capa Android (si hay dispositivo/emulador y no se paso -SkipAndroid)
+    # 5. Capa Android (si hay un destino autorizado y no se paso -SkipAndroid)
     if (-not $SkipAndroid) {
-        $androidDevice = Get-ConnectedAndroidDevice
-        if ($null -eq $androidDevice) {
-            Write-Host "==> Sin dispositivo/emulador Android conectado; omitiendo medicion Android."
+        $androidTarget = Get-ConnectedAndroidDevice -Serial $AndroidSerial -AllowPhysical:$AllowPhysicalDevice
+        if ($null -eq $androidTarget) {
+            Write-Warning "No hay un emulador Android verificado que coincida con la seleccion. Se omite Android. Para un dispositivo fisico se requieren -AndroidSerial y -AllowPhysicalDevice."
         } else {
+            $androidDevice = $androidTarget.Serial
             $signedMainApk = $null
             $signedBranchApk = $null
             $androidReady = $false
@@ -896,6 +936,9 @@ tasks.register<JavaExec>("runBench") {
                     -SignedOutputPath (Join-Path $signedDir "branch-release-signed.apk") `
                     -ApkSigner $apkSigner `
                     -Label "Rust rama"
+                if ($androidTarget.IsEmulator -and -not (Test-AndroidEmulator -Serial $androidDevice)) {
+                    throw "El emulador seleccionado ($androidDevice) ya no se puede verificar."
+                }
                 $androidBranchApk = $signedBranchApk
                 $androidReady = $true
             } catch {
@@ -912,7 +955,9 @@ tasks.register<JavaExec>("runBench") {
                         rust   = $rsAndroid
                     }
                 } finally {
-                    if (-not [string]::IsNullOrWhiteSpace($androidBranchApk) -and (Test-Path -LiteralPath $androidBranchApk)) {
+                    if ($androidTarget.IsEmulator -and -not (Test-AndroidEmulator -Serial $androidDevice)) {
+                        Write-Warning "El emulador seleccionado ($androidDevice) ya no se puede verificar. Se omite la reinstalacion."
+                    } elseif (-not [string]::IsNullOrWhiteSpace($androidBranchApk) -and (Test-Path -LiteralPath $androidBranchApk)) {
                         Write-Host "==> Reinstalando APK de la rama en $androidDevice..."
                         Invoke-BestEffort { & adb -s $androidDevice uninstall dev.logros.android }
                         $prevEap = $ErrorActionPreference
