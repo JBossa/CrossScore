@@ -213,6 +213,8 @@ fn sync_with_failures_never_logs_known_secrets() {
     assert!(!content.contains(psn_access));
     assert!(!content.contains("eyJ"));
     assert!(!content.contains(psn_refresh));
+    assert!(!content.contains("fallo interno con"));
+    assert!(!content.contains("HTTP 401 con"));
 }
 
 #[test]
