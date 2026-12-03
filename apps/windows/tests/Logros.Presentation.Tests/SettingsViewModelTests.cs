@@ -1,0 +1,178 @@
+using Logros.Core.Ffi;
+using Logros.Core.Hosting;
+using Logros.Presentation.Common;
+using Logros.Presentation.Infrastructure;
+using Logros.Presentation.Settings;
+using Logros.Presentation.Sync;
+using Logros.Presentation.Tests.Fakes;
+using Xunit;
+
+namespace Logros.Presentation.Tests;
+
+public sealed class SettingsViewModelTests
+{
+    [Fact]
+    public async Task Saving_sgdb_key_triggers_art_sync()
+    {
+        using var entorno = new Entorno();
+        await entorno.Vm.SaveSgdbKeyAsync("   ");
+        Assert.Null(entorno.Secretos.Get(SecretKeys.SgdbApiKey));
+        Assert.Equal(0, entorno.Sync.ArtCalls);
+
+        await entorno.Vm.SaveSgdbKeyAsync(" clave ");
+        await Esperas.Hasta(() => entorno.Sync.ArtCalls == 1 && entorno.Vm.HasSgdbKey);
+        Assert.Equal("clave", entorno.Secretos.Get(SecretKeys.SgdbApiKey));
+        Assert.Equal(0, entorno.Sync.SyncCalls);
+
+        await entorno.Vm.RemoveSgdbKeyAsync();
+        Assert.False(entorno.Vm.HasSgdbKey);
+        Assert.Null(entorno.Secretos.Get(SecretKeys.SgdbApiKey));
+        Assert.Equal(1, entorno.Sync.ArtCalls);
+    }
+
+    [Fact]
+    public async Task Saving_sgdb_key_defers_art_until_sync_ends_even_after_leaving_settings()
+    {
+        using var entorno = new Entorno();
+        var liberar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        entorno.Sync.OnSyncAll = async ct =>
+        {
+            await liberar.Task.WaitAsync(ct);
+            return [];
+        };
+        var externa = entorno.Sync.SyncAllAsync(TestContext.Current.CancellationToken);
+
+        await entorno.Vm.SaveSgdbKeyAsync("clave").ConLímite();
+
+        Assert.True(entorno.Vm.HasSgdbKey);
+        Assert.Equal(0, entorno.Sync.ArtCalls);
+        entorno.Vm.Dispose();
+        liberar.TrySetResult();
+        await externa.ConLímite();
+        await Esperas.Hasta(() => entorno.Sync.ArtCalls == 1);
+    }
+
+    [Fact]
+    public async Task Unlink_delegates_and_reports_error_text()
+    {
+        using var entorno = new Entorno();
+        var error = new LinkResult.Error("No se pudo desvincular la cuenta. Inténtalo de nuevo.");
+        entorno.Cuentas.OnUnlink = _ => error;
+
+        Assert.Equal(error, await entorno.Vm.UnlinkAsync(Platform.Steam));
+
+        Assert.Equal([Platform.Steam], entorno.Cuentas.UnlinkCalls);
+        Assert.Equal(error.Message, entorno.Vm.Error);
+    }
+
+    [Fact]
+    public async Task Unknown_appearance_values_fall_back_to_defaults()
+    {
+        using var host = TestCores.OpenTemp();
+        using var apariencia = new AppearanceSettings(host);
+        await apariencia.SetModeAsync(ThemeMode.Dark);
+        await apariencia.SetAccentAsync(AccentColor.Azul);
+        await Esperas.Hasta(() => apariencia.Mode == ThemeMode.Dark && apariencia.Accent == AccentColor.Azul);
+        Assert.Equal("DARK", await host.ReadAsync(core => core.Setting("appearance.mode")));
+        Assert.Equal("AZUL", await host.ReadAsync(core => core.Setting("appearance.accent")));
+
+        await host.WriteAsync(core =>
+        {
+            core.PutSetting("appearance.mode", "dark");
+            core.PutSetting("appearance.accent", "1");
+        });
+
+        await Esperas.Hasta(() => apariencia.Mode == ThemeMode.System && apariencia.Accent == AccentColor.Morado);
+    }
+
+    [Fact]
+    public async Task Sync_interval_round_trips_through_core()
+    {
+        using var entorno = new Entorno();
+
+        await entorno.Vm.SetSyncIntervalAsync(SyncInterval.Manual);
+        Assert.Equal(SyncInterval.Manual, await entorno.Host.ReadAsync(core => core.UserPreferences().SyncInterval));
+        await Esperas.Hasta(() => entorno.Vm.SyncInterval == SyncInterval.Manual);
+
+        await entorno.Host.WriteAsync(core => core.SetSyncInterval(SyncInterval.Hours6));
+        await Esperas.Hasta(() => entorno.Vm.SyncInterval == SyncInterval.Hours6);
+    }
+
+    [Fact]
+    public async Task Settings_exposes_sync_action_progress_and_database_stats()
+    {
+        using var entorno = new Entorno();
+        await entorno.Host.WriteAsync(core => core.UpsertAccount(new(Platform.Steam, "123", "cuenta", null, [])));
+        await entorno.Host.WriteAsync(core => core.SetSyncState(Platform.Steam, 123_000));
+        await Esperas.Hasta(() => entorno.Vm.Stats?.Accounts == 1 && entorno.Vm.Accounts.Count == 1);
+        await Esperas.Hasta(() => entorno.Vm.LastSyncMs == 123_000);
+
+        var liberar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        entorno.Sync.OnSyncAll = async ct =>
+        {
+            await liberar.Task.WaitAsync(ct);
+            return [];
+        };
+
+        entorno.Vm.SyncNow();
+        await Esperas.Hasta(() => entorno.Sync.SyncCalls == 1);
+        Assert.True(entorno.Vm.IsSyncing);
+        var estado = entorno.Sync.State;
+        entorno.Sync.Publish(estado with
+        {
+            Snapshot = estado.Snapshot with
+            {
+                Platforms = [new(Platform.Steam, SyncPhase.Details, 2, 5, 0, 0, null)],
+            },
+        });
+        Assert.Equal("Detalles 2/5", SyncTexts.PlatformRunProgressText(Assert.Single(entorno.Vm.PlatformProgress)));
+        liberar.TrySetResult();
+    }
+
+    [Fact]
+    public async Task Settings_reads_linked_accounts_from_credentials_and_refreshes_after_unlink()
+    {
+        using var entorno = new Entorno();
+        entorno.Secretos.Put(SecretKeys.PsnTokens, "sesión");
+        entorno.Secretos.Put(SecretKeys.SteamId, "123");
+        await entorno.Host.WriteAsync(core => core.UpsertAccount(new(Platform.Psn, "1", "cuenta", null, [])));
+        await Esperas.Hasta(() => entorno.Vm.Linked.Count > 0);
+        Assert.Equal([Platform.Psn], entorno.Vm.Linked);
+        entorno.Cuentas.OnUnlink = _ =>
+        {
+            entorno.Secretos.Remove(SecretKeys.PsnTokens);
+            return new LinkResult.Ok();
+        };
+
+        Assert.IsType<LinkResult.Ok>(await entorno.Vm.UnlinkAsync(Platform.Psn));
+
+        await Esperas.Hasta(() => entorno.Vm.Linked.Count == 0);
+    }
+
+    private sealed class Entorno : IDisposable
+    {
+        public CoreHost Host { get; } = TestCores.OpenTemp();
+        public MemorySecretStore Secretos { get; } = new();
+        public FakeSyncService Sync { get; } = new();
+        public FakeAccountService Cuentas { get; } = new();
+        private readonly SyncController _controller;
+        private readonly AppearanceSettings _apariencia;
+        public SettingsViewModel Vm { get; }
+
+        public Entorno()
+        {
+            var ui = new ImmediateDispatcher();
+            _controller = new(Sync, Host, ui);
+            _apariencia = new(Host);
+            Vm = new(Host, Sync, Cuentas, Secretos, _controller, _apariencia, ui);
+        }
+
+        public void Dispose()
+        {
+            Vm.Dispose();
+            _apariencia.Dispose();
+            _controller.Dispose();
+            Host.Dispose();
+        }
+    }
+}
