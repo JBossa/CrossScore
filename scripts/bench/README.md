@@ -1,0 +1,70 @@
+# Arnés de rendimiento (Rust vs Kotlin de `main`)
+
+Este directorio contiene el arnés reproducible para comparar la implementación en Rust (`feat/core-rust`) contra la implementación Kotlin anterior de `main`, en tres capas: núcleo (SQLite + métricas), aplicación de escritorio Windows y arranque en frío de Android.
+
+## Componentes
+
+- `core/tools/bench` (`logros-bench`): binario Rust (crate del workspace con `publish = false`) que mide `logros-store` y `logros-metrics` directamente, sin red ni `SecretStore`. También puede generar bases sintéticas de esquema v6 (`--synthetic <N>x<M>`).
+- `scripts/bench/kotlin/BenchMain.kt`: arnés JVM que se copia temporalmente en un `git worktree` detached de `main` para medir las mismas operaciones sobre `SqlAchievementRepository` y `buildStatsReport` de `main`.
+- `scripts/bench/run.ps1`: orquestador compatible con Windows PowerShell 5.1 y PowerShell 7.
+
+## Qué mide
+
+### 1. Capa núcleo (mediana y p95 en ms)
+
+Todas las operaciones usan una copia aislada de la base de datos en `%TEMP%\logros-bench\data\logros\logros.db`, con `sync.interval = MANUAL`. **Nunca** se copia `secrets.bin` ni se toca `%APPDATA%\logros`.
+
+| Métrica | Rust (`logros-store` / `logros-metrics`) | Kotlin de `main` (`shared/data` / `shared/core`) |
+|---|---|---|
+| `open_migrate` | Copia BD a temporal y mide `Store::open` | Copia BD a temporal y mide `openVersionedDriver` + `LogrosDatabase` |
+| `game_list` | `Store::game_list()` | `SqlAchievementRepository.observeGameList().first()` |
+| `game_detail_top20` | Suma de 20 llamadas `Store::game_detail` sobre los 20 juegos con más logros | Suma de 20 llamadas `observeGameDetail(key).first()` sobre los mismos 20 juegos |
+| `recent_unlocks_50` | `Store::recent_unlocks(50)` | `observeRecentUnlocks(50).first()` |
+| `stats_report` | `build_stats_report` (cálculo puro sobre entradas precargadas, UTC) | `buildStatsReport` (cálculo puro sobre entradas precargadas, UTC) |
+| `unlock_stats` | `Store::unlock_stats(None)` | `observeUnlockStats(null).first()` |
+| `database_stats` | `Store::database_stats()` | `observeDatabaseStats().first()` |
+
+### 2. Capa app Windows (opcional, omitible con `-SkipApps`)
+
+Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una carpeta temporal si no existe) contra el distribuible de `desktopApp` de `main` (`./gradlew :desktopApp:createDistributable`).
+
+- Lanza cada app `AppRuns` veces con `APPDATA=%TEMP%\logros-bench\data`.
+- Mide el tiempo desde el lanzamiento hasta que `MainWindowHandle != 0` y el título de la ventana no está vacío (sondeo cada 10 ms).
+- Tras 10 s en reposo mide `WorkingSet64` y `PrivateMemorySize64` sumando el proceso principal y todo su árbol de procesos hijo (incluyendo WebView2), y cierra la ventana con `CloseMainWindow`.
+
+### 3. Capa Android (opcional, omitible con `-SkipAndroid`)
+
+Si `adb devices` muestra un dispositivo o emulador en estado `device`, compila el APK de release de `main` y el de la rama, los mide por turnos (desinstala, instala, `am force-stop` y `am start -W -n dev.logros.android/.MainActivity` `AppRuns` veces, tomando `TotalTime`) y al terminar reinstala el APK de la rama.
+
+## Uso
+
+### Solo capa núcleo con BD sintética (2 000 juegos × 30 logros)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Synthetic 2000x30 -Runs 30 -SkipApps -SkipAndroid
+```
+
+### Solo capa núcleo sobre una BD concreta
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -SkipApps -SkipAndroid
+```
+
+### Completo (núcleo + Windows + Android si hay dispositivo)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -Runs 30 -AppRuns 10
+```
+
+### Ejecutar solo el binario Rust
+
+```powershell
+cargo run --manifest-path core/Cargo.toml --release -p logros-bench -- --db core/fixtures/db/6.db --runs 30 --warmup 5 --out scripts/bench/out/rust.json
+cargo run --manifest-path core/Cargo.toml --release -p logros-bench -- --synthetic 2000x30 --runs 30 --warmup 5 --out scripts/bench/out/rust.json
+```
+
+## Salida y limpieza
+
+- Los JSON intermedios (`rust.json`, `kotlin.json`) y el resumen combinado (`results.json`) se guardan en `scripts/bench/out/`, ignorado por git.
+- Por la salida estándar se imprime una tabla Markdown con medianas, p95, variación porcentual y estado (`OK` / `REGRESION (>10%)` / `Referencia`).
+- El worktree temporal `..\tracker-achievements-bench-main` se elimina siempre en el bloque `finally` del script.

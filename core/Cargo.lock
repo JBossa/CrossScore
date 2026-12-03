@@ -808,6 +808,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "logros-bench"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "logros-metrics",
+ "logros-model",
+ "logros-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "logros-connector-psn"
 version = "0.1.0"
 dependencies = [
