@@ -29,6 +29,9 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private long? _últimaSync;
     private SyncNotice? _aviso;
     private long _avisoCambióEn;
+    // Por identidad, como `expired` de rememberShownNotice (shell/SyncStatus.kt): un aviso caducado no vuelve a
+    // mostrarse aunque empiece otra sincronización; solo un aviso nuevo lo sustituye.
+    private SyncNotice? _caducado;
     private int _cerrado;
 
     public ShellViewModel(CoreHost host, ISyncService sync, SyncController controller, IUiDispatcher ui, TimeProvider time)
@@ -141,6 +144,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             if (Volatile.Read(ref _cerrado) != 0)
                 return;
 
+            MarcarCaducado();
             cambiar?.Invoke();
             ActualizarSync();
         }
@@ -156,10 +160,19 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         _caducidad.Change(espera, Timeout.InfiniteTimeSpan);
     }
 
+    private void MarcarCaducado()
+    {
+        if (_aviso is { IsError: false } && !_sincronizando && Ahora() - _avisoCambióEn >= ShellLogic.NoticeLingerMs)
+            _caducado = _aviso;
+    }
+
     private void ActualizarSync()
     {
+        MarcarCaducado();
         var ahora = Ahora();
-        var aviso = ShellLogic.ShownNotice(_aviso, _sincronizando, _avisoCambióEn, ahora);
+        var aviso = ReferenceEquals(_aviso, _caducado)
+            ? null
+            : ShellLogic.ShownNotice(_aviso, _sincronizando, _avisoCambióEn, ahora);
         var texto = ShellLogic.ShellStatus(aviso, _últimaSync, ahora) ?? ShellLogic.NeverSyncedText;
         var punto = ShellLogic.SyncDotOf(_sincronizando, _errores, _últimaSync);
         SetProperty(ref _barra, new SidebarSync(texto, punto), nameof(Sync));

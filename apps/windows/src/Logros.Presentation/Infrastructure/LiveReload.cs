@@ -85,8 +85,16 @@ public sealed class LiveReload<T> : IDisposable
             // Con el dispatcher inmediato, dos resultados pueden llegar desde hilos distintos.
             lock (_aplicación)
             {
-                if (versión == Volatile.Read(ref _versión))
+                if (versión != Volatile.Read(ref _versión))
+                    return;
+                try
+                {
                     _aplicar(resultado);
+                }
+                catch (Exception)
+                {
+                    Debug.WriteLine("logros: no se pudo aplicar la recarga de la vista.");
+                }
             }
         });
     }

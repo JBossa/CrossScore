@@ -15,6 +15,7 @@ public sealed class AppearanceSettings : IDisposable
     private readonly LiveReload<Apariencia> _recarga;
     private Apariencia _apariencia = new(ThemeMode.System, AccentColor.Morado);
 
+    /// <summary>Solo para pruebas: <see cref="Changed"/> llega en un hilo del pool. La app usa la sobrecarga con dispatcher.</summary>
     public AppearanceSettings(CoreHost host) : this(host, new ImmediateDispatcher()) { }
 
     public AppearanceSettings(CoreHost host, IUiDispatcher ui)

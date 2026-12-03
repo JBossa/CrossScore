@@ -211,6 +211,30 @@ public sealed class SyncControllerTests
         Assert.Equal("Sin sincronizar", shell.Sync.Text);
     }
 
+    [Fact]
+    public async Task Shell_expired_notice_does_not_come_back_during_a_later_sync()
+    {
+        using var host = TestCores.OpenTemp();
+        var sync = new FakeSyncService();
+        var tiempo = new FakeTimeProvider();
+        var ui = new ImmediateDispatcher();
+        using var controller = new SyncController(sync, host, ui);
+        using var shell = new ShellViewModel(host, sync, controller, ui, tiempo);
+
+        controller.SyncNow();
+        await Esperas.Hasta(() => !controller.Busy);
+        tiempo.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal("Sin sincronizar", shell.Sync.Text);
+
+        // Una sincronización que no lanzó el controlador (planificador, tras vincular…) no resucita el aviso viejo.
+        sync.Publish(sync.State with { IsSyncing = true });
+        Assert.True(shell.IsSyncing);
+        Assert.Equal("Sin sincronizar", shell.Sync.Text);
+
+        sync.Publish(sync.State with { IsSyncing = false });
+        Assert.Equal("Sin sincronizar", shell.Sync.Text);
+    }
+
     private static async Task<IReadOnlyList<PlatformSyncOutcome>> GuardarJuegoAsync(CoreHost host)
     {
         await host.WriteAsync(core => core.SaveGameSummary(
