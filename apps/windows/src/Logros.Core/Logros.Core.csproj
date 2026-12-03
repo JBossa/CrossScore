@@ -20,6 +20,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <InternalsVisibleTo Include="Logros.Core.Tests" />
     <!-- Se copia junto a la app/pruebas que referencian este proyecto. -->
     <None Include="$(LogrosFfiDll)" Link="logros_ffi.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
