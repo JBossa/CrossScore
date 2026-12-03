@@ -71,6 +71,38 @@ fn keeps_only_newest_max_files() {
 }
 
 #[test]
+fn retention_uses_its_prefix_and_ignores_dated_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    let unrelated = dir.path().join("logros.2020-01-01.log");
+    let dated_directory = dir.path().join("otro.2020-01-01.log");
+    fs::write(&unrelated, "ajeno").unwrap();
+    fs::create_dir(&dated_directory).unwrap();
+
+    let date = Arc::new(Mutex::new(day(1)));
+    let clock = Arc::clone(&date);
+    let mut file = RollingFile::open(
+        dir.path(),
+        "otro",
+        1,
+        1024,
+        Box::new(move || *clock.lock().unwrap()),
+    )
+    .unwrap();
+    file.write_line("ayer").unwrap();
+    *date.lock().unwrap() = day(2);
+    file.write_line("hoy").unwrap();
+    file.flush().unwrap();
+
+    assert!(unrelated.is_file());
+    assert!(dated_directory.is_dir());
+    assert!(!dir.path().join("otro.2026-12-01.log").exists());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("otro.2026-12-02.log")).unwrap(),
+        "hoy\n"
+    );
+}
+
+#[test]
 fn caps_file_at_max_bytes_with_single_warning() {
     let dir = tempfile::tempdir().unwrap();
     let date = Arc::new(Mutex::new(day(1)));

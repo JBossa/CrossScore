@@ -38,6 +38,44 @@ fn redacts_query_params() {
 }
 
 #[test]
+fn redacts_debug_option_values() {
+    assert_eq!(
+        redact(r#"Tokens { access_token: Some("3a1b2c3d-1111-2222-3333-444455556666") }"#),
+        r#"Tokens { access_token: Some("***") }"#
+    );
+}
+
+#[test]
+fn redacts_json_and_debug_escaped_json() {
+    let json = r#"{"access_token":"3a1b2c3d-1111-2222-3333-444455556666"}"#;
+    let masked = r#"{"access_token":"***"}"#;
+    assert_eq!(redact(json), masked);
+    assert_eq!(
+        redact(&format!("body={json:?}")),
+        format!("body={masked:?}")
+    );
+
+    let masked = r#"{"access_token":"***","ok":true}"#;
+    for json in [
+        r#"{"access_token":"a\"b con espacios","ok":true}"#,
+        r#"{"access_token":"a\\","ok":true}"#,
+    ] {
+        assert_eq!(
+            redact(&format!("body={json:?}")),
+            format!("body={masked:?}")
+        );
+    }
+}
+
+#[test]
+fn redacts_hyphenated_api_key_header() {
+    assert_eq!(
+        redact("X-Api-Key: 3a1b2c3d-1111-2222-3333"),
+        "X-Api-Key: ***"
+    );
+}
+
+#[test]
 fn redacts_authorization_and_cookie_headers() {
     assert_eq!(
         redact(concat!(
@@ -81,7 +119,7 @@ fn redacts_long_alnum_runs() {
 fn keeps_ordinary_text() {
     let text = "sync PSN ok juegos=12 nuevos=3 en 1520 ms";
     assert_eq!(redact(text), text);
-    let text = "monkey=banana error_code=503 public-key=demo days=1";
+    let text = "monkey=banana error_code=503 days=1";
     assert_eq!(redact(text), text);
 }
 

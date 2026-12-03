@@ -34,17 +34,20 @@ impl Patterns {
     fn new() -> Result<Self, regex::Error> {
         Ok(Self {
             headers: Regex::new(&format!(
-                r#"(?i)\b(?:{})["']?[ \t]*[:=][ \t]*([^\r\n]+)"#,
+                r#"(?i)\b(?:{})(?:\\?["'])?[ \t]*[:=][ \t]*([^\r\n]+)"#,
                 HEADERS.join("|")
             ))?,
             query: Regex::new(&format!(r#"(?i)[?&](?:{})=([^&#\s"<>]+)"#, PAIRS.join("|")))?,
             pairs: Regex::new(&format!(
                 r#"(?imx)
-                \b(?:{})["']?[\x20\t]*[:=][\x20\t]*
+                \b(?:{})(?:\\?["'])?[\x20\t]*[:=][\x20\t]*(?:Some\()?
                 (?:
-                    "(?<double>(?:\\[^\r\n]|[^"\\\r\n])*)(?:"|\\?\r?$)
-                    | '(?<single>(?:\\[^\r\n]|[^'\\\r\n])*)(?:'|\\?\r?$)
-                    | (?<plain>[^&\s\#"'<>\)\]\}}]+)
+                    # Debug duplica las barras de JSON. Tres barras ante una comilla
+                    # codifican una comilla interna y cuatro codifican una barra literal.
+                    \\"((?:\\{{4}}|\\{{3}}"|\\{{2}}|\\[^"\\\r\n]|[^"\\\r\n])*)(?:\\?"|\\?\r?$)
+                    | "((?:\\[^\r\n]|[^"\\\r\n])*)(?:"|\\?\r?$)
+                    | '((?:\\[^\r\n]|[^'\\\r\n])*)(?:'|\\?\r?$)
+                    | ([^&\s\#"'<>\)\]\}}]+)
                 )"#,
                 PAIRS.join("|")
             ))?,
@@ -98,23 +101,16 @@ pub fn redact(input: &str) -> String {
         .headers
         .captures_iter(input)
         .chain(patterns.query.captures_iter(input))
+        .chain(patterns.pairs.captures_iter(input))
     {
-        if let Some(value) = capture.get(1) {
-            secrets.push(value.range());
-        }
-    }
-    for pair in patterns.pairs.captures_iter(input) {
-        let Some(key) = pair.get(0) else { continue };
-        if input[..key.start()].ends_with('-') {
-            continue;
-        }
-        let value = pair
-            .name("double")
-            .or_else(|| pair.name("single"))
-            .or_else(|| pair.name("plain"));
-        if let Some(value) = value.filter(|value| !value.is_empty()) {
-            secrets.push(value.range());
-        }
+        secrets.extend(
+            capture
+                .iter()
+                .skip(1)
+                .flatten()
+                .filter(|value| !value.is_empty())
+                .map(|value| value.range()),
+        );
     }
     for pattern in &patterns.tokens {
         secrets.extend(pattern.find_iter(input).map(|secret| secret.range()));

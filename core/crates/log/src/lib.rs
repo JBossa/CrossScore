@@ -8,7 +8,7 @@ pub mod session;
 use std::fmt::{self, Write as _};
 use std::io::{self, Write as _};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 
 use chrono::Local;
 use tracing::field::{Field, Visit};
@@ -93,6 +93,10 @@ impl Logger {
             file: Mutex::new(file),
             also_stderr: settings.also_stderr,
         });
+        let (filter, level) = reload::Layer::new(settings.level.filter());
+        let subscriber = Registry::default().with(filter).with(LogLayer);
+        tracing::subscriber::set_global_default(subscriber)?;
+
         let start_line = format_line(
             tracing::Level::INFO,
             "log",
@@ -104,12 +108,6 @@ impl Logger {
             "",
         );
         sink.write(&start_line, true)?;
-
-        let (filter, level) = reload::Layer::new(settings.level.filter());
-        let subscriber = Registry::default()
-            .with(filter)
-            .with(LogLayer(Arc::clone(&sink)));
-        tracing::subscriber::set_global_default(subscriber)?;
         panic::install(Arc::clone(&sink));
         Ok(Self {
             dir: settings.dir,
@@ -151,10 +149,8 @@ pub fn record(level: Level, origin: &str, message: &str) {
 
 /// Vacía el registro sin modificar el marcador de sesión.
 pub fn flush() {
-    if let Some(logger) = logger()
-        && let Ok(mut file) = logger.sink.file.lock()
-    {
-        let _ = file.flush();
+    if let Some(logger) = logger() {
+        let _ = logger.sink.lock_file().flush();
     }
 }
 
@@ -178,21 +174,37 @@ struct LogSink {
 }
 
 impl LogSink {
+    fn lock_file(&self) -> MutexGuard<'_, RollingFile> {
+        self.file.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn write(&self, line: &str, flush: bool) -> io::Result<()> {
+        self.write_with_file(line, flush, self.lock_file())
+    }
+
+    fn try_write_panic(&self, line: &str) {
+        let file = match self.file.try_lock() {
+            Ok(file) => file,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
+        };
+        let _ = self.write_with_file(line, true, file);
+    }
+
+    fn write_with_file(
+        &self,
+        line: &str,
+        flush: bool,
+        mut file: MutexGuard<'_, RollingFile>,
+    ) -> io::Result<()> {
         // Redacta antes de escapar saltos de línea para limitar cada cabecera
         // sensible a su línea original y conservar una sola línea por evento.
         let line = line.replace('\r', "\\r").replace('\n', "\\n");
-        let result = self
-            .file
-            .lock()
-            .map_err(|_| io::Error::other("registro bloqueado"))
-            .and_then(|mut file| {
-                let written = file.write_line(&line);
-                if flush {
-                    return written.and(file.flush());
-                }
-                written
-            });
+        let mut result = file.write_line(&line);
+        if flush {
+            result = result.and(file.flush());
+        }
+        drop(file);
         if self.also_stderr {
             let _ = writeln!(io::stderr().lock(), "{line}");
         }
@@ -208,10 +220,12 @@ fn format_line(level: tracing::Level, origin: &str, message: &str, fields: &str)
     ))
 }
 
-struct LogLayer(Arc<LogSink>);
+struct LogLayer;
 
 impl<S: Subscriber> Layer<S> for LogLayer {
     fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
+        // La cabecera debe preceder a los eventos aunque otro hilo emita durante init.
+        let Some(logger) = logger() else { return };
         let target = event.metadata().target();
         let mut visitor = EventFields {
             from_app: target == "app",
@@ -224,8 +238,8 @@ impl<S: Subscriber> Layer<S> for LogLayer {
             &visitor.message,
             &visitor.fields,
         );
-        let _ = self
-            .0
+        let _ = logger
+            .sink
             .write(&line, *event.metadata().level() == tracing::Level::ERROR);
     }
 }

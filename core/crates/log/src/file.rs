@@ -106,7 +106,7 @@ impl DailyFile {
             .open(&path)?;
         let bytes = file.metadata()?.len();
         let capped = has_cap_warning(&mut file, bytes)?;
-        retain_logs(dir, &path, max_files)?;
+        retain_logs(dir, prefix, &path, max_files);
         let mut log = Self {
             writer: BufWriter::new(file),
             bytes,
@@ -157,23 +157,30 @@ fn has_cap_warning(file: &mut File, bytes: u64) -> io::Result<bool> {
         .is_some_and(|timestamp| DateTime::parse_from_str(timestamp, TIMESTAMP_FORMAT).is_ok()))
 }
 
-fn retain_logs(dir: &Path, active: &Path, max_files: usize) -> io::Result<()> {
+fn retain_logs(dir: &Path, prefix: &str, active: &Path, max_files: usize) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let prefix = format!("{prefix}.");
     let mut logs = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    for entry in entries.flatten() {
         let name = entry.file_name();
         let date = name
             .to_str()
-            .and_then(|name| name.strip_prefix("logros."))
+            .and_then(|name| name.strip_prefix(&prefix))
             .and_then(|name| name.strip_suffix(".log"))
             .filter(|date| date.len() == 10)
             .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok());
         if let Some(date) = date
-            && entry.file_type()?.is_file()
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
         {
             logs.push((date, entry.path()));
         }
     }
+    remove_old_logs(logs, active, max_files);
+}
+
+fn remove_old_logs(mut logs: Vec<(NaiveDate, PathBuf)>, active: &Path, max_files: usize) {
     let excess = logs.len().saturating_sub(max_files);
     if excess > 0 {
         logs.sort_unstable();
@@ -182,8 +189,42 @@ fn retain_logs(dir: &Path, active: &Path, max_files: usize) -> io::Result<()> {
             .filter(|(_, path)| path != active)
             .take(excess)
         {
-            fs::remove_file(path)?;
+            let _ = fs::remove_file(path);
         }
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn failed_removal_does_not_stop_pruning() {
+        let dir = tempfile::tempdir().unwrap();
+        let replaced = dir.path().join("logros.2026-12-01.log");
+        let old = dir.path().join("logros.2026-12-02.log");
+        let active = dir.path().join("logros.2026-12-03.log");
+        let candidates = [&replaced, &old, &active]
+            .into_iter()
+            .zip(1..)
+            .map(|(path, day)| {
+                (
+                    NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
+                    path.clone(),
+                )
+            })
+            .collect();
+        // Reproduce un candidato que se volvió un directorio tras enumerar los archivos.
+        fs::create_dir(&replaced).unwrap();
+        fs::write(&old, "anterior").unwrap();
+        fs::write(&active, "hoy").unwrap();
+
+        remove_old_logs(candidates, &active, 1);
+
+        assert!(replaced.is_dir());
+        assert!(!old.exists());
+        assert!(active.is_file());
+    }
 }
