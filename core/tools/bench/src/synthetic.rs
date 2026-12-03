@@ -1,12 +1,13 @@
 //! Generación determinista de bases de datos sintéticas con el esquema v6.
 
 use std::error::Error;
+use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use logros_model::{BASE_GROUP_ID, Platform, RaAwardKind, Tier};
 use logros_store::{KEY_SYNC_INTERVAL, Store, SyncInterval};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 
 const BASE_EPOCH_MS: i64 = 1_672_531_200_000; // 2023-01-01T00:00:00Z
 const DAY_MS: i64 = 86_400_000;
@@ -279,6 +280,59 @@ pub fn generate_synthetic_db(
 
     tx.commit()?;
     conn.execute_batch("PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL;")?;
+    Ok(())
+}
+
+fn path_with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut os = OsString::from(path.as_os_str());
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+/// Crea una copia consistente de `src` en `dst` mediante `VACUUM INTO` (segura incluso si la BD
+/// origen está abierta en modo WAL por la app real), sin modificar el archivo origen y preservando
+/// `PRAGMA user_version`. Si `VACUUM INTO` en solo lectura no es posible (p. ej. WAL sin `-shm`),
+/// recurre a copiar el archivo principal y sus acompañantes `-wal`/`-shm`.
+pub fn copy_db_consistent(src: &Path, dst: &Path) -> Result<(), Box<dyn Error>> {
+    if !src.exists() {
+        return Err(format!("la base de datos origen no existe: {}", src.display()).into());
+    }
+    if let Some(parent) = dst.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let candidate = path_with_suffix(dst, suffix);
+        if candidate.exists() {
+            let _ = fs::remove_file(&candidate);
+        }
+    }
+
+    let vacuum_result: Result<(), rusqlite::Error> = (|| {
+        let conn = Connection::open_with_flags(
+            src,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let dst_str = dst.to_string_lossy();
+        conn.execute("VACUUM INTO ?1", params![dst_str.as_ref()])?;
+        Ok(())
+    })();
+
+    if vacuum_result.is_ok() {
+        return Ok(());
+    }
+
+    // Respaldo: copiar el archivo y sus acompañantes `-wal`/`-shm` si existen.
+    fs::copy(src, dst)?;
+    for suffix in ["-wal", "-shm"] {
+        let src_sidecar = path_with_suffix(src, suffix);
+        if src_sidecar.exists() {
+            let dst_sidecar = path_with_suffix(dst, suffix);
+            fs::copy(&src_sidecar, &dst_sidecar)?;
+        }
+    }
     Ok(())
 }
 

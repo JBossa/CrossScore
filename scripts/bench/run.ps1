@@ -312,6 +312,235 @@ function Get-ConnectedAndroidDevice {
     return $null
 }
 
+function Reset-BenchDataDir {
+    param(
+        [Parameter(Mandatory = $true)][string]$BenchExe,
+        [Parameter(Mandatory = $true)][string]$SourceDb,
+        [Parameter(Mandatory = $true)][string]$DataDir
+    )
+    $logrosDir = Join-Path $DataDir "logros"
+    if (Test-Path -LiteralPath $DataDir) {
+        Remove-Item -LiteralPath $DataDir -Recurse -Force
+    }
+    [void](New-Item -ItemType Directory -Path $logrosDir -Force)
+
+    # Copia consistente (VACUUM INTO / WAL-safe) de SOLO logros.db; nunca secrets.bin.
+    $destDb = Join-Path $logrosDir "logros.db"
+    & $BenchExe --copy-db $SourceDb --out $destDb
+    if ($LASTEXITCODE -ne 0) {
+        throw "No se pudo crear copia consistente de $SourceDb en $destDb"
+    }
+
+    $secretsCheck = Join-Path $logrosDir "secrets.bin"
+    if (Test-Path -LiteralPath $secretsCheck) {
+        Remove-Item -LiteralPath $secretsCheck -Force
+    }
+
+    & $BenchExe --set-sync-manual $destDb
+    if ($LASTEXITCODE -ne 0) {
+        throw "No se pudo fijar sync.interval = MANUAL en $destDb"
+    }
+    return $destDb
+}
+
+function Resolve-AndroidSdkDir {
+    param(
+        [string]$RepoRoot,
+        [string]$ExtraGradleRoot
+    )
+    $propFiles = @()
+    if (-not [string]::IsNullOrWhiteSpace($ExtraGradleRoot)) {
+        $propFiles += (Join-Path $ExtraGradleRoot "local.properties")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($RepoRoot)) {
+        $propFiles += (Join-Path $RepoRoot "apps\android\local.properties")
+        $propFiles += (Join-Path $RepoRoot "local.properties")
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $gitCommon = (& git -C $RepoRoot rev-parse --git-common-dir 2>$null)
+            $gitRc = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($gitRc -eq 0 -and -not [string]::IsNullOrWhiteSpace($gitCommon)) {
+            $gitCommonFull = $gitCommon.Trim()
+            if (-not [System.IO.Path]::IsPathRooted($gitCommonFull)) {
+                $gitCommonFull = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $gitCommonFull))
+            }
+            $mainRepoDir = Split-Path -Parent $gitCommonFull
+            $propFiles += (Join-Path $mainRepoDir "apps\android\local.properties")
+            $propFiles += (Join-Path $mainRepoDir "local.properties")
+        }
+    }
+
+    foreach ($pf in $propFiles) {
+        if (Test-Path -LiteralPath $pf) {
+            foreach ($line in (Get-Content -LiteralPath $pf)) {
+                if ($line -match "^\s*sdk\.dir\s*=\s*(.+)$") {
+                    $raw = $Matches[1].Trim()
+                    $unescaped = $raw.Replace("\:", ":").Replace("\\", "\").Replace("/", "\")
+                    if (Test-Path -LiteralPath $unescaped) {
+                        return $unescaped
+                    }
+                }
+            }
+        }
+    }
+
+    $envCandidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) { $envCandidates += $env:ANDROID_HOME }
+    if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) { $envCandidates += $env:ANDROID_SDK_ROOT }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $envCandidates += (Join-Path $env:LOCALAPPDATA "Android\Sdk")
+    }
+    foreach ($sdk in $envCandidates) {
+        if (Test-Path -LiteralPath $sdk) {
+            return $sdk
+        }
+    }
+    return $null
+}
+
+function Resolve-ApkSigner {
+    param([string]$SdkDir)
+    if ([string]::IsNullOrWhiteSpace($SdkDir)) {
+        return $null
+    }
+    $btDir = Join-Path $SdkDir "build-tools"
+    if (-not (Test-Path -LiteralPath $btDir)) {
+        return $null
+    }
+    $versions = @(Get-ChildItem -LiteralPath $btDir -Directory | Sort-Object {
+        $parsed = $null
+        if ([Version]::TryParse($_.Name, [ref]$parsed)) { $parsed } else { [Version]"0.0.0" }
+    } -Descending)
+    foreach ($v in $versions) {
+        foreach ($exe in @("apksigner.bat", "apksigner")) {
+            $cand = Join-Path $v.FullName $exe
+            if (Test-Path -LiteralPath $cand) {
+                return $cand
+            }
+        }
+    }
+    return $null
+}
+
+function Resolve-Keytool {
+    $cmd = Get-Command keytool -ErrorAction SilentlyContinue
+    if ($null -ne $cmd) {
+        return $cmd.Source
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
+        $cand = Join-Path $env:JAVA_HOME "bin\keytool.exe"
+        if (Test-Path -LiteralPath $cand) { return $cand }
+    }
+    $javaCmd = Get-Command java -ErrorAction SilentlyContinue
+    if ($null -ne $javaCmd) {
+        $cand = Join-Path (Split-Path -Parent $javaCmd.Source) "keytool.exe"
+        if (Test-Path -LiteralPath $cand) { return $cand }
+    }
+    return $null
+}
+
+function Ensure-DebugKeystore {
+    $userHome = if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $env:USERPROFILE } else { $HOME }
+    $androidDir = Join-Path $userHome ".android"
+    $keystore = Join-Path $androidDir "debug.keystore"
+    if (Test-Path -LiteralPath $keystore) {
+        return $keystore
+    }
+    $keytool = Resolve-Keytool
+    if ($null -eq $keytool) {
+        throw "No existe $keystore y no se encontro keytool para crearlo."
+    }
+    if (-not (Test-Path -LiteralPath $androidDir)) {
+        [void](New-Item -ItemType Directory -Path $androidDir -Force)
+    }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $ktOut = @(& $keytool -genkeypair -v `
+            -keystore $keystore `
+            -storepass android `
+            -alias androiddebugkey `
+            -keypass android `
+            -keyalg RSA `
+            -keysize 2048 `
+            -validity 10000 `
+            -dname "CN=Android Debug,O=Android,C=US" 2>&1)
+        $ktRc = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($ktRc -ne 0 -or -not (Test-Path -LiteralPath $keystore)) {
+        throw "keytool fallo al crear ${keystore}: $($ktOut -join ' ')"
+    }
+    return $keystore
+}
+
+function Test-ApkVerified {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkSigner,
+        [Parameter(Mandatory = $true)][string]$ApkPath
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $ApkSigner verify $ApkPath 2>&1 | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Ensure-SignedApk {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkPath,
+        [Parameter(Mandatory = $true)][string]$SignedOutputPath,
+        [Parameter(Mandatory = $true)][string]$ApkSigner,
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+    if (-not (Test-Path -LiteralPath $ApkPath)) {
+        throw "APK no encontrado ($Label): $ApkPath"
+    }
+    if (Test-ApkVerified -ApkSigner $ApkSigner -ApkPath $ApkPath) {
+        return $ApkPath
+    }
+
+    Write-Host "[Android/$Label] APK sin firma valida; firmando con debug.keystore..."
+    $keystore = Ensure-DebugKeystore
+    $parent = Split-Path -Parent $SignedOutputPath
+    if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {
+        [void](New-Item -ItemType Directory -Path $parent -Force)
+    }
+    if (Test-Path -LiteralPath $SignedOutputPath) {
+        Remove-Item -LiteralPath $SignedOutputPath -Force
+    }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $signOut = @(& $ApkSigner sign `
+            --ks $keystore `
+            --ks-key-alias androiddebugkey `
+            --ks-pass pass:android `
+            --key-pass pass:android `
+            --out $SignedOutputPath `
+            $ApkPath 2>&1)
+        $signRc = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if ($signRc -ne 0 -or -not (Test-Path -LiteralPath $SignedOutputPath)) {
+        throw "apksigner sign fallo ($Label): $($signOut -join ' ')"
+    }
+    if (-not (Test-ApkVerified -ApkSigner $ApkSigner -ApkPath $SignedOutputPath)) {
+        throw "apksigner verify fallo tras firmar ($Label): $SignedOutputPath"
+    }
+    return $SignedOutputPath
+}
+
 function Measure-AndroidApk {
     param(
         [Parameter(Mandatory = $true)][string]$DeviceId,
@@ -329,9 +558,17 @@ function Measure-AndroidApk {
         throw "Error instalando APK ($Label): $ApkPath"
     }
 
+    # Iteracion 0 = calentamiento (dexopt) descartado; 1..Iterations = mediciones con instalacion vacia.
     $samples = New-Object System.Collections.Generic.List[double]
-    for ($i = 1; $i -le $Iterations; $i++) {
+    for ($i = 0; $i -le $Iterations; $i++) {
+        & adb -s $DeviceId shell pm clear dev.logros.android | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Error ejecutando pm clear ($Label) en iteracion $i"
+        }
         & adb -s $DeviceId shell am force-stop dev.logros.android | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Error ejecutando am force-stop ($Label) en iteracion $i"
+        }
         Start-Sleep -Milliseconds 500
         $out = @(& adb -s $DeviceId shell am start -W -n "dev.logros.android/.MainActivity")
         if ($LASTEXITCODE -ne 0) {
@@ -339,7 +576,12 @@ function Measure-AndroidApk {
         }
         $joined = $out -join "`n"
         if ($joined -match "TotalTime:\s*(\d+)") {
-            $samples.Add([double]$Matches[1])
+            $totalTime = [double]$Matches[1]
+            if ($i -eq 0) {
+                Write-Host "[Android/$Label] Calentamiento (dexopt) descartado: ${totalTime} ms"
+            } else {
+                $samples.Add($totalTime)
+            }
         } else {
             throw "No se encontro TotalTime en salida de am start -W ($Label): $joined"
         }
@@ -389,11 +631,9 @@ if (-not (Test-Path -LiteralPath $outDir)) {
 
 $benchTempRoot = Join-Path $env:TEMP "logros-bench"
 $dataDir = Join-Path $benchTempRoot "data"
-$logrosDataDir = Join-Path $dataDir "logros"
-if (Test-Path -LiteralPath $dataDir) {
-    Remove-Item -LiteralPath $dataDir -Recurse -Force
+if (-not (Test-Path -LiteralPath $benchTempRoot)) {
+    [void](New-Item -ItemType Directory -Path $benchTempRoot -Force)
 }
-[void](New-Item -ItemType Directory -Path $logrosDataDir -Force)
 
 # 1. Compilar logros-bench en release
 Write-Host "==> Compilando logros-bench (release)..."
@@ -426,17 +666,9 @@ if (-not [string]::IsNullOrWhiteSpace($Synthetic)) {
     $dbLabel = $sourceDb
 }
 
-# Copiar SOLO logros.db (NUNCA secrets.bin) y fijar sync.interval = MANUAL en la copia.
-$benchDbPath = Join-Path $logrosDataDir "logros.db"
-Copy-Item -LiteralPath $sourceDb -Destination $benchDbPath -Force
-$secretsCheck = Join-Path $logrosDataDir "secrets.bin"
-if (Test-Path -LiteralPath $secretsCheck) {
-    Remove-Item -LiteralPath $secretsCheck -Force
-}
-
-Write-Host "==> Fijando sync.interval = MANUAL en copia temporal..."
-& $benchExe --set-sync-manual $benchDbPath
-if ($LASTEXITCODE -ne 0) { throw "No se pudo fijar sync.interval = MANUAL en $benchDbPath" }
+# Copia consistente (WAL-safe) de SOLO logros.db (nunca secrets.bin) con sync.interval = MANUAL.
+Write-Host "==> Preparando copia aislada de BD con sync.interval = MANUAL..."
+$benchDbPath = Reset-BenchDataDir -BenchExe $benchExe -SourceDb $sourceDb -DataDir $dataDir
 
 # 2. Medicion del nucleo Rust
 $rustJsonPath = Join-Path $outDir "rust.json"
@@ -558,13 +790,19 @@ tasks.register<JavaExec>("runBench") {
         }
 
         $distRoot = Join-Path $mainDesktopDir "build\compose\binaries\main\app"
-        $desktopExeItem = Get-ChildItem -LiteralPath $distRoot -Filter "*.exe" -Recurse -File | Select-Object -First 1
+        $desktopExeItem = Get-ChildItem -LiteralPath $distRoot -Filter "logros.exe" -Recurse -File | Select-Object -First 1
         if ($null -eq $desktopExeItem) {
-            throw "No se encontro ejecutable .exe en $distRoot"
+            throw "No se encontro ejecutable logros.exe en $distRoot"
         }
         $desktopExe = $desktopExeItem.FullName
 
+        # Regenera la copia de datos antes de cada app para que ninguna herede archivos de la otra.
+        Write-Host "==> Regenerando copia aislada de BD para Kotlin desktopApp..."
+        [void](Reset-BenchDataDir -BenchExe $benchExe -SourceDb $sourceDb -DataDir $dataDir)
         $kotlinAppMetrics = Measure-DesktopApp -ExePath $desktopExe -AppDataDir $dataDir -Iterations $AppRuns -Label "Kotlin desktopApp"
+
+        Write-Host "==> Regenerando copia aislada de BD para WinUI Rust..."
+        [void](Reset-BenchDataDir -BenchExe $benchExe -SourceDb $sourceDb -DataDir $dataDir)
         $rustAppMetrics = Measure-DesktopApp -ExePath $winuiExe -AppDataDir $dataDir -Iterations $AppRuns -Label "WinUI Rust"
 
         $windowsAppResults = [ordered]@{
@@ -579,53 +817,93 @@ tasks.register<JavaExec>("runBench") {
         if ($null -eq $androidDevice) {
             Write-Host "==> Sin dispositivo/emulador Android conectado; omitiendo medicion Android."
         } else {
-            Write-Host "==> Dispositivo Android detectado ($androidDevice); compilando APKs release..."
-            Push-Location $mainGradleRoot
-            try {
-                & $gradlewMain --no-daemon :androidApp:assembleRelease
-                if ($LASTEXITCODE -ne 0) { throw "Gradle main :androidApp:assembleRelease fallo" }
-            } finally {
-                Pop-Location
-            }
-            $mainApkItem = Get-ChildItem -LiteralPath (Join-Path $mainGradleRoot "androidApp\build\outputs\apk\release") -Filter "*.apk" -File | Select-Object -First 1
-            if ($null -eq $mainApkItem) { throw "No se encontro APK release en worktree de main" }
-
-            $branchAndroidRoot = Join-Path $repoRoot "apps\android"
-            Resolve-LocalProperties -RepoRoot $repoRoot -TargetDir $branchAndroidRoot
-            $gradlewBranch = Join-Path $branchAndroidRoot "gradlew.bat"
-            Push-Location $branchAndroidRoot
-            try {
-                & $gradlewBranch --no-daemon :androidApp:assembleRelease
-                if ($LASTEXITCODE -ne 0) { throw "Gradle rama :androidApp:assembleRelease fallo" }
-            } finally {
-                Pop-Location
-            }
-            $branchApkItem = Get-ChildItem -LiteralPath (Join-Path $branchAndroidRoot "androidApp\build\outputs\apk\release") -Filter "*.apk" -File | Select-Object -First 1
-            if ($null -eq $branchApkItem) { throw "No se encontro APK release en la rama actual" }
-            $androidBranchApk = $branchApkItem.FullName
+            $signedMainApk = $null
+            $signedBranchApk = $null
+            $androidReady = $false
 
             try {
-                $ktAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $mainApkItem.FullName -Iterations $AppRuns -Label "Kotlin main"
-                $rsAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $androidBranchApk -Iterations $AppRuns -Label "Rust rama"
-                $androidResults = [ordered]@{
-                    device = $androidDevice
-                    kotlin = $ktAndroid
-                    rust   = $rsAndroid
+                $sdkDir = Resolve-AndroidSdkDir -RepoRoot $repoRoot -ExtraGradleRoot $mainGradleRoot
+                $apkSigner = Resolve-ApkSigner -SdkDir $sdkDir
+                if ($null -eq $apkSigner) {
+                    throw "No se encontro apksigner en build-tools del SDK Android ('$sdkDir')."
                 }
-            } finally {
-                if (-not [string]::IsNullOrWhiteSpace($androidBranchApk) -and (Test-Path -LiteralPath $androidBranchApk)) {
-                    Write-Host "==> Reinstalando APK de la rama en $androidDevice..."
-                    Invoke-BestEffort { & adb -s $androidDevice uninstall dev.logros.android }
-                    Invoke-BestEffort { & adb -s $androidDevice install -r $androidBranchApk }
+
+                Write-Host "==> Dispositivo Android detectado ($androidDevice); compilando APKs release..."
+                Push-Location $mainGradleRoot
+                try {
+                    & $gradlewMain --no-daemon :androidApp:assembleRelease
+                    if ($LASTEXITCODE -ne 0) { throw "Gradle main :androidApp:assembleRelease fallo" }
+                } finally {
+                    Pop-Location
+                }
+                $mainApkItem = Get-ChildItem -LiteralPath (Join-Path $mainGradleRoot "androidApp\build\outputs\apk\release") -Filter "*.apk" -File | Select-Object -First 1
+                if ($null -eq $mainApkItem) { throw "No se encontro APK release en worktree de main" }
+
+                $branchAndroidRoot = Join-Path $repoRoot "apps\android"
+                Resolve-LocalProperties -RepoRoot $repoRoot -TargetDir $branchAndroidRoot
+                $gradlewBranch = Join-Path $branchAndroidRoot "gradlew.bat"
+                Push-Location $branchAndroidRoot
+                try {
+                    & $gradlewBranch --no-daemon :androidApp:assembleRelease
+                    if ($LASTEXITCODE -ne 0) { throw "Gradle rama :androidApp:assembleRelease fallo" }
+                } finally {
+                    Pop-Location
+                }
+                $branchApkItem = Get-ChildItem -LiteralPath (Join-Path $branchAndroidRoot "androidApp\build\outputs\apk\release") -Filter "*.apk" -File | Select-Object -First 1
+                if ($null -eq $branchApkItem) { throw "No se encontro APK release en la rama actual" }
+
+                # Firmar y verificar AMBOS APKs antes de desinstalar nada del dispositivo.
+                $signedDir = Join-Path $benchTempRoot "apk-signed"
+                $signedMainApk = Ensure-SignedApk `
+                    -ApkPath $mainApkItem.FullName `
+                    -SignedOutputPath (Join-Path $signedDir "main-release-signed.apk") `
+                    -ApkSigner $apkSigner `
+                    -Label "Kotlin main"
+                $signedBranchApk = Ensure-SignedApk `
+                    -ApkPath $branchApkItem.FullName `
+                    -SignedOutputPath (Join-Path $signedDir "branch-release-signed.apk") `
+                    -ApkSigner $apkSigner `
+                    -Label "Rust rama"
+                $androidBranchApk = $signedBranchApk
+                $androidReady = $true
+            } catch {
+                Write-Warning "Capa Android omitida sin tocar el dispositivo: $($_.Exception.Message)"
+            }
+
+            if ($androidReady) {
+                try {
+                    $ktAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $signedMainApk -Iterations $AppRuns -Label "Kotlin main"
+                    $rsAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $signedBranchApk -Iterations $AppRuns -Label "Rust rama"
+                    $androidResults = [ordered]@{
+                        device = $androidDevice
+                        kotlin = $ktAndroid
+                        rust   = $rsAndroid
+                    }
+                } finally {
+                    if (-not [string]::IsNullOrWhiteSpace($androidBranchApk) -and (Test-Path -LiteralPath $androidBranchApk)) {
+                        Write-Host "==> Reinstalando APK de la rama en $androidDevice..."
+                        Invoke-BestEffort { & adb -s $androidDevice uninstall dev.logros.android }
+                        $prevEap = $ErrorActionPreference
+                        $ErrorActionPreference = "Continue"
+                        try {
+                            $reinstallOut = @(& adb -s $androidDevice install -r $androidBranchApk 2>&1)
+                            $reinstallRc = $LASTEXITCODE
+                        } finally {
+                            $ErrorActionPreference = $prevEap
+                        }
+                        if ($reinstallRc -ne 0) {
+                            Write-Warning "No se pudo reinstalar el APK de la rama ($androidBranchApk) en $androidDevice (codigo $reinstallRc): $($reinstallOut -join ' ')"
+                        }
+                    } else {
+                        Write-Warning "No hay APK de la rama disponible para reinstalar en $androidDevice."
+                    }
                 }
             }
         }
     }
 } finally {
-    if (Test-Path -LiteralPath $mainWorktree) {
-        Write-Host "==> Eliminando worktree temporal $mainWorktree..."
-        Remove-BenchWorktree -RepoRoot $repoRoot -WorktreePath $mainWorktree
-    }
+    Write-Host "==> Limpiando worktree temporal y metadatos de git..."
+    Remove-BenchWorktree -RepoRoot $repoRoot -WorktreePath $mainWorktree
 }
 
 # 6. Guardar results.json combinado y mostrar tabla Markdown

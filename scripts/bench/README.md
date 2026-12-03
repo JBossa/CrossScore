@@ -12,7 +12,7 @@ Este directorio contiene el arnés reproducible para comparar la implementación
 
 ### 1. Capa núcleo (mediana y p95 en ms)
 
-Todas las operaciones usan una copia aislada de la base de datos en `%TEMP%\logros-bench\data\logros\logros.db`, con `sync.interval = MANUAL`. **Nunca** se copia `secrets.bin` ni se toca `%APPDATA%\logros`.
+Todas las operaciones usan una copia aislada y consistente de la base de datos (creada con `VACUUM INTO` en modo solo lectura —segura si la app real tiene la BD abierta en modo WAL—, con respaldo de copia de `-wal`/`-shm`) en `%TEMP%\logros-bench\data\logros\logros.db`, con `sync.interval = MANUAL`. **Nunca** se copia `secrets.bin` ni se toca `%APPDATA%\logros`.
 
 | Métrica | Rust (`logros-store` / `logros-metrics`) | Kotlin de `main` (`shared/data` / `shared/core`) |
 |---|---|---|
@@ -26,15 +26,22 @@ Todas las operaciones usan una copia aislada de la base de datos en `%TEMP%\logr
 
 ### 2. Capa app Windows (opcional, omitible con `-SkipApps`)
 
-Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una carpeta temporal si no existe) contra el distribuible de `desktopApp` de `main` (`./gradlew :desktopApp:createDistributable`).
+Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una carpeta temporal si no existe) contra el distribuible `logros.exe` de `desktopApp` de `main` (`./gradlew :desktopApp:createDistributable`).
 
+- Antes de medir cada app regenera `%TEMP%\logros-bench\data\logros\logros.db` (con `sync.interval = MANUAL`, sin `secrets.bin`) para que ninguna herede archivos WAL, cachés o registros de la otra.
 - Lanza cada app `AppRuns` veces con `APPDATA=%TEMP%\logros-bench\data`.
 - Mide el tiempo desde el lanzamiento hasta que `MainWindowHandle != 0` y el título de la ventana no está vacío (sondeo cada 10 ms).
 - Tras 10 s en reposo mide `WorkingSet64` y `PrivateMemorySize64` sumando el proceso principal y todo su árbol de procesos hijo (incluyendo WebView2), y cierra la ventana con `CloseMainWindow`.
 
 ### 3. Capa Android (opcional, omitible con `-SkipAndroid`)
 
-Si `adb devices` muestra un dispositivo o emulador en estado `device`, compila el APK de release de `main` y el de la rama, los mide por turnos (desinstala, instala, `am force-stop` y `am start -W -n dev.logros.android/.MainActivity` `AppRuns` veces, tomando `TotalTime`) y al terminar reinstala el APK de la rama.
+Si `adb devices` muestra un dispositivo o emulador en estado `device`:
+
+- Compila el APK de release de `main` y el de la rama (`:androidApp:assembleRelease`).
+- Verifica cada APK con `apksigner verify` (desde `build-tools` del SDK de Android). Si alguno viene sin firmar (`*-unsigned.apk`), lo firma en una copia temporal con `~/.android/debug.keystore` (alias `androiddebugkey`, contraseñas `android`; lo crea con `keytool` si no existe) y vuelve a verificarlo con `apksigner verify`.
+- Solo toca el dispositivo si **ambos** APKs quedan firmados y verificados; si algo falla, emite un aviso y omite la capa Android sin desinstalar nada.
+- Mide el **arranque en frío con instalación vacía** de cada versión por turnos: desinstala, instala y ejecuta `1` iteración inicial de calentamiento (dexopt, descartada) más `AppRuns` iteraciones medidas; antes de cada lanzamiento ejecuta `adb shell pm clear dev.logros.android` (deja instalación vacía) + `adb shell am force-stop dev.logros.android` y luego `adb shell am start -W -n dev.logros.android/.MainActivity`, registrando `TotalTime`.
+- Al terminar (en `finally`) reinstala el APK firmado de la rama; si la reinstalación falla, avisa de forma visible (`Write-Warning`).
 
 ## Uso
 

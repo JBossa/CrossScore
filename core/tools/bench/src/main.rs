@@ -32,6 +32,7 @@ struct CliArgs {
     synthetic: Option<(usize, usize)>,
     generate_only: bool,
     set_sync_manual: Option<PathBuf>,
+    copy_db: Option<PathBuf>,
 }
 
 #[derive(Debug, Serialize)]
@@ -73,6 +74,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliArgs, String
     let mut synthetic = None;
     let mut generate_only = false;
     let mut set_sync_manual = None;
+    let mut copy_db = None;
 
     while let Some(flag) = iter.next() {
         match flag.as_str() {
@@ -122,6 +124,12 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliArgs, String
                     .ok_or_else(|| "--set-sync-manual requiere una ruta".to_owned())?;
                 set_sync_manual = Some(PathBuf::from(val));
             }
+            "--copy-db" => {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "--copy-db requiere una ruta de origen".to_owned())?;
+                copy_db = Some(PathBuf::from(val));
+            }
             "-h" | "--help" => {
                 return Err(usage().to_owned());
             }
@@ -131,7 +139,10 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliArgs, String
         }
     }
 
-    if set_sync_manual.is_none() && db.is_none() && synthetic.is_none() {
+    if copy_db.is_some() && out.is_none() {
+        return Err("--copy-db requiere --out <ruta_destino>".to_owned());
+    }
+    if copy_db.is_none() && set_sync_manual.is_none() && db.is_none() && synthetic.is_none() {
         return Err(format!(
             "debe indicar --db <ruta> o --synthetic <NxM>\n\n{}",
             usage()
@@ -149,12 +160,14 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliArgs, String
         synthetic,
         generate_only,
         set_sync_manual,
+        copy_db,
     })
 }
 
 fn usage() -> &'static str {
     "Uso: logros-bench --db <ruta> [--runs 30] [--warmup 5] [--out <json>]\n\
      \x20    logros-bench --synthetic <NxM> [--db <ruta>] [--generate-only] [--runs 30] [--warmup 5] [--out <json>]\n\
+     \x20    logros-bench --copy-db <origen> --out <destino>\n\
      \x20    logros-bench --set-sync-manual <ruta>"
 }
 
@@ -374,6 +387,11 @@ fn run_benchmarks(
 fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args(env::args().skip(1)).map_err(|msg| -> Box<dyn Error> { msg.into() })?;
 
+    if let (Some(src), Some(dst)) = (&args.copy_db, &args.out) {
+        synthetic::copy_db_consistent(src, dst)?;
+        return Ok(());
+    }
+
     if let Some(target_db) = &args.set_sync_manual {
         synthetic::set_sync_interval_manual(target_db)?;
         return Ok(());
@@ -477,5 +495,43 @@ mod tests {
             assert!(m.median_ms >= 0.0);
             assert!(m.p95_ms >= m.median_ms);
         }
+    }
+
+    #[test]
+    fn copy_db_consistent_preserves_live_wal_writes_and_user_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("live.db");
+        let dst = dir.path().join("copy.db");
+
+        synthetic::generate_synthetic_db(&src, 5, 4).unwrap();
+
+        // Abre la BD origen en modo WAL y escribe un registro sin checkpoint forzado,
+        // simulando la app real abierta mientras se copia la BD.
+        let live_conn = rusqlite::Connection::open(&src).unwrap();
+        live_conn
+            .execute_batch(
+                "PRAGMA journal_mode = WAL; \
+                 PRAGMA wal_autocheckpoint = 0; \
+                 INSERT OR REPLACE INTO app_setting(key, value) VALUES ('wal.probe', 'ok');",
+            )
+            .unwrap();
+
+        synthetic::copy_db_consistent(&src, &dst).unwrap();
+        drop(live_conn);
+
+        let copied = rusqlite::Connection::open(&dst).unwrap();
+        let user_version: i64 = copied
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user_version, i64::from(logros_store::SCHEMA_VERSION));
+
+        let probe: String = copied
+            .query_row(
+                "SELECT value FROM app_setting WHERE key = 'wal.probe'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(probe, "ok");
     }
 }
