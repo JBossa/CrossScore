@@ -215,4 +215,3 @@ Todas las filas de paridad están en **Portada**, **Sustituida** o **No aplica**
 - Notas de la fase 5 sobre avisos y apagado:
   - El canal `mpsc` de `SyncState` hacia el hilo `logros-core-events` no coalesce actualizaciones consecutivas rápidas.
   - La lógica de apagado del runtime está duplicada entre `shutdown()` y `shutdown_runtime()` en `core/crates/ffi/src/core.rs` (y `shutdown()` llamado desde dentro de un runtime Tokio descarta renovaciones pendientes sin documentarlo).
-

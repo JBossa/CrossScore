@@ -20,13 +20,14 @@ class LogrosApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.init(filesDir.resolve("logs").path, "android")
+        val logTag = getString(R.string.app_name)
         AppLog.mirror = { level, origin, message ->
             val line = "[$origin] $message"
             when (level) {
-                "ERROR" -> Log.e("Logros", line)
-                "WARN" -> Log.w("Logros", line)
-                "DEBUG" -> Log.d("Logros", line)
-                else -> Log.i("Logros", line)
+                "ERROR" -> Log.e(logTag, line)
+                "WARN" -> Log.w(logTag, line)
+                "DEBUG" -> Log.d(logTag, line)
+                else -> Log.i(logTag, line)
             }
         }
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()

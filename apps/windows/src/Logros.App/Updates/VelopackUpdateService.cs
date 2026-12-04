@@ -7,7 +7,7 @@ namespace Logros.App.Updates;
 
 internal sealed class VelopackUpdateService : IUpdateService
 {
-    private const string RepoUrl = "https://github.com/JBossa/tracker-achievements";
+    private const string RepoUrl = "https://github.com/JBossa/CrossScore";
 
     private readonly UpdateManager _gestor;
     private VelopackAsset? _pendiente;

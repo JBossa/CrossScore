@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Arnés de rendimiento reproducible: núcleo Rust vs Kotlin (`main`), app Windows y arranque Android.
+    Arnés de rendimiento reproducible: núcleo Rust vs Kotlin, app Windows y arranque Android.
 .DESCRIPTION
     Ejecuta las mediciones sobre una copia aislada de la base de datos en `$env:TEMP\logros-bench`
-    (nunca copia `secrets.bin` ni toca `%APPDATA%\logros`). Crea un worktree temporal detached de `main`
+    (nunca copia `secrets.bin` ni toca `%APPDATA%\logros`). Crea un worktree temporal de la revisión de Kotlin
     en `..\tracker-achievements-bench-main` y lo elimina siempre en un bloque `finally`.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/bench/run.ps1 -Db "$env:APPDATA\logros\logros.db" -SkipApps -SkipAndroid
@@ -736,7 +736,8 @@ Write-Host "==> Ejecutando logros-bench (Rust, runs=$Runs, warmup=$Warmup)..."
 if ($LASTEXITCODE -ne 0) { throw "logros-bench fallo" }
 $rustReport = Get-Content -LiteralPath $rustJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-# 3. Worktree temporal de main (siempre se elimina en finally)
+# 3. Worktree temporal de la revisión de Kotlin usada para las mediciones originales.
+$kotlinRevision = "c830446ab7d3fbf3121bffe071f1968c344de54d"
 $mainWorktree = Join-Path (Split-Path -Parent $repoRoot) "tracker-achievements-bench-main"
 $kotlinJsonPath = Join-Path $outDir "kotlin.json"
 $kotlinReport = $null
@@ -751,18 +752,18 @@ try {
         Remove-BenchWorktree -RepoRoot $repoRoot -WorktreePath $mainWorktree
     }
 
-    Write-Host "==> Creando worktree temporal de main en $mainWorktree..."
-    & git -C $repoRoot worktree add --detach $mainWorktree main
-    if ($LASTEXITCODE -ne 0) { throw "git worktree add --detach main fallo" }
+    Write-Host "==> Creando worktree temporal de Kotlin ($kotlinRevision) en $mainWorktree..."
+    & git -C $repoRoot worktree add --detach $mainWorktree $kotlinRevision
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo preparar la revision $kotlinRevision. Si el clon es superficial, ejecuta git fetch --unshallow." }
 
-    # En main el proyecto Gradle esta en la raiz; tolera tambien apps/android si existiera.
+    # El proyecto Gradle de Kotlin está en la raíz. También admite apps/android.
     $mainGradleRoot = $mainWorktree
     if (-not (Test-Path -LiteralPath (Join-Path $mainGradleRoot "settings.gradle.kts"))) {
         $altRoot = Join-Path $mainWorktree "apps\android"
         if (Test-Path -LiteralPath (Join-Path $altRoot "settings.gradle.kts")) {
             $mainGradleRoot = $altRoot
         } else {
-            throw "No se encontro settings.gradle.kts en el worktree de main"
+            throw "No se encontro settings.gradle.kts en el worktree de Kotlin"
         }
     }
 
@@ -823,7 +824,7 @@ tasks.register<JavaExec>("runBench") {
     Write-Utf8NoBom -Path $desktopBuildFile -Content ($originalBuild + $benchGradleAddon)
 
     $gradlewMain = Join-Path $mainGradleRoot "gradlew.bat"
-    Write-Host "==> Ejecutando BenchMain.kt (Kotlin main, runs=$Runs, warmup=$Warmup)..."
+    Write-Host "==> Ejecutando BenchMain.kt (Kotlin, runs=$Runs, warmup=$Warmup)..."
     Push-Location $mainGradleRoot
     try {
         & $gradlewMain --no-daemon :desktopApp:runBench `
@@ -851,7 +852,7 @@ tasks.register<JavaExec>("runBench") {
             $winuiExe = Join-Path $winuiPublishDir "Logros.exe"
         }
 
-        Write-Host "==> Construyendo distribuible Compose desktopApp en worktree de main..."
+        Write-Host "==> Construyendo distribuible Compose desktopApp en el worktree de Kotlin..."
         Push-Location $mainGradleRoot
         try {
             & $gradlewMain --no-daemon :desktopApp:createDistributable
@@ -904,12 +905,12 @@ tasks.register<JavaExec>("runBench") {
                 Push-Location $mainGradleRoot
                 try {
                     & $gradlewMain --no-daemon :androidApp:assembleRelease
-                    if ($LASTEXITCODE -ne 0) { throw "Gradle main :androidApp:assembleRelease fallo" }
+                    if ($LASTEXITCODE -ne 0) { throw "Gradle de Kotlin :androidApp:assembleRelease fallo" }
                 } finally {
                     Pop-Location
                 }
                 $mainApkItem = Get-ChildItem -LiteralPath (Join-Path $mainGradleRoot "androidApp\build\outputs\apk\release") -Filter "*.apk" -File | Select-Object -First 1
-                if ($null -eq $mainApkItem) { throw "No se encontro APK release en worktree de main" }
+                if ($null -eq $mainApkItem) { throw "No se encontro APK release en el worktree de Kotlin" }
 
                 $branchAndroidRoot = Join-Path $repoRoot "apps\android"
                 Resolve-LocalProperties -RepoRoot $repoRoot -TargetDir $branchAndroidRoot
@@ -930,7 +931,7 @@ tasks.register<JavaExec>("runBench") {
                     -ApkPath $mainApkItem.FullName `
                     -SignedOutputPath (Join-Path $signedDir "main-release-signed.apk") `
                     -ApkSigner $apkSigner `
-                    -Label "Kotlin main"
+                    -Label "Kotlin"
                 $signedBranchApk = Ensure-SignedApk `
                     -ApkPath $branchApkItem.FullName `
                     -SignedOutputPath (Join-Path $signedDir "branch-release-signed.apk") `
@@ -947,7 +948,7 @@ tasks.register<JavaExec>("runBench") {
 
             if ($androidReady) {
                 try {
-                    $ktAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $signedMainApk -Iterations $AppRuns -Label "Kotlin main"
+                    $ktAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $signedMainApk -Iterations $AppRuns -Label "Kotlin"
                     $rsAndroid = Measure-AndroidApk -DeviceId $androidDevice -ApkPath $signedBranchApk -Iterations $AppRuns -Label "Rust rama"
                     $androidResults = [ordered]@{
                         device = $androidDevice

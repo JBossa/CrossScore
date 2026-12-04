@@ -107,14 +107,14 @@ jobs:
           VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" `
-            --publish --releaseName "Logros $env:GITHUB_REF_NAME" --tag "$env:GITHUB_REF_NAME" `
+            --publish --releaseName "CrossScore $env:GITHUB_REF_NAME" --tag "$env:GITHUB_REF_NAME" `
             --outputDir dist/windows/releases
 
       - name: Guardar los paquetes de Windows del simulacro
         if: steps.release-mode.outputs.publish == 'false'
         uses: actions/upload-artifact@v7
         with:
-          name: logros-windows-${{ github.run_attempt }}
+          name: CrossScore-windows-${{ github.run_attempt }}
           path: dist/windows/releases/
           if-no-files-found: error
 
@@ -188,13 +188,13 @@ jobs:
         if: needs.windows.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/android/*.apk dist/android/*-mapping.txt --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/android/CrossScore-*.apk dist/android/CrossScore-*-mapping.txt --clobber
 
       - name: Guardar el APK y el mapa de R8 del simulacro
         if: needs.windows.outputs.publish == 'false'
         uses: actions/upload-artifact@v7
         with:
-          name: logros-android-${{ github.run_attempt }}
+          name: CrossScore-android-${{ github.run_attempt }}
           path: |
             dist/android/*.apk
             dist/android/*-mapping.txt

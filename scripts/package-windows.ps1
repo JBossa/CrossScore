@@ -65,7 +65,7 @@ if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
     throw 'No se encontro vpk en PATH. Ejecuta scripts/setup-toolchain.sh o instala vpk como herramienta global.'
 }
 
-Write-Host "==> Empaquetando Logros $Version para win-x64"
+Write-Host "==> Empaquetando CrossScore $Version para win-x64"
 
 if (Test-Path -LiteralPath $publishDir) {
     Remove-Item -LiteralPath $publishDir -Recurse -Force
@@ -85,7 +85,7 @@ $vpkArgs = @(
     '--packVersion', $Version,
     '--packDir', $publishDir,
     '--mainExe', 'Logros.exe',
-    '--packTitle', 'Logros',
+    '--packTitle', 'CrossScore',
     '--runtime', 'win-x64',
     '--icon', $iconPath,
     '--outputDir', $releasesDir

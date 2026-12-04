@@ -1,139 +1,109 @@
-# logros
+# CrossScore
 
-Seguidor de logros y trofeos (PSN, Steam, RetroAchievements, Xbox), de código abierto, local-first y sin backend propio. Nombre provisional.
+CrossScore reúne tu biblioteca, logros y trofeos de **Steam, PlayStation Network, Xbox y RetroAchievements**. Puedes consultar cuánto te falta para completar un juego, revisar tus últimos desbloqueos y seguir tu progreso con estadísticas por plataforma.
 
-> **Fase 7 de 8.** Windows (WinUI 3) y Android (Compose) funcionan sobre el core en Rust y tienen paquetes de instalación. [Diseño de la migración](docs/superpowers/specs/2026-12-01-core-rust-design.md) · [Paridad](docs/paridad-core-rust.md) · [Mediciones de rendimiento](docs/rendimiento-core-rust.md).
+Hay dos apps, **Windows** (WinUI 3) y **Android** (Jetpack Compose). Comparten un núcleo en Rust y guardan el historial en SQLite en cada dispositivo. Una vez sincronizados los datos, puedes consultarlos sin conexión. Cada app se conecta a los servicios que vincules desde Ajustes. CrossScore funciona sin servidor propio.
 
-## Organización
+El proyecto está en desarrollo. Para probarlo hoy, compila la plataforma que quieras usar siguiendo esta guía.
 
-```
-core/                         Workspace de Cargo: el core en Rust
-├─ crates/model/              tipos de dominio y errores
-├─ crates/http/               cliente HTTP de los conectores
-├─ crates/connectors/         un crate por plataforma (RetroAchievements, Steam, PSN, Xbox, SteamGridDB)
-├─ crates/store/              SQLite: esquema, migraciones, repositorio
-├─ crates/metrics/            métricas y estadísticas
-├─ crates/sync/               motor de sincronización
-├─ crates/app/                secretos, conectores desde secretos y vinculación de cuentas
-├─ crates/log/                registros locales, filtro de secretos y marcador de sesión
-├─ crates/ffi/                fachada UniFFI: lo único que ven las apps
-├─ tools/uniffi-bindgen/      generador de bindings de Kotlin
-└─ fixtures/                  JSON de prueba por plataforma y snapshots de la BD
-apps/
-├─ android/                   proyecto Gradle de Android y pruebas JVM
-│  ├─ androidApp/             app Android (Compose, WorkManager)
-│  ├─ shared/ui/              interfaz Compose Multiplatform, ViewModels y DI
-│  ├─ core-bindings/          módulo KMP: bindings UniFFI, dominio Kotlin y RustCore
-│  └─ build-logic/            plugins de convención de Gradle
-└─ windows/                   solución WinUI 3 (C#)
-   ├─ src/Logros.App/          ventanas, páginas XAML y composición
-   ├─ src/Logros.Presentation/ ViewModels y lógica de presentación
-   ├─ src/Logros.Core/         bindings UniFFI, CoreHost y secretos DPAPI
-   └─ tests/                   suites de Core y Presentación
-scripts/                      cadena de herramientas, versiones y empaquetado
-docs/                         diseños, planes, bocetos y lista de paridad
+## Primer arranque
+
+En **Ajustes → Cuentas**, vincula una plataforma y ejecuta **Sincronizar** para importar tus juegos y logros. Steam pide tu perfil y una clave de Steam Web API. RetroAchievements pide tu usuario y tu clave web. PlayStation y Xbox te guían por el inicio de sesión de cada servicio. SteamGridDB es opcional y se usa para obtener carátulas.
+
+## Compilar desde el código
+
+```bash
+git clone https://github.com/JBossa/CrossScore.git
+cd CrossScore
 ```
 
-Las apps compilan el core por su cuenta y generan los bindings (Kotlin y C#) a partir de la biblioteca recién construida; nada generado se versiona.
+Instala [Rust con rustup](https://rustup.rs/) y deja `cargo` en el `PATH`. El archivo [`core/rust-toolchain.toml`](core/rust-toolchain.toml) fija la versión de Rust y los destinos de Android. En Windows, la compilación nativa de Rust necesita las herramientas de C++ de Visual Studio con MSVC y el SDK de Windows. Las apps compilan el núcleo y generan sus conexiones Kotlin y C# con UniFFI durante la compilación.
 
-## Instalar en Windows
+### Windows x64
 
-Descarga y ejecuta `Logros-win-Setup.exe`. Si Microsoft Defender SmartScreen muestra un aviso, elige **Más información → Ejecutar de todas formas**. Velopack instala la app para tu usuario en `%LOCALAPPDATA%\Logros`. El historial y las cuentas siguen en `%APPDATA%\logros`. [GitHub Releases](https://github.com/JBossa/tracker-achievements/releases).
+Instala el SDK de .NET 10 y el runtime de Microsoft Edge WebView2 si vas a vincular PlayStation desde la app. Desde la raíz, con Git Bash disponible, instala las herramientas fijadas por el proyecto. El script prepara UniFFI para C#, Velopack y `cargo-ndk`.
 
-Cuando la app instalada puede acceder a GitHub Releases, descarga las actualizaciones en segundo plano y ofrece **Reiniciar** para aplicarlas. Mientras el repositorio sea privado, la comprobación falla en silencio. Para actualizar, descarga y ejecuta el instalador de la versión nueva desde GitHub con una cuenta que tenga acceso al repositorio.
+```bash
+bash scripts/setup-toolchain.sh
+```
 
-Para generar el instalador localmente, ejecuta `pwsh scripts/package-windows.ps1` desde la raíz. Con Windows PowerShell, usa `powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1`. El instalador queda en `dist/windows/releases/Logros-win-Setup.exe`.
-
-## Registros
-
-El core en Rust escribe los registros locales de las dos apps. Abre **Ajustes → Registros** para consultarlos.
-
-- **Windows** guarda los archivos en `%APPDATA%\logros\logs`. Selecciona **Abrir carpeta de registros** para abrir el Explorador.
-- **Android** guarda los archivos en `filesDir/logs`, en el almacenamiento interno de la app. Selecciona **Compartir registros** para compartir el archivo más reciente.
-
-Activa **Registro detallado** en esa sección para guardar más información de diagnóstico. Si la sesión anterior terminó inesperadamente, la app muestra un aviso al volver a abrirla.
-
-## Requisitos
-
-- **Rust:** la versión la fija `core/rust-toolchain.toml` (rustup la instala sola, con los destinos de Android).
-- **Herramientas del core y del instalador:** `scripts/setup-toolchain.sh` instala `cargo-ndk`, `uniffi-bindgen-cs` y `vpk` (Velopack) en las versiones fijadas. `uniffi-bindgen-cs` debe ser compatible con la versión de `uniffi` del workspace.
-- **Android:** SDK de Android con el NDK `28.2.13676358` (`apps/android/local.properties` con `sdk.dir`, no se versiona) y un JDK 21 para el daemon de Gradle.
-- **Windows:** .NET SDK 10 o posterior. No hace falta el workload de WinUI de Visual Studio: el Windows App SDK llega por NuGet.
-
-### JDK de Gradle
-
-- El JDK del daemon está fijado de forma portable en `apps/android/gradle/gradle-daemon-jvm.properties` (`./gradlew updateDaemonJvm --jvm-version=21`). Gradle puede lanzarse con cualquier JDK 17+ (por ejemplo, el 25 del sistema): el daemon arranca siempre con un JDK 21.
-- Si Gradle no encuentra un JDK 21 instalado, lo descarga solo (plugin `foojay-resolver-convention` en `settings.gradle.kts`).
-- Para usar uno que ya tengas y Gradle no detecta (por ejemplo, el JBR de Android Studio), indícalo fuera del repositorio, en `~/.gradle/gradle.properties` o en la línea de comandos:
-
-  ```
-  org.gradle.java.installations.paths=C:/Program Files/Android/Android Studio/jbr
-  ```
-
-  No pongas `org.gradle.java.home` en el `gradle.properties` del proyecto: es una ruta de una máquina concreta.
-- La distribución de Gradle del wrapper se valida con `distributionSha256Sum`.
-
-## Compilar, probar y ejecutar Windows
-
-Ejecuta estos comandos desde la raíz del repositorio en Windows x64. La compilación necesita `cargo` y `uniffi-bindgen-cs` en el PATH.
+Abre PowerShell en la raíz del repositorio y ejecuta la app.
 
 ```powershell
-dotnet build apps/windows/Logros.slnx -c Debug -p:Platform=x64
-dotnet test apps/windows/Logros.slnx -p:Platform=x64
 dotnet run --project apps/windows/src/Logros.App -p:Platform=x64
 ```
 
-La app se ejecuta sin empaquetar e incluye el runtime del Windows App SDK. El inicio de sesión integrado de PlayStation requiere el runtime de Microsoft Edge WebView2.
+Para probar una instalación local, genera el instalador y abre el `.exe` resultante.
 
-WinUI abre el historial y las cuentas de la versión anterior desde `%APPDATA%\logros\logros.db` y `%APPDATA%\logros\secrets.bin` al ejecutarse con el mismo usuario de Windows. Si la app ya está abierta, Windows trae al frente la ventana existente.
-
-## Compilar y probar el core y Android
-
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 ```
-# Core en Rust
-cd core
+
+Velopack genera `dist/windows/releases/Logros-win-Setup.exe` con el identificador histórico de la instalación. En el menú Inicio la app aparece como **CrossScore**. Si ya empaquetaste la misma versión y Velopack la rechaza, guarda la carpeta `dist/windows/releases` con otro nombre y vuelve a ejecutar el script.
+
+### Android
+
+Instala Android Studio con un **JDK 21**, la plataforma **Android SDK 36**, **Platform-Tools** y **NDK (Side by side) 28.2.13676358** desde SDK Manager. Verifica que `apps/android/local.properties` indique la ruta de tu SDK, normalmente configurada por Android Studio al abrir `apps/android`. Desde la raíz instala `cargo-ndk` si no lo preparaste con `setup-toolchain.sh`.
+
+```bash
+cargo install cargo-ndk --version 4.1.2 --locked
+```
+
+Arranca un emulador o conecta un teléfono con depuración USB. En Android Studio puedes seleccionar el módulo `androidApp` y pulsar **Run**. Para instalar desde PowerShell, con `adb` en el `PATH`, ejecuta desde la raíz los comandos siguientes.
+
+```powershell
+cd apps/android
+.\gradlew.bat :androidApp:assembleDebug
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+En macOS o Linux, usa `./gradlew` en lugar de `.\gradlew.bat`. El APK admite Android 10 o posterior en `arm64-v8a` y `x86_64`. Busca **CrossScore** en el lanzador.
+
+## Datos y diagnóstico
+
+- **Windows.** El historial y las cuentas se guardan en `%APPDATA%\logros`. CrossScore puede abrir los datos de Logros del mismo usuario de Windows. En **Ajustes → Registros → Abrir carpeta de registros** puedes consultar los archivos de diagnóstico.
+- **Android.** Los datos viven en el almacenamiento privado de la app. Una instalación de `dev.logros.android` con la misma clave de firma conserva sus datos al actualizar. Si cambia la clave, Android rechaza la actualización y desinstalar la app borra los datos locales. Abre **Ajustes → Registros → Compartir registros** para extraer el registro reciente.
+
+Puedes activar **Registro detallado** en Ajustes para investigar un fallo. Al reportarlo, indica la plataforma, la revisión del código y los pasos para reproducirlo. Revisa los archivos de diagnóstico antes de adjuntarlos.
+
+## Pruebas
+
+Desde `core/`, ejecuta las pruebas y las comprobaciones de Rust.
+
+```bash
 cargo test --workspace --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --check
-cd ..
+```
 
-# Android y suites JVM de bindings e interfaz
+Desde la raíz, ejecuta las pruebas de Windows. Desde `apps/android`, ejecuta las pruebas JVM de Android para las conexiones con el núcleo y la interfaz.
+
+```powershell
+dotnet test apps/windows/Logros.slnx -p:Platform=x64
 cd apps/android
-./gradlew :androidApp:assembleDebug                         # APK (arm64-v8a y x86_64)
-./gradlew :core-bindings:desktopTest :shared:ui:desktopTest # bindings y UI contra el core en Rust
+.\gradlew.bat :core-bindings:desktopTest :shared:ui:desktopTest
 ```
 
-## Publicar una versión
+## Cómo está organizado
 
-La versión parte de `[workspace.package]` en `core/Cargo.toml`. Desde Bash, el dueño ejecuta `scripts/version.sh x.y.z` para actualizarla también en `Cargo.lock`, Windows y Android, comprueba el resultado con `bash scripts/version.sh --check vx.y.z` y hace commit de los cambios. Después etiqueta ese commit con `git tag vx.y.z` y envía la etiqueta con `git push origin vx.y.z`.
+| Ruta | Responsabilidad |
+| --- | --- |
+| [`core/`](core/) | Modelo, conectores, sincronización, SQLite, métricas, registros y fachada UniFFI. |
+| [`apps/windows/`](apps/windows/) | App WinUI 3, presentación en C# e integración con Windows. |
+| [`apps/android/`](apps/android/) | App Compose, sincronización en segundo plano con WorkManager y conexiones Kotlin con el núcleo. |
+| [`scripts/`](scripts/) | Herramientas, empaquetado, versionado y benchmarks. |
 
-El flujo de publicación se dispara al enviar una etiqueta `v*`. Comprueba que la versión coincide, publica los paquetes de Windows con Velopack y adjunta el APK y su mapa de R8 a la misma release. Usa el `GITHUB_TOKEN` que GitHub Actions proporciona automáticamente. Una ejecución manual sobre una rama es un simulacro y guarda los paquetes como artefactos de la ejecución. [Flujo de publicación](.github/workflows/release.yml).
+Consulta el [diseño del núcleo](docs/superpowers/specs/2026-12-01-core-rust-design.md), la [paridad de la migración](docs/paridad-core-rust.md) y las [mediciones de rendimiento](docs/rendimiento-core-rust.md) para conocer las decisiones y los resultados técnicos.
 
-El flujo de CI verifica Rust, Windows y las pruebas JVM de Android en los pull requests y admite ejecución manual. [Flujo de CI](.github/workflows/ci.yml).
+<details>
+<summary>Empaquetado y firma de Android</summary>
 
-## Keystore de Android
+Desde la raíz, `bash scripts/package-android.sh` genera `dist/android/CrossScore-<versión>.apk` y el archivo `CrossScore-<versión>-mapping.txt` para interpretar trazas de R8. El empaquetado local usa la clave de depuración si falta la configuración de firma. Para una compilación firmada, configura `LOGROS_KEYSTORE`, `LOGROS_KEYSTORE_PASSWORD`, `LOGROS_KEY_ALIAS` y `LOGROS_KEY_PASSWORD` en las variables de entorno o en `~/.gradle/gradle.properties`. Guarda el keystore fuera del repositorio.
 
-Genera la clave y guarda el archivo fuera del repositorio.
+La versión se mantiene en [`core/Cargo.toml`](core/Cargo.toml). `bash scripts/version.sh x.y.z` la propaga a Windows y Android. El [flujo de empaquetado](.github/workflows/release.yml) puede ejecutarse manualmente sobre una rama para generar artefactos de prueba. La publicación en GitHub Releases se activa con etiquetas `v*` y exige una clave de Android en los secretos de GitHub Actions. El archivo de firma se proporciona como `ANDROID_KEYSTORE_BASE64` junto con el alias y las dos contraseñas `LOGROS_*` indicadas arriba.
 
-```bash
-keytool -genkeypair -v -keystore logros-release.jks -alias logros -keyalg RSA -keysize 4096 -validity 10000
-```
-
-Para compilar localmente, configura `LOGROS_KEYSTORE` (ruta al archivo), `LOGROS_KEYSTORE_PASSWORD`, `LOGROS_KEY_ALIAS` y `LOGROS_KEY_PASSWORD` en `~/.gradle/gradle.properties` o como variables de entorno. Desde la raíz, `bash scripts/package-android.sh` genera `dist/android/logros-<versión>.apk` con R8 activado y `dist/android/logros-<versión>-mapping.txt`. Si falta algún dato, Gradle avisa y usa la clave de depuración.
-
-Pasar de un APK firmado con la clave de depuración a uno firmado con la clave de publicación exige desinstalar Logros. La desinstalación borra la base de datos, las cuentas vinculadas y los demás datos locales de la app.
-
-Configura estos secretos en GitHub Actions para firmar el APK de publicación.
-
-| Secreto | Valor |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | Contenido de `logros-release.jks` codificado en Base64 |
-| `LOGROS_KEYSTORE_PASSWORD` | Contraseña del keystore |
-| `LOGROS_KEY_ALIAS` | Alias de la clave, `logros` en el ejemplo |
-| `LOGROS_KEY_PASSWORD` | Contraseña de la clave |
-
-El flujo decodifica el keystore en un archivo temporal y pasa su ruta como `LOGROS_KEYSTORE`. Si falta algún secreto, el trabajo de Android falla en una publicación por etiqueta. En un simulacro emite un aviso y usa la clave de depuración.
+</details>
 
 ## Licencia
 
-MIT.
+[MIT](LICENSE).

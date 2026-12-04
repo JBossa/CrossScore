@@ -88,7 +88,7 @@ En Windows, la reducción del 73,5 % corresponde al tiempo hasta la ventana con 
 
 ## Cómo repetir la medición
 
-Ejecuta `run.ps1` desde la raíz del repo, con `main` en la revisión de Kotlin indicada y sin compilaciones en segundo plano. Los arreglos del arnés para Windows y Android se incorporaron después de la medición. Consulta los requisitos y las opciones en [scripts/bench](../scripts/bench/README.md).
+Ejecuta `scripts/bench/run.ps1` desde la raíz del repo, sin compilaciones en segundo plano. El script prepara un worktree con el commit de Kotlin indicado en la tabla. Los arreglos del arnés para Windows y Android se incorporaron después de la medición. Consulta los requisitos y las opciones en [scripts/bench](../scripts/bench/README.md).
 
 Para medir las apps, inicia `Pixel_9_Pro` o `Pixel_7` y comprueba `adb shell getprop sys.boot_completed`. Puedes pausar el AVD con `adb emu avd stop` durante la parte de Windows y reanudarlo con `adb emu avd start` al comenzar la fase Android. Apaga al terminar el AVD que arrancaste. Si existe `dist/windows/publish/Logros.exe`, verifica que sea de la revisión medida. El arnés publica WinUI en una carpeta temporal cuando falta ese binario.
 

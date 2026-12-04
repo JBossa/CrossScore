@@ -1,11 +1,11 @@
-# Arnés de rendimiento (Rust vs Kotlin de `main`)
+# Arnés de rendimiento de Rust y Kotlin
 
-Este directorio contiene el arnés reproducible para comparar la implementación en Rust (`feat/core-rust`) contra la implementación Kotlin anterior de `main`, en tres capas: núcleo (SQLite + métricas), aplicación de escritorio Windows y arranque en frío de Android.
+El arnés compara la revisión actual de Rust con la implementación Kotlin del commit `c830446ab7d3fbf3121bffe071f1968c344de54d`. Mide el núcleo (SQLite y métricas), la app de Windows y el arranque en frío de Android. Usa un clon con historial completo para que el script encuentre el commit de Kotlin.
 
 ## Componentes
 
 - `core/tools/bench` (`logros-bench`): binario Rust (crate del workspace con `publish = false`) que mide `logros-store` y `logros-metrics` directamente, sin red ni `SecretStore`. También puede generar bases sintéticas de esquema v6 (`--synthetic <N>x<M>`).
-- `scripts/bench/kotlin/BenchMain.kt`: arnés JVM que se copia temporalmente en un `git worktree` detached de `main` para medir las mismas operaciones sobre `SqlAchievementRepository` y `buildStatsReport` de `main`.
+- `scripts/bench/kotlin/BenchMain.kt`: arnés JVM que se copia al worktree temporal de Kotlin para medir las mismas operaciones sobre `SqlAchievementRepository` y `buildStatsReport`.
 - `scripts/bench/run.ps1`: orquestador compatible con Windows PowerShell 5.1 y PowerShell 7.
 
 ## Qué mide
@@ -14,7 +14,7 @@ Este directorio contiene el arnés reproducible para comparar la implementación
 
 Todas las operaciones usan una copia aislada y consistente de la base de datos (creada con `VACUUM INTO` en modo solo lectura —segura si la app real tiene la BD abierta en modo WAL—, con respaldo de copia de `-wal`/`-shm`) en `%TEMP%\logros-bench\data\logros\logros.db`, con `sync.interval = MANUAL`. **Nunca** se copia `secrets.bin` ni se toca `%APPDATA%\logros`.
 
-| Métrica | Rust (`logros-store` / `logros-metrics`) | Kotlin de `main` (`shared/data` / `shared/core`) |
+| Métrica | Rust (`logros-store` / `logros-metrics`) | Kotlin (`shared/data` / `shared/core`) |
 |---|---|---|
 | `open_migrate` | Copia BD a temporal y mide `Store::open` | Copia BD a temporal y mide `openVersionedDriver` + `LogrosDatabase` |
 | `game_list` | `Store::game_list()` | `SqlAchievementRepository.observeGameList().first()` |
@@ -26,7 +26,7 @@ Todas las operaciones usan una copia aislada y consistente de la base de datos (
 
 ### 2. Capa app Windows (opcional, omitible con `-SkipApps`)
 
-Compara `dist/windows/publish/Logros.exe` (o `dotnet publish -c Release` en una carpeta temporal si no existe) contra el distribuible `logros.exe` de `desktopApp` de `main` (`./gradlew :desktopApp:createDistributable`).
+Compara `dist/windows/publish/Logros.exe` (o el ejecutable que genera `dotnet publish -c Release` en una carpeta temporal si no existe) con el distribuible `logros.exe` de `desktopApp` de Kotlin (`./gradlew :desktopApp:createDistributable`).
 
 - Antes de empaquetar `desktopApp`, configura todos los módulos del JDK en el `build.gradle.kts` del worktree temporal para incluir `java.net.http`.
 - Antes de medir cada app regenera `%TEMP%\logros-bench\data\logros\logros.db` (con `sync.interval = MANUAL`, sin `secrets.bin`) para que ninguna herede archivos WAL, cachés o registros de la otra.
@@ -42,7 +42,7 @@ Usa `-AndroidSerial <serial>` para elegir un destino concreto. Para usar un disp
 
 Con un destino válido:
 
-- Compila el APK de release de `main` y el de la rama (`:androidApp:assembleRelease`).
+- Compila el APK de release de Kotlin y el de la revisión actual (`:androidApp:assembleRelease`).
 - Verifica cada APK con `apksigner verify` (desde `build-tools` del SDK de Android). Si alguno viene sin firmar (`*-unsigned.apk`), lo firma en una copia temporal con `~/.android/debug.keystore` (alias `androiddebugkey`, contraseñas `android`; lo crea con `keytool` si no existe) y vuelve a verificarlo con `apksigner verify`.
 - Solo toca el dispositivo si **ambos** APKs quedan firmados y verificados; si algo falla, emite un aviso y omite la capa Android sin desinstalar nada.
 - Mide el **arranque en frío con instalación vacía** de cada versión por turnos: desinstala, instala y ejecuta `1` iteración inicial de calentamiento (dexopt, descartada) más `AppRuns` iteraciones medidas; antes de cada lanzamiento ejecuta `adb -s <serial> shell pm clear dev.logros.android` (deja instalación vacía) + `adb -s <serial> shell am force-stop dev.logros.android` y luego `adb -s <serial> shell am start -W -n dev.logros.android/.MainActivity`, registrando `TotalTime`.

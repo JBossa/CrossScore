@@ -5,6 +5,8 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Logros.App</RootNamespace>
     <AssemblyName>Logros</AssemblyName>
+    <AssemblyTitle>CrossScore</AssemblyTitle>
+    <Product>CrossScore</Product>
     <ApplicationIcon>Assets\logros.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

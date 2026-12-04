@@ -195,6 +195,7 @@ internal fun Sidebar(
 @Composable
 private fun Logo(expanded: Boolean) {
     val p = Logros.palette
+    val productName = "CrossScore"
     Row(
         Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = if (expanded) 24.dp else 0.dp),
         horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
@@ -202,11 +203,11 @@ private fun Logo(expanded: Boolean) {
     ) {
         Icon(
             LogrosIcons.Games,
-            contentDescription = if (expanded) null else "Logros",
+            contentDescription = if (expanded) null else productName,
             tint = p.accentLine,
             modifier = Modifier.size(30.dp),
         )
-        if (expanded) Text("Logros", style = Logros.type.title, color = p.text)
+        if (expanded) Text(productName, style = Logros.type.title, color = p.text)
     }
 }
 

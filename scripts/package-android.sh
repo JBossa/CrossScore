@@ -19,7 +19,7 @@ fi
 cd -- "$repo_dir/apps/android"
 bash ./gradlew :androidApp:assembleRelease
 
-destination="$repo_dir/dist/android/logros-$version"
+destination="$repo_dir/dist/android/CrossScore-$version"
 mkdir -p -- "$(dirname -- "$destination")"
 cp -- androidApp/build/outputs/apk/release/androidApp-release.apk "$destination.apk"
 cp -- androidApp/build/outputs/mapping/release/mapping.txt "$destination-mapping.txt"
