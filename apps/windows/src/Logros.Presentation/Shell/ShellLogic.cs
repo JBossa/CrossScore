@@ -71,6 +71,9 @@ public static class ShellLogic
         return perfiles;
     }
 
+    public static bool CanAddProfile(IReadOnlyList<Platform> linked) =>
+        OrdenDePerfiles.Any(plataforma => !linked.Contains(plataforma));
+
     public static Platform? NeighbourProfile(Platform current, IReadOnlyList<Platform> linked, int step)
     {
         var ordenadas = OrdenDePerfiles.Where(linked.Contains).ToArray();

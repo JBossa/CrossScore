@@ -254,7 +254,7 @@ fn migrates_v2_file_to_latest() {
 }
 
 #[test]
-fn opens_v6_snapshot_without_changes() {
+fn migrates_v6_snapshot_without_losing_accounts() {
     let (_dir, path) = snapshot(6);
     {
         let conn = Connection::open(&path).unwrap();
@@ -264,20 +264,15 @@ fn opens_v6_snapshot_without_changes() {
         )
         .unwrap();
     }
-    let before = schema_shape(&path);
-
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 6);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     assert_eq!(
         store.accounts().unwrap(),
         vec![account(Platform::Psn, "p1")]
     );
-    assert_eq!(schema_shape(&path), before);
-
-    // Las tablas e índices del snapshot coinciden con los de una base recién creada.
     let (_fresh_dir, fresh) = db_file();
     drop(Store::open(&fresh).unwrap());
-    assert_eq!(before, schema_shape(&fresh));
+    assert_eq!(schema_shape(&path), schema_shape(&fresh));
 }
 
 #[test]

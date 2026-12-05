@@ -75,6 +75,7 @@ fn seed(store: &Store, platform: Platform, id: &str, title: &str, unlocks: &[(&s
     }];
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &groups,
             achievements: &achievements,

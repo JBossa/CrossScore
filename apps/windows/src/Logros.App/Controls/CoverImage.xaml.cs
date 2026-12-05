@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/design/CoverCard.kt.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Logros.App.Controls;
@@ -12,6 +13,10 @@ public sealed partial class CoverImage : UserControl
 
     public static readonly DependencyProperty FallbackUrlProperty =
         DependencyProperty.Register(nameof(FallbackUrl), typeof(string), typeof(CoverImage), new PropertyMetadata(null, AlCambiarUrl));
+
+    public static readonly DependencyProperty ImageStretchProperty =
+        DependencyProperty.Register(nameof(ImageStretch), typeof(Stretch), typeof(CoverImage),
+            new PropertyMetadata(Stretch.UniformToFill));
 
     private BitmapImage? _imagen;
     private bool _respaldo;
@@ -34,6 +39,16 @@ public sealed partial class CoverImage : UserControl
     {
         get => (string?)GetValue(FallbackUrlProperty);
         set => SetValue(FallbackUrlProperty, value);
+    }
+
+    public bool ShowPlaceholder { get; set; } = true;
+    internal ImageSource? LoadedSource => Imagen.Opacity == 1 ? Imagen.Source : null;
+    public event EventHandler? ImageUnavailable;
+
+    public Stretch ImageStretch
+    {
+        get => (Stretch)GetValue(ImageStretchProperty);
+        set => SetValue(ImageStretchProperty, value);
     }
 
     private static void AlCambiarUrl(DependencyObject objeto, DependencyPropertyChangedEventArgs args) =>
@@ -80,10 +95,14 @@ public sealed partial class CoverImage : UserControl
     private void CargarRespaldo()
     {
         if (_respaldo || FallbackUrl == Url)
+        {
+            ImageUnavailable?.Invoke(this, EventArgs.Empty);
             return;
+        }
 
         _respaldo = true;
-        IntentarCargar(FallbackUrl);
+        if (!IntentarCargar(FallbackUrl))
+            ImageUnavailable?.Invoke(this, EventArgs.Empty);
     }
 
     private void MostrarMarcador()
@@ -96,7 +115,7 @@ public sealed partial class CoverImage : UserControl
         _imagen = null;
         Imagen.Source = null;
         Imagen.Opacity = 0;
-        Marcador.Visibility = Visibility.Visible;
+        Marcador.Visibility = ShowPlaceholder ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void AlAbrirImagen(object sender, RoutedEventArgs args)

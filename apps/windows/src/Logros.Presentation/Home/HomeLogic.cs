@@ -96,17 +96,20 @@ public static class HomeLogic
     public static NextGoalUi? NextGoal(IReadOnlyList<GameListEntry> games, IReadOnlyDictionary<GameKey, GameArt> art)
     {
         // MinBy conserva el primer juego en caso de empate, según el orden de actividad del repositorio.
-        var próximo = games.Where(juego => juego.Base.Earned > 0 && juego.Base.Earned < juego.Base.Total)
-            .Where(juego => !GameListLogic.Completado(juego))
-            .MinBy(juego => juego.Base.Total - juego.Base.Earned);
+        var próximo = games.Select(juego => new { Juego = juego, Progreso = GameListLogic.TotalProgress(juego) })
+            .Where(fila => fila.Progreso.Earned > 0 && fila.Progreso.Earned < fila.Progreso.Total)
+            .Where(fila => !GameListLogic.Completado(fila.Juego))
+            .MinBy(fila => fila.Progreso.Total - fila.Progreso.Earned);
         if (próximo is null)
             return null;
 
-        var faltan = próximo.Base.Total - próximo.Base.Earned;
-        var texto = faltan == 1 ? $"Te falta 1 logro para completar {próximo.Game.Title}"
-            : Invariant($"Te faltan {faltan} logros para completar {próximo.Game.Title}");
-        return new NextGoalUi(próximo.Game.Key, próximo.Game.Title, GameListLogic.PortraitArt(art.GetValueOrDefault(próximo.Game.Key)),
-            texto, (float)próximo.Base.Earned / próximo.Base.Total);
+        var juego = próximo.Juego.Game;
+        var progreso = próximo.Progreso;
+        var faltan = progreso.Total - progreso.Earned;
+        var texto = faltan == 1 ? $"Te falta 1 logro para completar {juego.Title}"
+            : Invariant($"Te faltan {faltan} logros para completar {juego.Title}");
+        return new NextGoalUi(juego.Key, juego.Title, GameListLogic.PortraitArt(art.GetValueOrDefault(juego.Key)),
+            texto, (float)progreso.Earned / progreso.Total);
     }
 
     public static Account? MainIdentity(IReadOnlyList<Account> accounts, Platform? preferred = null) =>
@@ -175,7 +178,7 @@ public static class HomeLogic
     private static RecentTileUi TarjetaReciente(GameListEntry entrada, GameArt? arte)
     {
         var juego = entrada.Game;
-        var porcentaje = Format.ProgressPercent(entrada.Base);
+        var porcentaje = Format.ProgressPercent(GameListLogic.TotalProgress(entrada));
         var plataforma = juego.SubPlatform ?? Labels.PlatformLabel(juego.Key.Platform);
         return new RecentTileUi(juego.Key, juego.Title, juego.CoverUrl, juego.Key.Platform,
             $"{plataforma} · {SyncTexts.PercentLabel(porcentaje)}", porcentaje, GameListLogic.PortraitArt(arte));
@@ -184,10 +187,11 @@ public static class HomeLogic
     private static FeaturedUi Destacado(GameListEntry entrada, GameArt? arte)
     {
         var juego = entrada.Game;
-        var porcentaje = Format.ProgressPercent(entrada.Base);
-        var progreso = entrada.Base.Total > 0
-            ? Invariant($"{SyncTexts.PercentLabel(porcentaje)} · {entrada.Base.Earned}/{entrada.Base.Total}")
-            : Invariant($"{entrada.Base.Earned} logros");
+        var total = GameListLogic.TotalProgress(entrada);
+        var porcentaje = Format.ProgressPercent(total);
+        var progreso = total.Total > 0
+            ? Invariant($"{SyncTexts.PercentLabel(porcentaje)} · {total.Earned}/{total.Total}")
+            : Invariant($"{total.Earned} logros");
         return new FeaturedUi(juego.Key, juego.Title, juego.Key.Platform, arte?.HeroUrl, arte?.LogoUrl, porcentaje, progreso);
     }
 
@@ -215,7 +219,7 @@ public static class HomeLogic
         string?[] partes = cuenta.Platform switch
         {
             Platform.Psn => [Dato("level", "Nivel "), Dato("platinum", "◆ ")],
-            Platform.Steam => [Dato("level", "Nivel "), $"{Format.FormatThousands(propios.Count(GameListLogic.BaseCompleta))} al 100%"],
+            Platform.Steam => [Dato("level", "Nivel "), $"{Format.FormatThousands(propios.Count(GameListLogic.Completado))} al 100%"],
             Platform.RetroAchievements => [Dato("TotalPoints", sufijo: " pts"),
                 $"{Format.FormatThousands(propios.Count(juego => juego.RaAward?.Kind == RaAwardKind.Mastered))} masterizados"],
             Platform.Xbox => [Dato("gamerscore", sufijo: " G"), $"{Format.FormatThousands(propios.Count(GameListLogic.Completado))} completos"],

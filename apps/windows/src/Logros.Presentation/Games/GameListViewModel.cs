@@ -39,9 +39,12 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
     public GameListQuery Query { get; private set; } = new();
     public IReadOnlyList<GameRowUi> Rows { get; private set; } = [];
     public IReadOnlyList<Platform?> PlatformChips { get; private set; } = [null];
+    public bool IsLoaded => _juegos is not null && _arte is not null;
 
     public void SetPlatform(Platform? platform) => CambiarConsulta(consulta => consulta with { Platform = platform });
     public void SetFilter(GameFilter filter) => CambiarConsulta(consulta => consulta with { Filter = filter });
+    public void SetSort(GameSort sort) => CambiarConsulta(consulta => consulta with { Sort = sort });
+    public void SetSearch(string text) => CambiarConsulta(consulta => consulta with { Search = text.Trim() });
     public void CycleSort() => CambiarConsulta(consulta => consulta with { Sort = consulta.Sort.Next() });
 
     public void Dispose()

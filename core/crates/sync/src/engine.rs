@@ -529,9 +529,11 @@ impl SyncEngine {
         for summary in summaries {
             let state = states.get(&summary.game.key);
             let summary_counts = counts(&summary);
-            let need = needs_detail(&summary, state, summary_counts);
+            let need = needs_detail(&summary, state, summary_counts)
+                || (connector.detail_includes_metadata() && state.is_some_and(|s| !s.has_metadata));
             rows.push(GameSummaryRow {
                 game: summary.game.clone(),
+                metadata: summary.metadata.clone(),
                 ra_award: summary.ra_award.clone(),
                 last_activity_at: summary.last_activity_at,
                 counts: summary_counts,
@@ -576,6 +578,7 @@ impl SyncEngine {
                 Ok(detail) => {
                     let write = GameDetailWrite {
                         game: &detail.game,
+                        metadata: detail.metadata.as_ref(),
                         groups: &detail.groups,
                         achievements: &detail.achievements,
                         unlocks: &detail.unlocks,

@@ -12,9 +12,9 @@ public static class StatsFormat
     private static readonly string[] Meses =
         ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
-    private const uint Oro = 0xFFE8B84A;
-    private const uint Platino = 0xFF9FD3FF;
-    private const uint Plata = 0xFFC0C4CC;
+    private static uint Oro(bool oscuro) => oscuro ? 0xFFE8B84A : 0xFF8A5A00;
+    private static uint Platino(bool oscuro) => oscuro ? 0xFF9FD3FF : 0xFF28648C;
+    private static uint Plata(bool oscuro) => oscuro ? 0xFFC0C4CC : 0xFF566274;
 
     public static string YearMonthShortLabel(YearMonth ym) =>
         Format.FormatYearMonthShort(ym.Year, (int)Math.Clamp(ym.Month, 1u, 12u));
@@ -37,9 +37,9 @@ public static class StatsFormat
 
     public static uint RarityColor(Rarity rarity, bool oscuro, AccentColor acento) => rarity switch
     {
-        Rarity.UltraRare => Oro,
+        Rarity.UltraRare => Oro(oscuro),
         Rarity.VeryRare => AccentLine(oscuro, acento),
-        Rarity.Rare => Platino,
+        Rarity.Rare => Platino(oscuro),
         Rarity.Uncommon => Éxito(oscuro),
         Rarity.Common => TextoTenue(oscuro),
         _ => throw new ArgumentOutOfRangeException(nameof(rarity)),
@@ -49,39 +49,39 @@ public static class StatsFormat
 
     public static uint RankColor(Rank rank, bool oscuro, AccentColor acento) => rank switch
     {
-        Rank.S => Oro,
-        Rank.A => Platino,
+        Rank.S => Oro(oscuro),
+        Rank.A => Platino(oscuro),
         Rank.B => AccentLine(oscuro, acento),
         Rank.C => Éxito(oscuro),
-        Rank.D => Plata,
+        Rank.D => Plata(oscuro),
         Rank.E or Rank.F => TextoTenue(oscuro),
         _ => throw new ArgumentOutOfRangeException(nameof(rank)),
     };
 
     public static uint CompletionColor(CompletionBucket bucket, bool oscuro, AccentColor acento) => bucket switch
     {
-        CompletionBucket.Complete => Oro,
+        CompletionBucket.Complete => Oro(oscuro),
         CompletionBucket.NearFull => AccentLine(oscuro, acento),
-        CompletionBucket.MidHigh => Platino,
+        CompletionBucket.MidHigh => Platino(oscuro),
         CompletionBucket.MidLow => Éxito(oscuro),
-        CompletionBucket.Low => Plata,
+        CompletionBucket.Low => Plata(oscuro),
         CompletionBucket.Zero => TextoTenue(oscuro),
         _ => throw new ArgumentOutOfRangeException(nameof(bucket)),
     };
 
     public static uint PlatformColor(Platform plataforma, bool oscuro) => plataforma switch
     {
-        Platform.Psn => oscuro ? 0xFF4F86F7 : 0xFF2D64E6,
-        Platform.Steam => oscuro ? 0xFF66C0F4 : 0xFF2A475E,
-        Platform.RetroAchievements => oscuro ? 0xFFF2A33A : 0xFFB86300,
-        Platform.Xbox => oscuro ? 0xFF1E9E3A : 0xFF188A35,
+        Platform.Psn => oscuro ? 0xFF72ACFF : 0xFF245AB5,
+        Platform.Steam => oscuro ? 0xFF7BCBEE : 0xFF176582,
+        Platform.RetroAchievements => oscuro ? 0xFFF5B95A : 0xFF875000,
+        Platform.Xbox => oscuro ? 0xFF78CF73 : 0xFF216B2B,
         _ => throw new ArgumentOutOfRangeException(nameof(plataforma)),
     };
 
     public static uint AccentLine(bool oscuro, AccentColor acento) =>
         oscuro ? Labels.Accent(acento).Bright : Labels.Accent(acento).Fill;
 
-    private static uint Éxito(bool oscuro) => oscuro ? 0xFF34D399 : 0xFF12B76A;
+    private static uint Éxito(bool oscuro) => oscuro ? 0xFF34D399 : 0xFF16704B;
 
     private static uint TextoTenue(bool oscuro) => oscuro ? 0xFFA39EB8 : 0xFF5B5670;
 

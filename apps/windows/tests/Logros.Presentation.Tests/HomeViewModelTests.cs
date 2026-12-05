@@ -45,12 +45,15 @@ public sealed class HomeViewModelTests
         });
         var reloj = Reloj(Ahora);
         using var vm = Crear(host, reloj);
-        var antes = (await Estado(vm, _ => true)).StatusText;
-        Assert.Contains("sincronizado", antes);
+        var antes = await Estado(vm, _ => true);
+        Assert.Contains("sincronizado", antes.StatusText);
 
         reloj.Advance(TimeSpan.FromMinutes(5));
         var después = await Estado(vm, s => s.StatusText.Contains("5 min", StringComparison.Ordinal));
         Assert.Contains("5 min", después.StatusText);
+        Assert.Same(antes.Platforms, después.Platforms);
+        Assert.Same(antes.Recent, después.Recent);
+        Assert.Same(antes.Featured, después.Featured);
     }
 
     [Fact]

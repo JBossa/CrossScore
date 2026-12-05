@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Logros.App.Composition;
 using Logros.App.Navigation;
 using Logros.App.Theming;
+using Logros.App.Views;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Common;
@@ -15,6 +16,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -31,27 +33,40 @@ public sealed partial class MainWindow : Window
     private const uint WmNcDestroy = 0x0082;
     private readonly SubclassProc _procedimientoDeVentana;
     private readonly Navigator _navegador = new();
-    private readonly Dictionary<Platform, NavigationViewItem> _perfiles = [];
+    private readonly Dictionary<Platform, FilaPerfil> _perfiles = [];
     private Task<AppServices>? _aperturaServicios;
     private AppServices? _servicios;
     private NavigationService? _navegación;
     private ThemeApplier? _tema;
+    private GameSearchDialog? _búsqueda;
+    private Visibility _detallesDelPanel = Visibility.Collapsed;
     private bool _lista;
     private bool _cerrada;
 
     public MainWindow()
     {
         InitializeComponent();
+        Panel.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, (_, _) =>
+        {
+            if (!Panel.IsPaneOpen)
+                ActualizarPanel(false);
+        });
+        Panel.ActualThemeChanged += (_, _) =>
+        {
+            foreach (var (plataforma, fila) in _perfiles)
+                fila.ColorDePlataforma.Color = PlatformTint.BrushFor(plataforma, Panel.ActualTheme).Color;
+        };
         _procedimientoDeVentana = AlRecibirMensaje;
         if (!SetWindowSubclass(WindowNative.GetWindowHandle(this), _procedimientoDeVentana, 0, 0))
             Log.Warn("app", "No se pudo registrar el aviso de fin de sesión de Windows.");
 
         if (AppWindow.Presenter is OverlappedPresenter ventana)
         {
-            ventana.PreferredMinimumWidth = Ancho;
-            ventana.PreferredMinimumHeight = Alto;
+            ventana.PreferredMinimumWidth = 640;
+            ventana.PreferredMinimumHeight = 420;
         }
-        AppWindow.Resize(new SizeInt32(Ancho, Alto));
+        var área = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        AppWindow.Resize(new SizeInt32(Math.Min(Ancho, área.Width), Math.Min(Alto, área.Height)));
         var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "logros.ico");
         if (File.Exists(rutaIcono))
             AppWindow.SetIcon(rutaIcono);
@@ -89,17 +104,19 @@ public sealed partial class MainWindow : Window
     internal void Conectar(AppServices servicios)
     {
         _servicios = servicios;
-        _tema = new ThemeApplier(Raíz, servicios.Appearance);
+        _tema = new ThemeApplier(Raíz, servicios.Appearance, AppWindow.TitleBar);
         _navegación = new NavigationService(Contenido, _navegador, servicios);
         _navegador.Changed += ActualizarSelección;
         servicios.Shell.PropertyChanged += CambióElArmazón;
         servicios.Shell.RestartToUpdateCommand.CanExecuteChanged += CambióReinicioActualización;
         ActualizarPerfiles();
+        ActualizarAgregarPerfil();
         ActualizarSync();
         ActualizarAvisoDeFallo();
         ActualizarAvisoDeActualización();
         ActualizarSelección();
         Panel.Visibility = Visibility.Visible;
+        ActualizarPanel(Panel.IsPaneOpen);
         _lista = true;
     }
 
@@ -175,6 +192,7 @@ public sealed partial class MainWindow : Window
         try
         {
             AppWindow.Hide();
+            _búsqueda?.Dispose();
             servicios.Shell.PropertyChanged -= CambióElArmazón;
             servicios.Shell.RestartToUpdateCommand.CanExecuteChanged -= CambióReinicioActualización;
             _navegador.Changed -= ActualizarSelección;
@@ -198,11 +216,27 @@ public sealed partial class MainWindow : Window
     }
 
     private void AlPulsarEscape(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-        args.Handled = _navegador.Back();
+        args.Handled = _búsqueda is null && _navegador.Back();
+
+    private void AlVolverConTeclado(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        args.Handled = _búsqueda is null && _navegador.Back();
+
+    private void AlAbrirPanel(NavigationView sender, object args) => ActualizarPanel(true);
+    private void AlCerrarPanel(NavigationView sender, NavigationViewPaneClosingEventArgs args) => ActualizarPanel(false);
+    private void AlPanelCerrado(NavigationView sender, object args) => ActualizarPanel(false);
+
+    private void ActualizarPanel(bool abierto)
+    {
+        _detallesDelPanel = abierto ? Visibility.Visible : Visibility.Collapsed;
+        if (ResumenSync is not null)
+            ResumenSync.Visibility = _detallesDelPanel;
+        foreach (var fila in _perfiles.Values)
+            fila.Detalles.Visibility = _detallesDelPanel;
+    }
 
     private void AlPedirAtrás(NavigationView sender, NavigationViewBackRequestedEventArgs args) => _navegador.Back();
 
-    private void AlInvocarElemento(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    private async void AlInvocarElemento(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
         var elemento = args.InvokedItemContainer;
         if (elemento == Inicio)
@@ -211,12 +245,37 @@ public sealed partial class MainWindow : Window
             _navegador.SelectSection(Section.Games, () => new Dest.Games());
         else if (elemento == Estadísticas)
             _navegador.SelectSection(Section.Stats, () => new Dest.Stats());
+        else if (elemento == BuscarJuegos)
+            await AbrirBúsquedaDeJuegosAsync();
         else if (elemento == Ajustes)
             _navegador.SelectSection(Section.Settings, () => new Dest.Settings());
         else if (elemento == AgregarPerfil)
             _navegación?.OpenAccounts();
         else if (elemento?.Tag is Platform plataforma)
             AbrirPerfil(plataforma);
+    }
+
+    private async Task AbrirBúsquedaDeJuegosAsync()
+    {
+        if (_búsqueda is not null || _servicios is not { } servicios)
+            return;
+
+        using var búsqueda = new GameSearchDialog(servicios.CreateGameList())
+        {
+            XamlRoot = Raíz.XamlRoot,
+            RequestedTheme = Raíz.ActualTheme,
+        };
+        _búsqueda = búsqueda;
+        try
+        {
+            await búsqueda.ShowAsync();
+            if (!_cerrada && búsqueda.SelectedGame is { } clave && _navegador.Current != new Dest.GameDetail(clave))
+                _navegador.Push(new Dest.GameDetail(clave));
+        }
+        finally
+        {
+            _búsqueda = null;
+        }
     }
 
     private void AbrirPerfil(Platform plataforma)
@@ -238,7 +297,11 @@ public sealed partial class MainWindow : Window
             ActualizarPerfiles();
             ActualizarSelección();
         }
-        else if (args.PropertyName is nameof(ShellViewModel.Sync) or nameof(ShellViewModel.HasSyncErrors))
+        else if (args.PropertyName == nameof(ShellViewModel.CanAddProfile))
+        {
+            ActualizarAgregarPerfil();
+        }
+        else if (args.PropertyName is nameof(ShellViewModel.Sync) or nameof(ShellViewModel.HasSyncErrors) or nameof(ShellViewModel.IsSyncing))
         {
             ActualizarSync();
         }
@@ -286,46 +349,75 @@ public sealed partial class MainWindow : Window
     private void ActualizarPerfiles()
     {
         var armazón = _servicios!.Shell;
-        foreach (var elemento in _perfiles.Values)
-            Panel.MenuItems.Remove(elemento);
-        _perfiles.Clear();
-
-        foreach (var perfil in armazón.Profiles)
+        foreach (var plataforma in _perfiles.Keys.Where(plataforma => !armazón.Linked.Contains(plataforma)).ToArray())
         {
-            var etiqueta = $"{perfil.Username} · {Labels.PlatformLabel(perfil.Platform)}";
-            var avatar = new PersonPicture { DisplayName = perfil.Username, Width = 28, Height = 28 };
-            if (Uri.TryCreate(perfil.AvatarUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-                avatar.ProfilePicture = new BitmapImage(uri);
-
-            var elemento = new NavigationViewItem
-            {
-                Tag = perfil.Platform,
-                Icon = new SymbolIcon(Symbol.Contact),
-                Content = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    Children =
-                    {
-                        avatar,
-                        new TextBlock
-                        {
-                            Text = etiqueta,
-                            VerticalAlignment = VerticalAlignment.Center,
-                            TextTrimming = TextTrimming.CharacterEllipsis,
-                        },
-                    },
-                },
-            };
-            AutomationProperties.SetName(elemento, etiqueta);
-            ToolTipService.SetToolTip(elemento, etiqueta);
-            Panel.MenuItems.Insert(Panel.MenuItems.IndexOf(AgregarPerfil), elemento);
-            _perfiles.Add(perfil.Platform, elemento);
+            Panel.MenuItems.Remove(_perfiles[plataforma].Elemento);
+            _perfiles.Remove(plataforma);
         }
 
+        for (var i = 0; i < armazón.Profiles.Count; i++)
+        {
+            var perfil = armazón.Profiles[i];
+            if (!_perfiles.TryGetValue(perfil.Platform, out var fila))
+            {
+                var avatar = new PersonPicture { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center };
+                var usuario = new TextBlock { Style = (Style)Raíz.Resources["UsuarioDelPanel"] };
+                var colorDePlataforma = PlatformTint.BrushFor(perfil.Platform, Panel.ActualTheme);
+                var plataforma = new TextBlock
+                {
+                    Text = Labels.PlatformLabel(perfil.Platform),
+                    Style = (Style)Raíz.Resources["PlataformaDelPanel"],
+                    Foreground = colorDePlataforma,
+                };
+                var identidad = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { usuario, plataforma },
+                };
+                var detalles = new Grid
+                {
+                    ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
+                    ColumnSpacing = 10,
+                    Padding = new Thickness(0, 6, 8, 6),
+                    Visibility = _detallesDelPanel,
+                    Children = { avatar, identidad },
+                };
+                Grid.SetColumn(identidad, 1);
+                AutomationProperties.SetAccessibilityView(detalles, AccessibilityView.Raw);
+                var elemento = new NavigationViewItem
+                {
+                    Tag = perfil.Platform,
+                    Style = (Style)Raíz.Resources["ElementoDelPanel"],
+                    Icon = new BitmapIcon { UriSource = PlatformAssets.Logo(perfil.Platform), ShowAsMonochrome = false },
+                    Content = detalles,
+                };
+                elemento.Resources["NavigationViewSelectionIndicatorForeground"] = colorDePlataforma;
+                fila = new FilaPerfil(elemento, detalles, avatar, usuario, colorDePlataforma);
+                _perfiles.Add(perfil.Platform, fila);
+                Panel.MenuItems.Insert(Panel.MenuItems.IndexOf(CabeceraPerfiles) + i + 1, elemento);
+            }
+
+            if (fila.Datos == perfil)
+                continue;
+
+            var etiqueta = $"{perfil.Username} · {Labels.PlatformLabel(perfil.Platform)}";
+            fila.Usuario.Text = perfil.Username;
+            fila.Avatar.DisplayName = perfil.Username;
+            if (fila.Datos?.AvatarUrl != perfil.AvatarUrl)
+            {
+                fila.Avatar.ProfilePicture =
+                    Uri.TryCreate(perfil.AvatarUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+                        ? new BitmapImage(uri)
+                        : null;
+            }
+            fila.Datos = perfil;
+            AutomationProperties.SetName(fila.Elemento, etiqueta);
+            ToolTipService.SetToolTip(fila.Elemento, etiqueta);
+        }
         _navegador.Prune(destino => destino switch
         {
             Dest.Profile perfil => !armazón.Linked.Contains(perfil.Platform),
+            Dest.PlatformGames biblioteca => !armazón.Linked.Contains(biblioteca.Platform),
             Dest.GameDetail juego => !armazón.Linked.Contains(juego.Key.Platform),
             _ => false,
         });
@@ -337,6 +429,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void ActualizarAgregarPerfil() =>
+        AgregarPerfil.Visibility = _servicios!.Shell.CanAddProfile ? Visibility.Visible : Visibility.Collapsed;
+
     private void ActualizarSelección()
     {
         var perfil = _navegador.StackOf(Section.Profiles).OfType<Dest.Profile>().LastOrDefault();
@@ -346,7 +441,7 @@ public sealed partial class MainWindow : Window
             Section.Games => Juegos,
             Section.Stats => Estadísticas,
             Section.Settings => Ajustes,
-            Section.Profiles when perfil is not null => _perfiles.GetValueOrDefault(perfil.Platform),
+            Section.Profiles when perfil is not null => _perfiles.GetValueOrDefault(perfil.Platform)?.Elemento,
             _ => null,
         };
         Panel.IsBackEnabled = _navegador.CanGoBack;
@@ -356,6 +451,7 @@ public sealed partial class MainWindow : Window
     {
         var armazón = _servicios!.Shell;
         EstadoSync.Text = armazón.Sync.Text;
+        ToolTipService.SetToolTip(EstadoSync, armazón.Sync.Text);
         AvisoAjustes.Visibility = armazón.HasSyncErrors ? Visibility.Visible : Visibility.Collapsed;
         PuntoSync.Fill = new SolidColorBrush(armazón.Sync.Dot switch
         {
@@ -364,6 +460,12 @@ public sealed partial class MainWindow : Window
             SyncDot.Error => Colors.IndianRed,
             _ => Colors.Gray,
         });
+    }
+
+    private sealed record FilaPerfil(NavigationViewItem Elemento, Grid Detalles, PersonPicture Avatar, TextBlock Usuario,
+        SolidColorBrush ColorDePlataforma)
+    {
+        public SidebarProfile? Datos { get; set; }
     }
 
     private const int SwRestore = 9;

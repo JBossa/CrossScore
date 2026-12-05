@@ -64,13 +64,22 @@ public class GameDetailLogicTests
     [Fact]
     public void HideEarnedLeavesOnlyLocked()
     {
-        Assert.Equal(["silver"], Ids(Detalle(opciones: new(HideEarned: true))));
+        var pendientes = Detalle(opciones: new(HideEarned: true));
+        Assert.True(pendientes.CanFilterPending);
+        Assert.Equal(["silver"], Ids(pendientes));
         var ganados = DatosPsn(desbloqueos:
         [
             Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro),
             Desbloqueo(Plata, FechaOro), Desbloqueo(Bronce, FechaOro),
         ]);
-        Assert.Empty(Detalle(ganados, new(HideEarned: true)).Rows);
+        var completo = Detalle(ganados, new(HideEarned: true));
+        Assert.False(completo.CanFilterPending);
+        Assert.False(completo.HideEarned);
+        Assert.Equal(4, completo.Rows.Count);
+
+        var dlc = Detalle(ganados, new(Tab: 1, HideEarned: true));
+        Assert.True(dlc.CanFilterPending);
+        Assert.True(dlc.HideEarned);
     }
 
     [Fact]
@@ -123,7 +132,7 @@ public class GameDetailLogicTests
         Assert.Equal(Rank.B, cabecera.Rank);
         Assert.Equal(new Progress(3, 4), cabecera.Base);
         Assert.Equal("PS4 · JBossa100", cabecera.Subtitle);
-        Assert.Equal([new TierCount(Tier.Platinum, 1), new TierCount(Tier.Gold, 1), new TierCount(Tier.Bronze, 1)],
+        Assert.Equal([new TierCount(Tier.Platinum, 1), new TierCount(Tier.Gold, 2), new TierCount(Tier.Bronze, 1)],
             cabecera.EarnedByTier);
         Assert.Null(cabecera.PointsText);
     }
@@ -131,13 +140,33 @@ public class GameDetailLogicTests
     [Fact]
     public void HeaderCarriesArt()
     {
-        var cabecera = BuildDetailUi(DatosPsn(), new DetailOptions(), TimeZoneInfo.Utc, new GameArt(1, "h", "l", "p", null)).Header;
+        var datos = DatosPsn();
+        datos = datos with { Game = datos.Game with { CoverUrl = "portada nativa" } };
+        var cabecera = BuildDetailUi(datos, new DetailOptions(), TimeZoneInfo.Utc, new GameArt(1, "h", "l", "p", "t")).Header;
         Assert.Equal("h", cabecera.HeroUrl);
         Assert.Equal("l", cabecera.LogoUrl);
-        Assert.Equal(75.0, cabecera.Percent);
+        Assert.Equal("portada nativa", cabecera.CoverUrl);
+        Assert.Equal("t", cabecera.CoverArtUrl);
+        Assert.Equal(100.0 * 4 / 6, cabecera.Percent);
         var sinArte = Detalle().Header;
         Assert.Null(sinArte.HeroUrl);
         Assert.Null(sinArte.LogoUrl);
+        Assert.Null(sinArte.CoverArtUrl);
+    }
+
+    [Fact]
+    public void PlatinumAndBaseCompletionKeepPendingSubsetsInTheTotal()
+    {
+        var datos = DatosPsn(desbloqueos:
+        [
+            Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro),
+            Desbloqueo(Plata, FechaOro), Desbloqueo(Bronce, FechaOro), Desbloqueo(Dlc1, FechaDlc),
+        ]);
+        var cabecera = Detalle(datos).Header;
+        Assert.Equal("Platino", cabecera.Milestone?.Label);
+        Assert.Equal(new Progress(4, 4), cabecera.Base);
+        Assert.Equal(new Progress(5, 6), cabecera.Total);
+        Assert.Equal(100.0 * 5 / 6, cabecera.Percent);
     }
 
     [Fact]
@@ -173,7 +202,7 @@ public class GameDetailLogicTests
     {
         var xbox = new GameKey(Platform.Xbox, "1");
         var a = Logro(xbox, "a", "base", 0, null, null, puntos: 10);
-        var datos = new GameDetailData(new Game(xbox, "Halo", null, null, null, null, null), "me", null, true,
+        var datos = new GameDetailData(new Game(xbox, "Halo", null, null, null, FechaOro, null), "me", null, true,
             [new AchievementGroup(xbox, "base", "Base", true)], [a], [], null);
         var detalle = Detalle(datos);
         var fila = Assert.Single(detalle.Rows);
@@ -182,6 +211,8 @@ public class GameDetailLogicTests
         Assert.Null(fila.TimeText);
         Assert.Equal("0/10 G", detalle.Header.PointsText);
         Assert.Equal("me", detalle.Header.Subtitle);
+        Assert.Equal("1/8/2026", detalle.Header.LastPlayedText);
+        Assert.Null(detalle.Header.PlaytimeText);
     }
 
     [Fact]
@@ -239,6 +270,22 @@ public class GameDetailLogicTests
         Assert.Equal(4, métricas.TierBreakdown.Count);
         Assert.NotEmpty(métricas.RarityBreakdown);
         Assert.NotNull(métricas.PaceText);
+    }
+
+    [Fact]
+    public void OverviewShowsDatedUnlocksAndMaskedPendingAchievementsAcrossGroups()
+    {
+        var datos = DatosPsn();
+        var detalle = Detalle(datos with { Game = datos.Game with { LastPlayedAtMs = FechaPlatino } },
+            new(Tab: 1, Sort: AchievementSort.Rarity, HideEarned: true));
+
+        Assert.Null(detalle.Header.LastPlayedText);
+        Assert.Equal([Platino.Key, Oro.Key, Dlc1.Key], detalle.RecentUnlocks.Select(fila => fila.Key));
+        Assert.All(detalle.RecentUnlocks, fila => Assert.NotNull(fila.TimeText));
+        Assert.Equal([Dlc2.Key, Plata.Key], detalle.PendingPreview.Select(fila => fila.Key));
+        var oculto = detalle.PendingPreview[1];
+        Assert.True(oculto.Masked);
+        Assert.Equal("Logro oculto", oculto.Name);
     }
 
     private static Achievement Logro(GameKey juego, string id, string grupo, int orden, Tier? tipo, double? porcentaje,

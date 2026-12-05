@@ -25,9 +25,9 @@ use crate::secrets::{FfiSecretStoreAdapter, SecretStore};
 use crate::sync::spawn_sync_forwarder;
 use crate::types::{
     Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput, GameKey,
-    GameListEntry, GameWithProgress, Platform, PlatformSyncError, PlatformTime, ProfileSnapshot,
-    Progress, RaGameAward, RecentUnlock, SyncError, SyncInterval, UnlockStatRow, UserPreferences,
-    ms_to_ts, opt_ms_to_ts, ts_to_ms,
+    GameListEntry, GameMetadata, GameWithProgress, Platform, PlatformSyncError, PlatformTime,
+    ProfileSnapshot, Progress, RaGameAward, RecentUnlock, SyncError, SyncInterval, UnlockStatRow,
+    UserPreferences, ms_to_ts, opt_ms_to_ts, ts_to_ms,
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -336,6 +336,26 @@ impl LogrosCore {
         })
     }
 
+    pub fn game_catalog_metadata(
+        &self,
+        key: GameKey,
+        igdb: bool,
+    ) -> Result<Option<GameMetadata>, CoreError> {
+        self.run_sync(|store| {
+            Ok(store
+                .game_catalog_metadata(&key.into(), igdb)?
+                .map(Into::into))
+        })
+    }
+
+    pub fn save_igdb_metadata(
+        &self,
+        key: GameKey,
+        metadata: GameMetadata,
+    ) -> Result<(), CoreError> {
+        self.run_sync(|store| Ok(store.save_igdb_metadata(&key.into(), &metadata.into())?))
+    }
+
     pub fn recent_unlocks(&self, limit: u32) -> Result<Vec<RecentUnlock>, CoreError> {
         self.run_sync(|store| {
             let limit_i32 = i32::try_from(limit).unwrap_or(i32::MAX);
@@ -470,6 +490,7 @@ impl LogrosCore {
                 .map(TryInto::try_into)
                 .collect::<Result<_, _>>()?;
             let detail = GameDetailWrite {
+                metadata: None,
                 game: &game,
                 groups: &groups,
                 achievements: &achievements,

@@ -39,6 +39,7 @@ fn seed_ra_secrets(secrets: &MemorySecretStore) {
 
 fn sample_ra_game_summary() -> GameSummary {
     GameSummary {
+        metadata: None,
         game: Game {
             key: GameKey {
                 platform: ModelPlatform::RetroAchievements,
@@ -65,6 +66,7 @@ fn sample_ra_game_detail(summary: &GameSummary) -> GameDetail {
         external_id: "101".to_owned(),
     };
     GameDetail {
+        metadata: None,
         game: summary.game.clone(),
         groups: vec![AchievementGroup {
             game: key,

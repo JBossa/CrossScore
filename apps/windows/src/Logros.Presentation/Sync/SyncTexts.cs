@@ -24,6 +24,8 @@ public static class SyncTexts
         // roundToInt de Kotlin redondea los empates hacia el entero mayor.
         var entero = Math.Floor(valor);
         var redondeado = valor - entero >= 0.5 ? entero + 1 : entero;
+        if (valor < 100)
+            redondeado = Math.Min(redondeado, 99);
         return Invariant($"{int.CreateSaturating(redondeado)}%");
     }
 

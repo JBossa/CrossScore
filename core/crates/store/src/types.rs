@@ -6,8 +6,8 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use logros_model::{
-    Achievement, AchievementGroup, AchievementKey, Game, GameKey, Platform, Progress, RaGameAward,
-    Tier, Timestamp, UnknownVariant, Unlock,
+    Achievement, AchievementGroup, AchievementKey, Game, GameKey, GameMetadata, Platform, Progress,
+    RaGameAward, Tier, Timestamp, UnknownVariant, Unlock,
 };
 
 /// Cada cuánto se vuelve a buscar un juego «no encontrado» en SteamGridDB (30 días).
@@ -157,6 +157,7 @@ pub struct GameDetailData {
 /// Datos del último guardado de detalle de un juego; `synced_at == None` significa que solo tiene resumen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailState {
+    pub has_metadata: bool,
     pub synced_at: Option<Timestamp>,
     pub activity_at: Option<Timestamp>,
     pub counts: Option<Progress>,
@@ -178,6 +179,7 @@ pub struct RecentUnlock {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameSummaryRow {
     pub game: Game,
+    pub metadata: Option<GameMetadata>,
     pub ra_award: Option<RaGameAward>,
     pub last_activity_at: Option<Timestamp>,
     pub counts: Option<Progress>,
@@ -187,6 +189,7 @@ pub struct GameSummaryRow {
 #[derive(Debug, Clone)]
 pub struct GameDetailWrite<'a> {
     pub game: &'a Game,
+    pub metadata: Option<&'a GameMetadata>,
     pub groups: &'a [AchievementGroup],
     pub achievements: &'a [Achievement],
     pub unlocks: &'a [Unlock],

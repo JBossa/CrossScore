@@ -48,6 +48,7 @@ pub fn game(platform: Platform, id: &str) -> Game {
 pub fn summaries(platform: Platform, n: usize, activity: Option<Timestamp>) -> Vec<GameSummary> {
     (1..=n)
         .map(|i| GameSummary {
+            metadata: None,
             game: game(platform, &i.to_string()),
             earned: Some(0),
             total: Some(0),
@@ -490,6 +491,7 @@ impl PlatformConnector for FakeConnector {
         // El detalle trae la carátula (box art) que el resumen no tiene.
         g.cover_url = Some(format!("box/{}", game.external_id));
         Ok(GameDetail {
+            metadata: None,
             game: g,
             groups: Vec::new(),
             achievements: Vec::new(),

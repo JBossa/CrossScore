@@ -1,9 +1,13 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/ProfileScreen.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/parts/{ProfileBanner,ProfileStats,ProfileShowcase,ProfileActivity}.kt.
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Logros.App.Controls;
 using Logros.App.Navigation;
+using Logros.App.Theming;
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
+using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Profile;
 using Microsoft.UI.Xaml;
@@ -14,16 +18,16 @@ namespace Logros.App.Views;
 
 public sealed partial class ProfilePage : Page, IDisposable
 {
-    private const int LímiteExpositor = 4;
-    private const string MensajeErrorExpositor = "No se pudo guardar la vitrina. Inténtalo de nuevo.";
     private PageVisit? _visita;
     private ProfileViewModel? _modelo;
-    private ContentDialog? _diálogo;
+    private ProfileUi? _estado;
+    private readonly ObservableCollection<ProfileActivityRowUi> _actividad = [];
+    private int _columnas;
 
     public ProfilePage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => DistribuirIndicadores();
+        Actividad.ItemsSource = _actividad;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -46,7 +50,7 @@ public sealed partial class ProfilePage : Page, IDisposable
 
         _modelo = null;
         _visita = null;
-        _diálogo?.Hide();
+        _estado = null;
         modelo.PropertyChanged -= CambióElModelo;
         modelo.Dispose();
     }
@@ -63,10 +67,19 @@ public sealed partial class ProfilePage : Page, IDisposable
     {
         var estado = _modelo?.State;
         ContenidoPerfil.Visibility = Mostrar(estado is not null);
+        var anterior = _estado;
+        _estado = estado;
         if (estado is null)
             return;
 
         Plataforma.Text = Labels.PlatformLabel(estado.Platform);
+        if (anterior is null || anterior.Platform != estado.Platform)
+        {
+            LogoDePlataforma.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(PlatformAssets.Logo(estado.Platform));
+            PlatformTint.SetPlatform(Plataforma, estado.Platform);
+            PlatformTint.SetPlatform(ValorPrincipal, estado.Platform);
+            PlatformTint.SetPlatform(ProgresoDeNivel, estado.Platform);
+        }
         Nombre.Text = estado.Username;
         Avatar.Url = estado.AvatarUrl;
         var steam = estado as ProfileUi.Steam;
@@ -82,42 +95,68 @@ public sealed partial class ProfilePage : Page, IDisposable
         ProgresoDeNivel.Visibility = Mostrar(psn?.LevelProgress is not null);
         ProgresoDeNivel.Value = psn?.LevelProgress ?? 0;
 
-        Indicadores.Children.Clear();
-        foreach (var dato in estado.Stats)
+        if (anterior is null || !anterior.Stats.SequenceEqual(estado.Stats))
         {
-            Indicadores.Children.Add(new StackPanel
+            Indicadores.Children.Clear();
+            foreach (var dato in estado.Stats)
             {
-                Spacing = 3,
-                Children =
-                {
-                    new TextBlock { Text = dato.Value, Style = (Style)Resources["Valor"] },
-                    new TextBlock { Text = dato.Label, Style = (Style)Resources["Secundario"] },
-                },
-            });
+                Indicadores.Children.Add(new MetricTile(SímboloIndicador(dato.Label), dato.Label, dato.Value, estado.Platform,
+                    dato.Label == "Platinos" ? PlatformAssets.Trophy(Tier.Platinum) : null));
+            }
+            Distribuir(Indicadores, ColumnasIndicadores);
         }
 
         SecciónTrofeos.Visibility = Mostrar(psn is not null);
-        Trofeos.Children.Clear();
-        if (psn is not null)
+        if (psn is not null && (anterior is not ProfileUi.Psn anteriorPsn || !anteriorPsn.Trophies.SequenceEqual(psn.Trophies)))
         {
+            Trofeos.Children.Clear();
             if (psn.Trophies.Count == 0)
                 Trofeos.Children.Add(new TextBlock { Text = "—", Style = (Style)Resources["Secundario"] });
             foreach (var (tipo, cantidad) in psn.Trophies)
-                Trofeos.Children.Add(new TextBlock { Text = $"{NombreTrofeo(tipo)}: {Format.FormatThousands(cantidad)}" });
+                Trofeos.Children.Add(new MetricTile("\uE735", NombreTrofeo(tipo), Format.FormatThousands(cantidad),
+                    imagen: PlatformAssets.Trophy(tipo)));
+            Distribuir(Trofeos, ColumnasIndicadores);
         }
-        DistribuirIndicadores();
 
-        SecciónExpositor.Visibility = Mostrar(steam is not null);
-        Expositor.ItemsSource = steam?.Showcase;
-        ExpositorVacío.Visibility = Mostrar(steam?.Showcase.Count == 0);
-        EditarExpositor.IsEnabled = _modelo?.ShowcaseCandidates.Count > 0;
-        Actividad.ItemsSource = estado.Recent;
+        ObservableRows.Reconcile(_actividad, estado.Recent, fila => fila.Key);
         ActividadVacía.Visibility = Mostrar(estado.Recent.Count == 0);
+    }
+
+    private int ColumnasIndicadores => ContenidoPerfil.ActualWidth >= 640 ? 4 : 2;
+
+    private void AlCambiarAnchoDelPerfil(object sender, SizeChangedEventArgs args)
+    {
+        DistribuirIndicadores();
+        var enFila = args.NewSize.Width >= 480;
+        Grid.SetColumn(Biblioteca, enFila ? 1 : 0);
+        Grid.SetRow(Biblioteca, enFila ? 0 : 1);
+        Biblioteca.Margin = enFila ? new Thickness() : new Thickness(0, 6, 0, 0);
+    }
+
+    private static string SímboloIndicador(string etiqueta) => etiqueta switch
+    {
+        "Juegos" => "\uE7FC",
+        "Juegos completados" or "Al 100%" or "Completados" => "\uE73E",
+        "Platinos" or "Trofeos totales" or "Masterizados" => "\uE735",
+        "Gamerscore" or "Puntos (hardcore)" or "Puntos (softcore)" => "\uE718",
+        "Últimas 2 semanas" => "\uE823",
+        _ => "\uE9D9",
+    };
+
+    private void AlCambiarAnchoDeCabecera(object sender, SizeChangedEventArgs args)
+    {
+        var enFila = args.NewSize.Width >= 540;
+        Grid.SetColumn(DatoPrincipal, enFila ? 2 : 1);
+        Grid.SetRow(DatoPrincipal, enFila ? 0 : 1);
+        DatoPrincipal.HorizontalAlignment = enFila ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 
     private void DistribuirIndicadores()
     {
-        var columnas = ActualWidth >= 610 ? 4 : 2;
+        var columnas = ColumnasIndicadores;
+        if (_columnas == columnas)
+            return;
+        _columnas = columnas;
         Distribuir(Indicadores, columnas);
         Distribuir(Trofeos, columnas);
     }
@@ -138,115 +177,16 @@ public sealed partial class ProfilePage : Page, IDisposable
         }
     }
 
-    private async void AlEditarExpositor(object sender, RoutedEventArgs args)
-    {
-        if (_diálogo is not null || _modelo is not { State: ProfileUi.Steam steam } modelo)
-            return;
-
-        try
-        {
-            ErrorExpositor.IsOpen = false;
-            await MostrarExpositorAsync(modelo, steam);
-        }
-        catch (Exception)
-        {
-            if (_modelo == modelo)
-            {
-                ErrorExpositor.Message = MensajeErrorExpositor;
-                ErrorExpositor.IsOpen = true;
-            }
-        }
-        finally { _diálogo = null; }
-    }
-
-    private async Task MostrarExpositorAsync(ProfileViewModel modelo, ProfileUi.Steam steam)
-    {
-        var candidatos = modelo.ShowcaseCandidates.Select(entrada => new ListViewItem
-        {
-            Content = entrada.Game.Title,
-            Tag = entrada.Game.Key.ExternalId,
-        }).ToArray();
-        var orden = steam.Showcase.Select(juego => juego.Key.ExternalId).ToList();
-        var lista = new ListView
-        {
-            SelectionMode = ListViewSelectionMode.Multiple,
-            ItemsSource = candidatos,
-            MaxHeight = 320,
-        };
-        foreach (var candidato in candidatos.Where(candidato => orden.Contains((string)candidato.Tag)))
-            lista.SelectedItems.Add(candidato);
-
-        var error = new InfoBar
-        {
-            IsClosable = false,
-            Severity = InfoBarSeverity.Error,
-            Message = MensajeErrorExpositor,
-        };
-        var diálogo = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-            Title = "Expositor de completista",
-            PrimaryButtonText = "Guardar",
-            CloseButtonText = "Cancelar",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "Elige hasta 4 juegos. Deja la selección vacía para usar el expositor automático.",
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                    lista,
-                    error,
-                },
-            },
-        };
-        var guardando = false;
-        diálogo.Closing += (_, cierre) => cierre.Cancel = guardando && _modelo is not null;
-        lista.SelectionChanged += (_, cambio) =>
-        {
-            foreach (var eliminado in cambio.RemovedItems.OfType<ListViewItem>())
-                orden.Remove((string)eliminado.Tag);
-            foreach (var añadido in cambio.AddedItems.OfType<ListViewItem>())
-                orden.Add((string)añadido.Tag);
-            diálogo.IsPrimaryButtonEnabled = orden.Count <= LímiteExpositor;
-        };
-        diálogo.PrimaryButtonClick += async (_, click) =>
-        {
-            var espera = click.GetDeferral();
-            guardando = true;
-            diálogo.IsPrimaryButtonEnabled = false;
-            lista.IsEnabled = false;
-            error.IsOpen = false;
-            try
-            {
-                await modelo.SetShowcaseAsync(orden);
-            }
-            catch (Exception)
-            {
-                click.Cancel = true;
-                error.IsOpen = true;
-            }
-            finally
-            {
-                guardando = false;
-                diálogo.IsPrimaryButtonEnabled = orden.Count <= LímiteExpositor;
-                lista.IsEnabled = true;
-                espera.Complete();
-            }
-        };
-
-        _diálogo = diálogo;
-        await diálogo.ShowAsync();
-    }
-
     private void AlAbrirJuego(object sender, RoutedEventArgs args)
     {
         if (sender is Button { Tag: GameKey clave })
             _visita?.Navigator.Push(new Dest.GameDetail(clave));
+    }
+
+    private void AlAbrirBiblioteca(object sender, RoutedEventArgs args)
+    {
+        if (_estado is { } perfil)
+            _visita?.Navigator.Push(new Dest.PlatformGames(perfil.Platform));
     }
 
     internal static string NombreTrofeo(Tier tipo) => tipo switch

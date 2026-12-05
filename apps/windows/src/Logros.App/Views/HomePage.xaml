@@ -6,8 +6,30 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls"
       xmlns:inicio="using:Logros.Presentation.Home"
+      xmlns:tema="using:Logros.App.Theming"
       xmlns:comun="using:Logros.Presentation.Common">
     <Page.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Default">
+                <Color x:Key="FondoDestacado">#FF26282D</Color>
+                <Color x:Key="VeloDestacado">#B326282D</Color>
+                <Color x:Key="BordeDeArteDestacado">#0026282D</Color>
+                <SolidColorBrush x:Key="FondoControlesDelCarrusel" Color="#DE26282D" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Light">
+                <Color x:Key="FondoDestacado">#FFF4F5F7</Color>
+                <Color x:Key="VeloDestacado">#CCF4F5F7</Color>
+                <Color x:Key="BordeDeArteDestacado">#00F4F5F7</Color>
+                <SolidColorBrush x:Key="FondoControlesDelCarrusel" Color="#E6F4F5F7" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="HighContrast">
+                <Color x:Key="FondoDestacado">{ThemeResource SystemColorWindowColor}</Color>
+                <Color x:Key="VeloDestacado">{ThemeResource SystemColorWindowColor}</Color>
+                <Color x:Key="BordeDeArteDestacado">{ThemeResource SystemColorWindowColor}</Color>
+                <SolidColorBrush x:Key="FondoControlesDelCarrusel" Color="{ThemeResource SystemColorWindowColor}" />
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
         <Style x:Key="Tarjeta" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -22,9 +44,24 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style x:Key="BotónDelCarrusel" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Storyboard x:Name="EntradaDelDestacado">
+            <DoubleAnimation Storyboard.TargetName="InformaciónDelDestacado" Storyboard.TargetProperty="Opacity"
+                             From="0.45" To="1" Duration="0:0:0.24">
+                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        </ResourceDictionary>
     </Page.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="1200" Padding="32,24,32,32" Spacing="16">
+        <StackPanel MaxWidth="1400" Padding="24,20,24,32" Spacing="16">
             <TextBlock Text="Inicio" Style="{StaticResource TitleTextBlockStyle}"
                        AutomationProperties.HeadingLevel="Level1" />
             <InfoBar x:Name="Vincular" IsClosable="False" Title="Vincula una cuenta para empezar" Visibility="Collapsed">
@@ -45,55 +82,71 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <StackPanel x:Name="Resumen" Spacing="16" Visibility="Collapsed">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="2">
-                        <TextBlock x:Name="Saludo" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock x:Name="Estado" Style="{StaticResource Secundario}" />
-                    </StackPanel>
-                    <StackPanel x:Name="ControlesDelDestacado" Grid.Column="1" Orientation="Horizontal"
-                                Spacing="6" VerticalAlignment="Bottom" Visibility="Collapsed">
-                        <Button x:Name="DestacadoAnterior" Click="AlRetrocederDestacado"
-                                AutomationProperties.Name="Destacado anterior">
-                            <SymbolIcon Symbol="Back" />
-                        </Button>
-                        <Button x:Name="DestacadoSiguiente" Click="AlAvanzarDestacado"
-                                AutomationProperties.Name="Destacado siguiente">
-                            <SymbolIcon Symbol="Forward" />
-                        </Button>
-                    </StackPanel>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="Saludo" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Estado" Style="{StaticResource Secundario}" />
+                </StackPanel>
+                <Grid x:Name="Destacados" MinHeight="248" CornerRadius="12" Visibility="Collapsed"
+                      BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                      SizeChanged="AlCambiarAnchoDelDestacado"
+                      PointerEntered="AlEntrarAlDestacado" PointerExited="AlSalirDelDestacado">
+                    <Grid.Background><SolidColorBrush Color="{ThemeResource FondoDestacado}" /></Grid.Background>
+                    <Grid x:Name="FondoDelDestacado" HorizontalAlignment="Right" IsHitTestVisible="False"
+                          AutomationProperties.AccessibilityView="Raw">
+                        <Grid x:Name="ArteDeDestacados" />
+                        <Rectangle>
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                    <GradientStop Color="{ThemeResource FondoDestacado}" Offset="0.04" />
+                                    <GradientStop Color="{ThemeResource VeloDestacado}" Offset="0.42" />
+                                    <GradientStop Color="{ThemeResource BordeDeArteDestacado}" Offset="1" />
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                        </Rectangle>
+                    </Grid>
+                    <Grid Padding="20" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <StackPanel x:Name="InformaciónDelDestacado" Grid.ColumnSpan="2" HorizontalAlignment="Left"
+                                    VerticalAlignment="Center" Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Image x:Name="LogoDelDestacado" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="PlataformaDelDestacado" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            </StackPanel>
+                            <TextBlock x:Name="TítuloDelDestacado" Style="{StaticResource TitleTextBlockStyle}"
+                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="DetalleDelDestacado" Style="{StaticResource Secundario}" />
+                                <ProgressBar x:Name="ProgresoDelDestacado" Maximum="100" Width="144"
+                                             HorizontalAlignment="Left" AutomationProperties.Name="Completado" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Button x:Name="VerLogrosDestacado" Grid.Row="1" Content="Ver logros" Click="AlAbrirJuego"
+                                Style="{StaticResource AccentButtonStyle}" Margin="0,16,0,0" VerticalAlignment="Center"
+                                GotFocus="AlCambiarFocoDelDestacado" LostFocus="AlCambiarFocoDelDestacado" />
+                        <Border x:Name="ControlesDelDestacado" Grid.Row="1" Grid.Column="1" CornerRadius="17"
+                                Margin="0,16,0,0" Padding="2" HorizontalAlignment="Right" Visibility="Collapsed"
+                                Background="{ThemeResource FondoControlesDelCarrusel}">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Click="AlRetrocederDestacado" Style="{StaticResource BotónDelCarrusel}"
+                                        ToolTipService.ToolTip="Juego anterior" AutomationProperties.Name="Juego anterior">
+                                    <FontIcon Glyph="&#xE76B;" FontSize="10" />
+                                </Button>
+                                <TextBlock x:Name="PosiciónDelDestacado" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Margin="2,0" VerticalAlignment="Center" />
+                                <Button Click="AlAvanzarDestacado" Style="{StaticResource BotónDelCarrusel}"
+                                        ToolTipService.ToolTip="Juego siguiente" AutomationProperties.Name="Juego siguiente">
+                                    <FontIcon Glyph="&#xE76C;" FontSize="10" />
+                                </Button>
+                                <Button x:Name="RotaciónDelDestacado" Click="AlAlternarRotación" Style="{StaticResource BotónDelCarrusel}">
+                                    <FontIcon x:Name="IconoDeRotación" FontSize="11" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
-                <FlipView x:Name="Destacados" Height="186" SelectionChanged="AlCambiarDestacado"
-                          AutomationProperties.Name="Destacado" Visibility="Collapsed">
-                    <FlipView.ItemTemplate>
-                        <DataTemplate x:DataType="inicio:FeaturedUi">
-                            <Grid ColumnSpacing="16"
-                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4*" />
-                                    <ColumnDefinition Width="5*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center" Spacing="6" Margin="32,8,0,8">
-                                    <TextBlock Text="Sigue jugando" Style="{StaticResource Secundario}" />
-                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                                    <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" Style="{StaticResource Secundario}" />
-                                    <TextBlock Text="{x:Bind ProgressText}" Style="{StaticResource Secundario}" />
-                                    <Button Content="Ver logros" Tag="{x:Bind}" Click="AlAbrirJuego" />
-                                </StackPanel>
-                                <controles:CoverImage Grid.Column="1" Url="{x:Bind HeroUrl}" />
-                            </Grid>
-                        </DataTemplate>
-                    </FlipView.ItemTemplate>
-                </FlipView>
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="5*" />
-                        <ColumnDefinition Width="6*" />
-                    </Grid.ColumnDefinitions>
+                <Grid RowSpacing="12" SizeChanged="AlCambiarAnchoDelResumen"
+                      ColumnDefinitions="*,0" RowDefinitions="Auto,Auto">
                     <Border Style="{StaticResource Tarjeta}">
                         <Grid ColumnSpacing="12" RowSpacing="10">
                             <Grid.ColumnDefinitions>
@@ -122,7 +175,7 @@
                             </StackPanel>
                         </Grid>
                     </Border>
-                    <Border Grid.Column="1" Style="{StaticResource Tarjeta}">
+                    <Border x:Name="TarjetaSemanas" Grid.Row="1" Style="{StaticResource Tarjeta}">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Actividad (12 semanas)" Style="{StaticResource Sección}" TextWrapping="Wrap" />
                             <controles:WeeklyBarChart x:Name="Semanas" Height="96"
@@ -148,6 +201,7 @@
                                                                   Height="128" Width="104" />
                                             <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
+                                                       tema:PlatformTint.Platform="{x:Bind Platform}"
                                                        Style="{StaticResource CaptionTextBlockStyle}" />
                                         </StackPanel>
                                     </Button>
@@ -171,8 +225,9 @@
                                         </Grid.ColumnDefinitions>
                                         <controles:CoverImage Url="{x:Bind IconUrl}" Width="42" Height="42" />
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind GameAndPlatform}" Style="{StaticResource Secundario}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{x:Bind GameAndPlatform}" Style="{StaticResource Secundario}"
+                                                       tema:PlatformTint.Platform="{x:Bind Key.Platform}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" HorizontalAlignment="Right">
                                             <TextBlock Text="{x:Bind PointsText}" TextAlignment="Right" />
@@ -199,12 +254,14 @@
                                         </Grid.ColumnDefinitions>
                                         <controles:CoverImage Url="{x:Bind AvatarUrl}" Width="42" Height="42" />
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{x:Bind Username}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind Username}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Line}" Style="{StaticResource Secundario}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" HorizontalAlignment="Right" />
-                                            <ProgressBar Maximum="1" Value="{x:Bind Completion}" Width="100" />
+                                            <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" HorizontalAlignment="Right"
+                                                       tema:PlatformTint.Platform="{x:Bind Platform}" />
+                                            <ProgressBar Maximum="1" Value="{x:Bind Completion}" MinWidth="56"
+                                                         tema:PlatformTint.Platform="{x:Bind Platform}" />
                                         </StackPanel>
                                     </Grid>
                                 </Button>

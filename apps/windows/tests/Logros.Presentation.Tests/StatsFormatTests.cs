@@ -63,17 +63,17 @@ public class StatsFormatTests
     }
 
     [Theory]
-    [InlineData(true, 0xFF60A5FAu, 0xFFA39EB8u, 0xFF34D399u, 0xFF66C0F4u)]
-    [InlineData(false, 0xFF2563EBu, 0xFF5B5670u, 0xFF12B76Au, 0xFF2A475Eu)]
+    [InlineData(true, 0xFF60A5FAu, 0xFFA39EB8u, 0xFF34D399u, 0xFF7BCBEEu, 0xFFE8B84Au)]
+    [InlineData(false, 0xFF2563EBu, 0xFF5B5670u, 0xFF16704Bu, 0xFF176582u, 0xFF8A5A00u)]
     public void LosColoresDeDistribuciónSiguenElTemaYElAcento(
-        bool oscuro, uint línea, uint tenue, uint éxito, uint steam)
+        bool oscuro, uint línea, uint tenue, uint éxito, uint steam, uint oro)
     {
         Assert.Equal(línea, RarityColor(Rarity.VeryRare, oscuro, AccentColor.Azul));
         Assert.Equal(tenue, RarityColor(Rarity.Common, oscuro, AccentColor.Azul));
         Assert.Equal(línea, RankColor(Rank.B, oscuro, AccentColor.Azul));
         Assert.Equal(éxito, RankColor(Rank.C, oscuro, AccentColor.Azul));
         Assert.Equal(línea, CompletionColor(CompletionBucket.NearFull, oscuro, AccentColor.Azul));
-        Assert.Equal(0xFFE8B84Au, CompletionColor(CompletionBucket.Complete, oscuro, AccentColor.Azul));
+        Assert.Equal(oro, CompletionColor(CompletionBucket.Complete, oscuro, AccentColor.Azul));
         Assert.Equal(steam, PlatformColor(Platform.Steam, oscuro));
     }
 }

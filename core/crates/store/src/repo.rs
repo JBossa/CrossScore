@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use logros_model::{
-    Account, Achievement, AchievementGroup, AchievementKey, Game, GameKey, Platform, Progress,
-    RaGameAward, Tier, Timestamp, Unlock,
+    Account, Achievement, AchievementGroup, AchievementKey, Game, GameKey, GameMetadata, Platform,
+    Progress, RaGameAward, Tier, Timestamp, Unlock,
 };
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -280,6 +280,9 @@ impl Store {
                     item.last_activity_at,
                     item.counts,
                 )?;
+                if let Some(metadata) = &item.metadata {
+                    write_native_metadata(&tx, &item.game.key, metadata)?;
+                }
             }
             tx.commit()?;
         }
@@ -295,6 +298,9 @@ impl Store {
             let mut conn = self.lock_conn();
             let tx = conn.transaction()?;
             upsert_game_metadata(&tx, detail.game)?;
+            if let Some(metadata) = detail.metadata {
+                write_native_metadata(&tx, &detail.game.key, metadata)?;
+            }
             tx.execute(
                 "DELETE FROM unlock WHERE platform = ?1 AND game_id = ?2",
                 params![p, id],
@@ -443,8 +449,10 @@ impl Store {
     ) -> Result<BTreeMap<GameKey, DetailState>, StoreError> {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
-            "SELECT external_id, detail_synced_at, detail_activity_at, detail_earned, detail_total \
-             FROM game WHERE platform = ?1",
+            "SELECT external_id, detail_synced_at, detail_activity_at, detail_earned, detail_total, \
+                    EXISTS(SELECT 1 FROM game_metadata m WHERE m.platform = g.platform AND \
+                           m.game_id = g.external_id AND m.source = 'native') \
+             FROM game g WHERE platform = ?1",
         )?;
         let rows = stmt.query_map(params![platform.as_str()], |r| {
             Ok((
@@ -453,11 +461,12 @@ impl Store {
                 r.get::<_, Option<i64>>(2)?,
                 r.get::<_, Option<i64>>(3)?,
                 r.get::<_, Option<i64>>(4)?,
+                r.get::<_, bool>(5)?,
             ))
         })?;
         let mut out = BTreeMap::new();
         for row in rows {
-            let (external_id, synced_at, activity_at, earned, total) = row?;
+            let (external_id, synced_at, activity_at, earned, total, has_metadata) = row?;
             let earned_i32 = opt_to_i32("detail_earned", earned)?;
             let total_i32 = opt_to_i32("detail_total", total)?;
             let counts = match (earned_i32, total_i32) {
@@ -470,6 +479,7 @@ impl Store {
                     external_id,
                 },
                 DetailState {
+                    has_metadata,
                     synced_at: opt_from_ms(synced_at)?,
                     activity_at: opt_from_ms(activity_at)?,
                     counts,
@@ -865,6 +875,31 @@ impl Store {
         }))
     }
 
+    pub fn game_catalog_metadata(
+        &self,
+        key: &GameKey,
+        igdb: bool,
+    ) -> Result<Option<GameMetadata>, StoreError> {
+        read_catalog_metadata(&self.lock_conn(), key, if igdb { "igdb" } else { "native" })
+    }
+
+    pub fn save_igdb_metadata(
+        &self,
+        key: &GameKey,
+        metadata: &GameMetadata,
+    ) -> Result<(), StoreError> {
+        let changed = self.lock_conn().execute(
+            "INSERT INTO game_metadata(platform, game_id, source, payload)
+             SELECT platform, external_id, 'igdb', ?3 FROM game WHERE platform = ?1 AND external_id = ?2
+             ON CONFLICT(platform, game_id, source) DO UPDATE SET payload = excluded.payload",
+            params![key.platform.as_str(), &key.external_id, serde_json::to_string(metadata)?],
+        )?;
+        if changed != 0 {
+            self.notify(&[ChangeTopic::GameArt]);
+        }
+        Ok(())
+    }
+
     /// Los `limit` desbloqueos más recientes de todas las plataformas (sin fecha desconocida).
     pub fn recent_unlocks(&self, limit: i32) -> Result<Vec<RecentUnlock>, StoreError> {
         let conn = self.lock_conn();
@@ -1035,6 +1070,7 @@ impl Store {
             )?;
             let ra_awards = tx.execute("DELETE FROM ra_award WHERE platform = ?1", params![p])?;
             let game_art = tx.execute("DELETE FROM game_art WHERE platform = ?1", params![p])?;
+            tx.execute("DELETE FROM game_metadata WHERE platform = ?1", params![p])?;
             let games = tx.execute("DELETE FROM game WHERE platform = ?1", params![p])?;
             let accounts = tx.execute("DELETE FROM account WHERE platform = ?1", params![p])?;
             let sync_state =
@@ -1333,6 +1369,38 @@ fn write_summary(
             )?;
         }
     }
+    Ok(())
+}
+
+fn read_catalog_metadata(
+    conn: &rusqlite::Connection,
+    key: &GameKey,
+    source: &str,
+) -> Result<Option<GameMetadata>, StoreError> {
+    let json: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM game_metadata WHERE platform = ?1 AND game_id = ?2 AND source = ?3",
+            params![key.platform.as_str(), &key.external_id, source],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(json.as_deref().map(serde_json::from_str).transpose()?)
+}
+
+fn write_native_metadata(
+    tx: &Transaction<'_>,
+    key: &GameKey,
+    metadata: &GameMetadata,
+) -> Result<(), StoreError> {
+    let mut updated = metadata.clone();
+    if let Some(previous) = read_catalog_metadata(tx, key, "native")? {
+        updated.fill_missing(previous);
+    }
+    tx.execute(
+        "INSERT INTO game_metadata(platform, game_id, source, payload) VALUES (?1, ?2, 'native', ?3)
+         ON CONFLICT(platform, game_id, source) DO UPDATE SET payload = excluded.payload",
+        params![key.platform.as_str(), &key.external_id, serde_json::to_string(&updated)?],
+    )?;
     Ok(())
 }
 

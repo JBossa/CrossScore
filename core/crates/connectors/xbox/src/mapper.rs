@@ -4,7 +4,8 @@ use chrono::DateTime;
 use logros_http::json::primitive_content;
 use logros_model::{
     Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, ConnectorError, Game,
-    GameDetail, GameKey, GameSummary, Platform, Timestamp, UNKNOWN_UNLOCK_TIME, Unlock,
+    GameDetail, GameKey, GameMetadata, GameSummary, Platform, Timestamp, UNKNOWN_UNLOCK_TIME,
+    Unlock,
 };
 
 use crate::api::{LegacyAchievement, ModernAchievement, ProfileUser, Text, Title};
@@ -108,6 +109,29 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
         .filter(|name| non_blank(&name.0))
         .map_or_else(|| id.clone(), |name| name.0);
     let image = title.display_image.map(|image| image.0);
+    let images = title.images.unwrap_or_default();
+    let media = |kind: &'static str| {
+        images
+            .iter()
+            .filter(move |image| text_ref(&image.kind) == Some(kind))
+            .filter_map(|image| text_ref(&image.url))
+            .filter_map(|url| {
+                let url = url.trim();
+                url.strip_prefix("http://")
+                    .map(|path| format!("https://{path}"))
+                    .or_else(|| url.starts_with("https://").then(|| url.to_owned()))
+            })
+    };
+    let mut seen = HashSet::new();
+    let metadata = GameMetadata {
+        screenshots: media("Screenshot")
+            .filter(|url| seen.insert(url.clone()))
+            .take(24)
+            .collect(),
+        cover_url: media("Poster").chain(media("BoxArt")).next(),
+        hero_url: media("SuperHeroArt").chain(media("TitledHeroArt")).next(),
+        ..GameMetadata::default()
+    };
     let game = Game {
         key: GameKey {
             platform: Platform::Xbox,
@@ -122,6 +146,7 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
     };
     let summary = GameSummary {
         game: game.clone(),
+        metadata: (metadata != GameMetadata::default()).then_some(metadata),
         // Titlehub puede dar total cero aunque haya logros ganados.
         earned: earned.or((total > 0).then_some(0)),
         total: (total > 0).then_some(total),
@@ -139,6 +164,7 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
 
 fn base_detail(game: Game) -> GameDetail {
     GameDetail {
+        metadata: None,
         groups: vec![AchievementGroup {
             game: game.key.clone(),
             group_id: BASE_GROUP_ID.into(),

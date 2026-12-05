@@ -29,6 +29,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private readonly CancellationTokenSource _cierreActualizaciones = new();
     private IReadOnlyList<SidebarProfile> _perfiles = [];
     private IReadOnlyList<Platform> _vinculadas = [];
+    private bool _puedeAgregarPerfil;
     private DatabaseStats? _estadísticas;
     private SidebarSync _barra = new(ShellLogic.NeverSyncedText, SyncDot.Never);
     private bool _errores;
@@ -94,6 +95,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<SidebarProfile> Profiles => _perfiles;
     public IReadOnlyList<Platform> Linked => _vinculadas;
+    public bool CanAddProfile => _puedeAgregarPerfil;
     public SidebarSync Sync => _barra;
     public string? ShownNotice => _avisoMostrado;
     public bool HasSyncErrors => _errores;
@@ -243,10 +245,17 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private void AplicarCuentas(Account[] cuentas)
     {
         var perfiles = ShellLogic.SidebarProfiles(cuentas);
-        _perfiles = perfiles;
-        _vinculadas = perfiles.Select(perfil => perfil.Platform).ToArray();
-        OnPropertyChanged(nameof(Profiles));
-        OnPropertyChanged(nameof(Linked));
+        if (!_perfiles.SequenceEqual(perfiles))
+        {
+            var plataformas = perfiles.Select(perfil => perfil.Platform).ToArray();
+            var cambiaronPlataformas = !_vinculadas.SequenceEqual(plataformas);
+            _perfiles = perfiles;
+            _vinculadas = plataformas;
+            OnPropertyChanged(nameof(Profiles));
+            if (cambiaronPlataformas)
+                OnPropertyChanged(nameof(Linked));
+        }
+        SetProperty(ref _puedeAgregarPerfil, ShellLogic.CanAddProfile(_vinculadas), nameof(CanAddProfile));
     }
 
     private void AplicarResumen((long? Última, bool Errores) estado) => CambiarSync(() =>

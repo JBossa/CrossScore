@@ -23,16 +23,25 @@
         <Style x:Key="TextoError" TargetType="TextBlock" BasedOn="{StaticResource TextoSecundario}">
             <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
         </Style>
+        <Style x:Key="IconoServicio" TargetType="Border">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+            <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+        </Style>
     </Page.Resources>
-    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="32,24,32,32" MaxWidth="1000" HorizontalAlignment="Stretch" Spacing="12">
+    <ScrollViewer MaxWidth="1100" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="24,20,24,32" Spacing="12">
             <TextBlock Text="Ajustes" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,4"
                        AutomationProperties.HeadingLevel="Level1" />
-            <Border Style="{StaticResource Tarjeta}">
+            <Border Style="{StaticResource Tarjeta}" SizeChanged="AlCambiarAnchoDeApariencia">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Apariencia" Style="{StaticResource TítuloTarjeta}" />
                     <RadioButtons x:Name="Modos" Header="Modo" MaxColumns="3" SelectionChanged="AlCambiarModo" />
-                    <RadioButtons x:Name="Acentos" Header="Acento" MaxColumns="6" SelectionChanged="AlCambiarAcento" />
+                    <RadioButtons x:Name="Acentos" Header="Acento" MaxColumns="3" SelectionChanged="AlCambiarAcento" />
                 </StackPanel>
             </Border>
             <Border x:Name="Cuentas" Style="{StaticResource Tarjeta}">
@@ -46,32 +55,78 @@
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Tarjeta}">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="SteamGridDB (opcional)" Style="{StaticResource TítuloTarjeta}" />
-                    <TextBlock Text="Clave de API para descargar carátulas, portadas y logos en alta resolución desde SteamGridDB."
-                               Style="{StaticResource TextoSecundario}" />
-                    <HyperlinkButton Content="Obtener clave de API en SteamGridDB" Padding="0"
-                                     NavigateUri="https://www.steamgriddb.com/profile/preferences/api" />
-                    <StackPanel x:Name="ClaveGuardada" Spacing="8" Visibility="Collapsed">
-                        <TextBlock x:Name="EstadoClave" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="DescripciónClave" Style="{StaticResource TextoSecundario}" />
-                        <TextBlock x:Name="ProgresoCarátulas" Style="{StaticResource TextoSecundario}" Visibility="Collapsed" />
-                        <ProgressBar x:Name="BarraCarátulas" Visibility="Collapsed" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="DescargarCarátulas" Content="Descargar carátulas ahora" Click="AlDescargarCarátulas" />
-                            <Button x:Name="CambiarClave" Content="Cambiar clave" Click="AlCambiarClave" />
-                            <Button x:Name="QuitarClave" Content="Quitar" Click="AlQuitarClave" />
+                <StackPanel Spacing="16">
+                    <TextBlock Text="Servicios de metadatos" Style="{StaticResource TítuloTarjeta}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Style="{StaticResource IconoServicio}">
+                            <SymbolIcon Symbol="Pictures" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="SteamGridDB" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="Portadas y banners." Style="{StaticResource TextoSecundario}" />
+                            <TextBlock x:Name="EstadoClave" Style="{StaticResource TextoSecundario}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="CambiarClave" Content="Configurar" Click="AlCambiarClave" />
+                                <Button x:Name="QuitarClave" Content="Desconectar" Click="AlQuitarClave" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel x:Name="EdiciónClave" Spacing="8" Visibility="Collapsed">
+                                <HyperlinkButton Padding="0" NavigateUri="https://www.steamgriddb.com/profile/preferences/api">
+                                    <TextBlock Text="Obtener clave de SteamGridDB" TextWrapping="Wrap" />
+                                </HyperlinkButton>
+                                <Grid ColumnDefinitions="2*,*">
+                                    <PasswordBox x:Name="Clave" Header="Clave de API" PasswordChanged="AlIntroducirClave" />
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="GuardarClave" Content="Guardar" IsEnabled="False" Click="AlGuardarClave" />
+                                    <Button x:Name="CancelarClave" Content="Cancelar" Click="AlCancelarClave" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="ClaveGuardada" Spacing="8" Visibility="Collapsed">
+                                <Button x:Name="DescargarCarátulas" Content="Descargar carátulas" Click="AlDescargarCarátulas" />
+                                <TextBlock x:Name="ProgresoCarátulas" Style="{StaticResource TextoSecundario}" Visibility="Collapsed" />
+                                <ProgressBar x:Name="BarraCarátulas" Visibility="Collapsed" />
+                            </StackPanel>
+                            <TextBlock x:Name="ErrorClave" Style="{StaticResource TextoError}" Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
-                    </StackPanel>
-                    <StackPanel x:Name="EdiciónClave" Spacing="8">
-                        <PasswordBox x:Name="Clave" Header="Clave de SteamGridDB" MaxWidth="420"
-                                     HorizontalAlignment="Left" MinWidth="300" PasswordChanged="AlIntroducirClave" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="GuardarClave" Content="Guardar" IsEnabled="False" Click="AlGuardarClave" />
-                            <Button x:Name="CancelarClave" Content="Cancelar" Visibility="Collapsed" Click="AlCancelarClave" />
+                    </Grid>
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Style="{StaticResource IconoServicio}">
+                            <SymbolIcon Symbol="Page" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="IGDB" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="Capturas, descripciones y datos de los juegos."
+                                       Style="{StaticResource TextoSecundario}" />
+                            <TextBlock x:Name="EstadoIgdb" Style="{StaticResource TextoSecundario}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="EditarIgdb" Content="Configurar" Click="AlEditarIgdb" />
+                                <Button x:Name="DesconectarIgdb" Content="Desconectar" Click="AlDesconectarIgdb" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel x:Name="EdiciónIgdb" Spacing="8" Visibility="Collapsed">
+                                <TextBlock Text="Conecta tu aplicación de Twitch. MyMemory traduce al español las descripciones de IGDB."
+                                           Style="{StaticResource TextoSecundario}" />
+                                <HyperlinkButton Padding="0" NavigateUri="https://dev.twitch.tv/console/apps">
+                                    <TextBlock Text="Crear aplicación en Twitch" TextWrapping="Wrap" />
+                                </HyperlinkButton>
+                                <Grid ColumnDefinitions="2*,*">
+                                    <StackPanel Spacing="8">
+                                        <TextBox x:Name="ClienteIgdb" Header="Client ID de Twitch" TextChanged="AlIntroducirIgdb" />
+                                        <PasswordBox x:Name="SecretoIgdb" Header="Secreto de Twitch" PasswordChanged="AlIntroducirIgdb" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="ConectarIgdb" Content="Guardar" IsEnabled="False" Click="AlConectarIgdb" />
+                                    <Button x:Name="CancelarIgdb" Content="Cancelar" Click="AlCancelarIgdb" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="ErrorIgdb" Style="{StaticResource TextoError}" Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
-                    </StackPanel>
-                    <TextBlock Text="Arte: SteamGridDB" Style="{StaticResource TextoSecundario}" />
+                    </Grid>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Tarjeta}">
@@ -89,24 +144,6 @@
                     </ItemsControl>
                     <Button x:Name="Sincronizar" Content="Sincronizar ahora" Style="{StaticResource AccentButtonStyle}"
                             Click="AlSincronizar" />
-                </StackPanel>
-            </Border>
-            <Border x:Name="BaseDeDatos" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Base de datos local" Style="{StaticResource TítuloTarjeta}" />
-                    <ItemsControl x:Name="EstadísticasLocales">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{ThemeResource ControlFillColorDefaultBrush}"
-                                        Padding="12,6" Margin="0,0,8,8" CornerRadius="4">
-                                    <TextBlock Text="{Binding}" />
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Tarjeta}">

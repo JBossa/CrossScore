@@ -20,11 +20,35 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
         </Style>
+        <Style x:Key="Subsección" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
+        </Style>
+        <Style x:Key="TextoFuerte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="ValorDeRécord" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="TarjetaDePlataforma" TargetType="Border">
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="EnlaceDeEstadística" TargetType="Button">
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
     </Page.Resources>
-    <ScrollViewer x:Name="Desplazamiento">
-        <StackPanel MaxWidth="1200" Padding="24,20,24,32" Spacing="16">
+    <ScrollViewer MaxWidth="1280" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="24,20,24,32" Spacing="16">
             <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
-                <TextBlock Text="Estadísticas" Style="{StaticResource TitleTextBlockStyle}"
+                <TextBlock Text="Estadísticas" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
                            AutomationProperties.HeadingLevel="Level1" />
                 <ComboBox x:Name="FiltroDePlataforma" Grid.Column="1" Width="132"
                           AutomationProperties.Name="Plataforma" SelectionChanged="AlFiltrarPlataforma" />
@@ -35,7 +59,7 @@
                 <TextBlock Text="Aún no hay estadísticas registradas. Vincula una cuenta y sincroniza para ver tus analíticas."
                            Style="{StaticResource Secundario}" />
             </Border>
-            <StackPanel x:Name="Informe" Spacing="14" Visibility="Collapsed">
+            <StackPanel x:Name="Informe" Spacing="14" Visibility="Collapsed" SizeChanged="AlCambiarAnchoDelInforme">
                 <Border Style="{StaticResource Tarjeta}">
                     <Grid x:Name="Destacados" ColumnSpacing="16" RowSpacing="14" SizeChanged="AlCambiarAnchoDeDestacados">
                         <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*">
@@ -96,6 +120,7 @@
                                 </Grid>
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                               VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
+                                              HorizontalContentAlignment="Stretch"
                                               SizeChanged="AlCambiarAnchoDeMeses">
                                     <Grid x:Name="Meses" ColumnSpacing="3" RowDefinitions="104,Auto" />
                                 </ScrollViewer>
@@ -152,34 +177,68 @@
                     </StackPanel>
                 </Border>
                 <Border x:Name="DesgloseNativo" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Desglose específico por plataforma" Style="{StaticResource Sección}" />
-                        <StackPanel x:Name="Desglose" Spacing="8" />
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Desglose por plataforma" Style="{StaticResource Sección}" />
+                        <Grid x:Name="Desglose" ColumnSpacing="10" RowSpacing="10" />
                     </StackPanel>
                 </Border>
                 <Border x:Name="EvoluciónPsn" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Evolución de nivel PSN" Style="{StaticResource Sección}" />
-                        <TextBlock x:Name="NivelPsn" Style="{StaticResource Secundario}" />
-                        <ProgressBar x:Name="ProgresoPsn" Maximum="100" />
-                        <TextBlock x:Name="NotaPsn" Style="{StaticResource Secundario}" />
-                        <StackPanel x:Name="SeriePsn" Spacing="6">
-                            <controles:CumulativeChart x:Name="GráficoPsn" Height="144"
-                                                       BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                            <Grid Margin="42,0,8,0" ColumnDefinitions="*,*">
-                                <TextBlock x:Name="InicioPsn" Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="FinPsn" Grid.Column="1" TextAlignment="Right"
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Image x:Name="LogoEvoluciónPsn" Width="24" Height="24"
+                                   AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Grid.Column="1" Text="Evolución de nivel de PlayStation" Style="{StaticResource Sección}" />
+                        </Grid>
+                        <Grid x:Name="PanelEvoluciónPsn" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
+                              RowSpacing="14">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Nivel actual" Style="{StaticResource Secundario}" />
+                                        <TextBlock x:Name="NivelPsn" Style="{StaticResource TitleTextBlockStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Bottom">
+                                        <TextBlock x:Name="PorcentajePsn" TextAlignment="Right"
+                                                   Style="{StaticResource SubtitleTextBlockStyle}" />
+                                        <TextBlock x:Name="SiguienteNivelPsn" TextAlignment="Right"
+                                                   Style="{StaticResource Secundario}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar x:Name="ProgresoPsn" Maximum="100" AutomationProperties.Name="Progreso del nivel de PlayStation" />
+                                <StackPanel x:Name="SeriePsn" Spacing="6">
+                                    <controles:CumulativeChart x:Name="GráficoPsn" Height="180"
+                                                               BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                    <Grid Margin="42,0,8,0" ColumnDefinitions="*,*">
+                                        <TextBlock x:Name="InicioPsn" Style="{StaticResource Secundario}" />
+                                        <TextBlock x:Name="FinPsn" Grid.Column="1" TextAlignment="Right"
+                                                   Style="{StaticResource Secundario}" />
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock x:Name="SinSeriePsn" Text="Aún faltan niveles con fecha para mostrar la evolución."
                                            Style="{StaticResource Secundario}" />
-                            </Grid>
-                        </StackPanel>
-                        <StackPanel x:Name="ÚltimosNiveles" Spacing="6" />
+                                <TextBlock x:Name="NotaPsn" Style="{StaticResource Secundario}" FontSize="12" />
+                            </StackPanel>
+                            <StackPanel x:Name="PanelHitosPsn" Grid.Row="1" Spacing="8">
+                                <TextBlock Text="Últimos niveles alcanzados" Style="{StaticResource Subsección}" />
+                                <StackPanel x:Name="ÚltimosNiveles" Spacing="6" />
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Récords y logros más raros" Style="{StaticResource Sección}" />
-                        <StackPanel x:Name="Récords" Spacing="7" />
+                <Border x:Name="PanelRécords" Style="{StaticResource Tarjeta}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Récords de completado" Style="{StaticResource Sección}" />
+                        <Grid x:Name="Récords" ColumnSpacing="10" RowSpacing="10" />
                     </StackPanel>
+                </Border>
+                <Border x:Name="PanelLogrosRaros" Style="{StaticResource Tarjeta}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Logros más raros" Style="{StaticResource Sección}" />
+                        <StackPanel x:Name="LogrosRaros" Spacing="6" />
+                    </StackPanel>
+                </Border>
+                <Border x:Name="SinRécords" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                    <TextBlock Text="Aún no hay récords suficientes para mostrar." Style="{StaticResource Secundario}" />
                 </Border>
             </StackPanel>
         </StackPanel>

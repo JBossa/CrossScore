@@ -12,12 +12,26 @@
     </Window.SystemBackdrop>
     <!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/shell/Sidebar.kt. -->
     <Grid x:Name="Raíz" Language="es" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.Resources>
+            <Style x:Key="ElementoDelPanel" TargetType="NavigationViewItem">
+                <Setter Property="Margin" Value="0,2" />
+            </Style>
+            <Style x:Key="UsuarioDelPanel" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="PlataformaDelPanel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F5" Invoked="AlPulsarF5" />
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="AlVolverConTeclado" />
             <KeyboardAccelerator Key="Escape" Invoked="AlPulsarEscape" />
         </Grid.KeyboardAccelerators>
         <StackPanel Grid.Row="0">
@@ -32,20 +46,29 @@
             </InfoBar>
         </StackPanel>
         <NavigationView x:Name="Panel" Grid.Row="1" Visibility="Collapsed" PaneDisplayMode="Auto"
-                        OpenPaneLength="264" IsSettingsVisible="False" IsBackButtonVisible="Visible"
+                        OpenPaneLength="248" IsSettingsVisible="False" IsBackButtonVisible="Visible"
+                        PaneOpened="AlAbrirPanel" PaneClosing="AlCerrarPanel" PaneClosed="AlPanelCerrado"
                         IsBackEnabled="False" BackRequested="AlPedirAtrás" ItemInvoked="AlInvocarElemento">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="Inicio" Content="Inicio" Icon="Home" Loaded="AlCargarInicio" />
-                <NavigationViewItem x:Name="Juegos" Content="Juegos" Icon="Library" />
-                <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas">
+                <NavigationViewItem x:Name="BuscarJuegos" Content="Buscar juegos" Icon="Find" SelectsOnInvoked="False"
+                                    ToolTipService.ToolTip="Buscar juegos"
+                                    Style="{StaticResource ElementoDelPanel}" Margin="0,8,0,2" />
+                <NavigationViewItem x:Name="Inicio" Content="Inicio" Icon="Home" Loaded="AlCargarInicio"
+                                    Style="{StaticResource ElementoDelPanel}" />
+                <NavigationViewItem x:Name="Juegos" Content="Juegos" Icon="Library"
+                                    Style="{StaticResource ElementoDelPanel}" />
+                <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas"
+                                    Style="{StaticResource ElementoDelPanel}">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItemHeader Content="Perfiles" />
+                <NavigationViewItemSeparator Margin="8,9,8,5" />
+                <NavigationViewItemHeader x:Name="CabeceraPerfiles" Content="Perfiles" Margin="0,0,0,4" />
                 <NavigationViewItem x:Name="AgregarPerfil" Content="Agregar perfil" Icon="Add"
-                                    SelectsOnInvoked="False" />
+                                    Style="{StaticResource ElementoDelPanel}" Visibility="Collapsed" SelectsOnInvoked="False" />
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="Ajustes" Content="Ajustes" Icon="Setting">
+                <NavigationViewItem x:Name="Ajustes" Content="Ajustes" Icon="Setting"
+                                    Style="{StaticResource ElementoDelPanel}" Margin="0,3,0,8">
                     <NavigationViewItem.InfoBadge>
                         <InfoBadge x:Name="AvisoAjustes" Visibility="Collapsed"
                                    AutomationProperties.Name="Error al sincronizar"
@@ -54,12 +77,16 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
             <NavigationView.PaneFooter>
-                <StackPanel Orientation="Horizontal" Spacing="10" Margin="20,8,12,12">
-                    <Ellipse x:Name="PuntoSync" Width="8" Height="8" VerticalAlignment="Center" />
-                    <TextBlock x:Name="EstadoSync" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" MaxWidth="196" AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
+                <Border x:Name="ResumenSync" Margin="16,6,16,5" Padding="0,10,0,3"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                        Visibility="Collapsed">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Ellipse x:Name="PuntoSync" Width="7" Height="7" VerticalAlignment="Center" />
+                        <TextBlock x:Name="EstadoSync" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                </Border>
             </NavigationView.PaneFooter>
             <Frame x:Name="Contenido" />
         </NavigationView>

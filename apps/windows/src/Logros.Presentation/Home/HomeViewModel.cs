@@ -119,12 +119,30 @@ public sealed class HomeViewModel : ObservableObject, IDisposable
 
     private void Publicar(HomeUi estado)
     {
-        var anterior = FeaturedIndex;
+        var anterior = State;
+        if (anterior is not null)
+        {
+            estado = estado with
+            {
+                Recent = ConservarSiIgual(anterior.Recent, estado.Recent),
+                Alerts = ConservarSiIgual(anterior.Alerts, estado.Alerts),
+                Featured = ConservarSiIgual(anterior.Featured, estado.Featured),
+                WeeklyActivity = ConservarSiIgual(anterior.WeeklyActivity, estado.WeeklyActivity),
+                Activity = ConservarSiIgual(anterior.Activity, estado.Activity),
+                Platforms = ConservarSiIgual(anterior.Platforms, estado.Platforms),
+            };
+            if (anterior == estado)
+                return;
+        }
+
         State = estado;
         OnPropertyChanged(nameof(State));
-        if (anterior != estado.FeaturedIndex)
+        if ((anterior?.FeaturedIndex ?? 0) != estado.FeaturedIndex)
             OnPropertyChanged(nameof(FeaturedIndex));
     }
+
+    private static IReadOnlyList<T> ConservarSiIgual<T>(IReadOnlyList<T> anterior, IReadOnlyList<T> nueva) =>
+        anterior.SequenceEqual(nueva) ? anterior : nueva;
 
     private long Ahora() => _reloj.GetUtcNow().ToUnixTimeMilliseconds();
 

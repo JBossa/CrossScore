@@ -348,6 +348,33 @@ async fn rarity_from_distinct_players() {
 }
 
 #[tokio::test]
+async fn maps_catalog_fields_and_preserves_release_precision() {
+    let connector = static_reply(
+        200,
+        r#"{
+        "ID": 1, "Title": "Sonic", "Developer": "Sonic Team", "Publisher": "Sega",
+        "Genre": "Platform", "Released": "1991-06-23", "ReleasedAtGranularity": "year",
+        "ImageTitle": "/Images/000012.png", "ImageIngame": "/Images/000013.png",
+        "UserTotalPlaytime": 7320, "Achievements": {}
+    }"#,
+    );
+    let detail = connector.fetch_game_detail(&game_key("1")).await.unwrap();
+    assert_eq!(detail.game.playtime_minutes, Some(122));
+    let data = detail.metadata.unwrap();
+    assert_eq!(data.release_date.as_deref(), Some("1991"));
+    assert_eq!(data.developers, ["Sonic Team"]);
+    assert_eq!(data.publishers, ["Sega"]);
+    assert_eq!(data.genres, ["Platform"]);
+    assert_eq!(
+        data.screenshots,
+        [
+            "https://media.retroachievements.org/Images/000013.png",
+            "https://media.retroachievements.org/Images/000012.png"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn maps_game_detail() {
     let (c, transport) = fixture_connector();
     let d = c.fetch_game_detail(&game_key("1")).await.unwrap();

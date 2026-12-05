@@ -112,6 +112,24 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void SearchMatchesPartialTitlesAcrossPlatformsIgnoringCaseAndAccents()
+    {
+        GameListEntry[] juegos =
+        [
+            Entrada("Crónicas del Dragón", plataforma: Platform.Psn),
+            Entrada("Crónicas del Dragón", plataforma: Platform.Steam),
+            Entrada("Crónicas del Norte", plataforma: Platform.Xbox),
+        ];
+        var consulta = new GameListQuery { Search = "  CRONI   drag " };
+
+        Assert.Equal([Platform.Psn, Platform.Steam],
+            ApplyQuery(juegos, consulta).Select(entrada => entrada.Game.Key.Platform));
+        Assert.Equal(Platform.Psn, Assert.Single(ApplyQuery(juegos, consulta with { Platform = Platform.Psn })).Game.Key.Platform);
+        Assert.Empty(ApplyQuery(juegos, consulta with { Search = "drag sur" }));
+        Assert.Equal(juegos, ApplyQuery(juegos, consulta with { Search = "  " }));
+    }
+
+    [Fact]
     public void RowWithoutAchievementsShowsDash()
     {
         var fila = ToRowUi(Entrada("x", new Progress(0, 0)));
@@ -126,6 +144,22 @@ public class GameListLogicTests
         var fila = ToRowUi(Entrada("x", new Progress(10, 10)));
         Assert.Equal("10/10", fila.ProgressText);
         Assert.Equal(Rank.S, fila.Rank);
+    }
+
+    [Fact]
+    public void PlatinumWithPendingSubsetIsInProgressAndUsesTheTotal()
+    {
+        var juego = Entrada("Asphalt", new(21, 21), new(0, 5), gruposDlc: 1, plataforma: Platform.Psn) with
+        {
+            PlatinumAtMs = 1_750_000_000_000,
+            FirstUnlockAtMs = 1_749_000_000_000,
+        };
+        var fila = ToRowUi(juego);
+        Assert.Equal("21/26", fila.ProgressText);
+        Assert.Contains("81%", fila.PlatformCaption);
+        Assert.StartsWith("Platino", fila.CompletionText);
+        Assert.Single(ApplyQuery([juego], new GameListQuery(Filter: GameFilter.InProgress)));
+        Assert.Empty(ApplyQuery([juego], new GameListQuery(Filter: GameFilter.Completed)));
     }
 
     [Fact]

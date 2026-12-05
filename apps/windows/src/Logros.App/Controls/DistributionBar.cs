@@ -12,12 +12,12 @@ namespace Logros.App.Controls;
 
 internal sealed class DistributionBar : Grid
 {
-    public DistributionBar(string etiqueta, int cantidad, double fracción, uint color)
+    public DistributionBar(string etiqueta, int cantidad, double fracción, uint color, ImageSource? logo = null)
     {
         ColumnSpacing = 8;
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
-        ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 76 });
+        ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = logo is null ? 112 : 146 });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var nombre = new TextBlock { Text = etiqueta, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         var porcentaje = Math.Round(fracción * 100, MidpointRounding.AwayFromZero);
@@ -37,7 +37,23 @@ internal sealed class DistributionBar : Grid
         AutomationProperties.SetAccessibilityView(barra, AccessibilityView.Raw);
         SetColumn(barra, 1);
         SetColumn(valor, 2);
-        Children.Add(nombre);
+        if (logo is null)
+        {
+            Children.Add(nombre);
+        }
+        else
+        {
+            var icono = new Image { Source = logo, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAccessibilityView(icono, AccessibilityView.Raw);
+            var rótulo = new Grid
+            {
+                ColumnSpacing = 8,
+                ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
+                Children = { icono, nombre },
+            };
+            SetColumn(nombre, 1);
+            Children.Add(rótulo);
+        }
         Children.Add(barra);
         Children.Add(valor);
     }

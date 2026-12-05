@@ -368,6 +368,7 @@ impl PlatformConnector for FakeConnector {
             .cloned()
             .unwrap_or_else(|| {
                 Ok(GameDetail {
+                    metadata: None,
                     game: Game {
                         key: game.clone(),
                         title: format!("Juego {}", game.external_id),

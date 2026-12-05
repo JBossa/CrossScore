@@ -118,6 +118,24 @@ async fn maps_summary_with_devices_and_counts() {
     assert_eq!(forza.game.last_played_at, forza.last_activity_at);
     assert_eq!(forza.game.cover_url, forza.game.icon_url);
     assert!(forza.game.cover_url.as_deref().unwrap().starts_with("http"));
+    let media = forza.metadata.as_ref().unwrap();
+    assert!(media.cover_url.as_deref().unwrap().starts_with("https://"));
+    assert!(media.hero_url.as_deref().unwrap().starts_with("https://"));
+    assert!(!media.screenshots.is_empty());
+    assert!(
+        media
+            .screenshots
+            .iter()
+            .all(|url| url.starts_with("https://"))
+    );
+    assert_eq!(
+        media
+            .screenshots
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        media.screenshots.len()
+    );
     let re5 = find("568218779");
     assert_eq!(re5.earned, Some(4));
     assert_eq!(re5.total, None);

@@ -90,6 +90,7 @@ fn save_detail(
     }];
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game,
             groups: &groups,
             achievements,
@@ -310,7 +311,10 @@ fn migration_from_version_5_adds_indexes_and_profile_snapshot_keeping_data() {
         .unwrap();
     }
     let _store = Store::open(&path).unwrap();
-    assert_eq!(count(&path, "PRAGMA user_version"), 6);
+    assert_eq!(
+        count(&path, "PRAGMA user_version"),
+        i64::from(logros_store::SCHEMA_VERSION)
+    );
     assert_eq!(count(&path, "SELECT COUNT(*) FROM account"), 1);
     assert_eq!(
         count(

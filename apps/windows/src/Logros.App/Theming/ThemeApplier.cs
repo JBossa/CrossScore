@@ -2,6 +2,7 @@
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/theme/Accent.kt.
 using Logros.Presentation.Common;
 using Logros.Presentation.Settings;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -12,14 +13,16 @@ internal sealed class ThemeApplier : IDisposable
 {
     private readonly FrameworkElement _raíz;
     private readonly AppearanceSettings _apariencia;
+    private readonly AppWindowTitleBar _barraDeTítulo;
     private readonly PincelesDeAcento _claro;
     private readonly PincelesDeAcento _oscuro;
     private AccentColor? _acentoAplicado;
 
-    public ThemeApplier(FrameworkElement raíz, AppearanceSettings apariencia)
+    public ThemeApplier(FrameworkElement raíz, AppearanceSettings apariencia, AppWindowTitleBar barraDeTítulo)
     {
         _raíz = raíz;
         _apariencia = apariencia;
+        _barraDeTítulo = barraDeTítulo;
         _claro = new PincelesDeAcento(raíz.Resources, "Light");
         _oscuro = new PincelesDeAcento(raíz.Resources, "Dark");
         apariencia.Changed += Aplicar;
@@ -58,6 +61,17 @@ internal sealed class ThemeApplier : IDisposable
         }
 
         _raíz.RequestedTheme = tema;
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            var temaDeBarra = tema switch
+            {
+                ElementTheme.Light => TitleBarTheme.Light,
+                ElementTheme.Dark => TitleBarTheme.Dark,
+                _ => TitleBarTheme.UseDefaultAppMode,
+            };
+            if (_barraDeTítulo.PreferredTheme != temaDeBarra)
+                _barraDeTítulo.PreferredTheme = temaDeBarra;
+        }
     }
 
     internal static Color ColorArgb(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16),
@@ -82,6 +96,8 @@ internal sealed class ThemeApplier : IDisposable
             recursos.ThemeDictionaries[tema] = new ResourceDictionary
             {
                 ["AccentFillColorDefaultBrush"] = _normal,
+                ["AccentTextFillColorPrimaryBrush"] = _normal,
+                ["SelectorBarItemPillFill"] = _normal,
                 ["NavigationViewSelectionIndicatorForeground"] = _normal,
                 ["ProgressBarForeground"] = _normal,
                 ["RadioButtonOuterEllipseCheckedStroke"] = _normal,

@@ -13,6 +13,73 @@ use logros_sync as sync;
 
 use crate::error::CoreError;
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GameMetadata {
+    pub igdb_id: Option<i64>,
+    pub summary: Option<String>,
+    pub release_date: Option<String>,
+    pub developers: Vec<String>,
+    pub publishers: Vec<String>,
+    pub genres: Vec<String>,
+    pub screenshots: Vec<String>,
+    pub cover_url: Option<String>,
+    pub hero_url: Option<String>,
+}
+
+impl From<model::GameMetadata> for GameMetadata {
+    fn from(data: model::GameMetadata) -> Self {
+        let model::GameMetadata {
+            igdb_id,
+            summary,
+            release_date,
+            developers,
+            publishers,
+            genres,
+            screenshots,
+            cover_url,
+            hero_url,
+        } = data;
+        Self {
+            igdb_id,
+            summary,
+            release_date,
+            developers,
+            publishers,
+            genres,
+            screenshots,
+            cover_url,
+            hero_url,
+        }
+    }
+}
+
+impl From<GameMetadata> for model::GameMetadata {
+    fn from(data: GameMetadata) -> Self {
+        let GameMetadata {
+            igdb_id,
+            summary,
+            release_date,
+            developers,
+            publishers,
+            genres,
+            screenshots,
+            cover_url,
+            hero_url,
+        } = data;
+        Self {
+            igdb_id,
+            summary,
+            release_date,
+            developers,
+            publishers,
+            genres,
+            screenshots,
+            cover_url,
+            hero_url,
+        }
+    }
+}
+
 pub(crate) fn ts_to_ms(ts: model::Timestamp) -> i64 {
     ts.timestamp_millis()
 }

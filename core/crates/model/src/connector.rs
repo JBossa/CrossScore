@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
+use crate::GameMetadata;
 use crate::game::{
     Account, Achievement, AchievementGroup, Game, GameKey, RaGameAward, Timestamp, Unlock,
 };
@@ -12,6 +13,7 @@ use crate::platform::Platform;
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameSummary {
     pub game: Game,
+    pub metadata: Option<GameMetadata>,
     /// `None`: la plataforma no da los contadores en el resumen (Steam).
     pub earned: Option<i32>,
     pub total: Option<i32>,
@@ -22,6 +24,7 @@ pub struct GameSummary {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameDetail {
     pub game: Game,
+    pub metadata: Option<GameMetadata>,
     pub groups: Vec<AchievementGroup>,
     pub achievements: Vec<Achievement>,
     pub unlocks: Vec<Unlock>,
@@ -49,6 +52,11 @@ pub struct TokenSaveError;
 #[async_trait]
 pub trait PlatformConnector: Send + Sync {
     fn platform(&self) -> Platform;
+
+    /// Solicita una actualización de detalle para juegos anteriores al catálogo local.
+    fn detail_includes_metadata(&self) -> bool {
+        false
+    }
 
     /// Pausa entre descargas de detalle (para plataformas con límite de peticiones).
     fn detail_pacing(&self) -> Duration {
