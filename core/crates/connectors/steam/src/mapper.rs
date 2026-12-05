@@ -46,6 +46,7 @@ impl SteamOwnedGameDto {
         let app_id = self.appid?.to_string();
         let played = seconds_or_none(self.rtime_last_played);
         Some(GameSummary {
+            metadata: None,
             game: Game {
                 key: GameKey {
                     platform: Platform::Steam,
@@ -133,6 +134,7 @@ pub(super) fn build_steam_detail(
         .collect();
 
     GameDetail {
+        metadata: None,
         game: Game {
             key: key.clone(),
             title,

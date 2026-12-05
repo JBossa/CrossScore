@@ -76,10 +76,18 @@ pub(super) struct Title {
     #[serde(default)]
     pub devices: Vec<Text>,
     pub display_image: Option<Text>,
+    pub images: Option<Vec<TitleImage>>,
     #[serde(default, deserialize_with = "deserialize_optional_object")]
     pub title_history: Option<TitleHistoryInfo>,
     #[serde(default, deserialize_with = "deserialize_optional_object")]
     pub achievement: Option<TitleAchievement>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct TitleImage {
+    pub url: Option<Text>,
+    #[serde(rename = "type")]
+    pub kind: Option<Text>,
 }
 
 #[derive(Deserialize)]

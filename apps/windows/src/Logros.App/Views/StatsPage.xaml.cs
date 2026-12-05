@@ -11,9 +11,11 @@ using Logros.Presentation.Navigation;
 using Logros.Presentation.Stats;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using static Logros.Presentation.Stats.StatsFormat;
 using static System.FormattableString;
@@ -36,6 +38,9 @@ public sealed partial class StatsPage : Page, IDisposable
     public StatsPage()
     {
         InitializeComponent();
+        LogoEvoluciónPsn.Source = ImagenDePlataforma(Platform.Psn);
+        foreach (var elemento in new FrameworkElement[] { NivelPsn, PorcentajePsn, ProgresoPsn, GráficoPsn })
+            PlatformTint.SetPlatform(elemento, Platform.Psn);
         ActualThemeChanged += (_, _) => ActualizarColores();
         DistribuirTarjetas(1);
         DistribuirDestacados(false);
@@ -89,7 +94,11 @@ public sealed partial class StatsPage : Page, IDisposable
         FiltroDePlataforma.Items.Clear();
         FiltroDePlataforma.Items.Add(new ComboBoxItem { Content = "Todas" });
         foreach (var plataforma in modelo.AvailablePlatforms)
-            FiltroDePlataforma.Items.Add(new ComboBoxItem { Tag = plataforma, Content = Labels.PlatformLabel(plataforma) });
+        {
+            var opción = new ComboBoxItem { Tag = plataforma, Content = Labels.PlatformLabel(plataforma) };
+            PlatformTint.SetPlatform(opción, plataforma);
+            FiltroDePlataforma.Items.Add(opción);
+        }
         SeleccionarFiltro();
     }
 
@@ -132,6 +141,8 @@ public sealed partial class StatsPage : Page, IDisposable
         ActualizarAcumulado(datos);
         ActualizarRécords(resumen);
         ActualizarDesglose(datos);
+        ActualizarPsn(datos.PsnLevelTimeline);
+        OrganizarSecciones(Informe.ActualWidth);
         ActualizarColores();
     }
 
@@ -140,33 +151,43 @@ public sealed partial class StatsPage : Page, IDisposable
         if (_informe is not { } datos)
             return;
 
+        uint? colorDePlataforma = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : null;
+        var colorDeSerie = colorDePlataforma ?? AccentLine(Oscuro, Acento);
+        CompletadoMedio.Foreground = GráficoAcumulado.Foreground = Pincel(colorDeSerie);
+        if (colorDePlataforma is { } color)
+            FiltroDePlataforma.Foreground = Pincel(color);
+        else
+            FiltroDePlataforma.ClearValue(Control.ForegroundProperty);
+
         Rareza.Children.Clear();
         foreach (var tramo in datos.Rarity.Slices)
             Rareza.Children.Add(new DistributionBar(Format.RarityName(tramo.Key), tramo.Count, tramo.Fraction,
-                RarityColor(tramo.Key, Oscuro, Acento)));
+                colorDePlataforma ?? RarityColor(tramo.Key, Oscuro, Acento)));
         if (datos.Rarity.UnknownCount > 0)
             Rareza.Children.Add(Secundario($"Sin dato de rareza: {Cantidad(datos.Rarity.UnknownCount)}"));
         if (Rareza.Children.Count == 0)
             Rareza.Children.Add(Secundario(SinLogros));
 
         PonerBarras(Rangos, datos.Ranks.Select(tramo => new DistributionBar($"Rango {tramo.Key}", tramo.Count,
-            tramo.Fraction, RankColor(tramo.Key, Oscuro, Acento))), SinMedibles);
+            tramo.Fraction, colorDePlataforma ?? RankColor(tramo.Key, Oscuro, Acento))), SinMedibles);
         PonerBarras(DistribuciónDeCompletado, datos.CompletionBuckets.Select(tramo => new DistributionBar(
-            CompletionBucketLabel(tramo.Key), tramo.Count, tramo.Fraction, CompletionColor(tramo.Key, Oscuro, Acento))), SinMedibles);
+            CompletionBucketLabel(tramo.Key), tramo.Count, tramo.Fraction,
+            colorDePlataforma ?? CompletionColor(tramo.Key, Oscuro, Acento))), SinMedibles);
         TítuloCategorías.Text = datos.Filter is null ? "Juegos por plataforma" : "Juegos por consola / subplataforma";
         PonerBarras(Categorías, datos.GamesByCategory.Take(10).Select(tramo =>
         {
             if (datos.Filter is null && Enum.TryParse<Platform>(tramo.Key, true, out var plataforma) && Enum.IsDefined(plataforma))
-                return new DistributionBar(Labels.PlatformLabel(plataforma), tramo.Count, tramo.Fraction, PlatformColor(plataforma, Oscuro));
-            return new DistributionBar(tramo.Key, tramo.Count, tramo.Fraction, AccentLine(Oscuro, Acento));
+                return new DistributionBar(NombrePlataforma(plataforma), tramo.Count, tramo.Fraction,
+                    PlatformColor(plataforma, Oscuro), ImagenDePlataforma(plataforma));
+            return new DistributionBar(tramo.Key, tramo.Count, tramo.Fraction, colorDeSerie);
         }), "Sin juegos registrados.");
 
         LogrosPorPlataforma.Visibility = Mostrar(datos.Filter is null && datos.UnlocksByPlatform.Length > 1);
         PonerBarras(DistribuciónPorPlataforma, datos.UnlocksByPlatform.Select(tramo => new DistributionBar(
-            Labels.PlatformLabel(tramo.Key), tramo.Count, tramo.Fraction, PlatformColor(tramo.Key, Oscuro))), SinLogros);
+            NombrePlataforma(tramo.Key), tramo.Count, tramo.Fraction, PlatformColor(tramo.Key, Oscuro),
+            ImagenDePlataforma(tramo.Key))), SinLogros);
 
         ActualizarMensual();
-        ActualizarPsn(datos.PsnLevelTimeline);
     }
 
     private void PonerBarras(StackPanel panel, IEnumerable<DistributionBar> barras, string vacío)
@@ -192,7 +213,12 @@ public sealed partial class StatsPage : Page, IDisposable
             return;
 
         var puntos = serie.Select(mes => new ChartPoint(mes.Month.Year * 12L + mes.Month.Month, mes.TotalUnlocks)).ToArray();
-        GráficoAcumulado.SetSeries(puntos, 0, puntos[^1].Cumulative, EjesAcumulados.Text);
+        var mesesPorPunto = serie.ToDictionary(mes => mes.Month.Year * 12L + mes.Month.Month, mes => mes.Month);
+        GráficoAcumulado.SetSeries(puntos, 0, puntos[^1].Cumulative, EjesAcumulados.Text, punto =>
+        {
+            var meses = Math.Max(1, punto.AtMs - puntos[0].AtMs + 1);
+            return $"{YearMonthFullLabel(mesesPorPunto[punto.AtMs])} · {Cantidad(punto.Cumulative)} acumulados · {Format.FormatOneDecimal(punto.Cumulative / (double)meses)} logros/mes";
+        });
         InicioAcumulado.Text = YearMonthShortLabel(serie[0].Month);
         FinAcumulado.Text = serie.Length > 1 ? YearMonthShortLabel(serie[^1].Month) : "";
     }
@@ -234,7 +260,7 @@ public sealed partial class StatsPage : Page, IDisposable
 
         Meses.Children.Clear();
         Meses.ColumnDefinitions.Clear();
-        var pincel = Pincel(AccentLine(Oscuro, Acento));
+        var pincel = Pincel(datos.Filter is { } plataforma ? PlatformColor(plataforma, Oscuro) : AccentLine(Oscuro, Acento));
         for (var i = 0; i < meses.Length; i++)
         {
             var mes = meses[i];
@@ -306,77 +332,117 @@ public sealed partial class StatsPage : Page, IDisposable
             return;
 
         var actual = datos.CurrentFromAll;
-        var avance = Math.Round(actual.ProgressPercent, MidpointRounding.AwayFromZero);
-        NivelPsn.Text = Invariant($"Nivel {actual.Level} · {avance}% hacia el {actual.Level + 1}");
-        var pincel = Pincel(PlatformColor(Platform.Psn, Oscuro));
-        ProgresoPsn.Value = actual.ProgressPercent;
-        ProgresoPsn.Foreground = pincel;
+        var máximo = actual.Level >= 999;
+        var avance = máximo ? 100 : actual.ProgressPercent;
+        NivelPsn.Text = Cantidad(actual.Level);
+        PorcentajePsn.Text = Invariant($"{Math.Round(avance, MidpointRounding.AwayFromZero)}%");
+        SiguienteNivelPsn.Text = máximo ? "Nivel máximo" : Invariant($"Hacia el nivel {actual.Level + 1}");
+        ProgresoPsn.Value = avance;
         NotaPsn.Visibility = Mostrar(datos.UndatedTrophies > 0);
-        NotaPsn.Text = Invariant($"Nota: {datos.UndatedTrophies} trofeos sin fecha cuentan en tu nivel total ({actual.Level}), pero no se ubican en la línea temporal (nivel con fecha: {datos.CurrentFromDated.Level}).");
+        NotaPsn.Text = datos.UndatedTrophies == 1
+            ? "Un trofeo sin fecha cuenta para el nivel actual y queda fuera del gráfico."
+            : $"{Cantidad(datos.UndatedTrophies)} trofeos sin fecha cuentan para el nivel actual y quedan fuera del gráfico.";
+        if (datos.CurrentFromDated.Level != actual.Level)
+            NotaPsn.Text += $" Nivel calculado con fechas: {Cantidad(datos.CurrentFromDated.Level)}.";
 
         var hitos = datos.Milestones;
         SeriePsn.Visibility = Mostrar(hitos.Length >= 2);
+        SinSeriePsn.Visibility = Mostrar(hitos.Length < 2);
         if (hitos.Length >= 2)
         {
             var puntos = hitos.Select(hito => new ChartPoint(hito.AtMs, hito.Level)).ToArray();
-            GráficoPsn.Foreground = pincel;
-            GráficoPsn.SetSeries(puntos, hitos[0].Level, hitos[^1].Level, "Evolución de nivel PSN");
+            GráficoPsn.SetSeries(puntos, hitos[0].Level, hitos[^1].Level, "Evolución de nivel PSN",
+                punto => $"{Format.FormatDate(punto.AtMs, _zona)} · Nivel {Cantidad(punto.Cumulative)}");
             InicioPsn.Text = Format.FormatAxisDate(hitos[0].AtMs, _zona, includeYear: true);
             FinPsn.Text = Format.FormatAxisDate(hitos[^1].AtMs, _zona, includeYear: true);
         }
         ÚltimosNiveles.Children.Clear();
-        if (hitos.Length == 0)
-            return;
-
-        ÚltimosNiveles.Children.Add(Secundario("Últimos niveles alcanzados"));
+        PanelHitosPsn.Visibility = Mostrar(hitos.Length > 0);
         foreach (var hito in hitos.TakeLast(5).Reverse())
         {
-            ÚltimosNiveles.Children.Add(Secundario(
-                Invariant($"Nv. {hito.Level} · {hito.TrophyName} · {hito.GameTitle} · {Format.FormatDate(hito.AtMs, _zona)}")));
+            var nivel = Invariant($"Nv. {hito.Level}");
+            var fecha = Format.FormatDate(hito.AtMs, _zona);
+            var insignia = TextoFuerte(nivel);
+            PlatformTint.SetPlatform(insignia, Platform.Psn);
+            var partida = Secundario($"{hito.GameTitle} · {fecha}");
+            var fila = FilaConDetalle(insignia, new StackPanel
+            {
+                Spacing = 2,
+                Children = { TextoFuerte(hito.TrophyName), partida },
+            });
+            ÚltimosNiveles.Children.Add(Enlace(hito.TrophyKey.Game, fila, $"{nivel} · {hito.TrophyName} · {partida.Text}"));
         }
     }
 
     private void ActualizarRécords(StatsHighlights datos)
     {
         Récords.Children.Clear();
+        LogrosRaros.Children.Clear();
         if (datos.FastestCompletion is { } rápido)
-            AgregarRécord(rápido, "Completado más rápido");
+            Récords.Children.Add(CrearRécord(rápido, "Completado más rápido"));
         if (datos.SlowestCompletion is { } largo)
-            AgregarRécord(largo, "Completado más largo");
-        if (datos.RarestUnlocks.Length > 0)
-            Récords.Children.Add(Secundario("Top logros más raros"));
+            Récords.Children.Add(CrearRécord(largo, "Completado más largo"));
         foreach (var raro in datos.RarestUnlocks)
-            AgregarJuego(raro.Key.Game, raro.IconUrl, raro.AchievementName,
-                $"{raro.GameTitle} · {Format.RarityLabel(raro.RarityPercent)}");
-        if (Récords.Children.Count == 0)
-            Récords.Children.Add(Secundario("Aún no hay récords suficientes para mostrar."));
+            LogrosRaros.Children.Add(CrearLogroRaro(raro));
+
+        PanelRécords.Visibility = Mostrar(Récords.Children.Count > 0);
+        PanelLogrosRaros.Visibility = Mostrar(LogrosRaros.Children.Count > 0);
+        SinRécords.Visibility = Mostrar(Récords.Children.Count == 0 && LogrosRaros.Children.Count == 0);
     }
 
-    private void AgregarRécord(CompletionRecord dato, string etiqueta) =>
-        AgregarJuego(dato.Game, dato.CoverUrl, dato.Title, $"{etiqueta} · {LogrosFfiMethods.FormatDurationEs(dato.DurationMs)}");
-
-    private void AgregarJuego(GameKey clave, string? url, string título, string detalle)
+    private Button CrearRécord(CompletionRecord dato, string etiqueta)
     {
-        var textos = new StackPanel
+        var duración = LogrosFfiMethods.FormatDurationEs(dato.DurationMs);
+        var valor = TextoFuerte(duración, "ValorDeRécord");
+        var ficha = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { new TextBlock { Text = título, TextWrapping = TextWrapping.Wrap }, Secundario(detalle) },
+            Spacing = 4,
+            Children = { Secundario(etiqueta), valor, TextoFuerte(dato.Title), Marca(dato.Game.Platform, 14) },
         };
-        var fila = new Grid { ColumnSpacing = 10 };
-        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fila.ColumnDefinitions.Add(new ColumnDefinition());
-        fila.Children.Add(new CoverImage { Url = url, Width = 40, Height = 40 });
-        Grid.SetColumn(textos, 1);
-        fila.Children.Add(textos);
+        var portada = new CoverImage { Url = dato.CoverUrl, Width = 48, Height = 66, ImageStretch = Stretch.Uniform };
+        return Enlace(dato.Game, FilaConDetalle(portada, ficha), $"{etiqueta} · {duración} · {dato.Title}");
+    }
+
+    private Button CrearLogroRaro(RareUnlockHighlight dato)
+    {
+        var plataforma = dato.Key.Game.Platform;
+        var porcentaje = TextoFuerte($"{Format.FormatOneDecimal(dato.RarityPercent)}%");
+        porcentaje.TextAlignment = TextAlignment.Right;
+        PlatformTint.SetPlatform(porcentaje, plataforma);
+        var rareza = Format.RarityName(LogrosFfiMethods.Rarity(dato.RarityPercent));
+        var nombreRareza = Secundario(rareza);
+        nombreRareza.TextAlignment = TextAlignment.Right;
+        var icono = new CoverImage { Url = dato.IconUrl, Width = 40, Height = 40 };
+        var descripción = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 3,
+            Children = { TextoFuerte(dato.AchievementName), Marca(plataforma, 14, dato.GameTitle) },
+        };
+        var fila = FilaConDetalle(icono, descripción);
+        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 100 });
+        var marcaDeRareza = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2,
+            Children = { porcentaje, nombreRareza },
+        };
+        Grid.SetColumn(marcaDeRareza, 2);
+        fila.Children.Add(marcaDeRareza);
+        return Enlace(dato.Key.Game, fila, $"{dato.AchievementName} · {dato.GameTitle} · {NombrePlataforma(plataforma)} · {porcentaje.Text} · {rareza}");
+    }
+
+    private Button Enlace(GameKey clave, FrameworkElement contenido, string nombre)
+    {
         var botón = new Button
         {
-            Content = fila,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = contenido,
+            Style = (Style)Resources["EnlaceDeEstadística"],
         };
-        AutomationProperties.SetName(botón, $"{título} · {detalle}");
+        AutomationProperties.SetName(botón, nombre);
         botón.Click += (_, _) => _visita?.Navigator.Push(new Dest.GameDetail(clave));
-        Récords.Children.Add(botón);
+        return botón;
     }
 
     private void ActualizarDesglose(StatsReport informe)
@@ -385,28 +451,103 @@ public sealed partial class StatsPage : Page, IDisposable
         var datos = informe.PlatformBreakdown;
         if (datos.PsnTrophies.Length > 0)
         {
-            var trofeos = datos.PsnTrophies.Select(tramo => $"{ProfilePage.NombreTrofeo(tramo.Tier)}: {Cantidad(tramo.Count)}");
-            Desglose.Children.Add(Secundario($"PlayStation · {Cantidad(datos.PsnPoints)} pts · {string.Join(" · ", trofeos)}"));
+            var contenido = AgregarPlataforma(Platform.Psn);
+            contenido.Children.Add(new MetricTile("\uE9D9", "Puntos de trofeos", $"{Cantidad(datos.PsnPoints)} pts", Platform.Psn));
+            var trofeos = new Grid { ColumnSpacing = 10, RowSpacing = 8 };
+            foreach (var tipo in new[] { Tier.Platinum, Tier.Gold, Tier.Silver, Tier.Bronze })
+            {
+                var cantidad = datos.PsnTrophies.FirstOrDefault(tramo => tramo.Tier == tipo)?.Count ?? 0;
+                trofeos.Children.Add(new MetricTile("\uE735", ProfilePage.NombreTrofeo(tipo), Cantidad(cantidad),
+                    imagen: PlatformAssets.Trophy(tipo)));
+            }
+            OrganizarCuadrícula(trofeos, 2);
+            contenido.Children.Add(trofeos);
         }
 
         if (datos.RaHardcoreUnlocks > 0 || datos.RaSoftcoreOnlyUnlocks > 0 || datos.RaAwards.Length > 0 || informe.Highlights.RaBeatenGames > 0)
         {
-            Desglose.Children.Add(Secundario("RetroAchievements"));
-            Desglose.Children.Add(Secundario($"Hardcore · {Cantidad(datos.RaHardcoreUnlocks)} ({Cantidad(datos.RaHardcorePoints)} pts)"));
+            var contenido = AgregarPlataforma(Platform.RetroAchievements);
+            contenido.Children.Add(new MetricTile("\uE945", "Hardcore",
+                $"{Cantidad(datos.RaHardcoreUnlocks)} logros · {Cantidad(datos.RaHardcorePoints)} pts", Platform.RetroAchievements));
             if (datos.RaSoftcoreOnlyUnlocks > 0)
-                Desglose.Children.Add(Secundario($"Softcore · {Cantidad(datos.RaSoftcoreOnlyUnlocks)} ({Cantidad(datos.RaSoftcorePoints)} pts)"));
+                contenido.Children.Add(new MetricTile("\uE7FC", "Softcore",
+                    $"{Cantidad(datos.RaSoftcoreOnlyUnlocks)} logros · {Cantidad(datos.RaSoftcorePoints)} pts", Platform.RetroAchievements));
             foreach (var premio in datos.RaAwards.Where(premio => premio.Kind is RaAwardKind.Mastered or RaAwardKind.Completed))
             {
                 var etiqueta = premio.Kind == RaAwardKind.Mastered ? "Masterizados" : "Completados";
-                Desglose.Children.Add(Secundario($"{etiqueta} · {Cantidad(premio.Count)}"));
+                contenido.Children.Add(new MetricTile("\uE73E", etiqueta, Cantidad(premio.Count), Platform.RetroAchievements));
             }
             if (informe.Highlights.RaBeatenGames > 0)
-                Desglose.Children.Add(Secundario($"Beaten · {Cantidad(informe.Highlights.RaBeatenGames)}"));
+                contenido.Children.Add(new MetricTile("\uE7C1", "Terminados", Cantidad(informe.Highlights.RaBeatenGames), Platform.RetroAchievements));
         }
 
         if (datos.XboxGamerscoreEarned > 0)
-            Desglose.Children.Add(Secundario($"Xbox · Gamerscore acumulado · {Cantidad(datos.XboxGamerscoreEarned)} G"));
+        {
+            AgregarPlataforma(Platform.Xbox).Children.Add(new MetricTile("\uE735", "Gamerscore acumulado",
+                $"{Cantidad(datos.XboxGamerscoreEarned)} G", Platform.Xbox));
+        }
         DesgloseNativo.Visibility = Mostrar(Desglose.Children.Count > 0);
+    }
+
+    private StackPanel AgregarPlataforma(Platform plataforma)
+    {
+        var título = TextoFuerte(NombrePlataforma(plataforma), "Subsección");
+        PlatformTint.SetPlatform(título, plataforma);
+        var contenido = new StackPanel { Spacing = 10, Children = { FilaConDetalle(Logo(plataforma, 24), título) } };
+        Desglose.Children.Add(new Border { Style = (Style)Resources["TarjetaDePlataforma"], Child = contenido });
+        return contenido;
+    }
+
+    private Grid Marca(Platform plataforma, int tamaño, string? texto = null)
+    {
+        var rótulo = Secundario(texto ?? NombrePlataforma(plataforma));
+        if (texto is null)
+            PlatformTint.SetPlatform(rótulo, plataforma);
+        return FilaConDetalle(Logo(plataforma, tamaño), rótulo, separación: 6);
+    }
+
+    private static Image Logo(Platform plataforma, int tamaño)
+    {
+        var imagen = new Image { Source = ImagenDePlataforma(plataforma), Width = tamaño, Height = tamaño,
+            VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAccessibilityView(imagen, AccessibilityView.Raw);
+        return imagen;
+    }
+
+    private static Grid FilaConDetalle(FrameworkElement entrada, FrameworkElement detalle, double separación = 10)
+    {
+        var fila = new Grid
+        {
+            ColumnSpacing = separación,
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
+            Children = { entrada, detalle },
+        };
+        Grid.SetColumn(detalle, 1);
+        return fila;
+    }
+
+    private static ImageSource ImagenDePlataforma(Platform plataforma) => new BitmapImage(PlatformAssets.Logo(plataforma));
+
+    private static string NombrePlataforma(Platform plataforma) => plataforma switch
+    {
+        Platform.Psn => "PlayStation",
+        Platform.RetroAchievements => "RetroAchievements",
+        _ => Labels.PlatformLabel(plataforma),
+    };
+
+    private void AlCambiarAnchoDelInforme(object sender, SizeChangedEventArgs args) => OrganizarSecciones(args.NewSize.Width);
+
+    private void OrganizarSecciones(double ancho)
+    {
+        OrganizarCuadrícula(Desglose, ancho >= 1050 ? 3 : ancho >= 730 ? 2 : 1);
+        OrganizarCuadrícula(Récords, ancho >= 730 ? 2 : 1);
+
+        var enFila = ancho >= 920 && PanelHitosPsn.Visibility == Visibility.Visible;
+        Grid.SetRow(PanelHitosPsn, enFila ? 0 : 1);
+        Grid.SetColumn(PanelHitosPsn, enFila ? 1 : 0);
+        PanelEvoluciónPsn.ColumnDefinitions[0].Width = new GridLength(enFila ? 1.45 : 1, GridUnitType.Star);
+        PanelEvoluciónPsn.ColumnDefinitions[1].Width = enFila ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        PanelEvoluciónPsn.ColumnSpacing = enFila ? 18 : 0;
     }
 
     private void AlCambiarAnchoDeTarjetas(object sender, SizeChangedEventArgs args) =>
@@ -449,21 +590,37 @@ public sealed partial class StatsPage : Page, IDisposable
             return;
 
         _columnas = columnas;
-        Tarjetas.ColumnDefinitions.Clear();
-        Tarjetas.RowDefinitions.Clear();
-        for (var i = 0; i < columnas; i++)
-            Tarjetas.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var i = 0; i < Tarjetas.Children.Count; i++)
+        OrganizarCuadrícula(Tarjetas, columnas);
+    }
+
+    private static void OrganizarCuadrícula(Grid cuadrícula, int columnas)
+    {
+        columnas = Math.Min(columnas, Math.Max(1, cuadrícula.Children.Count));
+        if (cuadrícula.ColumnDefinitions.Count != columnas)
         {
-            if (i % columnas == 0)
-                Tarjetas.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var tarjeta = (FrameworkElement)Tarjetas.Children[i];
+            cuadrícula.ColumnDefinitions.Clear();
+            for (var i = 0; i < columnas; i++)
+                cuadrícula.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        var filas = (cuadrícula.Children.Count + columnas - 1) / columnas;
+        if (cuadrícula.RowDefinitions.Count != filas)
+        {
+            cuadrícula.RowDefinitions.Clear();
+            for (var i = 0; i < filas; i++)
+                cuadrícula.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        for (var i = 0; i < cuadrícula.Children.Count; i++)
+        {
+            var tarjeta = (FrameworkElement)cuadrícula.Children[i];
             Grid.SetRow(tarjeta, i / columnas);
             Grid.SetColumn(tarjeta, i % columnas);
         }
     }
 
     private TextBlock Secundario(string texto) => new() { Text = texto, Style = (Style)Resources["Secundario"] };
+
+    private TextBlock TextoFuerte(string texto, string estilo = "TextoFuerte") =>
+        new() { Text = texto, Style = (Style)Resources[estilo] };
 
     private static string Cantidad(long valor) => FormatLongThousands(valor);
 

@@ -248,12 +248,18 @@ fn opening_core_logs_schema_line() {
     migrated_core.shutdown();
 
     let content = read_all_logs(&dir);
+    let version = logros_store::SCHEMA_VERSION;
     assert!(
-        content.contains("[logros_store] BD abierta esquema=6 migraciones=0 en "),
+        content.contains(&format!(
+            "[logros_store] BD abierta esquema={version} migraciones=0 en "
+        )),
         "debe registrar la apertura de BD nueva; contenido:\n{content}"
     );
     assert!(
-        content.contains("[logros_store] BD abierta esquema=6 migraciones=5 en "),
+        content.contains(&format!(
+            "[logros_store] BD abierta esquema={version} migraciones={} en ",
+            version - 1
+        )),
         "debe registrar las migraciones aplicadas desde v1; contenido:\n{content}"
     );
     assert!(

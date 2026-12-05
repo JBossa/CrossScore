@@ -36,6 +36,10 @@ impl PlatformConnector for RetroAchievementsConnector {
         Platform::RetroAchievements
     }
 
+    fn detail_includes_metadata(&self) -> bool {
+        true
+    }
+
     async fn fetch_profile(&self) -> Result<Account, ConnectorError> {
         let mut profile = self.api.profile().await?;
         let username = profile

@@ -19,8 +19,7 @@ internal sealed class NavigationService : IDisposable
     private Dest? _destino;
     private Section? _sección;
     private bool _mostrarCuentas;
-    private GameListQuery? _consultaDeJuegos;
-    private GameKey? _juegoSeleccionado;
+    private readonly Dictionary<Dest, (GameListQuery? Consulta, GameKey? Selección)> _listas = [];
 
     public NavigationService(Frame frame, Navigator navegador, AppServices servicios)
     {
@@ -34,6 +33,12 @@ internal sealed class NavigationService : IDisposable
 
     public void OpenAccounts()
     {
+        if (_frame.Content is SettingsPage { IsLoaded: true } ajustes)
+        {
+            ajustes.IrACuentas();
+            return;
+        }
+
         _mostrarCuentas = true;
         _navegador.SwitchTo(new Dest.Settings());
     }
@@ -50,18 +55,15 @@ internal sealed class NavigationService : IDisposable
         if (!_mostrarCuentas && _destino == destino && _sección == _navegador.Section)
             return;
 
-        if (_frame.Content is GamesPage juegos)
-        {
-            _consultaDeJuegos = juegos.Consulta;
-            _juegoSeleccionado = juegos.Selección;
-        }
+        if (_destino is { } anterior && _frame.Content is GamesPage juegos)
+            _listas[anterior] = (juegos.Consulta, juegos.Selección);
 
         _destino = destino;
         _sección = _navegador.Section;
         var página = destino switch
         {
             Dest.Home => typeof(HomePage),
-            Dest.Games => typeof(GamesPage),
+            Dest.Games or Dest.PlatformGames => typeof(GamesPage),
             Dest.GameDetail => typeof(GameDetailPage),
             Dest.Profile => typeof(ProfilePage),
             Dest.Stats => typeof(StatsPage),
@@ -72,8 +74,8 @@ internal sealed class NavigationService : IDisposable
             Dest.LinkXbox => typeof(XboxLinkPage),
             _ => typeof(PlaceholderPage),
         };
-        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas, OpenAccounts,
-            _consultaDeJuegos, _juegoSeleccionado);
+        var lista = _listas.GetValueOrDefault(destino);
+        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas, OpenAccounts, lista.Consulta, lista.Selección);
         _mostrarCuentas = false;
         _frame.Navigate(página, visita, new SuppressNavigationTransitionInfo());
     }

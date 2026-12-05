@@ -101,6 +101,7 @@ impl PsnTitleDto {
         let updated = parse_instant(self.last_updated_date_time.as_deref());
         let icon = self.trophy_title_icon_url.filter(|icon| non_blank(icon));
         Some(GameSummary {
+            metadata: None,
             game: Game {
                 title: self
                     .trophy_title_name
@@ -246,6 +247,7 @@ pub(super) fn build_psn_detail(
     }
 
     GameDetail {
+        metadata: None,
         game: Game {
             key: key.clone(),
             title,

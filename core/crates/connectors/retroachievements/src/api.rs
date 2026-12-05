@@ -91,6 +91,22 @@ pub(super) struct RaGameProgressDto {
     pub image_icon: Option<String>,
     #[serde(rename = "ImageBoxArt")]
     pub image_box_art: Option<String>,
+    #[serde(rename = "ImageTitle")]
+    pub image_title: Option<String>,
+    #[serde(rename = "ImageIngame")]
+    pub image_ingame: Option<String>,
+    #[serde(rename = "Developer")]
+    pub developer: Option<String>,
+    #[serde(rename = "Publisher")]
+    pub publisher: Option<String>,
+    #[serde(rename = "Genre")]
+    pub genre: Option<String>,
+    #[serde(rename = "Released")]
+    pub released: Option<String>,
+    #[serde(rename = "ReleasedAtGranularity")]
+    pub release_precision: Option<String>,
+    #[serde(rename = "UserTotalPlaytime")]
+    pub playtime_seconds: Option<i64>,
     #[serde(rename = "NumDistinctPlayers", default)]
     pub num_distinct_players: i32,
     #[serde(

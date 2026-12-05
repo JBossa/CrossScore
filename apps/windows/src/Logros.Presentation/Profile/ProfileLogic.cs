@@ -152,7 +152,7 @@ public static class ProfileLogic
         return new ProfileUi.Steam(cuenta.Username, cuenta.AvatarUrl,
         [
             new(Format.FormatThousands(juegos.Count), "Juegos"),
-            new(Format.FormatThousands(juegos.Count(GameListLogic.BaseCompleta)), "Al 100%"),
+            new(Format.FormatThousands(juegos.Count(GameListLogic.Completado)), "Al 100%"),
             MediaDeObtención(juegos),
             new(minutos is int duración ? Horas(duración) : Guion, "Últimas 2 semanas"),
         ], recientes, nivel,

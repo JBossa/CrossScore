@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog x:Class="Logros.App.Views.GameSearchDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:controles="using:Logros.App.Controls"
+               xmlns:juegos="using:Logros.Presentation.Games"
+               xmlns:tema="using:Logros.App.Theming"
+               xmlns:vistas="using:Logros.App.Views"
+               Title="Buscar juegos" CloseButtonText="Cerrar" Opened="AlAbrir">
+    <Grid RowDefinitions="Auto,*" RowSpacing="12">
+        <TextBox x:Name="Campo" PlaceholderText="Buscar por título…"
+                 AutomationProperties.Name="Título del juego" />
+        <Grid x:Name="ÁreaDeResultados" Grid.Row="1" Height="280">
+            <ListView x:Name="Resultados" IsItemClickEnabled="True" SelectionMode="None"
+                      ItemClick="AlElegirJuego" ContainerContentChanging="AlPrepararFila"
+                      AutomationProperties.Name="Resultados de búsqueda" Visibility="Collapsed">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="juegos:GameRowUi">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="0,4">
+                            <controles:CoverImage Width="34" Height="44" Url="{x:Bind CoverArtUrl}"
+                                                  FallbackUrl="{x:Bind CoverUrl}" AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                <TextBlock Text="{x:Bind vistas:GameSearchDialog.DescribeResult(PlatformCaption, SubPlatform)}"
+                                           Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                                           tema:PlatformTint.Platform="{x:Bind Platform}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="Estado" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="8"
+                       TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+    </Grid>
+</ContentDialog>

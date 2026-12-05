@@ -246,7 +246,7 @@ fn migration_from_version_3_keeps_data() {
         .unwrap();
     }
     let _store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 6);
+    assert_eq!(SCHEMA_VERSION, 7);
     assert_eq!(
         count(
             &path,
@@ -279,7 +279,10 @@ fn migration_from_version_4_keeps_art_rows() {
         .unwrap();
     }
     let store = Store::open(&path).unwrap();
-    assert_eq!(count(&path, "PRAGMA user_version"), 6);
+    assert_eq!(
+        count(&path, "PRAGMA user_version"),
+        i64::from(SCHEMA_VERSION)
+    );
     assert_eq!(count(&path, "SELECT COUNT(*) FROM game_art"), 2);
     assert_eq!(
         count(

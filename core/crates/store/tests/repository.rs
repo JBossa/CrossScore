@@ -111,6 +111,7 @@ fn seed_detail(
     let g = game_from_key(game_key);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &g,
             groups: &groups,
             achievements: &achs,
@@ -142,6 +143,7 @@ fn title_whitespace_is_cleaned_on_save() {
     g2.title = "  Mafia:\r\n The\tOld   Country ".into();
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &g2,
             groups: &[],
             achievements: &[],
@@ -305,6 +307,7 @@ fn platinum_earned_when_platinum_unlocked() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[AchievementGroup {
                 game: g.clone(),
@@ -339,6 +342,7 @@ fn only_base_group_counts_for_base_progress() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[
                 AchievementGroup {
@@ -410,6 +414,7 @@ fn stored_detail_counts_reflect_detail_save_not_summary() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[],
             achievements: &[],
@@ -463,6 +468,7 @@ fn detail_persists_cover_and_metadata() {
     detail_game.sub_platform = Some("SNES".into());
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &detail_game,
             groups: &[],
             achievements: &[],
@@ -499,6 +505,7 @@ fn summary_null_metadata_does_not_erase_known_values() {
         .unwrap();
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &full,
             groups: &[],
             achievements: &[],
@@ -558,6 +565,7 @@ fn summaries_batch_saves_all_in_one_call() {
     let store = Store::open_in_memory().unwrap();
     let rows: Vec<GameSummaryRow> = (1..=500)
         .map(|i| GameSummaryRow {
+            metadata: None,
             game: ra_game(&i.to_string()),
             ra_award: None,
             last_activity_at: Some(t1()),
@@ -581,6 +589,7 @@ fn detail_states_returns_stored_detail_info() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[AchievementGroup {
                 game: g.clone(),
@@ -601,6 +610,7 @@ fn detail_states_returns_stored_detail_info() {
     assert_eq!(
         states.get(&g),
         Some(&DetailState {
+            has_metadata: false,
             synced_at: Some(t2()),
             activity_at: Some(t3()),
             counts: Some(Progress::new(2, 3)),
@@ -619,6 +629,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
     let game1 = game_from_key(&g1);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game1,
             groups: &[],
             achievements: &[],
@@ -640,6 +651,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
     let game2 = game_from_key(&g2);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game2,
             groups: &[],
             achievements: &[],
@@ -660,6 +672,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
     let game3 = game_from_key(&g3);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game3,
             groups: &[],
             achievements: &[],
@@ -683,6 +696,7 @@ fn null_summary_counts_do_not_erase_detail_counts() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[AchievementGroup {
                 game: g.clone(),
@@ -700,6 +714,7 @@ fn null_summary_counts_do_not_erase_detail_counts() {
         .unwrap();
     store
         .save_game_summaries(&[GameSummaryRow {
+            metadata: None,
             game: ra_game("1"),
             ra_award: None,
             last_activity_at: Some(t3()),
@@ -725,6 +740,7 @@ fn null_summary_counts_keep_known_summary_counts() {
     let store = Store::open_in_memory().unwrap();
     store
         .save_game_summaries(&[GameSummaryRow {
+            metadata: None,
             game: ra_game("1"),
             ra_award: None,
             last_activity_at: Some(t1()),
@@ -733,6 +749,7 @@ fn null_summary_counts_keep_known_summary_counts() {
         .unwrap();
     store
         .save_game_summaries(&[GameSummaryRow {
+            metadata: None,
             game: ra_game("1"),
             ra_award: None,
             last_activity_at: Some(t2()),
@@ -811,6 +828,7 @@ fn clear_platform_removes_only_that_platform() {
             .unwrap();
         store
             .save_game_detail(&GameDetailWrite {
+                metadata: None,
                 game: &game,
                 groups: &[AchievementGroup {
                     game: g.clone(),
@@ -953,6 +971,7 @@ fn game_list_counts_base_dlc_tiers_and_dates() {
     let game = game_from_key(&k);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &groups,
             achievements: &achs,
@@ -999,6 +1018,7 @@ fn game_list_points_only_when_achievements_have_points() {
     let xg = game_from_key(&x);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &xg,
             groups: &base_group(&x),
             achievements: &[xa1.clone(), xa2],
@@ -1019,6 +1039,7 @@ fn game_list_points_only_when_achievements_have_points() {
     let sg = game_from_key(&s);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &sg,
             groups: &base_group(&s),
             achievements: &[sa1.clone(), sa2],
@@ -1119,6 +1140,7 @@ fn game_detail_returns_groups_achievements_and_unlocks() {
     let game = game_from_key(&k);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &groups,
             achievements: &[ab, aa, ad],
@@ -1189,6 +1211,7 @@ async fn game_detail_reemits_after_detail_sync() {
     let game = game_from_key(&k);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &[AchievementGroup {
                 game: k.clone(),
@@ -1250,6 +1273,7 @@ fn game_list_counts_rare_earned_and_mean_rarity() {
     let game = game_from_key(&g);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game,
             groups: &groups,
             achievements: &achs,
@@ -1339,6 +1363,7 @@ fn observe_database_stats_counts_tables_and_undated_unlocks() {
     let game1 = game_from_key(&g1);
     store
         .save_game_detail(&GameDetailWrite {
+            metadata: None,
             game: &game1,
             groups: &[AchievementGroup {
                 game: g1.clone(),

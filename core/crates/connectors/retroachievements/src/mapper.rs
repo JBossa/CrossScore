@@ -1,7 +1,7 @@
-use chrono::DateTime;
+use chrono::{DateTime, NaiveDate};
 use logros_model::{
     Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, Game, GameDetail,
-    GameKey, GameSummary, Platform, RaAwardKind, RaGameAward, Timestamp, Unlock,
+    GameKey, GameMetadata, GameSummary, Platform, RaAwardKind, RaGameAward, Timestamp, Unlock,
 };
 
 use crate::api::{
@@ -67,6 +67,7 @@ impl RaCompletionEntryDto {
             .zip(parse_ra_date(self.highest_award_date.as_deref()))
             .map(|(kind, at)| RaGameAward { kind, at });
         GameSummary {
+            metadata: None,
             game: Game {
                 key: GameKey {
                     platform: Platform::RetroAchievements,
@@ -91,6 +92,7 @@ impl RaRecentGameDto {
     pub fn into_summary(self) -> GameSummary {
         let played = parse_ra_date(self.last_played.as_deref());
         GameSummary {
+            metadata: None,
             game: Game {
                 key: GameKey {
                     platform: Platform::RetroAchievements,
@@ -120,6 +122,40 @@ pub(super) fn update_last_played(summary: &mut GameSummary, played: Option<Times
 
 impl RaGameProgressDto {
     pub fn into_detail(mut self, key: &GameKey) -> GameDetail {
+        let release_date = self
+            .released
+            .as_deref()
+            .and_then(|raw| raw.split_whitespace().next())
+            .and_then(|raw| NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok())
+            .map(|date| {
+                date.format(match self.release_precision.as_deref() {
+                    Some("day") => "%Y-%m-%d",
+                    Some("month") => "%Y-%m",
+                    _ => "%Y",
+                })
+                .to_string()
+            });
+        let values = |value: Option<String>| {
+            value
+                .iter()
+                .map(|text| text.trim())
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let mut screenshots: Vec<_> = [self.image_ingame.as_deref(), self.image_title.as_deref()]
+            .into_iter()
+            .filter_map(ra_media_url)
+            .collect();
+        screenshots.dedup();
+        let metadata = GameMetadata {
+            release_date,
+            developers: values(self.developer),
+            publishers: values(self.publisher),
+            genres: values(self.genre),
+            screenshots,
+            ..GameMetadata::default()
+        };
         let game = Game {
             key: key.clone(),
             title: self.title,
@@ -127,7 +163,10 @@ impl RaGameProgressDto {
             icon_url: ra_media_url(self.image_icon.as_deref()),
             sub_platform: self.console_name,
             last_played_at: None,
-            playtime_minutes: None,
+            playtime_minutes: self
+                .playtime_seconds
+                .filter(|seconds| *seconds >= 0)
+                .and_then(|seconds| i32::try_from(seconds / 60).ok()),
         };
         self.achievements.sort_by_key(|a| a.display_order);
         let mut achievements = Vec::with_capacity(self.achievements.len());
@@ -166,6 +205,7 @@ impl RaGameProgressDto {
         }
         GameDetail {
             game,
+            metadata: Some(metadata),
             groups: vec![AchievementGroup {
                 game: key.clone(),
                 group_id: BASE_GROUP_ID.into(),

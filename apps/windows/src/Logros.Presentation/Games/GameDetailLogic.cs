@@ -69,6 +69,7 @@ public sealed record DetailHeader(
     string? LogoUrl,
     double? Percent,
     Progress Base,
+    Progress Total,
     string TotalText,
     IReadOnlyList<TierCount> EarnedByTier,
     string? PointsText,
@@ -76,7 +77,11 @@ public sealed record DetailHeader(
     string? DatesText,
     Rank? Rank,
     string? FirstUnlockText = null,
-    DetailMilestone? Milestone = null);
+    DetailMilestone? Milestone = null,
+    string? CoverArtUrl = null,
+    string? LastPlayedText = null,
+    string? PlaytimeText = null,
+    string? SubPlatform = null);
 
 public sealed record ChartPoint(long AtMs, int Cumulative);
 
@@ -94,10 +99,17 @@ public sealed record DetailUi(
     public IReadOnlyList<AchievementKey> UnearnedHiddenKeys { get; init; } = [];
     public bool AllHiddenRevealed { get; init; }
     public GameMetricsSummary Metrics { get; init; } = new();
+    public IReadOnlyList<AchievementRowUi> RecentUnlocks { get; init; } = [];
+    public IReadOnlyList<AchievementRowUi> PendingPreview { get; init; } = [];
+    public bool CanFilterPending => Tabs.Count > 0 && PestañaConPendientes(Tabs[SelectedTab]);
+
+    internal static bool PestañaConPendientes(DetailTab tab) => tab.Progress.Earned < tab.Progress.Total;
 }
 
 public static class GameDetailLogic
 {
+    private const int LímiteDeVistaPrevia = 3;
+
     public static AchievementSort Next(this AchievementSort sort) => sort switch
     {
         AchievementSort.Date => AchievementSort.Rarity,
@@ -123,11 +135,12 @@ public static class GameDetailLogic
                 new Progress(porGrupo[grupo.GroupId].Count(Ganado), porGrupo[grupo.GroupId].Count()))).ToArray()
             : [];
         var seleccionada = pestañas.Length == 0 ? 0 : Math.Clamp(options.Tab, 0, pestañas.Length - 1);
+        var soloPendientes = options.HideEarned && pestañas.Length > 0 && DetailUi.PestañaConPendientes(pestañas[seleccionada]);
         AchievementRowUi[] filas = [];
         if (pestañas.Length > 0)
         {
             var enPestaña = porGrupo[pestañas[seleccionada].GroupId];
-            if (options.HideEarned)
+            if (soloPendientes)
                 enPestaña = enPestaña.Where(logro => !Ganado(logro));
             filas = Ordenar(enPestaña, options.Sort, desbloqueos).Select(Fila).ToArray();
         }
@@ -136,6 +149,13 @@ public static class GameDetailLogic
             .MinBy(logro => (logro.GlobalRarityPercent, logro.DisplayOrder));
         var fechas = FechasConocidas(logros, desbloqueos).Order().ToArray();
         var gráfica = fechas.Select((fecha, i) => new ChartPoint(fecha, i + 1)).ToArray();
+        var últimos = Ordenar(logros, AchievementSort.Date, desbloqueos)
+            .Where(logro => FechaConocida(desbloqueos.GetValueOrDefault(logro.Key)).HasValue)
+            .Take(LímiteDeVistaPrevia).Select(Fila).ToArray();
+        var pendientes = logros.Where(logro => !Ganado(logro))
+            .OrderBy(logro => logro.Hidden)
+            .ThenBy(logro => logro.DisplayOrder)
+            .Take(LímiteDeVistaPrevia).Select(Fila).ToArray();
 
         var grupoBase = data.Groups.FirstOrDefault(grupo => grupo.IsBase);
         var cabecera = CrearCabecera(data, grupoBase is null ? [] : porGrupo[grupoBase.GroupId].ToArray(),
@@ -143,11 +163,13 @@ public static class GameDetailLogic
         var ocultos = logros.Where(logro => logro.Hidden && !Ganado(logro)).Select(logro => logro.Key).ToArray();
 
         return new DetailUi(cabecera, data.HasDetail, pestañas, seleccionada, options.Sort,
-            options.HideEarned, filas, másRaro is null ? null : Fila(másRaro), gráfica)
+            soloPendientes, filas, másRaro is null ? null : Fila(másRaro), gráfica)
         {
             UnearnedHiddenKeys = ocultos,
             AllHiddenRevealed = ocultos.Length > 0 && ocultos.All(options.Revealed.Contains),
             Metrics = CrearMétricas(logros, Ganado, fechas, zone),
+            RecentUnlocks = últimos,
+            PendingPreview = pendientes,
         };
     }
 
@@ -207,9 +229,11 @@ public static class GameDetailLogic
         var juego = datos.Game;
         var plataforma = juego.Key.Platform;
         var ganados = grupoBase.Where(logro => desbloqueos.ContainsKey(logro.Key)).ToArray();
-        var progreso = datos.HasDetail ? new Progress(ganados.Length, grupoBase.Length) : datos.Summary ?? new Progress(0, 0);
+        var progresoBase = datos.HasDetail ? new Progress(ganados.Length, grupoBase.Length) : datos.Summary ?? new Progress(0, 0);
+        var progreso = datos.HasDetail ? new Progress(logros.Count(logro => desbloqueos.ContainsKey(logro.Key)), logros.Length)
+            : progresoBase;
         var porcentaje = Format.ProgressPercent(progreso);
-        var tiposGanados = ganados.Where(logro => logro.Tier.HasValue)
+        var tiposGanados = logros.Where(logro => logro.Tier.HasValue && desbloqueos.ContainsKey(logro.Key))
             .GroupBy(logro => logro.Tier.GetValueOrDefault())
             .Select(grupo => new TierCount(grupo.Key, grupo.Count())).ToArray();
         var puntos = grupoBase.Any(logro => logro.Points.HasValue)
@@ -220,7 +244,7 @@ public static class GameDetailLogic
         var primeraFechaVisible = primeraFecha.HasValue || logros.Any(logro => desbloqueos.ContainsKey(logro.Key))
             ? Format.FormatDate(primeraFecha ?? Instants.UnknownUnlockTimeMs, zona)
             : null;
-        var últimaFechaBase = FechasConocidas(ganados, desbloqueos).Select(fecha => (long?)fecha).Max();
+        var últimaFecha = FechasConocidas(logros, desbloqueos).Select(fecha => (long?)fecha).Max();
         var platinos = logros.Where(logro => logro.Tier == Tier.Platinum && desbloqueos.ContainsKey(logro.Key)).ToArray();
         var fechaPlatino = FechasConocidas(platinos, desbloqueos).Select(fecha => (long?)fecha).Min();
         var hito = datos.RaAward switch
@@ -229,11 +253,11 @@ public static class GameDetailLogic
                 new DetailMilestone(Labels.AwardLabel(premio.Kind), Format.FormatDate(premio.AtMs, zona)),
             not null => null,
             _ when platinos.Length > 0 => Hito(CompletionKind.Platinum, fechaPlatino),
-            _ when LogrosFfiMethods.IsCompleted(progreso, false, null) => Hito(CompletionKind.Full, últimaFechaBase),
+            _ when LogrosFfiMethods.IsCompleted(progreso, false, null) => Hito(CompletionKind.Full, últimaFecha),
             _ => null,
         };
 
-        var completado = Format.Completion(progreso, fechaPlatino, datos.RaAward, primeraFecha, últimaFechaBase);
+        var completado = Format.Completion(progreso, fechaPlatino, datos.RaAward, primeraFecha, últimaFecha);
         string? fechas = null;
         if (primeraFecha.HasValue)
         {
@@ -243,6 +267,12 @@ public static class GameDetailLogic
                 fechas += $" · {Format.CompletionLabel(completado.Kind)} {Format.FormatDate(completado.DoneAtMs, zona)}";
         }
 
+        // PSN y RetroAchievements también usan este campo para actividad de logros.
+        var últimaPartida = plataforma is Platform.Steam or Platform.Xbox && juego.LastPlayedAtMs is long fechaPartida
+            ? Format.FormatDate(fechaPartida, zona) : null;
+        var horas = juego.PlaytimeMinutes is int minutos && minutos >= 0
+            ? $"{Format.FormatOneDecimal(minutos / 60.0)} h" : null;
+
         return new DetailHeader(
             Title: juego.Title,
             Platform: plataforma,
@@ -251,15 +281,21 @@ public static class GameDetailLogic
             HeroUrl: arte?.HeroUrl,
             LogoUrl: arte?.LogoUrl,
             Percent: porcentaje,
-            Base: progreso,
+            Base: progresoBase,
+            Total: progreso,
             TotalText: progreso.Total == 0 ? "—" : progreso.Total.ToString(CultureInfo.InvariantCulture),
             EarnedByTier: tiposGanados,
             PointsText: puntos,
-            CompletionText: completado is { } ? Format.CompletionText(completado) : null,
+            CompletionText: completado is { } ? Format.CompletionText(completado)
+                : platinos.Length > 0 ? "Platino obtenido" : null,
             DatesText: fechas,
             Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
             FirstUnlockText: primeraFechaVisible,
-            Milestone: hito);
+            Milestone: hito,
+            CoverArtUrl: GameListLogic.PortraitArt(arte),
+            LastPlayedText: últimaPartida,
+            PlaytimeText: horas,
+            SubPlatform: juego.SubPlatform);
 
         DetailMilestone Hito(CompletionKind tipo, long? fecha) =>
             new(Format.CompletionLabel(tipo), Format.FormatDate(fecha ?? Instants.UnknownUnlockTimeMs, zona));

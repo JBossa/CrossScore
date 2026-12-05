@@ -2,8 +2,10 @@
 // con auxiliares compartidos con apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/home/HomeLogic.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/profile/ProfileLogic.kt.
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
+using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Sync;
 using static System.FormattableString;
 
@@ -13,7 +15,10 @@ public enum GameSort { Recent, Percent, Alpha }
 
 public enum GameFilter { All, InProgress, Completed, NotStarted }
 
-public sealed record GameListQuery(Platform? Platform = null, GameSort Sort = GameSort.Recent, GameFilter Filter = GameFilter.All);
+public sealed record GameListQuery(Platform? Platform = null, GameSort Sort = GameSort.Recent, GameFilter Filter = GameFilter.All)
+{
+    public string Search { get; init; } = "";
+}
 
 public sealed record GameRowUi(
     GameKey Key,
@@ -54,10 +59,19 @@ public static class GameListLogic
             GameFilter.InProgress => porPlataforma.Where(entrada => !Completado(entrada) && Ganados(entrada) > 0),
             _ => throw new ArgumentOutOfRangeException(nameof(q)),
         };
+        var términos = q.Search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (términos.Length > 0)
+        {
+            var comparación = CultureInfo.InvariantCulture.CompareInfo;
+            const CompareOptions opciones = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+            filtradas = filtradas.Where(entrada =>
+                términos.All(término => comparación.IndexOf(entrada.Game.Title, término, opciones) >= 0));
+        }
+
         return q.Sort switch
         {
             GameSort.Recent => filtradas as IReadOnlyList<GameListEntry> ?? filtradas.ToArray(),
-            GameSort.Percent => filtradas.OrderByDescending(entrada => Format.ProgressPercent(entrada.Base))
+            GameSort.Percent => filtradas.OrderByDescending(entrada => Format.ProgressPercent(TotalProgress(entrada)))
                 .ThenBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             GameSort.Alpha => filtradas.OrderBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             _ => throw new ArgumentOutOfRangeException(nameof(q)),
@@ -70,8 +84,11 @@ public static class GameListLogic
     public static GameRowUi ToRowUi(GameListEntry e, GameArt? art = null)
     {
         var plataforma = e.Game.Key.Platform;
-        var porcentaje = Format.ProgressPercent(e.Base);
+        var progreso = TotalProgress(e);
+        var porcentaje = Format.ProgressPercent(progreso);
         var completado = Format.Completion(e.Base, e.PlatinumAtMs, e.RaAward, e.FirstUnlockAtMs, e.LastBaseUnlockAtMs);
+        var textoCompletado = completado is { } hito && (hito.Kind != CompletionKind.Full || e.Dlc.Total == 0)
+            ? Format.CompletionText(hito) : null;
         var rótulo = Labels.PlatformLabel(plataforma);
         return new GameRowUi(
             Key: e.Game.Key,
@@ -81,43 +98,17 @@ public static class GameListLogic
             Platform: plataforma,
             SubPlatform: e.Game.SubPlatform,
             Percent: porcentaje,
-            ProgressText: e.Base.Total == 0 ? "—" : Invariant($"{e.Base.Earned}/{e.Base.Total}"),
+            ProgressText: progreso.Total == 0 ? "—" : Invariant($"{progreso.Earned}/{progreso.Total}"),
             EarnedByTier: e.EarnedByTier,
             PointsText: e.Points is { } puntos ? Format.PointsLabel(plataforma, puntos) : null,
-            Rank: e.Base.Total > 0 && porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
-            CompletionText: completado is { } ? Format.CompletionText(completado) : null,
+            Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
+            CompletionText: textoCompletado,
             DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} DLC · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo);
     }
 
-    public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas)
-    {
-        var claves = filas.Select(fila => fila.Key).ToHashSet();
-        for (var i = mostradas.Count - 1; i >= 0; i--)
-        {
-            if (!claves.Contains(mostradas[i].Key))
-                mostradas.RemoveAt(i);
-        }
-
-        for (var i = 0; i < filas.Count; i++)
-        {
-            var fila = filas[i];
-            var origen = i;
-            while (origen < mostradas.Count && mostradas[origen].Key != fila.Key)
-                origen++;
-
-            if (origen == mostradas.Count)
-            {
-                mostradas.Insert(i, fila);
-                continue;
-            }
-
-            if (origen != i)
-                mostradas.Move(origen, i);
-            if (!MismoContenido(mostradas[i], fila))
-                mostradas[i] = fila;
-        }
-    }
+    public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas) =>
+        ObservableRows.Reconcile(mostradas, filas, fila => fila.Key, MismoContenido);
 
     // Cada recarga crea listas de trofeos nuevas, incluso cuando tienen el mismo contenido.
     private static bool MismoContenido(GameRowUi a, GameRowUi b) =>
@@ -129,7 +120,11 @@ public static class GameListLogic
         entrada.Base.Total > 0 && entrada.Base.Earned == entrada.Base.Total;
 
     internal static bool Completado(GameListEntry entrada) =>
+        entrada.Dlc.Earned == entrada.Dlc.Total &&
         LogrosFfiMethods.IsCompleted(entrada.Base, entrada.PlatinumAtMs.HasValue, entrada.RaAward?.Kind);
+
+    internal static Progress TotalProgress(GameListEntry entrada) =>
+        new(entrada.Base.Earned + entrada.Dlc.Earned, entrada.Base.Total + entrada.Dlc.Total);
 
     internal static double? MediaDeObtención(IEnumerable<GameListEntry> juegos) =>
         LogrosFfiMethods.MeanCompletion(juegos.Select(juego => juego.Base).ToArray());

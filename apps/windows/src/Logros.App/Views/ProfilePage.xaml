@@ -5,6 +5,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls"
       xmlns:perfil="using:Logros.Presentation.Profile"
+      xmlns:tema="using:Logros.App.Theming"
       xmlns:local="using:Logros.App.Views">
     <Page.Resources>
         <Style x:Key="Tarjeta" TargetType="Border">
@@ -18,28 +19,32 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style x:Key="Valor" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}" />
     </Page.Resources>
-    <ScrollViewer>
-        <StackPanel x:Name="ContenidoPerfil" MaxWidth="1120" Padding="24,20,24,32" Spacing="16"
+    <ScrollViewer MaxWidth="1400" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel x:Name="ContenidoPerfil" Padding="24,20,24,32" Spacing="16" SizeChanged="AlCambiarAnchoDelPerfil"
                     Visibility="Collapsed">
             <Border Style="{StaticResource Tarjeta}" Padding="0">
                 <Grid ColumnSpacing="0" MinHeight="124">
-                    <controles:CoverImage x:Name="Fondo" Opacity="0.16" Height="124"
+                    <controles:CoverImage x:Name="Fondo" Opacity="0.16" Height="124" ShowPlaceholder="False"
                                           VerticalAlignment="Stretch" Visibility="Collapsed" />
-                    <Grid Padding="16" ColumnSpacing="16" ColumnDefinitions="Auto,*,Auto">
+                    <Grid Padding="16" ColumnSpacing="12" RowSpacing="8" ColumnDefinitions="Auto,*,Auto"
+                          RowDefinitions="Auto,Auto" SizeChanged="AlCambiarAnchoDeCabecera">
                         <controles:CoverImage x:Name="Avatar" Width="72" Height="72" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                            <TextBlock x:Name="Plataforma" Style="{StaticResource Secundario}" />
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Image x:Name="LogoDePlataforma" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="Plataforma" Style="{StaticResource Secundario}" />
+                            </StackPanel>
                             <TextBlock x:Name="Nombre" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
                                        AutomationProperties.HeadingLevel="Level1" />
                             <TextBlock x:Name="Insignias" Style="{StaticResource Secundario}" />
                         </StackPanel>
-                        <StackPanel x:Name="DatoPrincipal" Grid.Column="2" VerticalAlignment="Center" Spacing="4">
+                        <StackPanel x:Name="DatoPrincipal" Grid.Column="1" Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                             <TextBlock x:Name="ValorPrincipal" Style="{StaticResource TitleTextBlockStyle}"
-                                       HorizontalAlignment="Right" />
-                            <TextBlock x:Name="EtiquetaPrincipal" Style="{StaticResource Secundario}" TextAlignment="Right" />
-                            <TextBlock x:Name="DetallePrincipal" Style="{StaticResource Secundario}" TextAlignment="Right" />
+                                       TextWrapping="Wrap" />
+                            <TextBlock x:Name="EtiquetaPrincipal" Style="{StaticResource Secundario}" />
+                            <TextBlock x:Name="DetallePrincipal" Style="{StaticResource Secundario}" />
                             <ProgressBar x:Name="ProgresoDeNivel" Maximum="100" />
                         </StackPanel>
                     </Grid>
@@ -47,6 +52,8 @@
             </Border>
             <Border Style="{StaticResource Tarjeta}">
                 <StackPanel Spacing="12">
+                    <TextBlock Text="Resumen" Style="{StaticResource SubtitleTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
                     <Grid x:Name="Indicadores" ColumnSpacing="12" RowSpacing="12" />
                     <StackPanel x:Name="SecciónTrofeos" Spacing="6" Visibility="Collapsed">
                         <TextBlock Text="Trofeos" Style="{StaticResource BodyStrongTextBlockStyle}" />
@@ -54,48 +61,19 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <Border x:Name="SecciónExpositor" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="Expositor de completista" Style="{StaticResource SubtitleTextBlockStyle}"
-                                   TextWrapping="Wrap" VerticalAlignment="Center"
-                                   AutomationProperties.HeadingLevel="Level2" />
-                        <Button x:Name="EditarExpositor" Grid.Column="1" Content="Editar vitrina"
-                                Click="AlEditarExpositor" />
-                    </Grid>
-                    <InfoBar x:Name="ErrorExpositor" IsClosable="False" Severity="Error" />
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                        <ItemsControl x:Name="Expositor">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="perfil:ShowcaseUi">
-                                    <Button Tag="{x:Bind Key}" Click="AlAbrirJuego" Width="142" Padding="6"
-                                            HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch"
-                                            VerticalContentAlignment="Top" AutomationProperties.Name="{x:Bind Title}">
-                                        <StackPanel Spacing="5">
-                                            <controles:CoverImage Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}"
-                                                                  Height="142" />
-                                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind Caption}" Style="{StaticResource CaptionTextBlockStyle}"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    <TextBlock x:Name="ExpositorVacío" Style="{StaticResource Secundario}"
-                               Text="Aún no hay juegos de Steam completados para mostrar." />
-                </StackPanel>
-            </Border>
             <Border Style="{StaticResource Tarjeta}">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Actividad reciente" Style="{StaticResource SubtitleTextBlockStyle}"
-                               AutomationProperties.HeadingLevel="Level2" />
+                    <Grid x:Name="CabeceraActividad" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="Actividad reciente" Style="{StaticResource SubtitleTextBlockStyle}"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                        <Button x:Name="Biblioteca" Grid.Column="1" Click="AlAbrirBiblioteca"
+                                AutomationProperties.Name="Ver todos los juegos">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <SymbolIcon Symbol="Library" />
+                                <TextBlock Text="Ver todos los juegos" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                     <TextBlock x:Name="ActividadVacía" Style="{StaticResource Secundario}"
                                Text="Aún no hay actividad reciente en esta plataforma." />
                     <ItemsControl x:Name="Actividad">
@@ -106,7 +84,7 @@
                                         AutomationProperties.Name="{x:Bind Title}">
                                     <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
                                         <controles:CoverImage Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}"
-                                                              Width="48" Height="48" />
+                                                              Width="44" Height="64" ImageStretch="Uniform" />
                                         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                             <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
                                                        Style="{StaticResource BodyStrongTextBlockStyle}" />
@@ -114,6 +92,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                                             <controles:ProgressRing Width="44" Height="44" HorizontalAlignment="Right"
+                                                                   tema:PlatformTint.Platform="{x:Bind Key.Platform}"
                                                                    Percent="{x:Bind local:ProfilePage.Porcentaje(Percent)}" />
                                             <TextBlock Text="{x:Bind Progress}" TextAlignment="Right" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Extra}" Style="{StaticResource Secundario}" TextAlignment="Right" />

@@ -2,6 +2,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Logros.App.Navigation;
+using Logros.App.Theming;
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
 using Logros.Presentation.Games;
@@ -20,11 +21,13 @@ public sealed partial class GamesPage : Page, IDisposable
     private GameListViewModel? _modelo;
     private GameKey? _porRestaurar;
     private bool _actualizandoControles;
+    private Platform? PlataformaDelPerfil => (_visita?.Destination as Dest.PlatformGames)?.Platform;
 
     public GamesPage()
     {
         InitializeComponent();
         Filtros.ItemsSource = new[] { "Todos", "En progreso", "Completados", "Sin empezar" };
+        Orden.ItemsSource = new[] { "Reciente", "% completado", "Alfabético" };
         Lista.ItemsSource = _filas;
     }
 
@@ -38,13 +41,22 @@ public sealed partial class GamesPage : Page, IDisposable
         _porRestaurar = visita.SelectedGame;
         var modelo = visita.Services.CreateGameList();
         _modelo = modelo;
+        if (PlataformaDelPerfil is { } perfil)
+        {
+            Título.Text = $"Juegos de {Labels.PlatformLabel(perfil)}";
+            PlatformTint.SetPlatform(Título, perfil);
+            modelo.SetPlatform(perfil);
+            Plataformas.Visibility = Visibility.Collapsed;
+            ControlesDeLista.ColumnDefinitions.RemoveAt(2);
+            Grid.SetColumn(Filtros, 0);
+            Grid.SetColumn(Orden, 1);
+        }
         if (visita.GameQuery is { } consulta)
         {
-            if (consulta.Platform is { } plataforma && visita.Services.Shell.Linked.Contains(plataforma))
+            if (PlataformaDelPerfil is null && consulta.Platform is { } plataforma && visita.Services.Shell.Linked.Contains(plataforma))
                 modelo.SetPlatform(plataforma);
             modelo.SetFilter(consulta.Filter);
-            while (modelo.Query.Sort != consulta.Sort)
-                modelo.CycleSort();
+            modelo.SetSort(consulta.Sort);
         }
 
         modelo.PropertyChanged += CambióElModelo;
@@ -69,6 +81,8 @@ public sealed partial class GamesPage : Page, IDisposable
         switch (args.PropertyName)
         {
             case nameof(GameListViewModel.PlatformChips):
+                if (PlataformaDelPerfil.HasValue)
+                    break;
                 if (!_modelo!.PlatformChips.Contains(_modelo.Query.Platform))
                     _modelo.SetPlatform(null);
                 ActualizarPlataformas();
@@ -90,16 +104,14 @@ public sealed partial class GamesPage : Page, IDisposable
             Plataformas.Items.Clear();
             foreach (var plataforma in _modelo!.PlatformChips)
             {
-                Plataformas.Items.Add(new SelectorBarItem
+                    var opción = new ComboBoxItem
                 {
-                    Text = plataforma switch
-                    {
-                        null => "Todas",
-                        Platform.Psn => "PS",
-                        { } valor => Labels.PlatformLabel(valor),
-                    },
+                    Content = plataforma is { } valor ? Labels.PlatformLabel(valor) : "Todas",
                     Tag = plataforma,
-                });
+                    };
+                    if (plataforma.HasValue)
+                        PlatformTint.SetPlatform(opción, plataforma.Value);
+                    Plataformas.Items.Add(opción);
             }
         }
         finally
@@ -116,14 +128,10 @@ public sealed partial class GamesPage : Page, IDisposable
         _actualizandoControles = true;
         try
         {
-            Plataformas.SelectedItem = Plataformas.Items.FirstOrDefault(item => (Platform?)item.Tag == consulta.Platform);
+            Plataformas.SelectedItem = Plataformas.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => (Platform?)item.Tag == consulta.Platform);
             Filtros.SelectedIndex = (int)consulta.Filter;
-            Orden.Content = consulta.Sort switch
-            {
-                GameSort.Recent => "Orden: Reciente",
-                GameSort.Percent => "Orden: % completado",
-                _ => "Orden: Alfabético",
-            };
+            Orden.SelectedIndex = (int)consulta.Sort;
         }
         finally
         {
@@ -136,11 +144,16 @@ public sealed partial class GamesPage : Page, IDisposable
         var modelo = _modelo!;
         var clave = Selección;
         GameListLogic.ReconcileRows(_filas, modelo.Rows);
+        Cargando.IsActive = false;
+        Cargando.Visibility = Visibility.Collapsed;
         Cantidad.Text = _filas.Count == 1 ? "1 juego" : $"{Format.FormatThousands(_filas.Count)} juegos";
         Vacío.Visibility = _filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Vacío.Text = modelo.Query is { Platform: null, Filter: GameFilter.All }
-            ? "Aún no hay juegos. Vincula una cuenta en Ajustes."
-            : "Ningún juego coincide con este filtro.";
+        Vacío.Text = (PlataformaDelPerfil, modelo.Query) switch
+        {
+            (not null, { Filter: GameFilter.All }) => "Aún no hay juegos sincronizados en esta plataforma.",
+            (null, { Platform: null, Filter: GameFilter.All }) => "Aún no hay juegos. Vincula una cuenta en Ajustes.",
+            _ => "Ningún juego coincide con este filtro.",
+        };
 
         if (clave is not null && _filas.FirstOrDefault(fila => fila.Key == clave) is { } seleccionada)
         {
@@ -158,9 +171,9 @@ public sealed partial class GamesPage : Page, IDisposable
         }
     }
 
-    private void AlCambiarPlataforma(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void AlCambiarPlataforma(object sender, SelectionChangedEventArgs args)
     {
-        if (!_actualizandoControles && sender.SelectedItem is { } item)
+        if (!_actualizandoControles && Plataformas.SelectedItem is ComboBoxItem item)
         {
             _porRestaurar = null;
             _modelo?.SetPlatform((Platform?)item.Tag);
@@ -178,10 +191,14 @@ public sealed partial class GamesPage : Page, IDisposable
         }
     }
 
-    private void AlCambiarOrden(object sender, RoutedEventArgs args)
+    private void AlCambiarOrden(object sender, SelectionChangedEventArgs args)
     {
-        _modelo?.CycleSort();
-        IrAlInicio();
+        if (!_actualizandoControles && Orden.SelectedIndex >= 0)
+        {
+            _porRestaurar = null;
+            _modelo?.SetSort((GameSort)Orden.SelectedIndex);
+            IrAlInicio();
+        }
     }
 
     // La lista conserva el desplazamiento en las recargas (KeepScrollOffset); al cambiar la consulta

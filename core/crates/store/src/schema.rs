@@ -1,8 +1,6 @@
 //! Esquema SQLite y migraciones versionadas por `PRAGMA user_version`.
 //!
-//! Mantiene compatibilidad exacta con el esquema de SQLDelight (`Logros.sq` y
-//! `1.sqm`..`5.sqm`) para abrir bases de datos reales de la app Kotlin sin
-//! pérdida de datos.
+//! Admite la migración desde el esquema de SQLDelight sin pérdida de datos.
 
 use std::fs;
 use std::path::Path;
@@ -12,8 +10,8 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::StoreError;
 
-/// Versión actual del esquema (`LogrosDatabase.Schema.version` en Kotlin).
-pub const SCHEMA_VERSION: u32 = 6;
+/// Versión actual del esquema.
+pub const SCHEMA_VERSION: u32 = 7;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -187,12 +185,23 @@ CREATE TABLE IF NOT EXISTS profile_snapshot (
 );
 "#;
 
+const MIGRATION_6_TO_7: &str = r#"
+CREATE TABLE game_metadata (
+    platform TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (platform, game_id, source)
+);
+"#;
+
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, MIGRATION_1_TO_2),
     (2, MIGRATION_2_TO_3),
     (3, MIGRATION_3_TO_4),
     (4, MIGRATION_4_TO_5),
     (5, MIGRATION_5_TO_6),
+    (6, MIGRATION_6_TO_7),
 ];
 
 /// Abre un archivo SQLite versionado por `PRAGMA user_version`.
@@ -243,7 +252,7 @@ pub(crate) fn read_user_version(conn: &Connection) -> Result<u32, StoreError> {
 }
 
 fn ensure_schema(conn: &mut Connection) -> Result<u32, StoreError> {
-    // Lectura rápida para el caso común (BD ya en v6 o versión futura) sin adquirir
+    // Lectura rápida para una BD actual o futura sin adquirir
     // bloqueo de escritura ni mutar el archivo.
     let initial_version = read_user_version(conn)?;
     if initial_version == SCHEMA_VERSION {
@@ -277,6 +286,7 @@ fn ensure_schema(conn: &mut Connection) -> Result<u32, StoreError> {
         // se eliminan atómicamente los objetos antiguos antes de recrear el esquema actual.
         drop_all_user_objects(&tx)?;
         tx.execute_batch(CREATE_SCHEMA_SQL)?;
+        tx.execute_batch(MIGRATION_6_TO_7)?;
     } else {
         for &(from_version, sql) in MIGRATIONS {
             if from_version >= version {

@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/settings/SettingsScreen.kt
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/accounts/AccountsScreen.kt.
 using System.ComponentModel;
+using System.Text.Json;
 using Logros.App.Navigation;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
@@ -32,6 +33,10 @@ public sealed partial class SettingsPage : Page, IDisposable
     private bool _aplicandoSelección;
     private bool _editandoClave;
     private bool _guardandoClave;
+    private bool _editandoIgdb;
+    private bool _guardandoIgdb;
+    private readonly CancellationTokenSource _cierreIgdb = new();
+    private IReadOnlyList<string> _progreso = [];
 
     public SettingsPage()
     {
@@ -64,8 +69,8 @@ public sealed partial class SettingsPage : Page, IDisposable
         ActualizarSelecciones();
         ActualizarCuentas();
         ActualizarClave();
+        ActualizarIgdb();
         ActualizarSync();
-        ActualizarEstadísticas();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) => Dispose();
@@ -79,6 +84,9 @@ public sealed partial class SettingsPage : Page, IDisposable
         _visita = null;
         Loaded -= MostrarCuentas;
         Clave.Password = "";
+        _cierreIgdb.Cancel();
+        _cierreIgdb.Dispose();
+        SecretoIgdb.Password = "";
         AbrirRegistros.Command = null;
         ajustes.PropertyChanged -= CambiaronLosAjustes;
         visita.Services.Sync.PropertyChanged -= CambióLaSincronización;
@@ -86,11 +94,108 @@ public sealed partial class SettingsPage : Page, IDisposable
         ajustes.Dispose();
     }
 
+    private void ActualizarIgdb()
+    {
+        var conectado = _visita?.Services.Igdb.IsConfigured == true;
+        EstadoIgdb.Text = conectado ? "Conectado" : "Sin conectar";
+        EditarIgdb.Content = conectado ? "Editar conexión" : "Configurar";
+        EditarIgdb.Visibility = Mostrar(!_editandoIgdb);
+        DesconectarIgdb.Visibility = Mostrar(conectado && !_editandoIgdb);
+        EdiciónIgdb.Visibility = Mostrar(_editandoIgdb);
+        EditarIgdb.IsEnabled = DesconectarIgdb.IsEnabled = CancelarIgdb.IsEnabled = !_guardandoIgdb;
+        ClienteIgdb.IsEnabled = SecretoIgdb.IsEnabled = !_guardandoIgdb;
+        ActualizarBotónIgdb();
+    }
+
+    private void AlEditarIgdb(object sender, RoutedEventArgs args)
+    {
+        _editandoIgdb = true;
+        ActualizarTexto(ErrorIgdb, null);
+        ActualizarIgdb();
+        ClienteIgdb.Focus(FocusState.Programmatic);
+    }
+
+    private void AlCancelarIgdb(object sender, RoutedEventArgs args)
+    {
+        ClienteIgdb.Text = SecretoIgdb.Password = "";
+        _editandoIgdb = false;
+        ActualizarTexto(ErrorIgdb, null);
+        ActualizarIgdb();
+        EditarIgdb.Focus(FocusState.Programmatic);
+    }
+
+    private void AlIntroducirIgdb(object sender, RoutedEventArgs args) => ActualizarBotónIgdb();
+
+    private void ActualizarBotónIgdb()
+    {
+        if (_visita is not null)
+            ConectarIgdb.IsEnabled = !_guardandoIgdb && !string.IsNullOrWhiteSpace(ClienteIgdb.Text) &&
+                !string.IsNullOrWhiteSpace(SecretoIgdb.Password);
+    }
+
+    private async void AlConectarIgdb(object sender, RoutedEventArgs args) =>
+        await CambiarIgdbAsync(conectar: true);
+
+    private async void AlDesconectarIgdb(object sender, RoutedEventArgs args) =>
+        await CambiarIgdbAsync(conectar: false);
+
+    private async Task CambiarIgdbAsync(bool conectar)
+    {
+        if (_visita?.Services.Igdb is not { } igdb)
+            return;
+
+        _guardandoIgdb = true;
+        ActualizarIgdb();
+        ActualizarTexto(ErrorIgdb, null);
+        string? mensaje = null;
+        try
+        {
+            if (conectar)
+                await igdb.ConnectAsync(ClienteIgdb.Text, SecretoIgdb.Password, _cierreIgdb.Token);
+            else
+                await igdb.DisconnectAsync(_cierreIgdb.Token);
+            ClienteIgdb.Text = SecretoIgdb.Password = "";
+            _editandoIgdb = false;
+        }
+        catch (ArgumentException)
+        {
+            mensaje = "Ingresa el Client ID y el secreto de Twitch.";
+        }
+        catch (OperationCanceledException) when (_visita is null) { }
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
+        {
+            mensaje = "No se pudo actualizar la conexión. Revisa las credenciales y la conexión a Twitch.";
+        }
+        finally
+        {
+            _guardandoIgdb = false;
+            if (_visita is not null)
+            {
+                ActualizarIgdb();
+                ActualizarTexto(ErrorIgdb, mensaje);
+            }
+        }
+    }
+
     private void MostrarCuentas(object sender, RoutedEventArgs args)
     {
         Loaded -= MostrarCuentas;
+        IrACuentas();
+    }
+
+    internal void IrACuentas()
+    {
         Cuentas.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
-        _filas[0].Vincular.Focus(FocusState.Programmatic);
+        var vinculadas = _visita?.Services.Shell.Linked;
+        var disponible = _filas.FirstOrDefault(fila => vinculadas?.Contains(fila.Plataforma) == false);
+        (disponible ?? _filas[0]).Vincular.Focus(FocusState.Programmatic);
+    }
+
+    private void AlCambiarAnchoDeApariencia(object sender, SizeChangedEventArgs args)
+    {
+        var columnas = args.NewSize.Width >= 460 ? 3 : args.NewSize.Width >= 310 ? 2 : 1;
+        Modos.MaxColumns = Acentos.MaxColumns = columnas;
     }
 
     private static RadioButton MuestraAcento(AccentColor valor)
@@ -127,19 +232,33 @@ public sealed partial class SettingsPage : Page, IDisposable
         vincular.Click += (_, _) => _visita?.Navigator.Push(destino);
         desvincular.Click += async (_, _) => await GuardarAsync(ajustes => ajustes.UnlinkAsync(plataforma));
 
-        var fila = new Grid { ColumnSpacing = 8 };
+        var fila = new Grid { ColumnSpacing = 8, RowSpacing = 6 };
         fila.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fila.Children.Add(new StackPanel
+        fila.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        fila.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var título = new TextBlock { Text = etiqueta, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap };
+        PlatformTint.SetPlatform(título, plataforma);
+        var texto = new StackPanel
         {
             Spacing = 2,
-            Children = { new TextBlock { Text = etiqueta, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, estado },
-        });
-        Grid.SetColumn(vincular, 1);
-        Grid.SetColumn(desvincular, 2);
-        fila.Children.Add(vincular);
-        fila.Children.Add(desvincular);
+            Children = { título, estado },
+        };
+        var acciones = new StackPanel { Spacing = 6, Orientation = Orientation.Horizontal, Children = { vincular, desvincular } };
+        fila.Children.Add(texto);
+        fila.Children.Add(acciones);
+        fila.SizeChanged += (_, cambio) =>
+        {
+            var enFila = cambio.NewSize.Width >= 590;
+            Grid.SetColumnSpan(texto, enFila ? 1 : 2);
+            Grid.SetColumn(acciones, enFila ? 1 : 0);
+            Grid.SetColumnSpan(acciones, enFila ? 1 : 2);
+            Grid.SetRow(acciones, enFila ? 0 : 1);
+        };
+        Grid.SetColumnSpan(texto, 2);
+        Grid.SetColumnSpan(acciones, 2);
+        Grid.SetRow(acciones, 1);
         FilasDeCuentas.Children.Add(fila);
         return new FilaCuenta(plataforma, etiqueta, estado, vincular, desvincular);
     }
@@ -176,9 +295,6 @@ public sealed partial class SettingsPage : Page, IDisposable
                 break;
             case nameof(SettingsViewModel.LastSyncMs):
                 ActualizarSync();
-                break;
-            case nameof(SettingsViewModel.Stats):
-                ActualizarEstadísticas();
                 break;
         }
     }
@@ -249,14 +365,13 @@ public sealed partial class SettingsPage : Page, IDisposable
     private void ActualizarClave()
     {
         var ajustes = _ajustes!;
-        var guardada = ajustes.HasSgdbKey && !_editandoClave;
-        ClaveGuardada.Visibility = Mostrar(guardada);
-        EdiciónClave.Visibility = Mostrar(!guardada);
-        CancelarClave.Visibility = Mostrar(_editandoClave);
-        EstadoClave.Text = ajustes.HasInvalidSgdbKey ? "Clave no válida" : "Clave guardada";
-        DescripciónClave.Text = ajustes.HasInvalidSgdbKey
-            ? "SteamGridDB rechazó la clave; cámbiala para descargar carátulas."
-            : "Token protegido en el almacén seguro del dispositivo.";
+        var conectado = ajustes.HasSgdbKey;
+        ClaveGuardada.Visibility = Mostrar(conectado && !_editandoClave);
+        EdiciónClave.Visibility = Mostrar(_editandoClave);
+        CambiarClave.Visibility = Mostrar(!_editandoClave);
+        QuitarClave.Visibility = Mostrar(conectado && !_editandoClave);
+        CambiarClave.Content = conectado ? "Editar conexión" : "Configurar";
+        EstadoClave.Text = ajustes.HasInvalidSgdbKey ? "SteamGridDB rechazó la clave" : conectado ? "Conectado" : "Sin conectar";
 
         var arte = ajustes.RunSnapshot.Art;
         var textoArte = arte.Total > 0 ? Invariant($"Descargando carátulas {arte.Done}/{arte.Total}…") : "Buscando carátulas…";
@@ -264,7 +379,6 @@ public sealed partial class SettingsPage : Page, IDisposable
         BarraCarátulas.Visibility = Mostrar(arte.Active && arte.Total > 0);
         BarraCarátulas.Maximum = Math.Max(1, arte.Total);
         BarraCarátulas.Value = Math.Clamp(arte.Done, 0, BarraCarátulas.Maximum);
-        DescargarCarátulas.Content = arte.Active ? "Descargando carátulas…" : "Descargar carátulas ahora";
         DescargarCarátulas.IsEnabled = !ajustes.IsSyncing && !ajustes.HasInvalidSgdbKey && !_guardandoClave;
         CambiarClave.IsEnabled = QuitarClave.IsEnabled = !ajustes.IsSyncing && !_guardandoClave;
         Clave.IsEnabled = CancelarClave.IsEnabled = !_guardandoClave;
@@ -277,8 +391,10 @@ public sealed partial class SettingsPage : Page, IDisposable
         var controlador = _visita!.Services.Sync;
         ActualizarÚltimaSync();
         ActualizarAviso();
-        ProgresoPorPlataforma.ItemsSource = ajustes.PlatformProgress.Select(progreso =>
+        var avances = ajustes.PlatformProgress.Select(progreso =>
             $"{Labels.PlatformLabel(progreso.Platform)} · {SyncTexts.PlatformRunProgressText(progreso)}").ToArray();
+        if (!_progreso.SequenceEqual(avances))
+            ProgresoPorPlataforma.ItemsSource = _progreso = avances;
         Sincronizar.IsEnabled = !ajustes.IsSyncing && !controlador.Busy;
     }
 
@@ -288,26 +404,6 @@ public sealed partial class SettingsPage : Page, IDisposable
     {
         var ahora = TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds();
         ÚltimaSync.Text = ShellLogic.ShellStatus(null, _ajustes!.LastSyncMs, ahora) ?? ShellLogic.NeverSyncedText;
-    }
-
-    private void ActualizarEstadísticas()
-    {
-        var datos = _ajustes!.Stats;
-        BaseDeDatos.Visibility = Mostrar(datos is not null);
-        if (datos is null)
-            return;
-
-        var estadísticas = new List<string>
-        {
-            $"Cuentas  {Format.FormatThousands(datos.Accounts)}",
-            $"Juegos  {Format.FormatThousands(datos.GamesWithDetail)}/{Format.FormatThousands(datos.GamesTotal)} detalle",
-            $"Carátulas  {Format.FormatThousands(datos.GamesWithArt)}",
-            $"Logros  {Format.FormatThousands(datos.AchievementsTotal)}",
-            $"Desbloqueos  {Format.FormatThousands(datos.UnlocksTotal)}",
-        };
-        if (datos.UnlocksUndated > 0)
-            estadísticas.Add($"Sin fecha  {Format.FormatThousands(datos.UnlocksUndated)}");
-        EstadísticasLocales.ItemsSource = estadísticas;
     }
 
     private async void AlCambiarModo(object sender, SelectionChangedEventArgs args)
@@ -343,6 +439,7 @@ public sealed partial class SettingsPage : Page, IDisposable
     private void AlCambiarClave(object sender, RoutedEventArgs args)
     {
         _editandoClave = true;
+        ActualizarTexto(ErrorClave, null);
         ActualizarClave();
         Clave.Focus(FocusState.Programmatic);
     }
@@ -351,6 +448,7 @@ public sealed partial class SettingsPage : Page, IDisposable
     {
         Clave.Password = "";
         _editandoClave = false;
+        ActualizarTexto(ErrorClave, null);
         ActualizarClave();
         CambiarClave.Focus(FocusState.Programmatic);
     }
@@ -369,13 +467,30 @@ public sealed partial class SettingsPage : Page, IDisposable
 
     private async Task CambiarClaveAsync(Func<SettingsViewModel, Task> operación)
     {
+        if (_ajustes is not { } ajustes)
+            return;
+
         _guardandoClave = true;
         ActualizarClave();
-        await GuardarAsync(operación);
-        Clave.Password = "";
-        _guardandoClave = _editandoClave = false;
-        if (_ajustes is not null)
-            ActualizarClave();
+        ActualizarTexto(ErrorClave, null);
+        try
+        {
+            await operación(ajustes);
+            Clave.Password = "";
+            _editandoClave = false;
+        }
+        catch (Exception error)
+        {
+            Log.Error("settings", "No se pudo actualizar la conexión de SteamGridDB.", error);
+            if (_ajustes == ajustes)
+                ActualizarTexto(ErrorClave, "No se pudo actualizar la conexión.");
+        }
+        finally
+        {
+            _guardandoClave = false;
+            if (_ajustes == ajustes)
+                ActualizarClave();
+        }
     }
 
     private async Task GuardarAsync(Func<SettingsViewModel, Task> operación)

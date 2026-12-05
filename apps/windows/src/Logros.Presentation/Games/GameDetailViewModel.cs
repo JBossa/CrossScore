@@ -31,6 +31,7 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
     private GameDetailData? _datos;
     private GameArt? _arte;
     private bool _arteLeído;
+    private bool _datosLeídos;
     private bool _cerrado;
 
     public GameDetailViewModel(CoreHost host, IUiDispatcher ui, TimeProvider time, GameKey key,
@@ -44,19 +45,29 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
         [
             new LiveReload<GameDetailData?>(host, ui, [DataTopic.Games, DataTopic.Achievements, DataTopic.Accounts],
                 core => core.GameDetail(key), AplicarDatos),
-            new LiveReload<GameArt?>(host, ui, [DataTopic.GameArt, DataTopic.Games],
-                core => core.FoundArt().FirstOrDefault(entrada => entrada.Key == key)?.Art, AplicarArte),
+            new LiveReload<Catálogo>(host, ui, [DataTopic.GameArt, DataTopic.Games, DataTopic.Achievements, DataTopic.Settings],
+                core => new(core.FoundArt().FirstOrDefault(entrada => entrada.Key == key)?.Art,
+                    core.GameCatalogMetadata(key, false), core.GameCatalogMetadata(key, true),
+                    core.Setting(BannerSetting(key)), core.Setting(IgdbPreferenceSetting(key)) == "manual"), AplicarArte),
         ];
     }
 
     public DetailOptions Options { get; private set; }
     public DetailUi? State { get; private set; }
+    public GameMetadata? NativeMetadata { get; private set; }
+    public GameMetadata? IgdbMetadata { get; private set; }
+    public string? BannerOverride { get; private set; }
+    public bool PreferIgdb { get; private set; }
+    public static string BannerSetting(GameKey key) => $"windows.banner.{key.Platform}:{key.ExternalId}";
+    public static string IgdbPreferenceSetting(GameKey key) => $"windows.igdb-match.{key.Platform}:{key.ExternalId}";
+    public bool IsLoading => !_datosLeídos || !_arteLeído;
 
     public int? NextTab() => CambiarPestaña(actual => actual + 1);
     public int? PrevTab() => CambiarPestaña(actual => actual - 1);
     public int? SelectTab(int index) => CambiarPestaña(_ => index);
 
     public void CycleSort() => CambiarOpciones(opciones => opciones with { Sort = opciones.Sort.Next() });
+    public void SetSort(AchievementSort sort) => CambiarOpciones(opciones => opciones with { Sort = sort });
     public void ToggleHideEarned() => CambiarOpciones(opciones => opciones with { HideEarned = !opciones.HideEarned });
 
     public void ToggleReveal(AchievementKey key) => ToggleRevealAll([key]);
@@ -125,25 +136,52 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
             if (_cerrado)
                 return;
 
+            var cargando = IsLoading;
             _datos = datos;
+            _datosLeídos = true;
             if (ActualizarEstado())
                 OnPropertyChanged(nameof(State));
+            if (cargando && !IsLoading)
+                OnPropertyChanged(nameof(IsLoading));
         }
     }
 
-    private void AplicarArte(GameArt? arte)
+    private void AplicarArte(Catálogo catálogo)
     {
         lock (_actualización)
         {
-            if (_cerrado || (_arteLeído && _arte == arte))
+            if (_cerrado)
                 return;
 
-            _arte = arte;
+            var cambióBanner = BannerOverride != catálogo.Banner;
+            BannerOverride = catálogo.Banner;
+            if (_arteLeído && _arte == catálogo.Arte && PreferIgdb == catálogo.PreferirIgdb &&
+                MismosMetadatos(NativeMetadata, catálogo.Nativo) && MismosMetadatos(IgdbMetadata, catálogo.Igdb))
+            {
+                if (cambióBanner)
+                    OnPropertyChanged(nameof(BannerOverride));
+                return;
+            }
+
+            var cargando = IsLoading;
+            _arte = catálogo.Arte;
+            NativeMetadata = catálogo.Nativo;
+            IgdbMetadata = catálogo.Igdb;
+            PreferIgdb = catálogo.PreferirIgdb;
             _arteLeído = true;
             if (ActualizarEstado())
                 OnPropertyChanged(nameof(State));
+            if (cargando && !IsLoading)
+                OnPropertyChanged(nameof(IsLoading));
         }
     }
+
+    private static bool MismosMetadatos(GameMetadata? actual, GameMetadata? nuevo) =>
+        actual is null || nuevo is null ? actual == nuevo
+            : actual.IgdbId == nuevo.IgdbId && actual.Summary == nuevo.Summary && actual.ReleaseDate == nuevo.ReleaseDate &&
+              actual.CoverUrl == nuevo.CoverUrl && actual.HeroUrl == nuevo.HeroUrl &&
+              actual.Developers.SequenceEqual(nuevo.Developers) && actual.Publishers.SequenceEqual(nuevo.Publishers) &&
+              actual.Genres.SequenceEqual(nuevo.Genres) && actual.Screenshots.SequenceEqual(nuevo.Screenshots);
 
     private bool ActualizarEstado()
     {
@@ -151,4 +189,6 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
         State = _arteLeído && _datos is { } datos ? GameDetailLogic.BuildDetailUi(datos, Options, _zona, _arte) : null;
         return anterior is not null || State is not null;
     }
+
+    private sealed record Catálogo(GameArt? Arte, GameMetadata? Nativo, GameMetadata? Igdb, string? Banner, bool PreferirIgdb);
 }

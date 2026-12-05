@@ -67,6 +67,7 @@ async fn sync_engine_saves_profile_snapshot_without_duplicates_when_unchanged() 
 
         async fn fetch_games(&self) -> Result<Vec<GameSummary>, ConnectorError> {
             Ok(vec![GameSummary {
+                metadata: None,
                 game: Game {
                     key: self.game_key.clone(),
                     title: "Halo".to_owned(),
@@ -85,6 +86,7 @@ async fn sync_engine_saves_profile_snapshot_without_duplicates_when_unchanged() 
 
         async fn fetch_game_detail(&self, _game: &GameKey) -> Result<GameDetail, ConnectorError> {
             Ok(GameDetail {
+                metadata: None,
                 game: Game {
                     key: self.game_key.clone(),
                     title: "Halo".to_owned(),

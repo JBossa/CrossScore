@@ -5,6 +5,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls"
       xmlns:juegos="using:Logros.Presentation.Games"
+      xmlns:tema="using:Logros.App.Theming"
       xmlns:vistas="using:Logros.App.Views">
     <Page.Resources>
         <Style x:Key="Secundario" TargetType="TextBlock">
@@ -12,25 +13,26 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Page.Resources>
-    <Grid MaxWidth="1200" Padding="32,24,32,16" RowSpacing="12">
+    <Grid MaxWidth="1400" Padding="24,20,24,16" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <StackPanel Spacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="Juegos" Style="{StaticResource TitleTextBlockStyle}"
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock x:Name="Título" Text="Juegos" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
                            AutomationProperties.HeadingLevel="Level1" />
-                <TextBlock x:Name="Cantidad" Style="{StaticResource Secundario}" VerticalAlignment="Bottom"
+                <TextBlock x:Name="Cantidad" Grid.Column="1" Style="{StaticResource Secundario}" VerticalAlignment="Bottom"
                            Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <SelectorBar x:Name="Plataformas" SelectionChanged="AlCambiarPlataforma"
-                             AutomationProperties.Name="Plataforma" />
-                <ComboBox x:Name="Filtros" SelectionChanged="AlCambiarFiltro" MinWidth="132"
-                          AutomationProperties.Name="Filtro" VerticalAlignment="Center" />
-                <Button x:Name="Orden" Click="AlCambiarOrden" VerticalAlignment="Center" />
-            </StackPanel>
+            </Grid>
+            <Grid x:Name="ControlesDeLista" ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <ComboBox x:Name="Plataformas" Header="Plataforma" SelectionChanged="AlCambiarPlataforma"
+                          HorizontalAlignment="Stretch" />
+                <ComboBox x:Name="Filtros" Grid.Column="1" Header="Estado" SelectionChanged="AlCambiarFiltro"
+                          HorizontalAlignment="Stretch" />
+                <ComboBox x:Name="Orden" Grid.Column="2" Header="Orden" SelectionChanged="AlCambiarOrden"
+                          HorizontalAlignment="Stretch" />
+            </Grid>
         </StackPanel>
         <ListView x:Name="Lista" Grid.Row="1" IsItemClickEnabled="True" ItemClick="AlAbrirJuego"
                   ContainerContentChanging="AlPrepararFila" SelectionMode="Single" AutomationProperties.Name="Juegos">
@@ -57,11 +59,13 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                             <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
                                        Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock Text="{x:Bind PlatformCaption}" Style="{StaticResource Secundario}" />
+                            <TextBlock Text="{x:Bind PlatformCaption}" Style="{StaticResource Secundario}"
+                                       tema:PlatformTint.Platform="{x:Bind Platform}" />
                             <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, DlcText)}"
                                        Style="{StaticResource Secundario}"
                                        Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, DlcText)}" />
                             <ProgressBar Maximum="100" Value="{x:Bind vistas:GamesPage.ValorProgreso(Percent)}"
+                                         tema:PlatformTint.Platform="{x:Bind Platform}"
                                          Visibility="{x:Bind vistas:GamesPage.MostrarProgreso(Percent)}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MinWidth="60">
@@ -75,5 +79,7 @@
         </ListView>
         <TextBlock x:Name="Vacío" Grid.Row="1" Visibility="Collapsed"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Secundario}" />
+        <ProgressRing x:Name="Cargando" Grid.Row="1" IsActive="True" Width="32" Height="32"
+                      AutomationProperties.Name="Cargando juegos" />
     </Grid>
 </Page>

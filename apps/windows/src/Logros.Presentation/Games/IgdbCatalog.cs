@@ -1,0 +1,294 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Logros.Core.Ffi;
+
+namespace Logros.Presentation.Games;
+
+public sealed record IgdbGame(long Id, string Name, string Details, GameMetadata Metadata)
+{
+    public IReadOnlyList<string> AlternativeNames { get; init; } = [];
+    public IReadOnlyList<string> Platforms { get; init; } = [];
+}
+
+public sealed class IgdbCatalog
+{
+    private const string CredentialKey = "catalog/igdb";
+    private const string GameFields =
+        "fields name,alternative_names.name,first_release_date,platforms.name,platforms.abbreviation,summary,genres.name,cover.image_id," +
+        "artworks.image_id,screenshots.image_id,involved_companies.company.name,involved_companies.developer," +
+        "involved_companies.publisher;";
+    private static readonly HttpClient Client = new(new SocketsHttpHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(15),
+    };
+    private readonly HttpClient _http;
+    private readonly SecretStore _secrets;
+    private readonly SemaphoreSlim _requests = new(1);
+    private Credentials? _credentials;
+    private string? _accessToken;
+    private DateTimeOffset _expiresAt;
+    private DateTimeOffset _nextRequestAt;
+
+    public IgdbCatalog(SecretStore secrets, HttpClient? http = null)
+    {
+        _secrets = secrets;
+        _http = http ?? Client;
+        try
+        {
+            if (secrets.Get(CredentialKey) is { } saved)
+                _credentials = JsonSerializer.Deserialize<Credentials>(saved);
+        }
+        catch (JsonException) { }
+    }
+
+    public bool IsConfigured => Volatile.Read(ref _credentials) is not null;
+
+    public async Task ConnectAsync(string clientId, string secret, CancellationToken cancellationToken)
+    {
+        var credentials = new Credentials(clientId.Trim(), secret.Trim());
+        if (credentials.ClientId.Length == 0 || credentials.Secret.Length == 0)
+            throw new ArgumentException("Ingresa el Client ID y el secreto de Twitch.");
+
+        await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var token = await AuthenticateAsync(credentials, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            _secrets.Put(CredentialKey, JsonSerializer.Serialize(credentials));
+            Volatile.Write(ref _credentials, credentials);
+            Remember(token);
+        }
+        finally
+        {
+            _requests.Release();
+        }
+    }
+
+    public async Task DisconnectAsync(CancellationToken cancellationToken)
+    {
+        await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _secrets.Remove(CredentialKey);
+            Volatile.Write(ref _credentials, null);
+            _accessToken = null;
+        }
+        finally
+        {
+            _requests.Release();
+        }
+    }
+
+    public async Task<IgdbGame?> FindSteamAsync(GameKey key, CancellationToken cancellationToken)
+    {
+        if (key.Platform != Platform.Steam ||
+            !uint.TryParse(key.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            return null;
+
+        var links = await QueryAsync<ExternalGame>("external_games",
+            FormattableString.Invariant($"fields game; where external_game_source = 1 & uid = \"{id}\"; limit 10;"),
+            cancellationToken).ConfigureAwait(false);
+        var matches = links.Select(link => link.Game).Where(game => game > 0).Distinct().ToArray();
+        if (matches.Length != 1)
+            return null;
+
+        var games = await QueryAsync<GameResult>("games", GameFields +
+            FormattableString.Invariant($" where id = {matches[0]}; limit 1;"), cancellationToken).ConfigureAwait(false);
+        return games.Select(ToGame).FirstOrDefault();
+    }
+
+    public async Task<IgdbGame?> FindBestMatchAsync(GameKey key, string title, string? subPlatform, CancellationToken cancellationToken)
+    {
+        var exact = await FindSteamAsync(key, cancellationToken).ConfigureAwait(false);
+        if (exact is not null)
+            return exact;
+
+        var cleanTitle = title.Replace("™", "").Replace("®", "").Replace("©", "");
+        var candidates = await SearchAsync(cleanTitle, cancellationToken).ConfigureAwait(false);
+        var normalized = Normalize(cleanTitle);
+        var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+            return null;
+
+        var consoles = (subPlatform ?? "").Split(',').Select(PlatformName).Where(name => name.Length > 0).ToArray();
+        return candidates.Select(game => new
+            {
+                Game = game,
+                TitleScore = game.AlternativeNames.Prepend(game.Name).Max(name => TitleScore(normalized, words, name)),
+                PlatformScore = PlatformScore(key.Platform, consoles, game.Platforms),
+            })
+            .Where(candidate => candidate.TitleScore > 0)
+            .OrderByDescending(candidate => candidate.TitleScore + candidate.PlatformScore)
+            .Select(candidate => candidate.Game)
+            .FirstOrDefault();
+    }
+
+    private static int TitleScore(string title, string[] words, string candidate)
+    {
+        var name = Normalize(candidate);
+        if (name == title)
+            return 100;
+
+        var theirs = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var numbers = words.Where(word => word.All(char.IsAsciiDigit)).ToArray();
+        var theirNumbers = theirs.Where(word => word.All(char.IsAsciiDigit)).ToArray();
+        if (numbers.Length > 0 && theirNumbers.Length > 0 && !numbers.Intersect(theirNumbers).Any())
+            return 0;
+
+        var common = words.Intersect(theirs).Count();
+        return common > 0 && 2 * common >= Math.Max(words.Length, theirs.Length)
+            ? 60 * common / Math.Max(words.Length, theirs.Length) : 0;
+    }
+
+    private static int PlatformScore(Platform family, string[] consoles, IReadOnlyList<string> platforms)
+    {
+        var candidates = platforms.Select(PlatformName).ToArray();
+        if (candidates.Any(consoles.Contains))
+            return 12;
+
+        return candidates.Any(name => family switch
+        {
+            Platform.Psn => name.StartsWith("ps", StringComparison.Ordinal),
+            Platform.Xbox => name.StartsWith("xbox", StringComparison.Ordinal),
+            Platform.Steam => name.StartsWith("pc", StringComparison.Ordinal) || name is "windows" or "linux" or "mac",
+            _ => false,
+        }) ? 5 : 0;
+    }
+
+    private static string PlatformName(string value) => Normalize(value).Replace("playstation ", "ps", StringComparison.Ordinal);
+
+    private static string Normalize(string value)
+    {
+        var characters = value.Normalize(NormalizationForm.FormD)
+            .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
+            .Select(character => char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : ' ');
+        return string.Join(' ', string.Concat(characters).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    public async Task<IReadOnlyList<IgdbGame>> SearchAsync(string title, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return [];
+
+        var clean = string.Join(" ", title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var escaped = clean.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        var games = await QueryAsync<GameResult>("games", $"search \"{escaped}\"; {GameFields} limit 15;",
+            cancellationToken).ConfigureAwait(false);
+        return games.Where(game => game.Id > 0 && !string.IsNullOrWhiteSpace(game.Name)).Select(ToGame).ToArray();
+    }
+
+    private async Task<T[]> QueryAsync<T>(string endpoint, string query, CancellationToken cancellationToken)
+    {
+        await _requests.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var credentials = _credentials ?? throw new InvalidOperationException("Conecta IGDB en Ajustes.");
+            for (var attempt = 0; ; attempt++)
+            {
+                if (_accessToken is null || DateTimeOffset.UtcNow >= _expiresAt)
+                    Remember(await AuthenticateAsync(credentials, cancellationToken).ConfigureAwait(false));
+
+                var delay = _nextRequestAt - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                _nextRequestAt = DateTimeOffset.UtcNow.AddMilliseconds(300);
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"https://api.igdb.com/v4/{endpoint}")
+                {
+                    Content = new StringContent(query, Encoding.UTF8, "text/plain"),
+                };
+                request.Headers.Add("Client-ID", credentials.ClientId);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+                using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+                {
+                    _accessToken = null;
+                    continue;
+                }
+                response.EnsureSuccessStatusCode();
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                return await JsonSerializer.DeserializeAsync<T[]>(stream, cancellationToken: cancellationToken).ConfigureAwait(false) ?? [];
+            }
+        }
+        finally
+        {
+            _requests.Release();
+        }
+    }
+
+    private async Task<Token> AuthenticateAsync(Credentials credentials, CancellationToken cancellationToken)
+    {
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = credentials.ClientId,
+            ["client_secret"] = credentials.Secret,
+            ["grant_type"] = "client_credentials",
+        });
+        using var response = await _http.PostAsync("https://id.twitch.tv/oauth2/token", body, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var token = await JsonSerializer.DeserializeAsync<Token>(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return token is { AccessToken.Length: > 0, ExpiresIn: > 0 } ? token : throw new JsonException();
+    }
+
+    private void Remember(Token token)
+    {
+        _accessToken = token.AccessToken;
+        _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(1, token.ExpiresIn - 60));
+    }
+
+    private static IgdbGame ToGame(GameResult game)
+    {
+        var release = game.Released is >= -62_135_596_800 and <= 253_402_300_799
+            ? DateTimeOffset.FromUnixTimeSeconds(game.Released.Value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : null;
+        var screenshots = (game.Screenshots ?? []).Select(image => Media(image, "screenshot_big"))
+            .OfType<string>().Distinct().Take(24).ToArray();
+        var companies = game.Companies ?? [];
+        var metadata = new GameMetadata(game.Id, game.Summary?.Trim(), release,
+            Names(companies.Where(company => company.Developer).Select(company => company.Company)),
+            Names(companies.Where(company => company.Publisher).Select(company => company.Company)),
+            Names(game.Genres ?? []), screenshots,
+            Media(game.Cover, "cover_big"), (game.Artworks ?? []).Select(image => Media(image, "1080p")).OfType<string>().FirstOrDefault());
+        var platforms = game.Platforms ?? [];
+        var details = string.Join(" · ", new[] { release?.Split('-')[0], string.Join(", ", Names(platforms)) }
+            .Where(item => !string.IsNullOrWhiteSpace(item)));
+        return new IgdbGame(game.Id, game.Name ?? "", details, metadata)
+        {
+            AlternativeNames = Names(game.AlternativeNames ?? []),
+            Platforms = Names(platforms).Concat(platforms.Select(platform => platform.Abbreviation).OfType<string>()).ToArray(),
+        };
+    }
+
+    private static string[] Names(IEnumerable<Named?> items) => items.Select(item => item?.Name?.Trim())
+        .OfType<string>().Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string? Media(MediaResult? image, string size) =>
+        image?.ImageId is { Length: > 0 } id && id.All(character => char.IsAsciiLetterOrDigit(character) || character == '_')
+            ? $"https://images.igdb.com/igdb/image/upload/t_{size}/{id}.jpg" : null;
+
+    private sealed record Credentials(string ClientId, string Secret);
+    private sealed record Token([property: JsonPropertyName("access_token")] string AccessToken,
+        [property: JsonPropertyName("expires_in")] int ExpiresIn);
+    private sealed record ExternalGame([property: JsonPropertyName("game")] long Game);
+    private sealed record Named([property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("abbreviation")] string? Abbreviation);
+    private sealed record MediaResult([property: JsonPropertyName("image_id")] string? ImageId);
+    private sealed record InvolvedCompany([property: JsonPropertyName("company")] Named? Company,
+        [property: JsonPropertyName("developer")] bool Developer, [property: JsonPropertyName("publisher")] bool Publisher);
+    private sealed record GameResult(
+        [property: JsonPropertyName("id")] long Id,
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("alternative_names")] Named[]? AlternativeNames,
+        [property: JsonPropertyName("first_release_date")] long? Released,
+        [property: JsonPropertyName("summary")] string? Summary,
+        [property: JsonPropertyName("platforms")] Named[]? Platforms,
+        [property: JsonPropertyName("genres")] Named[]? Genres,
+        [property: JsonPropertyName("involved_companies")] InvolvedCompany[]? Companies,
+        [property: JsonPropertyName("cover")] MediaResult? Cover,
+        [property: JsonPropertyName("artworks")] MediaResult[]? Artworks,
+        [property: JsonPropertyName("screenshots")] MediaResult[]? Screenshots);
+}

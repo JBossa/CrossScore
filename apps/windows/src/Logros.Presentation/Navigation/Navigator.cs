@@ -26,7 +26,7 @@ public sealed class Navigator
         Dest.Home => Section.Home,
         Dest.Games or Dest.GameDetail => Section.Games,
         Dest.Stats => Section.Stats,
-        Dest.Profile => Section.Profiles,
+        Dest.Profile or Dest.PlatformGames => Section.Profiles,
         Dest.Settings or Dest.LinkRa or Dest.LinkSteam or Dest.LinkPsn or Dest.LinkXbox => Section.Settings,
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
