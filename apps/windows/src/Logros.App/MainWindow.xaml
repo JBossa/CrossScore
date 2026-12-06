@@ -57,6 +57,8 @@
                                     Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Juegos" Content="Juegos" Icon="Library"
                                     Style="{StaticResource ElementoDelPanel}" />
+                <NavigationViewItem x:Name="Backlog" Content="Backlog" Icon="List"
+                                    Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas"
                                     Style="{StaticResource ElementoDelPanel}">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
@@ -67,6 +69,8 @@
                                     Style="{StaticResource ElementoDelPanel}" Visibility="Collapsed" SelectsOnInvoked="False" />
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="Widget" Content="Widgets de escritorio" Icon="ViewAll"
+                                    SelectsOnInvoked="False" Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Ajustes" Content="Ajustes" Icon="Setting"
                                     Style="{StaticResource ElementoDelPanel}" Margin="0,3,0,8">
                     <NavigationViewItem.InfoBadge>

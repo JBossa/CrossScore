@@ -4,6 +4,7 @@ using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Games;
 using Xunit;
+using static Logros.Presentation.Tests.Fakes.DatosDeContenido;
 
 namespace Logros.Presentation.Tests;
 
@@ -77,14 +78,193 @@ public sealed class IgdbCatalogTests
         Assert.Equal(2, juego?.Id);
     }
 
-    private sealed class Reply(Func<HttpRequestMessage, string, string> respond) : HttpMessageHandler
+    [Fact]
+    public async Task LocalizedGameOfTheYearEditionFallsBackToTheExactBaseTitle()
     {
+        var token = TestContext.Current.CancellationToken;
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            if (body.Contains("search \"Sekiro: Shadows Die Twice - Edición Juego del Año\"", StringComparison.Ordinal))
+                return "[]";
+
+            Assert.Contains("search \"Sekiro: Shadows Die Twice\"", body);
+            return """
+                [{"id":1,"name":"Sekiro: Shadows Die Twice - Game of the Year Edition Update","platforms":[{"name":"Xbox One"}]},
+                 {"id":2,"name":"Sekiro: Shadows Die Twice","platforms":[{"name":"PlayStation 4"}]},
+                 {"id":76882,"name":"Sekiro: Shadows Die Twice","summary":"Una aventura de acción.","platforms":[{"name":"Xbox One"}]}]
+                """;
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        var game = await igdb.FindBestMatchAsync(new(Platform.Xbox, "123"),
+            "Sekiro™: Shadows Die Twice - Edición Juego del Año", "Xbox One, Xbox Series X|S", token);
+        Assert.Equal(76882, game?.Id);
+        Assert.Equal("Una aventura de acción.", game?.Metadata.Summary);
+    }
+
+    [Fact]
+    public async Task BacklogSearchReturnsCatalogPlatformsAndAnExactSteamLinkWithoutALinkedProfile()
+    {
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Assert.Equal("/v4/games", request.RequestUri.AbsolutePath);
+            Assert.Contains("search \"Portal 2\"", body);
+            Assert.Contains("external_games.external_game_source,external_games.uid", body);
+            return """
+                [{"id":25,"name":"Portal 2","slug":"portal-2","first_release_date":1303171200,
+                "platforms":[{"name":"PC (Microsoft Windows)"},{"name":"PlayStation 3"}],
+                "external_games":[{"external_game_source":1,"uid":"620"},{"external_game_source":31,"uid":"5"}]}]
+                """;
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        var game = Assert.Single(await igdb.SearchBacklogAsync("Portal 2", token));
+        Assert.Equal(["PC (Microsoft Windows)", "PlayStation 3", "Steam"], game.Platforms);
+        Assert.Equal("2011", game.Year);
+        Assert.Equal("https://store.steampowered.com/app/620/", game.SteamPage?.AbsoluteUri);
+        Assert.Equal("https://www.igdb.com/games/portal-2", game.IgdbPage?.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task BacklogDetailsReturnsConsolesDescriptionImagesAndCachesById()
+    {
+        var queries = 0;
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Interlocked.Increment(ref queries);
+            Assert.Equal("/v4/games", request.RequestUri.AbsolutePath);
+            Assert.Contains("where id = 25", body);
+            return """
+                [{"id":25,"name":"Portal 2","slug":"portal-2","first_release_date":1303171200,
+                "summary":"Co-op puzzle adventure.",
+                "platforms":[{"name":"PC (Microsoft Windows)"},{"name":"PlayStation 3"},{"name":"Xbox 360"}],
+                "genres":[{"name":"Puzzle"}],
+                "involved_companies":[{"company":{"name":"Valve"},"developer":true,"publisher":true}],
+                "cover":{"image_id":"co123"},
+                "screenshots":[{"image_id":"sc123"}],
+                "artworks":[{"image_id":"ar456"}],
+                "external_games":[{"external_game_source":1,"uid":"620"}]}]
+                """;
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        var details = await igdb.GetBacklogDetailsAsync(25, token);
+        Assert.NotNull(details);
+        Assert.Equal("Co-op puzzle adventure.", details.Summary);
+        Assert.Equal(["PC (Microsoft Windows)", "PlayStation 3", "Xbox 360", "Steam"], details.Platforms);
+        Assert.Equal(["Puzzle"], details.Genres);
+        Assert.Equal(["Valve"], details.Developers);
+        Assert.Equal(["Valve"], details.Publishers);
+        Assert.Equal(
+            [
+                "https://images.igdb.com/igdb/image/upload/t_screenshot_big/sc123.jpg",
+                "https://images.igdb.com/igdb/image/upload/t_screenshot_big/ar456.jpg",
+            ],
+            details.Images);
+
+        // Second lookup is served from cache.
+        var cached = await igdb.GetBacklogDetailsAsync(25, token);
+        Assert.Equal(details, cached);
+        Assert.Equal(1, Volatile.Read(ref queries));
+    }
+
+    [Fact]
+    public async Task NewLibraryGamesArePrefetchedAndPersistedBeforeOpeningTheirDetail()
+    {
+        using var host = TestCores.OpenTemp();
+        var game = Juego(Platform.Xbox, "123", "Portal 2");
+        var queries = 0;
+        using var http = new HttpClient(new Reply((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Interlocked.Increment(ref queries);
+            return """[{"id":25,"name":"Portal 2","screenshots":[{"image_id":"sc123"}]}]""";
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        await igdb.ConnectAsync("test-client", "test-secret", TestContext.Current.CancellationToken);
+        var warmed = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var loader = new GameCatalogLoader(host, igdb, (urls, _) =>
+        {
+            warmed.TrySetResult(urls.ToArray());
+            return Task.CompletedTask;
+        });
+        await host.WriteAsync(core =>
+        {
+            // Un fallo anterior de búsqueda no debe impedir recuperar la ficha con el nuevo algoritmo.
+            core.PutSetting("windows.igdb-retry.Xbox:123", "9999999999");
+            core.SaveGameSummary(game, null, 1_000_000, new(1, 5));
+        });
+
+        var screenshots = await warmed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var saved = await host.ReadAsync(core => core.GameCatalogMetadata(game.Key, true));
+        Assert.Equal(25, saved?.IgdbId);
+        Assert.Equal(["https://images.igdb.com/igdb/image/upload/t_screenshot_big/sc123.jpg"], screenshots);
+        Assert.Equal(25, (await loader.GetMetadataAsync(game.Key, game.Title, game.SubPlatform,
+            TestContext.Current.CancellationToken))?.IgdbId);
+        Assert.Equal(1, Volatile.Read(ref queries));
+    }
+
+    [Fact]
+    public async Task ManualMatchWinsEvenWhenThePrefetchAndDetailShareAnActiveLookup()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        var game = Juego(Platform.Xbox, "123", "Portal 2");
+        await host.WriteAsync(core => core.SaveGameSummary(game, null, 1_000_000, new(1, 5)));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queries = 0;
+        using var http = new HttpClient(new Reply(async (request, _, cancellationToken) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Interlocked.Increment(ref queries);
+            started.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken);
+            return """[{"id":25,"name":"Portal 2"}]""";
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+        using var loader = new GameCatalogLoader(host, igdb, (_, _) => Task.CompletedTask);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        var detail = loader.GetMetadataAsync(game.Key, game.Title, game.SubPlatform, token);
+
+        await loader.SaveManualMatchAsync(game.Key, new GameMetadata(42, null, null, [], [], [], [], null, null), token);
+        release.TrySetResult();
+
+        Assert.Equal(42, (await detail.WaitAsync(TimeSpan.FromSeconds(5), token))?.IgdbId);
+        Assert.Equal("manual", await host.ReadAsync(core => core.Setting(GameDetailViewModel.IgdbPreferenceSetting(game.Key))));
+        Assert.Equal(1, Volatile.Read(ref queries));
+    }
+
+    private sealed class Reply(Func<HttpRequestMessage, string, CancellationToken, Task<string>> respond) : HttpMessageHandler
+    {
+        public Reply(Func<HttpRequestMessage, string, string> respond)
+            : this((request, body, _) => Task.FromResult(respond(request, body))) { }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(respond(request, body), Encoding.UTF8, "application/json"),
+                Content = new StringContent(await respond(request, body, cancellationToken), Encoding.UTF8, "application/json"),
             };
         }
     }

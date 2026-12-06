@@ -14,6 +14,7 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
     private readonly ITimer _temporizadorArte;
     private readonly Lock _actualización = new();
     private GameListEntry[]? _juegos;
+    private Dictionary<GameKey, GameGroupProgress[]> _grupos = [];
     private Dictionary<GameKey, GameArt>? _arte;
     private Dictionary<GameKey, GameArt>? _artePendiente;
     private long _últimoCambioArte;
@@ -26,8 +27,8 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _recargas =
         [
-            new LiveReload<GameListEntry[]>(host, ui, [DataTopic.Games, DataTopic.Achievements],
-                core => core.GameList(), AplicarJuegos),
+            new LiveReload<ListaDeJuegos>(host, ui, [DataTopic.Games, DataTopic.Achievements],
+                core => new(core.GameList(), Agrupar(core.GameGroupProgress())), AplicarJuegos),
             new LiveReload<Dictionary<GameKey, GameArt>>(host, ui, [DataTopic.GameArt, DataTopic.Games],
                 core => core.FoundArt().ToDictionary(entrada => entrada.Key, entrada => entrada.Art), AplicarArte),
             new LiveReload<IReadOnlyList<Platform?>>(host, ui, [DataTopic.Accounts],
@@ -75,14 +76,15 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void AplicarJuegos(GameListEntry[] juegos)
+    private void AplicarJuegos(ListaDeJuegos lista)
     {
         lock (_actualización)
         {
             if (_cerrado)
                 return;
 
-            _juegos = juegos;
+            _juegos = lista.Juegos;
+            _grupos = lista.Grupos;
             PublicarFilas();
         }
     }
@@ -156,10 +158,17 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
             return false;
 
         Rows = GameListLogic.ApplyQuery(_juegos, Query)
-            .Select(juego => GameListLogic.ToRowUi(juego, _arte.GetValueOrDefault(juego.Game.Key))).ToArray();
+            .Select(juego => GameListLogic.ToRowUi(juego, _arte.GetValueOrDefault(juego.Game.Key),
+                _grupos.GetValueOrDefault(juego.Game.Key)))
+            .ToArray();
         return true;
     }
 
+    private static Dictionary<GameKey, GameGroupProgress[]> Agrupar(GameGroupProgress[] grupos) =>
+        grupos.GroupBy(grupo => grupo.Game).ToDictionary(grupo => grupo.Key, grupo => grupo.ToArray());
+
     private static bool MismoArte(Dictionary<GameKey, GameArt> actual, Dictionary<GameKey, GameArt> anterior) =>
         actual.Count == anterior.Count && actual.All(entrada => anterior.GetValueOrDefault(entrada.Key) == entrada.Value);
+
+    private sealed record ListaDeJuegos(GameListEntry[] Juegos, Dictionary<GameKey, GameGroupProgress[]> Grupos);
 }

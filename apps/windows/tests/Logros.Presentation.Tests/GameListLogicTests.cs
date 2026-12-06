@@ -171,6 +171,42 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void ProgressBarSegmentsSplitEachSubsetIndividually()
+    {
+        Assert.Null(ToRowUi(Entrada("sinLogros", new Progress(0, 0))).ProgressBar);
+
+        var soloBase = Assert.IsType<GameProgressBarUi>(ToRowUi(Entrada("soloBase", new Progress(10, 20))).ProgressBar);
+        Assert.Single(soloBase.Segments);
+        Assert.False(soloBase.HasMultipleSegments);
+        Assert.False(soloBase.HasSubsets);
+        Assert.Null(soloBase.BreakdownTooltip);
+
+        var entradaMafia = Entrada("Mafia", new Progress(46, 51), new Progress(5, 12), gruposDlc: 2, plataforma: Platform.Psn);
+        GameGroupProgress[] gruposMafia =
+        [
+            new(entradaMafia.Game.Key, "default", "Base", true, new Progress(46, 51)),
+            new(entradaMafia.Game.Key, "001", "Modo Libre", false, new Progress(5, 5)),
+            new(entradaMafia.Game.Key, "002", "Hombre de honor", false, new Progress(0, 7)),
+        ];
+        var mafia = Assert.IsType<GameProgressBarUi>(ToRowUi(entradaMafia, groups: gruposMafia).ProgressBar);
+        Assert.True(mafia.HasMultipleSegments);
+        Assert.True(mafia.HasSubsets);
+        Assert.Equal(3, mafia.Segments.Count);
+        Assert.Equal(63, mafia.Total);
+        Assert.Equal(new GameProgressSegmentUi("Juego base", true, 46, 51), mafia.Segments[0]);
+        Assert.Equal(new GameProgressSegmentUi("Modo Libre", false, 5, 5), mafia.Segments[1]);
+        Assert.Equal(new GameProgressSegmentUi("Hombre de honor", false, 0, 7), mafia.Segments[2]);
+        Assert.Equal(
+            "Juego base (81% del total): 46/51 (90%)\nModo Libre (8% del total): 5/5 (100%)\nHombre de honor (11% del total): 0/7 (0%)",
+            mafia.BreakdownTooltip);
+
+        var entradaRa = Entrada("RA", new Progress(199, 199), new Progress(0, 1), gruposDlc: 1, plataforma: Platform.RetroAchievements);
+        var ra = Assert.IsType<GameProgressBarUi>(ToRowUi(entradaRa).ProgressBar);
+        Assert.Equal(2, ra.Segments.Count);
+        Assert.Equal("Juego base (99% del total): 199/199 (100%)\n1 subset (<1% del total): 0/1 (0%)", ra.BreakdownTooltip);
+    }
+
+    [Fact]
     public void RowUsesThumbThenPortrait()
     {
         var entrada = Entrada("x");

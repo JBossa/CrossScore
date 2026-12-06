@@ -28,6 +28,80 @@ public class GameDetailLogicTests
         Assert.Equal(["Juego base", "Artorias"], detalle.Tabs.Select(p => p.Title));
         Assert.Equal(new Progress(3, 4), detalle.Tabs[0].Progress);
         Assert.Equal(new Progress(1, 2), detalle.Tabs[1].Progress);
+        Assert.Equal(75.0, detalle.Tabs[0].Percent);
+        Assert.Equal("75%", detalle.Tabs[0].PercentText);
+        Assert.Equal(1, detalle.Tabs[0].Remaining);
+        Assert.False(detalle.Tabs[0].IsCompleted);
+        Assert.Equal(50.0, detalle.Tabs[1].Percent);
+        Assert.Equal("50%", detalle.Tabs[1].PercentText);
+        Assert.Equal(1, detalle.Tabs[1].Remaining);
+        Assert.False(detalle.Tabs[1].IsCompleted);
+        Assert.True(detalle.HasMultipleSubsets);
+        Assert.Equal(0, detalle.CompletedSubsetsCount);
+    }
+
+    [Fact]
+    public void SubsetsKeepIndependentPercentagesAlongsideOverallTotal()
+    {
+        var dlc2A = Logro(Psn, "dlc2a", "002", 6, Tier.Bronze, 40);
+        var dlc2B = Logro(Psn, "dlc2b", "002", 7, Tier.Silver, 20);
+        var datos = new GameDetailData(new Game(Psn, "Mafia", "cover", null, "PS5", null, null), "JBossa100", null, true,
+            [
+                new AchievementGroup(Psn, "base", "Base", true),
+                new AchievementGroup(Psn, "001", "Modo Libre", false),
+                new AchievementGroup(Psn, "002", "Hombre de honor", false),
+            ],
+            [Platino, Oro, Plata, Bronce, Dlc1, Dlc2, dlc2A, dlc2B],
+            [
+                Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro), Desbloqueo(Bronce, FechaOro),
+                Desbloqueo(Dlc1, FechaDlc), Desbloqueo(Dlc2, FechaDlc),
+            ], null);
+
+        var detalle = Detalle(datos, new(Tab: 1));
+        Assert.Equal(new Progress(5, 8), detalle.Header.Total);
+        Assert.Equal(62.5, detalle.Header.Percent);
+        Assert.True(detalle.HasMultipleSubsets);
+        Assert.Equal(1, detalle.CompletedSubsetsCount);
+        Assert.Equal(detalle.Tabs[1], detalle.SelectedTabInfo);
+
+        Assert.Equal("75%", detalle.Tabs[0].PercentText);
+        Assert.False(detalle.Tabs[0].IsCompleted);
+        Assert.Equal(1, detalle.Tabs[0].Remaining);
+
+        Assert.Equal(100.0, detalle.Tabs[1].Percent);
+        Assert.Equal("100%", detalle.Tabs[1].PercentText);
+        Assert.True(detalle.Tabs[1].IsCompleted);
+        Assert.Equal(0, detalle.Tabs[1].Remaining);
+
+        Assert.Equal(0.0, detalle.Tabs[2].Percent);
+        Assert.Equal("0%", detalle.Tabs[2].PercentText);
+        Assert.False(detalle.Tabs[2].IsCompleted);
+        Assert.Equal(2, detalle.Tabs[2].Remaining);
+    }
+
+    [Fact]
+    public void SubsetPercentEdgeCasesHandleSingleEmptyAndAlmostComplete()
+    {
+        var logros = Enumerable.Range(0, 200)
+            .Select(i => Logro(Psn, $"a{i}", "base", i, Tier.Bronze, 50))
+            .ToArray();
+        var desbloqueos = logros.Take(199).Select(logro => Desbloqueo(logro, FechaOro)).ToArray();
+        var datos = new GameDetailData(new Game(Psn, "Largo", null, null, "PS5", null, null), "JBossa100", null, true,
+            [new AchievementGroup(Psn, "base", "Base", true), new AchievementGroup(Psn, "vacío", "Vacío", false)],
+            logros, desbloqueos, null);
+
+        var detalle = Detalle(datos);
+        Assert.Equal("99%", detalle.Tabs[0].PercentText);
+        Assert.False(detalle.Tabs[0].IsCompleted);
+        Assert.Equal(1, detalle.Tabs[0].Remaining);
+
+        Assert.Null(detalle.Tabs[1].Percent);
+        Assert.Equal("—", detalle.Tabs[1].PercentText);
+        Assert.False(detalle.Tabs[1].IsCompleted);
+        Assert.Equal(0, detalle.Tabs[1].Remaining);
+
+        var soloBase = Detalle(datos with { Groups = [new AchievementGroup(Psn, "base", "Base", true)] });
+        Assert.False(soloBase.HasMultipleSubsets);
     }
 
     [Fact]

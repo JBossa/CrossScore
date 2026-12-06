@@ -7,7 +7,7 @@
                xmlns:tema="using:Logros.App.Theming"
                xmlns:vistas="using:Logros.App.Views"
                Title="Buscar juegos" CloseButtonText="Cerrar" Opened="AlAbrir">
-    <Grid RowDefinitions="Auto,*" RowSpacing="12">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <TextBox x:Name="Campo" PlaceholderText="Buscar por título…"
                  AutomationProperties.Name="Título del juego" />
         <Grid x:Name="ÁreaDeResultados" Grid.Row="1" Height="280">
@@ -34,5 +34,7 @@
                        TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
+        <HyperlinkButton Grid.Row="2" Content="Buscar en el catálogo de IGDB" Padding="0"
+                         Click="AlBuscarEnCatálogo" />
     </Grid>
 </ContentDialog>

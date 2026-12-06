@@ -15,8 +15,9 @@ use crate::store::{
     parse_ra_award, to_i32, to_ms,
 };
 use crate::types::{
-    DatabaseStats, DetailState, GameDetailData, GameDetailWrite, GameListEntry, GameSummaryRow,
-    GameWithProgress, ProfileSnapshot, RecentUnlock, SyncError, SyncErrorKind, UnlockStatRow,
+    DatabaseStats, DetailState, GameDetailData, GameDetailWrite, GameGroupProgress, GameListEntry,
+    GameSummaryRow, GameWithProgress, ProfileSnapshot, RecentUnlock, SyncError, SyncErrorKind,
+    UnlockStatRow,
 };
 
 const SELECT_GAMES_WITH_PROGRESS: &str = r#"
@@ -114,6 +115,32 @@ LEFT JOIN ach_agg aa ON aa.platform = g.platform AND aa.game_id = g.external_id
 LEFT JOIN grp_agg ga ON ga.platform = g.platform AND ga.game_id = g.external_id
 LEFT JOIN unlock_agg ua ON ua.platform = g.platform AND ua.game_id = g.external_id
 ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC
+"#;
+
+const SELECT_GAME_GROUP_PROGRESS: &str = r#"
+WITH multi_group AS (
+    SELECT platform, game_id
+    FROM achievement_group
+    GROUP BY platform, game_id
+    HAVING COUNT(*) > 1 OR SUM(CASE WHEN is_base = 0 THEN 1 ELSE 0 END) > 0
+)
+SELECT
+    ag.platform,
+    ag.game_id,
+    ag.group_id,
+    ag.name,
+    ag.is_base,
+    COALESCE(SUM(CASE WHEN u.achievement_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS earned,
+    COUNT(a.external_id) AS total
+FROM achievement_group ag
+INNER JOIN multi_group mg
+    ON mg.platform = ag.platform AND mg.game_id = ag.game_id
+LEFT JOIN achievement a
+    ON a.platform = ag.platform AND a.game_id = ag.game_id AND a.group_id = ag.group_id
+LEFT JOIN unlock u
+    ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
+GROUP BY ag.platform, ag.game_id, ag.group_id, ag.name, ag.is_base
+ORDER BY ag.platform, ag.game_id, ag.is_base DESC, ag.group_id
 "#;
 
 const SELECT_GAME_DETAIL_HEADER: &str = r#"
@@ -685,6 +712,39 @@ impl Store {
                 last_activity_at: opt_from_ms(r.last_activity_at)?,
                 rare_earned: to_i32("rare_earned", r.rare_earned)?,
                 mean_rarity: r.mean_rarity,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Progreso individual de cada grupo/subset para los juegos que tienen varios grupos.
+    pub fn game_group_progress(&self) -> Result<Vec<GameGroupProgress>, StoreError> {
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare(SELECT_GAME_GROUP_PROGRESS)?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, i64>(6)?,
+            ))
+        })?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let (platform, game_id, group_id, name, is_base, earned, total) = row?;
+            out.push(GameGroupProgress {
+                game: GameKey {
+                    platform: parse_enum(&platform)?,
+                    external_id: game_id,
+                },
+                group_id,
+                name,
+                is_base: is_base != 0,
+                progress: Progress::new(to_i32("earned", earned)?, to_i32("total", total)?),
             });
         }
         Ok(out)

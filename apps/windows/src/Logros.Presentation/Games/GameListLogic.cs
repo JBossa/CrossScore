@@ -20,6 +20,40 @@ public sealed record GameListQuery(Platform? Platform = null, GameSort Sort = Ga
     public string Search { get; init; } = "";
 }
 
+public sealed record GameProgressSegmentUi(
+    string Title,
+    bool IsBase,
+    int Earned,
+    int Total)
+{
+    public double? Percent => Format.ProgressPercent(new Progress(Earned, Total));
+}
+
+public sealed record GameProgressBarUi(IReadOnlyList<GameProgressSegmentUi> Segments)
+{
+    public int TotalEarned => Segments.Sum(segmento => segmento.Earned);
+    public int Total => Segments.Sum(segmento => segmento.Total);
+    public bool HasMultipleSegments => Segments.Count > 1;
+    public bool HasSubsets => Segments.Any(segmento => !segmento.IsBase);
+
+    public string? BreakdownTooltip
+    {
+        get
+        {
+            if (!HasMultipleSegments || Total == 0)
+                return null;
+
+            var total = Total;
+            return string.Join("\n", Segments.Select(segmento =>
+            {
+                var proporción = segmento.Total * 100.0 / total;
+                var proporciónTexto = proporción < 1 ? "<1%" : SyncTexts.PercentLabel(proporción);
+                return Invariant($"{segmento.Title} ({proporciónTexto} del total): {segmento.Earned}/{segmento.Total} ({SyncTexts.PercentLabel(segmento.Percent)})");
+            }));
+        }
+    }
+}
+
 public sealed record GameRowUi(
     GameKey Key,
     string Title,
@@ -34,7 +68,8 @@ public sealed record GameRowUi(
     Rank? Rank,
     string? CompletionText,
     string? DlcText,
-    string PlatformCaption);
+    string PlatformCaption,
+    GameProgressBarUi? ProgressBar = null);
 
 public static class GameListLogic
 {
@@ -81,7 +116,7 @@ public static class GameListLogic
     public static IReadOnlyList<Platform?> LinkedPlatformChips(IReadOnlyList<Platform> linked) =>
         [null, .. Enum.GetValues<Platform>().Where(linked.Contains).Select(plataforma => (Platform?)plataforma)];
 
-    public static GameRowUi ToRowUi(GameListEntry e, GameArt? art = null)
+    public static GameRowUi ToRowUi(GameListEntry e, GameArt? art = null, IReadOnlyList<GameGroupProgress>? groups = null)
     {
         var plataforma = e.Game.Key.Platform;
         var progreso = TotalProgress(e);
@@ -104,7 +139,8 @@ public static class GameListLogic
             Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
             CompletionText: textoCompletado,
             DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} DLC · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
-            PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo);
+            PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo,
+            ProgressBar: CrearBarraDeProgreso(e, groups));
     }
 
     public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas) =>
@@ -112,7 +148,45 @@ public static class GameListLogic
 
     // Cada recarga crea listas de trofeos nuevas, incluso cuando tienen el mismo contenido.
     private static bool MismoContenido(GameRowUi a, GameRowUi b) =>
-        a.EarnedByTier.SequenceEqual(b.EarnedByTier) && a with { EarnedByTier = b.EarnedByTier } == b;
+        a.EarnedByTier.SequenceEqual(b.EarnedByTier) &&
+        MismaBarra(a.ProgressBar, b.ProgressBar) &&
+        a with { EarnedByTier = b.EarnedByTier, ProgressBar = b.ProgressBar } == b;
+
+    private static bool MismaBarra(GameProgressBarUi? a, GameProgressBarUi? b) =>
+        ReferenceEquals(a, b) ||
+        (a is not null && b is not null && a.Segments.SequenceEqual(b.Segments));
+
+    private static GameProgressBarUi? CrearBarraDeProgreso(GameListEntry entrada, IReadOnlyList<GameGroupProgress>? grupos)
+    {
+        if (grupos is { Count: > 0 })
+        {
+            var segmentos = grupos
+                .Where(grupo => grupo.Progress.Total > 0)
+                .Select(grupo => new GameProgressSegmentUi(
+                    grupo.IsBase ? "Juego base" : grupo.Name,
+                    grupo.IsBase,
+                    grupo.Progress.Earned,
+                    grupo.Progress.Total))
+                .ToArray();
+            if (segmentos.Length > 0)
+                return new GameProgressBarUi(segmentos);
+        }
+
+        var respaldo = new List<GameProgressSegmentUi>(2);
+        if (entrada.Base.Total > 0)
+            respaldo.Add(new("Juego base", true, entrada.Base.Earned, entrada.Base.Total));
+        if (entrada.Dlc.Total > 0)
+        {
+            var etiqueta = entrada.DlcGroups switch
+            {
+                1 => "1 subset",
+                > 1 => Invariant($"{entrada.DlcGroups} subsets"),
+                _ => "Subsets",
+            };
+            respaldo.Add(new(etiqueta, false, entrada.Dlc.Earned, entrada.Dlc.Total));
+        }
+        return respaldo.Count > 0 ? new GameProgressBarUi(respaldo) : null;
+    }
 
     internal static string? PortraitArt(GameArt? arte) => arte?.PortraitThumbUrl ?? arte?.PortraitUrl;
 

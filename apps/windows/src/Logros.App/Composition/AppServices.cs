@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/AppRoot.kt
 // y apps/android/desktopApp/src/jvmMain/kotlin/dev/logros/desktop/Main.kt.
 using System.Diagnostics;
+using Logros.App.Controls;
 using Logros.App.Updates;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
@@ -13,6 +14,7 @@ using Logros.Presentation.Settings;
 using Logros.Presentation.Shell;
 using Logros.Presentation.Stats;
 using Logros.Presentation.Sync;
+using Logros.Presentation.Widgets;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -27,7 +29,6 @@ internal sealed class AppServices : IDisposable
     private readonly GameDetailMemory _memoriaDeJuegos = new();
     private readonly ILogsFolder _carpetaRegistros = new CarpetaRegistros();
     private readonly Lock _cerrojoCierre = new();
-    private readonly SemaphoreSlim _escrituraIgdb = new(1);
     private bool _actualizacionesIniciadas;
     private Task? _tareaCierre;
 
@@ -38,7 +39,9 @@ internal sealed class AppServices : IDisposable
         _secretos = secretos;
         _ui = ui;
         Igdb = new IgdbCatalog(secretos);
-        Descriptions = new GameDescriptionTranslator(host);
+        Backlog = new BacklogStore(host);
+        Widgets = new WidgetLayoutStore(host);
+        Catalog = new GameCatalogLoader(host, Igdb, ScreenshotCache.PrefetchAsync);
         Sync = new SyncController(host, host, ui);
         Scheduler = new SyncScheduler(host, host, _reloj);
         Appearance = new AppearanceSettings(host, ui);
@@ -72,33 +75,15 @@ internal sealed class AppServices : IDisposable
     public AppearanceSettings Appearance { get; }
     public ShellViewModel Shell { get; }
     public IgdbCatalog Igdb { get; }
-    public GameDescriptionTranslator Descriptions { get; }
+    public BacklogStore Backlog { get; }
+    public WidgetLayoutStore Widgets { get; }
+    public SteamAchievementCatalog SteamCatalog { get; } = new();
+    public GameCatalogLoader Catalog { get; }
 
     public SettingsViewModel CreateSettings() => new(_host, _host, _host, _secretos, Sync, Appearance, _ui, _carpetaRegistros);
     public HomeViewModel CreateHome() => new(_host, _ui, _reloj);
     public GameListViewModel CreateGameList() => new(_host, _ui, _reloj);
     public GameDetailViewModel CreateGameDetail(GameKey clave) => new(_host, _ui, _reloj, clave, memory: _memoriaDeJuegos);
-    public async Task SaveIgdbMetadataAsync(GameKey key, GameMetadata metadata, bool overwrite = true,
-        CancellationToken cancellationToken = default)
-    {
-        await _escrituraIgdb.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await _host.WriteAsync(core =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!overwrite && core.GameCatalogMetadata(key, true) is not null)
-                    return;
-
-                core.SaveIgdbMetadata(key, metadata);
-                core.PutSetting(GameDetailViewModel.IgdbPreferenceSetting(key), overwrite ? "manual" : null);
-            }).ConfigureAwait(false);
-        }
-        finally
-        {
-            _escrituraIgdb.Release();
-        }
-    }
     public Task SaveGameBannerAsync(GameKey key, string? url) =>
         _host.WriteAsync(core => core.PutSetting(GameDetailViewModel.BannerSetting(key), url));
     public ProfileViewModel CreateProfile(Platform plataforma) => new(_host, _ui, _reloj, plataforma);
@@ -144,6 +129,7 @@ internal sealed class AppServices : IDisposable
     {
         try
         {
+            Catalog.Dispose();
             Scheduler.Stop();
             Shell.Dispose();
             Appearance.Dispose();

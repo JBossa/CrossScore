@@ -30,7 +30,7 @@ internal sealed class VelopackUpdateService : IUpdateService
         }
     }
 
-    public static void ApplyPendingOnStartup()
+    public static void ApplyPendingOnStartup(string[] args)
     {
         var gestor = CrearGestor();
         if (!gestor.IsInstalled || gestor.UpdatePendingRestart is not { } pendiente)
@@ -38,7 +38,7 @@ internal sealed class VelopackUpdateService : IUpdateService
 
         Log.Info("update", $"aplicando al iniciar la actualización {pendiente.Version}");
         Log.Flush();
-        gestor.ApplyUpdatesAndRestart(pendiente);
+        gestor.ApplyUpdatesAndRestart(pendiente, args);
         Log.Warn("update", "La aplicación de la actualización al iniciar volvió sin reiniciar.");
     }
 

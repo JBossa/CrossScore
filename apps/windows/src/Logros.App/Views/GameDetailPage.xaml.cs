@@ -24,6 +24,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
 {
     private GameDetailViewModel? _modelo;
     private IReadOnlyList<DetailTab> _pestañas = [];
+    private Platform? _plataformaSubsets;
     private readonly ObservableCollection<AchievementRowUi> _filas = [];
     private readonly ObservableCollection<AchievementRowUi> _recientes = [];
     private readonly ObservableCollection<AchievementRowUi> _pendientes = [];
@@ -34,7 +35,6 @@ public sealed partial class GameDetailPage : Page, IDisposable
     public GameDetailPage()
     {
         InitializeComponent();
-        Portada.ImageUnavailable += (_, _) => Portada.Visibility = Visibility.Collapsed;
         Logros.ItemsSource = _filas;
         DesbloqueosRecientes.ItemsSource = _recientes;
         AvancePendientes.ItemsSource = _pendientes;
@@ -120,15 +120,8 @@ public sealed partial class GameDetailPage : Page, IDisposable
             cabecera.LastPlayedText is { } fecha ? $"Última partida {fecha}" : null));
         var nativo = _modelo?.NativeMetadata;
         var igdb = _modelo?.IgdbMetadata;
-        var catálogoPortada = nativo?.CoverUrl ?? igdb?.CoverUrl;
-        var portada = cabecera.CoverArtUrl ?? catálogoPortada;
-        var respaldo = cabecera.CoverArtUrl is not null ? catálogoPortada ?? cabecera.CoverUrl : cabecera.CoverUrl;
-        if (Portada.Url != portada || Portada.FallbackUrl != respaldo)
-        {
-            Portada.Visibility = Mostrar(portada is not null || respaldo is not null);
-            Portada.FallbackUrl = respaldo;
-            Portada.Url = portada;
-        }
+        Portada.Visibility = Mostrar(Portada.SetSources(cabecera.CoverArtUrl, cabecera.CoverUrl,
+            nativo?.CoverUrl, igdb?.CoverUrl));
         ActualizarBanner();
         ActualizarCatálogo(cabecera, nativo, igdb);
 
@@ -169,12 +162,43 @@ public sealed partial class GameDetailPage : Page, IDisposable
         Portada.Height = Portada.Width * 1.5;
         Porcentaje.Width = Porcentaje.Height = ancho >= 600 ? 56 : 42;
         ActualizarVisibilidadDelArte();
+        DistribuirSubsets(ancho);
         DistribuirHitos(ancho);
         DistribuirVistaGeneral();
     }
 
     private void AlMedirCabecera(object sender, SizeChangedEventArgs args) =>
         FondoDelJuego.Height = args.NewSize.Height;
+
+    private void DistribuirSubsets(double ancho)
+    {
+        var cantidad = GridSubsets.Children.Count;
+        if (cantidad == 0)
+            return;
+
+        var columnas = Math.Clamp((int)((ancho - 48) / 235), 1, Math.Min(4, cantidad));
+        if (GridSubsets.ColumnDefinitions.Count != columnas)
+        {
+            GridSubsets.ColumnDefinitions.Clear();
+            for (var i = 0; i < columnas; i++)
+                GridSubsets.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+
+        var filas = (cantidad + columnas - 1) / columnas;
+        if (GridSubsets.RowDefinitions.Count != filas)
+        {
+            GridSubsets.RowDefinitions.Clear();
+            for (var i = 0; i < filas; i++)
+                GridSubsets.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (var i = 0; i < cantidad; i++)
+        {
+            var tarjeta = (FrameworkElement)GridSubsets.Children[i];
+            Grid.SetColumn(tarjeta, i % columnas);
+            Grid.SetRow(tarjeta, i / columnas);
+        }
+    }
 
     private void DistribuirHitos(double ancho)
     {
@@ -210,26 +234,156 @@ public sealed partial class GameDetailPage : Page, IDisposable
         _actualizandoPestañas = true;
         try
         {
-            if (!_pestañas.SequenceEqual(estado.Tabs))
+            var plataforma = estado.Header.Platform;
+            if (!_pestañas.SequenceEqual(estado.Tabs) || _plataformaSubsets != plataforma)
             {
                 _pestañas = estado.Tabs;
+                _plataformaSubsets = plataforma;
                 Pestañas.Items.Clear();
+                var variosSubsets = estado.HasMultipleSubsets;
                 foreach (var pestaña in estado.Tabs)
                 {
-                    Pestañas.Items.Add(new SelectorBarItem
-                    {
-                        Text = Invariant($"{pestaña.Title} {pestaña.Progress.Earned}/{pestaña.Progress.Total}"),
-                    });
+                    var texto = variosSubsets && pestaña.Percent.HasValue
+                        ? Invariant($"{pestaña.Title} {pestaña.Progress.Earned}/{pestaña.Progress.Total} · {pestaña.PercentText}")
+                        : Invariant($"{pestaña.Title} {pestaña.Progress.Earned}/{pestaña.Progress.Total}");
+                    Pestañas.Items.Add(new SelectorBarItem { Text = texto });
                 }
+                ActualizarTarjetaSubsets(estado);
             }
 
             DesplazamientoPestañas.Visibility = Mostrar(estado.Tabs.Count > 0);
             Pestañas.SelectedItem = estado.Tabs.Count > 0 ? Pestañas.Items[estado.SelectedTab] : null;
+            ActualizarProgresoSubsetActivo(estado);
         }
         finally
         {
             _actualizandoPestañas = false;
         }
+    }
+
+    private void ActualizarTarjetaSubsets(DetailUi estado)
+    {
+        GridSubsets.Children.Clear();
+        TarjetaSubsets.Visibility = Mostrar(estado.HasMultipleSubsets);
+        if (!estado.HasMultipleSubsets)
+            return;
+
+        var plataforma = estado.Header.Platform;
+        var completos = estado.CompletedSubsetsCount;
+        var todosCompletos = completos == estado.Tabs.Count;
+        ResumenSubsets.Text = todosCompletos
+            ? "Todos al 100%"
+            : Invariant($"{completos} de {estado.Tabs.Count} al 100%");
+        ResumenSubsets.Style = (Style)Resources[todosCompletos ? "EstadoCompletado" : "EstadoPendiente"];
+
+        for (var i = 0; i < estado.Tabs.Count; i++)
+        {
+            var pestaña = estado.Tabs[i];
+            var índice = i;
+            var anillo = new Controls.ProgressRing
+            {
+                Width = 44,
+                Height = 44,
+                VerticalAlignment = VerticalAlignment.Center,
+                Percent = pestaña.Percent ?? double.NaN,
+            };
+            if (pestaña.IsCompleted)
+                anillo.Style = (Style)Resources["AnilloCompletado"];
+            else
+                PlatformTint.SetPlatform(anillo, plataforma);
+
+            var estadoTexto = TextoEstadoSubset(pestaña);
+            var detalle = new StackPanel
+            {
+                Spacing = 2,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = pestaña.Title, Style = (Style)Resources["TítuloSubset"] },
+                    new TextBlock
+                    {
+                        Text = estadoTexto,
+                        Style = (Style)Resources[pestaña.IsCompleted ? "EstadoCompletado" : "EstadoPendiente"],
+                    },
+                },
+            };
+
+            var contenido = new Grid { ColumnSpacing = 12 };
+            contenido.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            contenido.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            contenido.Children.Add(anillo);
+            Grid.SetColumn(detalle, 1);
+            contenido.Children.Add(detalle);
+
+            var botón = new Button
+            {
+                Style = (Style)Resources["BotónSubset"],
+                Content = contenido,
+            };
+            var resumen = pestaña.Percent.HasValue
+                ? Invariant($"{pestaña.Title} · {pestaña.PercentText} · {estadoTexto}")
+                : Invariant($"{pestaña.Title} · {estadoTexto}");
+            ToolTipService.SetToolTip(botón, resumen);
+            AutomationProperties.SetName(botón, resumen);
+            botón.Click += (_, _) =>
+            {
+                _modelo?.SelectTab(índice);
+                SecciónLogros.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+            };
+            GridSubsets.Children.Add(botón);
+        }
+    }
+
+    private void ActualizarProgresoSubsetActivo(DetailUi estado)
+    {
+        var mostrar = estado.HasMultipleSubsets && estado.SelectedTabInfo is not null;
+        ProgresoSubsetActivo.Visibility = Mostrar(mostrar);
+        if (!mostrar || estado.SelectedTabInfo is not { } pestaña)
+            return;
+
+        var unidad = estado.Header.Platform == Platform.Psn
+            ? (pestaña.Progress.Total == 1 ? "trofeo" : "trofeos")
+            : (pestaña.Progress.Total == 1 ? "logro" : "logros");
+        var faltante = pestaña.IsCompleted
+            ? "Completado"
+            : pestaña.Remaining switch
+            {
+                0 => null,
+                1 => "Falta 1 para el 100%",
+                var n => Invariant($"Faltan {n} para el 100%"),
+            };
+        DetalleSubsetActivo.Text = Unir(
+            pestaña.Title,
+            Invariant($"{pestaña.Progress.Earned}/{pestaña.Progress.Total} {unidad}"),
+            faltante);
+        PorcentajeSubsetActivo.Text = pestaña.PercentText;
+        PorcentajeSubsetActivo.Style = (Style)Resources[pestaña.IsCompleted ? "PorcentajeCompletado" : "PorcentajePendiente"];
+
+        BarraSubsetActivo.Value = pestaña.Percent ?? 0;
+        if (pestaña.IsCompleted)
+        {
+            PlatformTint.SetPlatform(BarraSubsetActivo, null);
+            BarraSubsetActivo.ClearValue(Control.ForegroundProperty);
+            BarraSubsetActivo.Style = (Style)Resources["BarraCompletada"];
+        }
+        else
+        {
+            BarraSubsetActivo.Style = null;
+            PlatformTint.SetPlatform(BarraSubsetActivo, estado.Header.Platform);
+        }
+    }
+
+    private static string TextoEstadoSubset(DetailTab pestaña)
+    {
+        var conteo = Invariant($"{pestaña.Progress.Earned}/{pestaña.Progress.Total}");
+        if (pestaña.IsCompleted)
+            return $"{conteo} · Completado";
+        return pestaña.Remaining switch
+        {
+            0 => conteo,
+            1 => $"{conteo} · Falta 1",
+            var n => Invariant($"{conteo} · Faltan {n}"),
+        };
     }
 
     private void ActualizarMétricas(DetailUi estado)

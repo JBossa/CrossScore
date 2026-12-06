@@ -1,0 +1,52 @@
+<ContentDialog x:Class="Logros.App.Views.BacklogEditorDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:controles="using:Logros.App.Controls"
+               xmlns:vistas="using:Logros.App.Views"
+               Title="Planear partida" CloseButtonText="Cerrar" DefaultButton="Primary"
+               Opened="AlAbrir" Closed="AlCerrar" PrimaryButtonClick="AlGuardar" SecondaryButtonClick="AlQuitar">
+    <ContentDialog.Resources>
+        <Style x:Key="Secundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </ContentDialog.Resources>
+    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="14" Padding="0,0,10,0">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <controles:CoverImage x:Name="Carátula" Width="72" Height="96" AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                    <TextBlock x:Name="Nombre" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Año" Style="{StaticResource Secundario}" />
+                    <Button Click="AlAbrirInfo" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE946;" FontSize="14" />
+                            <TextBlock Text="Info del juego" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <StackPanel Spacing="4">
+                <TextBlock Text="Logros" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="EstadoLogros" Text="Comprobando logros…" Style="{StaticResource Secundario}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <HyperlinkButton x:Name="FichaSteam" Content="Ver en la tienda de Steam" Padding="0" Visibility="Collapsed" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+                <ComboBox x:Name="PlataformaElegida" Header="¿Dónde quieres jugar?" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vistas:BacklogPlatformOption">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Image Width="18" Height="18" Source="{x:Bind Icon}" Visibility="{x:Bind HasIcon}"
+                                       Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock x:Name="ErrorGuardado" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

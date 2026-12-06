@@ -45,7 +45,6 @@ public sealed partial class GameDetailPage
         MostrarTexto(GénerosEditoriales, CampoEditorial("Géneros", géneros));
         MostrarTexto(DesarrolloEditorial, CampoEditorial("Desarrollo", estudios));
         MostrarTexto(PublicaciónEditorial, CampoEditorial("Publicación", editores));
-        CréditoIgdb.Visibility = Mostrar(igdb is not null);
         var conectado = _visita?.Services.Igdb.IsConfigured == true;
         VincularIgdb.Visibility = Mostrar(conectado);
         BannerDeOtroJuego.Visibility = Mostrar(conectado);
@@ -68,27 +67,21 @@ public sealed partial class GameDetailPage
         _fuenteResumen = fuente;
         var texto = fuente?.Summary;
         var traducir = !string.IsNullOrWhiteSpace(texto) && fuente?.IgdbId is not null && _visita is not null;
-        MostrarTexto(ResumenEditorial, traducir ? "Cargando descripción en español…" : texto);
+        MostrarTexto(ResumenEditorial, texto);
         DescripciónEditorial.Visibility = ResumenEditorial.Visibility;
         if (traducir && _visita is { } visita)
-            _ = TraducirResumenAsync(visita.Services.Descriptions, texto!, _vidaCatálogo.Token);
+            _ = TraducirResumenAsync(visita.Services.Catalog.Descriptions, texto!, _vidaCatálogo.Token);
     }
 
     private async Task TraducirResumenAsync(GameDescriptionTranslator traductor, string original, CancellationToken cancelación)
     {
-        string texto;
         try
         {
-            texto = await traductor.GetSpanishAsync(original, cancelación);
+            var texto = await traductor.GetSpanishAsync(original, cancelación);
+            if (!cancelación.IsCancellationRequested && _fuenteResumen is { IgdbId: not null } fuente && fuente.Summary == original)
+                MostrarTexto(ResumenEditorial, texto);
         }
-        catch (OperationCanceledException) when (cancelación.IsCancellationRequested) { return; }
-        catch (Exception error) when (error is HttpRequestException or JsonException or IOException or CoreException or OperationCanceledException)
-        {
-            texto = "La descripción en español no está disponible en este momento.";
-        }
-
-        if (!cancelación.IsCancellationRequested && _fuenteResumen is { IgdbId: not null } fuente && fuente.Summary == original)
-            MostrarTexto(ResumenEditorial, texto);
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException or CoreException or OperationCanceledException) { }
     }
 
     private void DistribuirVistaGeneral()
@@ -96,8 +89,7 @@ public sealed partial class GameDetailPage
         var presentación = Galería.Visibility == Visibility.Visible || DescripciónEditorial.Visibility == Visibility.Visible;
         var datos = LanzamientoEditorial.Visibility == Visibility.Visible ||
             GénerosEditoriales.Visibility == Visibility.Visible || DesarrolloEditorial.Visibility == Visibility.Visible ||
-            PublicaciónEditorial.Visibility == Visibility.Visible || CréditoIgdb.Visibility == Visibility.Visible ||
-            EstadoEditorial.Visibility == Visibility.Visible;
+            PublicaciónEditorial.Visibility == Visibility.Visible || EstadoEditorial.Visibility == Visibility.Visible;
         var enColumnas = _ancho >= 790 && presentación && datos;
         PresentaciónPrincipal.Visibility = Mostrar(presentación);
         FichaEditorial.Visibility = Mostrar(datos);
@@ -121,9 +113,7 @@ public sealed partial class GameDetailPage
         MostrarEstadoEditorial("Cargando información de IGDB…");
         try
         {
-            var juego = await visita.Services.Igdb.FindBestMatchAsync(clave, cabecera.Title, cabecera.SubPlatform, cancelación);
-            if (juego is not null && !cancelación.IsCancellationRequested)
-                await visita.Services.SaveIgdbMetadataAsync(clave, juego.Metadata, overwrite: false, cancellationToken: cancelación);
+            await visita.Services.Catalog.GetMetadataAsync(clave, cabecera.Title, cabecera.SubPlatform, cancelación);
             if (!cancelación.IsCancellationRequested)
                 MostrarEstadoEditorial(null);
         }
@@ -147,7 +137,7 @@ public sealed partial class GameDetailPage
 
         try
         {
-            await visita.Services.SaveIgdbMetadataAsync(clave, coincidencia.Metadata, cancellationToken: cancelación);
+            await visita.Services.Catalog.SaveManualMatchAsync(clave, coincidencia.Metadata, cancelación);
             if (!cancelación.IsCancellationRequested)
                 MostrarEstadoEditorial(null);
         }

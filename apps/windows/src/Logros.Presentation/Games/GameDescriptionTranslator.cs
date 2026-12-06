@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,23 +8,38 @@ using Logros.Core.Hosting;
 
 namespace Logros.Presentation.Games;
 
-public sealed class GameDescriptionTranslator(CoreHost host)
+public sealed class GameDescriptionTranslator(CoreHost host, CancellationToken lifetime = default)
 {
     private const int MaxSegmentBytes = 500;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _translations = new(StringComparer.Ordinal);
 
-    public async Task<string> GetSpanishAsync(string description, CancellationToken cancellationToken)
+    public Task<string> GetSpanishAsync(string description, CancellationToken cancellationToken)
     {
-        var key = "windows.description-es." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(description)));
-        var cached = await host.ReadAsync(core => core.Setting(key)).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        var key = "windows.description-es." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(description)));
+        var translation = _translations.GetOrAdd(key, _ => new(() => TranslateAndReleaseAsync()));
+        return translation.Value.WaitAsync(cancellationToken);
+
+        async Task<string> TranslateAndReleaseAsync()
+        {
+            try { return await GetOrTranslateAsync(key, description).ConfigureAwait(false); }
+            finally { _translations.TryRemove(key, out _); }
+        }
+    }
+
+    private async Task<string> GetOrTranslateAsync(string key, string description)
+    {
+        lifetime.ThrowIfCancellationRequested();
+        var cached = await host.ReadAsync(core => core.Setting(key)).ConfigureAwait(false);
+        lifetime.ThrowIfCancellationRequested();
         if (!string.IsNullOrWhiteSpace(cached))
             return cached;
 
-        var translation = await TranslateAsync(Http, description, cancellationToken).ConfigureAwait(false);
+        var translation = await TranslateAsync(Http, description, lifetime).ConfigureAwait(false);
         await host.WriteAsync(core =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            lifetime.ThrowIfCancellationRequested();
             core.PutSetting(key, translation);
         }).ConfigureAwait(false);
         return translation;

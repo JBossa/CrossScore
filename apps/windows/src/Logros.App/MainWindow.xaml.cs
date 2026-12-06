@@ -12,6 +12,7 @@ using Logros.Core.Hosting;
 using Logros.Presentation.Common;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
+using Logros.Presentation.Widgets;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -140,6 +141,45 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    internal void OpenWidgetGame(GameKey key)
+    {
+        var destino = new Dest.GameDetail(key);
+        if (_navegador.Current != destino)
+        {
+            if (_navegador.Section != Section.Games)
+                _navegador.SwitchTo(new Dest.Games());
+            if (_navegador.Current is Dest.GameDetail)
+                _navegador.ReplaceTop(destino);
+            else
+                _navegador.Push(destino);
+        }
+        TraerAlFrente();
+    }
+
+    internal void OpenWidgetAccounts()
+    {
+        _navegación?.OpenAccounts();
+        TraerAlFrente();
+    }
+
+    internal void OpenWidgetStats()
+    {
+        _navegador.SelectSection(Section.Stats, () => new Dest.Stats());
+        TraerAlFrente();
+    }
+
+    internal void OpenWidgetBacklog()
+    {
+        _navegador.SelectSection(Section.Backlog, () => new Dest.Backlog());
+        TraerAlFrente();
+    }
+
+    internal void OpenWidgetProfile(Platform plataforma)
+    {
+        AbrirPerfil(plataforma);
+        TraerAlFrente();
+    }
+
     internal async Task MostrarErrorDeAperturaAsync(string texto)
     {
         var diálogo = new ContentDialog
@@ -240,19 +280,47 @@ public sealed partial class MainWindow : Window
     {
         var elemento = args.InvokedItemContainer;
         if (elemento == Inicio)
-            _navegador.SelectSection(Section.Home, () => new Dest.Home());
+            _navegador.SwitchTo(new Dest.Home());
         else if (elemento == Juegos)
             _navegador.SelectSection(Section.Games, () => new Dest.Games());
+        else if (elemento == Backlog)
+            _navegador.SelectSection(Section.Backlog, () => new Dest.Backlog());
         else if (elemento == Estadísticas)
             _navegador.SelectSection(Section.Stats, () => new Dest.Stats());
         else if (elemento == BuscarJuegos)
             await AbrirBúsquedaDeJuegosAsync();
+        else if (elemento == Widget)
+            MostrarMenúDeWidgets();
         else if (elemento == Ajustes)
             _navegador.SelectSection(Section.Settings, () => new Dest.Settings());
         else if (elemento == AgregarPerfil)
             _navegación?.OpenAccounts();
         else if (elemento?.Tag is Platform plataforma)
             AbrirPerfil(plataforma);
+    }
+
+    private void MostrarMenúDeWidgets()
+    {
+        var app = (App)Application.Current;
+        var menú = new MenuFlyout();
+        foreach (var tipo in DesktopWidgetKinds.All)
+        {
+            var opción = new ToggleMenuFlyoutItem
+            {
+                Text = DesktopWidgetKinds.Title(tipo),
+                IsChecked = app.IsWidgetOpen(tipo),
+            };
+            opción.Click += (_, _) => app.ToggleWidget(tipo);
+            menú.Items.Add(opción);
+        }
+        if (app.HasOpenWidgets)
+        {
+            menú.Items.Add(new MenuFlyoutSeparator());
+            var cerrar = new MenuFlyoutItem { Text = "Cerrar todos" };
+            cerrar.Click += (_, _) => app.CloseAllWidgets();
+            menú.Items.Add(cerrar);
+        }
+        menú.ShowAt(Widget);
     }
 
     private async Task AbrirBúsquedaDeJuegosAsync()
@@ -269,7 +337,11 @@ public sealed partial class MainWindow : Window
         try
         {
             await búsqueda.ShowAsync();
-            if (!_cerrada && búsqueda.SelectedGame is { } clave && _navegador.Current != new Dest.GameDetail(clave))
+            if (_cerrada)
+                return;
+            if (búsqueda.CatalogQuery is { } consulta)
+                _navegador.SwitchTo(new Dest.Backlog(consulta));
+            else if (búsqueda.SelectedGame is { } clave && _navegador.Current != new Dest.GameDetail(clave))
                 _navegador.Push(new Dest.GameDetail(clave));
         }
         finally
@@ -439,6 +511,7 @@ public sealed partial class MainWindow : Window
         {
             Section.Home => Inicio,
             Section.Games => Juegos,
+            Section.Backlog => Backlog,
             Section.Stats => Estadísticas,
             Section.Settings => Ajustes,
             Section.Profiles when perfil is not null => _perfiles.GetValueOrDefault(perfil.Platform)?.Elemento,

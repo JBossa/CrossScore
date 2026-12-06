@@ -671,6 +671,27 @@ impl From<store::GameListEntry> for GameListEntry {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GameGroupProgress {
+    pub game: GameKey,
+    pub group_id: String,
+    pub name: String,
+    pub is_base: bool,
+    pub progress: Progress,
+}
+
+impl From<store::GameGroupProgress> for GameGroupProgress {
+    fn from(value: store::GameGroupProgress) -> Self {
+        Self {
+            game: value.game.into(),
+            group_id: value.group_id,
+            name: value.name,
+            is_base: value.is_base,
+            progress: value.progress.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct GameDetailData {
     pub game: Game,

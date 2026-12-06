@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Logros.App.Composition;
 using Logros.App.Updates;
 using Logros.Core.Hosting;
 using Microsoft.UI.Dispatching;
@@ -16,7 +17,12 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        VelopackApp.Build()
+            .SetAutoApplyOnStartup(false)
+            .OnBeforeUninstallFastCallback(_ => WidgetStartup.RemoveForUninstall())
+            .Run();
+
+        var widget = args.Contains(WidgetStartup.Argument, StringComparer.OrdinalIgnoreCase);
 
         ComWrappersSupport.InitializeComWrappers();
 
@@ -32,18 +38,22 @@ public static class Program
         // En este punto solo la instancia principal puede aplicar un paquete pendiente.
         try
         {
-            VelopackUpdateService.ApplyPendingOnStartup();
+            VelopackUpdateService.ApplyPendingOnStartup(widget ? [WidgetStartup.Argument] : []);
         }
         catch (Exception error)
         {
             Log.Warn("update", $"No se pudo aplicar la actualización al iniciar ({error.GetType().Name}).");
         }
 
-        App? app = null;
-        void AlActivarOtraInstancia(object? sender, AppActivationArguments argumentos)
+        var abierta = new TaskCompletionSource<App>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async void AlActivarOtraInstancia(object? sender, AppActivationArguments argumentos)
         {
+            var widgetSolicitado = argumentos.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch &&
+                launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Contains(WidgetStartup.Argument, StringComparer.OrdinalIgnoreCase);
             Log.Info("app", "Activación recibida de otra instancia.");
-            Volatile.Read(ref app)?.TraerAlFrente();
+            var app = await abierta.Task.ConfigureAwait(false);
+            app.RequestActivation(widgetSolicitado);
         }
 
         instancia.Activated += AlActivarOtraInstancia;
@@ -53,7 +63,7 @@ public static class Program
             {
                 var contexto = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
                 SynchronizationContext.SetSynchronizationContext(contexto);
-                Volatile.Write(ref app, new App());
+                abierta.SetResult(new App(widget));
             });
         }
         finally

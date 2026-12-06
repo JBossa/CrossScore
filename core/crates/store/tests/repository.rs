@@ -995,6 +995,15 @@ fn game_list_counts_base_dlc_tiers_and_dates() {
     assert_eq!(e.platinum_at, Some(t3()));
     assert_eq!(e.first_unlock_at, Some(t1()));
     assert_eq!(e.last_base_unlock_at, Some(t3()));
+
+    let grupos = store.game_group_progress().unwrap();
+    assert_eq!(grupos.len(), 2);
+    assert_eq!(grupos[0].group_id, BASE_GROUP_ID);
+    assert!(grupos[0].is_base);
+    assert_eq!(grupos[0].progress, Progress::new(3, 4));
+    assert_eq!(grupos[1].group_id, "001");
+    assert!(!grupos[1].is_base);
+    assert_eq!(grupos[1].progress, Progress::new(1, 2));
 }
 
 #[test]

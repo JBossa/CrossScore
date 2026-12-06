@@ -75,6 +75,36 @@ public sealed class GameViewModelTests
     }
 
     [Fact]
+    public async Task List_exposes_individual_subset_segments_for_multi_group_games()
+    {
+        using var host = TestCores.OpenTemp();
+        var juego = Juego(Platform.Psn, "mafia", "Mafia");
+        await host.WriteAsync(core => core.SaveGameDetail(Detalle(juego, T2,
+            [
+                Logro(juego, "b1", 0), Logro(juego, "b2", 1),
+                Logro(juego, "s1", 2, "001"),
+                Logro(juego, "s2", 3, "002"), Logro(juego, "s3", 4, "002"),
+            ],
+            [new Unlock(new(juego.Key, "b1"), T1, null), new Unlock(new(juego.Key, "s1"), T2, null)],
+            [
+                Base(juego),
+                new(juego.Key, "001", "Modo Libre", false),
+                new(juego.Key, "002", "Hombre de honor", false),
+            ], T2)));
+
+        using var vm = Lista(host);
+        var fila = Assert.Single(await Filas(vm, f => f.Count == 1));
+        var barra = Assert.IsType<GameProgressBarUi>(fila.ProgressBar);
+        Assert.Equal(
+            [
+                new GameProgressSegmentUi("Juego base", true, 1, 2),
+                new GameProgressSegmentUi("Modo Libre", false, 1, 1),
+                new GameProgressSegmentUi("Hombre de honor", false, 0, 2),
+            ],
+            barra.Segments);
+    }
+
+    [Fact]
     public async Task Platform_chips_follow_linked_accounts()
     {
         using var host = TestCores.OpenTemp();

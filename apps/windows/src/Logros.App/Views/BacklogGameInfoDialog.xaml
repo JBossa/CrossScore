@@ -1,0 +1,110 @@
+<ContentDialog x:Class="Logros.App.Views.BacklogGameInfoDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:controles="using:Logros.App.Controls"
+               Title="Información del juego" CloseButtonText="Cerrar" DefaultButton="Close"
+               Opened="AlAbrir" Closed="AlCerrar" PrimaryButtonClick="AlPlanear" PreviewKeyDown="AlPulsarTecla">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">680</x:Double>
+        <Style x:Key="Secundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Sección" TargetType="Border">
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="Flecha" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </ContentDialog.Resources>
+    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Contenido" Spacing="12" Padding="0,0,10,0">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <controles:CoverImage x:Name="Carátula" Width="76" Height="102" AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock x:Name="Nombre" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Lanzamiento" Style="{StaticResource Secundario}" Visibility="Collapsed" />
+                    <TextBlock x:Name="Géneros" Style="{StaticResource Secundario}" Visibility="Collapsed" />
+                    <TextBlock x:Name="Estudios" Style="{StaticResource Secundario}" Visibility="Collapsed" />
+                    <TextBlock x:Name="Editores" Style="{StaticResource Secundario}" Visibility="Collapsed" />
+                </StackPanel>
+            </Grid>
+
+            <Border Style="{StaticResource Sección}">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Disponible en" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="Consolas" Style="{StaticResource Secundario}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="CargandoPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
+                <ProgressRing x:Name="Cargando" IsActive="False" Width="18" Height="18" />
+                <TextBlock x:Name="EstadoCarga" Text="Cargando descripción e imágenes…" Style="{StaticResource Secundario}"
+                           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <TextBlock x:Name="EstadoAviso" Style="{StaticResource Secundario}" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+
+            <Border x:Name="SecciónImágenes" Style="{StaticResource Sección}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Imágenes" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <StackPanel x:Name="NavegaciónImágenes" Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                    Visibility="Collapsed">
+                            <Button Style="{StaticResource Flecha}" Click="AlImagenAnterior"
+                                    ToolTipService.ToolTip="Imagen anterior" AutomationProperties.Name="Imagen anterior">
+                                <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                            </Button>
+                            <TextBlock x:Name="ContadorImágenes" VerticalAlignment="Center" MinWidth="48"
+                                       TextAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <Button Style="{StaticResource Flecha}" Click="AlImagenSiguiente"
+                                    ToolTipService.ToolTip="Imagen siguiente" AutomationProperties.Name="Imagen siguiente">
+                                <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Border CornerRadius="6" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                        <controles:CoverImage x:Name="ImagenPrincipal" Height="240" ImageStretch="Uniform" />
+                    </Border>
+                    <ScrollViewer x:Name="TiraMiniaturas" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" Visibility="Collapsed">
+                        <ItemsControl x:Name="Miniaturas" Margin="0,0,0,10">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Padding="0" Click="AlElegirMiniatura" AutomationProperties.Name="Ver imagen">
+                                        <controles:CoverImage Width="112" Height="63" Url="{Binding}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="SecciónDescripción" Style="{StaticResource Sección}" Visibility="Collapsed">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Descripción" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="Descripción" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="Enlaces" Orientation="Horizontal" Spacing="16" Visibility="Collapsed">
+                <HyperlinkButton x:Name="FichaIgdb" Content="Ver ficha en IGDB" Padding="0" Visibility="Collapsed" />
+                <HyperlinkButton x:Name="FichaSteam" Content="Ver en la tienda de Steam" Padding="0" Visibility="Collapsed" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
