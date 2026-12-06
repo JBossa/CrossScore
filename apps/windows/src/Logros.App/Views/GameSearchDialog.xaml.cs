@@ -27,6 +27,7 @@ public sealed partial class GameSearchDialog : ContentDialog, IDisposable
     }
 
     internal GameKey? SelectedGame { get; private set; }
+    internal string? CatalogQuery { get; private set; }
 
     public void Dispose()
     {
@@ -89,6 +90,12 @@ public sealed partial class GameSearchDialog : ContentDialog, IDisposable
             return;
 
         SelectedGame = juego.Key;
+        Hide();
+    }
+
+    private void AlBuscarEnCatálogo(object sender, RoutedEventArgs args)
+    {
+        CatalogQuery = Campo.Text.Trim();
         Hide();
     }
 

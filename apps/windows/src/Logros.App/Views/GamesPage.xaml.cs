@@ -230,9 +230,4 @@ public sealed partial class GamesPage : Page, IDisposable
 
     public static Visibility MostrarEtiquetas(string? puntos, string? completado, string? dlc) =>
         puntos is null && completado is null && dlc is null ? Visibility.Collapsed : Visibility.Visible;
-
-    public static double ValorProgreso(double? porcentaje) => porcentaje ?? 0;
-
-    public static Visibility MostrarProgreso(double? porcentaje) =>
-        porcentaje.HasValue ? Visibility.Visible : Visibility.Collapsed;
 }

@@ -48,6 +48,37 @@
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <Style x:Key="BotónSubset" TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="TítuloSubset" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="MaxLines" Value="2" />
+        </Style>
+        <Style x:Key="EstadoCompletado" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="EstadoPendiente" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="PorcentajeCompletado" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style x:Key="PorcentajePendiente" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}" />
+        <Style x:Key="AnilloCompletado" TargetType="controles:ProgressRing">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style x:Key="BarraCompletada" TargetType="ProgressBar">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        </Style>
         <DataTemplate x:Key="VistaPreviaLogro" x:DataType="juegos:AchievementRowUi">
             <Grid ColumnDefinitions="Auto,*" Padding="0,7" ColumnSpacing="10"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
@@ -111,7 +142,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <controles:CoverImage x:Name="Portada" Width="96" Height="144" VerticalAlignment="Center"
-                                                  Margin="0,0,16,0" ShowPlaceholder="False" Visibility="Collapsed"
+                                                  Margin="0,0,16,0" Visibility="Collapsed"
                                                   ImageStretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
                             <StackPanel Grid.Column="1" Spacing="6" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
@@ -148,6 +179,17 @@
                             </Grid>
                         </Grid>
                     </Grid>
+                    <Border x:Name="TarjetaSubsets" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="Progreso por subset" Style="{StaticResource SubtitleTextBlockStyle}"
+                                           AutomationProperties.HeadingLevel="Level2" />
+                                <TextBlock x:Name="ResumenSubsets" Grid.Column="1" VerticalAlignment="Center"
+                                           Style="{StaticResource EstadoPendiente}" />
+                            </Grid>
+                            <Grid x:Name="GridSubsets" ColumnSpacing="10" RowSpacing="10" />
+                        </StackPanel>
+                    </Border>
                     <Grid x:Name="VistaGeneral" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto" Visibility="Collapsed">
                         <StackPanel x:Name="PresentaciónPrincipal" Spacing="12">
                             <Border x:Name="Galería" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
@@ -156,7 +198,7 @@
                                                AutomationProperties.HeadingLevel="Level2" />
                                     <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                                   VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                                        <ItemsControl x:Name="Capturas">
+                                        <ItemsControl x:Name="Capturas" Margin="0,0,0,16">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
@@ -188,8 +230,6 @@
                                 <TextBlock x:Name="GénerosEditoriales" Style="{StaticResource Secundario}" />
                                 <TextBlock x:Name="DesarrolloEditorial" Style="{StaticResource Secundario}" />
                                 <TextBlock x:Name="PublicaciónEditorial" Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="CréditoIgdb" Text="Datos complementarios de IGDB"
-                                           Style="{StaticResource CaptionTextBlockStyle}" />
                                 <TextBlock x:Name="EstadoEditorial" Style="{StaticResource Secundario}"
                                            Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
@@ -262,6 +302,19 @@
                             <SelectorBar x:Name="Pestañas" SelectionChanged="AlCambiarPestaña"
                                          AutomationProperties.Name="Base / DLC" />
                         </ScrollViewer>
+                        <Border x:Name="ProgresoSubsetActivo" Padding="12,10" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                Visibility="Collapsed">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <TextBlock x:Name="DetalleSubsetActivo" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="PorcentajeSubsetActivo" Grid.Column="1"
+                                               Style="{StaticResource PorcentajePendiente}" />
+                                </Grid>
+                                <ProgressBar x:Name="BarraSubsetActivo" Maximum="100" />
+                            </StackPanel>
+                        </Border>
                         <Grid ColumnDefinitions="Auto,Auto,Auto" RowDefinitions="Auto,Auto"
                               ColumnSpacing="8" RowSpacing="8">
                             <ComboBox x:Name="Orden" Header="Orden de logros" SelectionChanged="AlCambiarOrden">

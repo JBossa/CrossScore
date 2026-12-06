@@ -188,7 +188,7 @@
                     <TextBlock Text="Jugado recientemente" Style="{StaticResource Sección}" />
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                   VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                        <ItemsControl x:Name="Recientes">
+                        <ItemsControl x:Name="Recientes" Margin="0,0,0,16">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>

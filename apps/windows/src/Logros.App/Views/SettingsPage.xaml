@@ -44,6 +44,25 @@
                     <RadioButtons x:Name="Acentos" Header="Acento" MaxColumns="3" SelectionChanged="AlCambiarAcento" />
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Widgets de escritorio" Style="{StaticResource TítuloTarjeta}" />
+                    <TextBlock Text="Ventanas sin bordes que reposan en segundo plano sobre el escritorio. Puedes arrastrarlas desde cualquier espacio vacío."
+                               Style="{StaticResource TextoSecundario}" />
+                    <ToggleSwitch x:Name="InicioDelWidget" Header="Abrir al iniciar sesión en Windows"
+                                  OnContent="Activado" OffContent="Desactivado" Toggled="AlCambiarInicioDelWidget" />
+                    <TextBlock x:Name="ErrorWidget" Style="{StaticResource TextoError}" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <StackPanel Spacing="6">
+                        <CheckBox x:Name="WidgetActividad" Content="Actividad reciente · Juego en curso y últimos logros"
+                                  Click="AlCambiarWidgetActividad" />
+                        <CheckBox x:Name="WidgetEstadísticas" Content="Estadísticas generales · Completado medio, logros y plataformas"
+                                  Click="AlCambiarWidgetEstadísticas" />
+                        <CheckBox x:Name="WidgetBacklog" Content="Mi backlog · Tus próximos juegos por prioridad"
+                                  Click="AlCambiarWidgetBacklog" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
             <Border x:Name="Cuentas" Style="{StaticResource Tarjeta}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="Cuentas" Style="{StaticResource TítuloTarjeta}" />

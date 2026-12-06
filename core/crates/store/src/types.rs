@@ -138,6 +138,16 @@ pub struct GameListEntry {
     pub mean_rarity: Option<f64>,
 }
 
+/// Progreso de un grupo/subset individual de un juego con varios grupos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameGroupProgress {
+    pub game: GameKey,
+    pub group_id: String,
+    pub name: String,
+    pub is_base: bool,
+    pub progress: Progress,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameDetailData {
     pub game: Game,

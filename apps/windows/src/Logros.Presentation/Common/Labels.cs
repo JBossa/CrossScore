@@ -10,7 +10,7 @@ namespace Logros.Presentation.Common;
 
 public enum ThemeMode { System, Light, Dark }
 
-public enum AccentColor { Morado, Azul, Cian, Verde, Ambar, Rosa }
+public enum AccentColor { Morado, Azul, Cian, Verde, Ambar, Rosa, Rojo }
 
 public static class Labels
 {
@@ -45,6 +45,7 @@ public static class Labels
     {
         Section.Home => "Inicio",
         Section.Games => "Juegos",
+        Section.Backlog => "Backlog",
         Section.Stats => "Estadísticas",
         Section.Profiles => "Perfiles",
         Section.Settings => "Ajustes",
@@ -78,6 +79,7 @@ public static class Labels
         AccentColor.Verde => ("Verde", 0xFF15803D, 0xFF4ADE80),
         AccentColor.Ambar => ("Ámbar", 0xFFB45309, 0xFFFBBF24),
         AccentColor.Rosa => ("Rosa", 0xFFBE185D, 0xFFF472B6),
+        AccentColor.Rojo => ("Rojo", 0xFFB91C1C, 0xFFF87171),
         _ => throw new ArgumentOutOfRangeException(nameof(color)),
     };
 }

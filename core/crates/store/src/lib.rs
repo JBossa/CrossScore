@@ -21,6 +21,6 @@ pub use schema::SCHEMA_VERSION;
 pub use store::Store;
 pub use types::{
     ART_RETRY_FAILED, ART_RETRY_NOT_FOUND, ArtStatus, DatabaseStats, DetailState, GameDetailData,
-    GameDetailWrite, GameListEntry, GameSummaryRow, GameWithProgress, ProfileSnapshot,
-    RecentUnlock, SyncError, SyncErrorKind, UnlockStatRow,
+    GameDetailWrite, GameGroupProgress, GameListEntry, GameSummaryRow, GameWithProgress,
+    ProfileSnapshot, RecentUnlock, SyncError, SyncErrorKind, UnlockStatRow,
 };

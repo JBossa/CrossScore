@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Logros.Core.Ffi;
 
 namespace Logros.Presentation.Games;
@@ -21,13 +23,23 @@ public sealed class IgdbCatalog
         "fields name,alternative_names.name,first_release_date,platforms.name,platforms.abbreviation,summary,genres.name,cover.image_id," +
         "artworks.image_id,screenshots.image_id,involved_companies.company.name,involved_companies.developer," +
         "involved_companies.publisher;";
+    private const string BacklogFields =
+        "fields name,slug,first_release_date,platforms.name,cover.image_id,external_games.external_game_source,external_games.uid;";
+    private const string BacklogDetailsFields =
+        "fields name,slug,first_release_date,platforms.name,summary,genres.name,cover.image_id," +
+        "artworks.image_id,screenshots.image_id,involved_companies.company.name,involved_companies.developer," +
+        "involved_companies.publisher,external_games.external_game_source,external_games.uid;";
     private static readonly HttpClient Client = new(new SocketsHttpHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(15),
     };
+    private static readonly Regex GameOfTheYearSuffix = new(
+        @"(?:\s*[-–—:]\s*|\s+)\(?(?:edici[oó]n (?:del )?juego del a[ñn]o|game of the year edition|goty(?: edition)?)\)?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private readonly HttpClient _http;
     private readonly SecretStore _secrets;
     private readonly SemaphoreSlim _requests = new(1);
+    private readonly ConcurrentDictionary<long, BacklogGameDetails> _backlogDetails = new();
     private Credentials? _credentials;
     private string? _accessToken;
     private DateTimeOffset _expiresAt;
@@ -76,6 +88,7 @@ public sealed class IgdbCatalog
             _secrets.Remove(CredentialKey);
             Volatile.Write(ref _credentials, null);
             _accessToken = null;
+            _backlogDetails.Clear();
         }
         finally
         {
@@ -107,15 +120,15 @@ public sealed class IgdbCatalog
         if (exact is not null)
             return exact;
 
-        var cleanTitle = title.Replace("™", "").Replace("®", "").Replace("©", "");
-        var candidates = await SearchAsync(cleanTitle, cancellationToken).ConfigureAwait(false);
+        var cleanTitle = title.Replace("™", "").Replace("®", "").Replace("©", "").Trim();
         var normalized = Normalize(cleanTitle);
         var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0)
             return null;
 
         var consoles = (subPlatform ?? "").Split(',').Select(PlatformName).Where(name => name.Length > 0).ToArray();
-        return candidates.Select(game => new
+        var candidates = await SearchAsync(cleanTitle, cancellationToken).ConfigureAwait(false);
+        var match = candidates.Select(game => new
             {
                 Game = game,
                 TitleScore = game.AlternativeNames.Prepend(game.Name).Max(name => TitleScore(normalized, words, name)),
@@ -123,8 +136,23 @@ public sealed class IgdbCatalog
             })
             .Where(candidate => candidate.TitleScore > 0)
             .OrderByDescending(candidate => candidate.TitleScore + candidate.PlatformScore)
-            .Select(candidate => candidate.Game)
             .FirstOrDefault();
+        if (match is { TitleScore: 100 })
+            return match.Game;
+
+        var baseTitle = GameOfTheYearSuffix.Replace(cleanTitle, "");
+        if (baseTitle != cleanTitle && Normalize(baseTitle) is { Length: > 0 } baseName)
+        {
+            var baseCandidates = await SearchAsync(baseTitle, cancellationToken).ConfigureAwait(false);
+            var baseMatch = baseCandidates
+                .Where(game => game.AlternativeNames.Prepend(game.Name).Any(name => Normalize(name) == baseName))
+                .OrderByDescending(game => PlatformScore(key.Platform, consoles, game.Platforms))
+                .FirstOrDefault();
+            if (baseMatch is not null)
+                return baseMatch;
+        }
+
+        return match?.Game;
     }
 
     private static int TitleScore(string title, string[] words, string candidate)
@@ -171,14 +199,52 @@ public sealed class IgdbCatalog
 
     public async Task<IReadOnlyList<IgdbGame>> SearchAsync(string title, CancellationToken cancellationToken)
     {
+        var games = await SearchGamesAsync(title, GameFields, cancellationToken).ConfigureAwait(false);
+        return games.Select(ToGame).ToArray();
+    }
+
+    public async Task<IReadOnlyList<BacklogTitle>> SearchBacklogAsync(string title, CancellationToken cancellationToken)
+    {
+        var games = await SearchGamesAsync(title, BacklogFields, cancellationToken).ConfigureAwait(false);
+        return games.Select(game =>
+        {
+            var steamId = ExtractSteamId(game.ExternalGames);
+            var platforms = Names(game.Platforms ?? []);
+            if (steamId is not null && !platforms.Contains("Steam", StringComparer.OrdinalIgnoreCase))
+                platforms = [.. platforms, "Steam"];
+            var year = ReleaseDate(game.Released)?.Split('-')[0];
+            return new BacklogTitle(game.Id, game.Name!, Media(game.Cover, "cover_big"), year, platforms, steamId, game.Slug);
+        }).ToArray();
+    }
+
+    public async Task<BacklogGameDetails?> GetBacklogDetailsAsync(long igdbId, CancellationToken cancellationToken)
+    {
+        if (igdbId <= 0)
+            return null;
+        if (_backlogDetails.TryGetValue(igdbId, out var cached))
+            return cached;
+
+        var games = await QueryAsync<GameResult>("games", BacklogDetailsFields +
+            FormattableString.Invariant($" where id = {igdbId}; limit 1;"), cancellationToken).ConfigureAwait(false);
+        var game = games.FirstOrDefault(candidate => candidate.Id > 0 && !string.IsNullOrWhiteSpace(candidate.Name));
+        if (game is null)
+            return null;
+
+        var details = ToBacklogDetails(game);
+        _backlogDetails[igdbId] = details;
+        return details;
+    }
+
+    private async Task<GameResult[]> SearchGamesAsync(string title, string fields, CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(title))
             return [];
 
         var clean = string.Join(" ", title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var escaped = clean.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        var games = await QueryAsync<GameResult>("games", $"search \"{escaped}\"; {GameFields} limit 15;",
+        var games = await QueryAsync<GameResult>("games", $"search \"{escaped}\"; {fields} limit 15;",
             cancellationToken).ConfigureAwait(false);
-        return games.Where(game => game.Id > 0 && !string.IsNullOrWhiteSpace(game.Name)).Select(ToGame).ToArray();
+        return games.Where(game => game.Id > 0 && !string.IsNullOrWhiteSpace(game.Name)).ToArray();
     }
 
     private async Task<T[]> QueryAsync<T>(string endpoint, string query, CancellationToken cancellationToken)
@@ -240,11 +306,14 @@ public sealed class IgdbCatalog
         _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(1, token.ExpiresIn - 60));
     }
 
+    private static string? ReleaseDate(long? timestamp) =>
+        timestamp is >= -62_135_596_800 and <= 253_402_300_799
+            ? DateTimeOffset.FromUnixTimeSeconds(timestamp.Value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : null;
+
     private static IgdbGame ToGame(GameResult game)
     {
-        var release = game.Released is >= -62_135_596_800 and <= 253_402_300_799
-            ? DateTimeOffset.FromUnixTimeSeconds(game.Released.Value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : null;
+        var release = ReleaseDate(game.Released);
         var screenshots = (game.Screenshots ?? []).Select(image => Media(image, "screenshot_big"))
             .OfType<string>().Distinct().Take(24).ToArray();
         var companies = game.Companies ?? [];
@@ -263,6 +332,46 @@ public sealed class IgdbCatalog
         };
     }
 
+    private static uint? ExtractSteamId(ExternalLink[]? externalGames)
+    {
+        var steamIds = (externalGames ?? [])
+            .Where(link => link.Source == 1)
+            .Select(link => uint.TryParse(link.Uid, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
+            .Where(id => id > 0).Distinct().ToArray();
+        return steamIds.Length == 1 ? steamIds[0] : null;
+    }
+
+    private static BacklogGameDetails ToBacklogDetails(GameResult game)
+    {
+        var steamId = ExtractSteamId(game.ExternalGames);
+        var platforms = Names(game.Platforms ?? []);
+        if (steamId is not null && !platforms.Contains("Steam", StringComparer.OrdinalIgnoreCase))
+            platforms = [.. platforms, "Steam"];
+        var release = ReleaseDate(game.Released);
+        var year = release?.Split('-')[0];
+        var companies = game.Companies ?? [];
+        var images = (game.Screenshots ?? []).Select(image => Media(image, "screenshot_big"))
+            .Concat((game.Artworks ?? []).Select(image => Media(image, "screenshot_big")))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Take(24)
+            .ToArray();
+        return new BacklogGameDetails(
+            game.Id,
+            game.Name!,
+            Media(game.Cover, "cover_big"),
+            year,
+            release,
+            platforms,
+            string.IsNullOrWhiteSpace(game.Summary) ? null : game.Summary.Trim(),
+            Names(game.Genres ?? []),
+            Names(companies.Where(company => company.Developer).Select(company => company.Company)),
+            Names(companies.Where(company => company.Publisher).Select(company => company.Company)),
+            images,
+            steamId,
+            game.Slug);
+    }
+
     private static string[] Names(IEnumerable<Named?> items) => items.Select(item => item?.Name?.Trim())
         .OfType<string>().Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
@@ -274,6 +383,8 @@ public sealed class IgdbCatalog
     private sealed record Token([property: JsonPropertyName("access_token")] string AccessToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
     private sealed record ExternalGame([property: JsonPropertyName("game")] long Game);
+    private sealed record ExternalLink([property: JsonPropertyName("external_game_source")] long Source,
+        [property: JsonPropertyName("uid")] string? Uid);
     private sealed record Named([property: JsonPropertyName("name")] string? Name,
         [property: JsonPropertyName("abbreviation")] string? Abbreviation);
     private sealed record MediaResult([property: JsonPropertyName("image_id")] string? ImageId);
@@ -290,5 +401,7 @@ public sealed class IgdbCatalog
         [property: JsonPropertyName("involved_companies")] InvolvedCompany[]? Companies,
         [property: JsonPropertyName("cover")] MediaResult? Cover,
         [property: JsonPropertyName("artworks")] MediaResult[]? Artworks,
-        [property: JsonPropertyName("screenshots")] MediaResult[]? Screenshots);
+        [property: JsonPropertyName("screenshots")] MediaResult[]? Screenshots,
+        [property: JsonPropertyName("external_games")] ExternalLink[]? ExternalGames,
+        [property: JsonPropertyName("slug")] string? Slug);
 }

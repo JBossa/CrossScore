@@ -2,6 +2,7 @@
 // y apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/accounts/AccountsScreen.kt.
 using System.ComponentModel;
 using System.Text.Json;
+using Logros.App.Composition;
 using Logros.App.Navigation;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
@@ -11,6 +12,7 @@ using Logros.Presentation.Navigation;
 using Logros.Presentation.Settings;
 using Logros.Presentation.Shell;
 using Logros.Presentation.Sync;
+using Logros.Presentation.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -31,6 +33,7 @@ public sealed partial class SettingsPage : Page, IDisposable
     private SettingsViewModel? _ajustes;
     private PageVisit? _visita;
     private bool _aplicandoSelección;
+    private bool _aplicandoInicioDelWidget;
     private bool _editandoClave;
     private bool _guardandoClave;
     private bool _editandoIgdb;
@@ -62,11 +65,14 @@ public sealed partial class SettingsPage : Page, IDisposable
         ajustes.PropertyChanged += CambiaronLosAjustes;
         visita.Services.Sync.PropertyChanged += CambióLaSincronización;
         visita.Services.Shell.PropertyChanged += CambióElEstado;
+        ((App)Application.Current).WidgetsChanged += ActualizarWidgetsAbiertos;
         AbrirRegistros.Command = ajustes.OpenLogsFolderCommand;
         if (visita.ShowAccounts)
             Loaded += MostrarCuentas;
 
         ActualizarSelecciones();
+        ActualizarInicioDelWidget();
+        ActualizarWidgetsAbiertos();
         ActualizarCuentas();
         ActualizarClave();
         ActualizarIgdb();
@@ -91,7 +97,59 @@ public sealed partial class SettingsPage : Page, IDisposable
         ajustes.PropertyChanged -= CambiaronLosAjustes;
         visita.Services.Sync.PropertyChanged -= CambióLaSincronización;
         visita.Services.Shell.PropertyChanged -= CambióElEstado;
+        ((App)Application.Current).WidgetsChanged -= ActualizarWidgetsAbiertos;
         ajustes.Dispose();
+    }
+
+    private void ActualizarWidgetsAbiertos()
+    {
+        var app = (App)Application.Current;
+        WidgetActividad.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Activity);
+        WidgetEstadísticas.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Stats);
+        WidgetBacklog.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Backlog);
+    }
+
+    private void AlCambiarWidgetActividad(object sender, RoutedEventArgs args) =>
+        CambiarWidget(DesktopWidgetKind.Activity, WidgetActividad.IsChecked == true);
+
+    private void AlCambiarWidgetEstadísticas(object sender, RoutedEventArgs args) =>
+        CambiarWidget(DesktopWidgetKind.Stats, WidgetEstadísticas.IsChecked == true);
+
+    private void AlCambiarWidgetBacklog(object sender, RoutedEventArgs args) =>
+        CambiarWidget(DesktopWidgetKind.Backlog, WidgetBacklog.IsChecked == true);
+
+    private static void CambiarWidget(DesktopWidgetKind kind, bool abrir)
+    {
+        var app = (App)Application.Current;
+        if (abrir)
+            app.OpenWidget(kind);
+        else
+            app.CloseWidget(kind);
+    }
+
+    private void ActualizarInicioDelWidget()
+    {
+        _aplicandoInicioDelWidget = true;
+        InicioDelWidget.IsOn = WidgetStartup.Current.Enabled;
+        _aplicandoInicioDelWidget = false;
+    }
+
+    private void AlCambiarInicioDelWidget(object sender, RoutedEventArgs args)
+    {
+        if (_aplicandoInicioDelWidget || _visita is null)
+            return;
+
+        ActualizarTexto(ErrorWidget, null);
+        try
+        {
+            WidgetStartup.Current.SetEnabled(InicioDelWidget.IsOn);
+        }
+        catch (Exception error)
+        {
+            Log.Error("widget", "No se pudo configurar el inicio del widget.", error);
+            ActualizarInicioDelWidget();
+            ActualizarTexto(ErrorWidget, "No se pudo guardar el inicio automático del widget.");
+        }
     }
 
     private void ActualizarIgdb()
@@ -151,7 +209,10 @@ public sealed partial class SettingsPage : Page, IDisposable
         try
         {
             if (conectar)
+            {
                 await igdb.ConnectAsync(ClienteIgdb.Text, SecretoIgdb.Password, _cierreIgdb.Token);
+                _visita?.Services.Catalog.Refresh();
+            }
             else
                 await igdb.DisconnectAsync(_cierreIgdb.Token);
             ClienteIgdb.Text = SecretoIgdb.Password = "";

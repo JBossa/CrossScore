@@ -9,6 +9,7 @@ public abstract record Dest
 
     public sealed record Home : Dest;
     public sealed record Games : Dest;
+    public sealed record Backlog(string? InitialQuery = null) : Dest;
     public sealed record PlatformGames(Platform Platform) : Dest;
     public sealed record Stats : Dest;
     public sealed record Settings : Dest;

@@ -19,14 +19,20 @@ public sealed partial class CoverImage : UserControl
             new PropertyMetadata(Stretch.UniformToFill));
 
     private BitmapImage? _imagen;
-    private bool _respaldo;
+    private Uri[] _orígenes = [];
+    private int _siguienteOrigen;
     private int _anchoEnPíxeles;
 
     public CoverImage()
     {
         InitializeComponent();
-        Loaded += (_, _) => ActualizarTamaño();
+        Loaded += (_, _) =>
+        {
+            ActualizarTamaño();
+            MostrarSiDecodificada();
+        };
         SizeChanged += (_, _) => ActualizarTamaño();
+        Imagen.ImageOpened += (_, _) => MostrarSiDecodificada();
     }
 
     public string? Url
@@ -52,7 +58,25 @@ public sealed partial class CoverImage : UserControl
     }
 
     private static void AlCambiarUrl(DependencyObject objeto, DependencyPropertyChangedEventArgs args) =>
-        ((CoverImage)objeto).Cargar();
+        ((CoverImage)objeto).CargarPropiedades();
+
+    private void CargarPropiedades() => SetSources(Url, FallbackUrl);
+
+    internal bool SetSources(params string?[] urls)
+    {
+        var orígenes = urls.Select(url =>
+                Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null)
+            .OfType<Uri>().Distinct().ToArray();
+        if (!_orígenes.SequenceEqual(orígenes))
+        {
+            var conservar = _imagen is not null && _siguienteOrigen <= orígenes.Length &&
+                _orígenes.AsSpan(0, _siguienteOrigen).SequenceEqual(orígenes.AsSpan(0, _siguienteOrigen));
+            _orígenes = orígenes;
+            if (!conservar)
+                Cargar();
+        }
+        return orígenes.Length > 0;
+    }
 
     private void ActualizarTamaño()
     {
@@ -72,59 +96,78 @@ public sealed partial class CoverImage : UserControl
 
     private void Cargar()
     {
-        _respaldo = false;
+        _siguienteOrigen = 0;
         MostrarMarcador();
-        if (_anchoEnPíxeles > 0 && !IntentarCargar(Url))
-            CargarRespaldo();
+        if (_anchoEnPíxeles > 0)
+            CargarSiguiente();
     }
 
-    private bool IntentarCargar(string? url)
+    private void CargarSiguiente()
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            return false;
-
-        var imagen = new BitmapImage { DecodePixelWidth = _anchoEnPíxeles };
-        imagen.ImageOpened += AlAbrirImagen;
-        imagen.ImageFailed += AlFallarImagen;
-        _imagen = imagen;
-        Imagen.Source = imagen;
-        imagen.UriSource = uri;
-        return true;
-    }
-
-    private void CargarRespaldo()
-    {
-        if (_respaldo || FallbackUrl == Url)
+        if (_siguienteOrigen >= _orígenes.Length)
         {
             ImageUnavailable?.Invoke(this, EventArgs.Empty);
             return;
         }
 
-        _respaldo = true;
-        if (!IntentarCargar(FallbackUrl))
-            ImageUnavailable?.Invoke(this, EventArgs.Empty);
+        var uri = _orígenes[_siguienteOrigen++];
+        var imagen = new BitmapImage { DecodePixelWidth = _anchoEnPíxeles };
+        _imagen = imagen;
+        if (ScreenshotCache.TryGet(uri, out var datos) && datos is not null)
+            _ = CargarCapturaAsync(imagen, uri, datos);
+        else
+            CargarUri(imagen, uri);
+    }
+
+    private void CargarUri(BitmapImage imagen, Uri uri)
+    {
+        imagen.ImageFailed += AlFallarImagen;
+        Imagen.Source = imagen;
+        imagen.UriSource = uri;
+        MostrarSiDecodificada();
+    }
+
+    private async Task CargarCapturaAsync(BitmapImage imagen, Uri uri, byte[] datos)
+    {
+        try
+        {
+            using var stream = new MemoryStream(datos, writable: false).AsRandomAccessStream();
+            await imagen.SetSourceAsync(stream);
+            if (imagen == _imagen)
+            {
+                Imagen.Source = imagen;
+                MostrarImagen();
+            }
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            ScreenshotCache.Remove(uri);
+            if (imagen == _imagen)
+                CargarUri(imagen, uri);
+        }
     }
 
     private void MostrarMarcador()
     {
         if (_imagen is { } anterior)
-        {
-            anterior.ImageOpened -= AlAbrirImagen;
             anterior.ImageFailed -= AlFallarImagen;
-        }
         _imagen = null;
         Imagen.Source = null;
         Imagen.Opacity = 0;
         Marcador.Visibility = ShowPlaceholder ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void AlAbrirImagen(object sender, RoutedEventArgs args)
+    private void MostrarSiDecodificada()
     {
-        if (sender is BitmapImage imagen && imagen == _imagen)
-        {
-            Imagen.Opacity = 1;
-            Marcador.Visibility = Visibility.Collapsed;
-        }
+        // Una imagen en caché puede tener dimensiones antes de que se cargue el encabezado.
+        if (_imagen is { PixelWidth: > 0, PixelHeight: > 0 } imagen && Imagen.Source == imagen)
+            MostrarImagen();
+    }
+
+    private void MostrarImagen()
+    {
+        Imagen.Opacity = 1;
+        Marcador.Visibility = Visibility.Collapsed;
     }
 
     private void AlFallarImagen(object sender, ExceptionRoutedEventArgs args)
@@ -133,6 +176,6 @@ public sealed partial class CoverImage : UserControl
             return;
 
         MostrarMarcador();
-        CargarRespaldo();
+        CargarSiguiente();
     }
 }

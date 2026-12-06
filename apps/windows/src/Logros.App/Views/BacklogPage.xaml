@@ -1,0 +1,131 @@
+<Page x:Class="Logros.App.Views.BacklogPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controles="using:Logros.App.Controls"
+      xmlns:juegos="using:Logros.Presentation.Games"
+      xmlns:vistas="using:Logros.App.Views">
+    <Page.Resources>
+        <Style x:Key="Secundario" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Fila" TargetType="ListViewItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,0,16,4" />
+        </Style>
+        <Style x:Key="BotónInfo" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="PuntoArrastre" TargetType="Ellipse">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="3" />
+            <Setter Property="Fill" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        </Style>
+    </Page.Resources>
+
+    <Grid MaxWidth="1100" Padding="24,20,24,16" RowDefinitions="Auto,*" RowSpacing="4">
+        <TextBlock Text="Backlog" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
+        <Pivot x:Name="Pestañas" Grid.Row="1">
+            <PivotItem Header="Mi lista" Margin="0,10,0,0">
+                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                    <StackPanel x:Name="ListaVacía" Spacing="8" Visibility="Collapsed">
+                        <TextBlock Text="Todavía no has guardado juegos para después." Style="{StaticResource Secundario}" />
+                        <Button Content="Buscar juegos" Click="AlIrABúsqueda" />
+                    </StackPanel>
+                    <TextBlock x:Name="EstadoLista" Style="{StaticResource Secundario}" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <ListView x:Name="Guardados" Grid.Row="1" IsItemClickEnabled="True" SelectionMode="None"
+                              CanDragItems="True" CanReorderItems="True" AllowDrop="True"
+                              ItemClick="AlAbrirGuardado" AutomationProperties.Name="Juegos por jugar"
+                              ItemContainerStyle="{StaticResource Fila}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="juegos:BacklogEntry">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" Padding="4">
+                                    <Grid VerticalAlignment="Center" Padding="2,4" ColumnDefinitions="Auto,Auto"
+                                          RowDefinitions="Auto,Auto,Auto" ColumnSpacing="3" RowSpacing="3"
+                                          ToolTipService.ToolTip="Arrastra para cambiar la prioridad"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Ellipse Style="{StaticResource PuntoArrastre}" />
+                                        <Ellipse Grid.Column="1" Style="{StaticResource PuntoArrastre}" />
+                                        <Ellipse Grid.Row="1" Style="{StaticResource PuntoArrastre}" />
+                                        <Ellipse Grid.Row="1" Grid.Column="1" Style="{StaticResource PuntoArrastre}" />
+                                        <Ellipse Grid.Row="2" Style="{StaticResource PuntoArrastre}" />
+                                        <Ellipse Grid.Row="2" Grid.Column="1" Style="{StaticResource PuntoArrastre}" />
+                                    </Grid>
+                                    <controles:CoverImage Grid.Column="1" Url="{x:Bind Game.CoverUrl}" Width="38" Height="52"
+                                                          AutomationProperties.AccessibilityView="Raw" />
+                                    <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Game.Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                   TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Image Width="15" Height="15" Stretch="Uniform"
+                                                   Source="{x:Bind vistas:BacklogPage.IconoPlataforma(AppPlatform)}"
+                                                   Visibility="{x:Bind vistas:BacklogPage.MostrarPlataforma(AppPlatform)}"
+                                                   AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock Text="{x:Bind PlanText}" Style="{StaticResource Secundario}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource BotónInfo}" Tag="{x:Bind Game}"
+                                                Click="AlVerInfo" ToolTipService.ToolTip="Información del juego"
+                                                AutomationProperties.Name="Ver información del juego">
+                                            <FontIcon Glyph="&#xE946;" FontSize="15" />
+                                        </Button>
+                                        <Button Style="{StaticResource BotónInfo}" Tag="{x:Bind Game}"
+                                                Click="AlQuitarGuardado" ToolTipService.ToolTip="Quitar de mi lista"
+                                                AutomationProperties.Name="Quitar de mi lista">
+                                            <FontIcon Glyph="&#xE74D;" FontSize="15" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </PivotItem>
+            <PivotItem Header="Buscador" Margin="0,10,0,0">
+                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox x:Name="Consulta" MaxLength="180" PlaceholderText="Título del juego"
+                                 AutomationProperties.Name="Título del juego para buscar"
+                                 TextChanged="AlCambiarConsulta" KeyDown="AlPulsarEnter" />
+                        <Button Grid.Column="1" Content="Buscar" Style="{StaticResource AccentButtonStyle}" Click="AlBuscar" />
+                    </Grid>
+                    <StackPanel Grid.Row="1" Spacing="6">
+                        <TextBlock x:Name="EstadoCatálogo" Style="{StaticResource Secundario}" Text="Busca un juego por título."
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <HyperlinkButton x:Name="ConectarIgdb" Content="Configurar IGDB" Padding="0" Visibility="Collapsed"
+                                         Click="AlConfigurarIgdb" />
+                    </StackPanel>
+                    <ListView x:Name="Resultados" Grid.Row="2" IsItemClickEnabled="True" SelectionMode="None"
+                              ItemClick="AlAbrirResultado" AutomationProperties.Name="Resultados del buscador"
+                              ItemContainerStyle="{StaticResource Fila}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="juegos:BacklogTitle">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="4">
+                                    <controles:CoverImage Url="{x:Bind CoverUrl}" Width="38" Height="52"
+                                                          AutomationProperties.AccessibilityView="Raw" />
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind PlatformsText}" Style="{StaticResource Secundario}"
+                                                   MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Style="{StaticResource BotónInfo}" Tag="{x:Bind}"
+                                            Click="AlVerInfo" ToolTipService.ToolTip="Información del juego"
+                                            AutomationProperties.Name="Ver información del juego">
+                                        <FontIcon Glyph="&#xE946;" FontSize="15" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </PivotItem>
+        </Pivot>
+    </Grid>
+</Page>

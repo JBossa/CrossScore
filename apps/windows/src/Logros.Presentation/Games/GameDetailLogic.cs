@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using Logros.Core.Ffi;
 using Logros.Presentation.Common;
+using Logros.Presentation.Sync;
 
 namespace Logros.Presentation.Games;
 
@@ -18,7 +19,12 @@ public sealed record DetailOptions(
     public IReadOnlySet<AchievementKey> Revealed { get; init; } = Revealed ?? FrozenSet<AchievementKey>.Empty;
 }
 
-public sealed record DetailTab(string GroupId, string Title, Progress Progress);
+public sealed record DetailTab(string GroupId, string Title, Progress Progress, double? Percent = null)
+{
+    public int Remaining => Math.Max(0, Progress.Total - Progress.Earned);
+    public bool IsCompleted => Progress.Total > 0 && Progress.Earned >= Progress.Total;
+    public string PercentText => SyncTexts.PercentLabel(Percent);
+}
 
 public sealed record AchievementRowUi(
     AchievementKey Key,
@@ -102,6 +108,9 @@ public sealed record DetailUi(
     public IReadOnlyList<AchievementRowUi> RecentUnlocks { get; init; } = [];
     public IReadOnlyList<AchievementRowUi> PendingPreview { get; init; } = [];
     public bool CanFilterPending => Tabs.Count > 0 && PestañaConPendientes(Tabs[SelectedTab]);
+    public bool HasMultipleSubsets => Tabs.Count > 1;
+    public int CompletedSubsetsCount => Tabs.Count(tab => tab.IsCompleted);
+    public DetailTab? SelectedTabInfo => Tabs.Count > 0 ? Tabs[SelectedTab] : null;
 
     internal static bool PestañaConPendientes(DetailTab tab) => tab.Progress.Earned < tab.Progress.Total;
 }
@@ -131,8 +140,12 @@ public static class GameDetailLogic
             CrearFila(logro, desbloqueos.GetValueOrDefault(logro.Key), options.Revealed, plataforma, zone);
 
         var pestañas = data.HasDetail
-            ? data.Groups.Select(grupo => new DetailTab(grupo.GroupId, grupo.IsBase ? "Juego base" : grupo.Name,
-                new Progress(porGrupo[grupo.GroupId].Count(Ganado), porGrupo[grupo.GroupId].Count()))).ToArray()
+            ? data.Groups.Select(grupo =>
+            {
+                var progreso = new Progress(porGrupo[grupo.GroupId].Count(Ganado), porGrupo[grupo.GroupId].Count());
+                return new DetailTab(grupo.GroupId, grupo.IsBase ? "Juego base" : grupo.Name, progreso,
+                    Format.ProgressPercent(progreso));
+            }).ToArray()
             : [];
         var seleccionada = pestañas.Length == 0 ? 0 : Math.Clamp(options.Tab, 0, pestañas.Length - 1);
         var soloPendientes = options.HideEarned && pestañas.Length > 0 && DetailUi.PestañaConPendientes(pestañas[seleccionada]);

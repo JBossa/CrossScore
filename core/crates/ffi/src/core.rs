@@ -24,10 +24,10 @@ use crate::listener::{CoreEvent, CoreListener, DataTopic, EventDispatcher};
 use crate::secrets::{FfiSecretStoreAdapter, SecretStore};
 use crate::sync::spawn_sync_forwarder;
 use crate::types::{
-    Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput, GameKey,
-    GameListEntry, GameMetadata, GameWithProgress, Platform, PlatformSyncError, PlatformTime,
-    ProfileSnapshot, Progress, RaGameAward, RecentUnlock, SyncError, SyncInterval, UnlockStatRow,
-    UserPreferences, ms_to_ts, opt_ms_to_ts, ts_to_ms,
+    Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
+    GameGroupProgress, GameKey, GameListEntry, GameMetadata, GameWithProgress, Platform,
+    PlatformSyncError, PlatformTime, ProfileSnapshot, Progress, RaGameAward, RecentUnlock,
+    SyncError, SyncInterval, UnlockStatRow, UserPreferences, ms_to_ts, opt_ms_to_ts, ts_to_ms,
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -327,6 +327,16 @@ impl LogrosCore {
 
     pub fn game_list(&self) -> Result<Vec<GameListEntry>, CoreError> {
         self.run_sync(|store| Ok(store.game_list()?.into_iter().map(Into::into).collect()))
+    }
+
+    pub fn game_group_progress(&self) -> Result<Vec<GameGroupProgress>, CoreError> {
+        self.run_sync(|store| {
+            Ok(store
+                .game_group_progress()?
+                .into_iter()
+                .map(Into::into)
+                .collect())
+        })
     }
 
     pub fn game_detail(&self, key: GameKey) -> Result<Option<GameDetailData>, CoreError> {

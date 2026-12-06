@@ -64,9 +64,7 @@
                             <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, DlcText)}"
                                        Style="{StaticResource Secundario}"
                                        Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, DlcText)}" />
-                            <ProgressBar Maximum="100" Value="{x:Bind vistas:GamesPage.ValorProgreso(Percent)}"
-                                         tema:PlatformTint.Platform="{x:Bind Platform}"
-                                         Visibility="{x:Bind vistas:GamesPage.MostrarProgreso(Percent)}" />
+                            <controles:SubsetProgressBar Segments="{x:Bind ProgressBar}" Platform="{x:Bind Platform}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MinWidth="60">
                             <TextBlock Text="{x:Bind ProgressText}" HorizontalAlignment="Right" />
