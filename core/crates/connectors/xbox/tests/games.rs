@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use logros_connector_xbox::{MemoryXboxTokenStore, XboxConnector, XboxTokens};
 use logros_http::testing::{ManualClock, MockReply, MockTransport, fixture};
@@ -10,10 +11,13 @@ use logros_model::{
     BASE_GROUP_ID, ConnectorError, GameDetail, GameKey, Platform, PlatformConnector,
     UNKNOWN_UNLOCK_TIME,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 const FORZA: &str = "2030093255";
+const RESIDENT_EVIL: &str = "568218779";
+const MUGEN: &str = "1887264486";
 const DANTE: &str = "1161889999";
+const XUID: &str = "2533274800000000";
 
 fn connector(
     handler: impl Fn(&HttpRequest) -> MockReply + Send + Sync + 'static,
@@ -27,7 +31,7 @@ fn connector(
         xsts: Some("X".into()),
         xsts_expires_at: 51_000_000,
         user_hash: Some("UHS".into()),
-        xuid: Some("2533274800000000".into()),
+        xuid: Some(XUID.into()),
     };
     let connector = XboxConnector::new(
         ApiClient::new(Arc::new(transport.clone())),
@@ -41,10 +45,25 @@ fn title_history(req: &HttpRequest) -> bool {
     req.url().unwrap().path().contains("titlehistory")
 }
 
+fn solicitud_de_minutos(req: &HttpRequest) -> bool {
+    let url = req.url().unwrap();
+    url.host_str() == Some("userstats.xboxlive.com") && url.path() == "/batch"
+}
+
+fn solicitudes_de_logros(transport: &MockTransport) -> Vec<HttpRequest> {
+    transport
+        .requests()
+        .into_iter()
+        .filter(|req| req.url().unwrap().host_str() == Some("achievements.xboxlive.com"))
+        .collect()
+}
+
 fn routes(req: &HttpRequest) -> MockReply {
     let url = req.url().unwrap().to_string();
     let path = if url.contains("titlehistory") {
         "xbox/title_history.json"
+    } else if solicitud_de_minutos(req) {
+        "xbox/minutes_played.json"
     } else if url.contains("titleachievements") {
         "xbox/achievements_360_all.json"
     } else if url.contains("titleId=1161889999") {
@@ -93,7 +112,7 @@ async fn only_games_with_achievements() {
             .iter()
             .map(|s| s.game.key.external_id.as_str())
             .collect::<Vec<_>>(),
-        [FORZA, "568218779", DANTE]
+        [FORZA, RESIDENT_EVIL, DANTE]
     );
     assert!(games.iter().all(|s| s.game.key.platform == Platform::Xbox));
 }
@@ -136,7 +155,7 @@ async fn maps_summary_with_devices_and_counts() {
             .len(),
         media.screenshots.len()
     );
-    let re5 = find("568218779");
+    let re5 = find(RESIDENT_EVIL);
     assert_eq!(re5.earned, Some(4));
     assert_eq!(re5.total, None);
     let dante = find(DANTE);
@@ -146,7 +165,8 @@ async fn maps_summary_with_devices_and_counts() {
         dante.game.sub_platform.as_deref(),
         Some("Xbox 360, Xbox One, Xbox Series X|S")
     );
-    let [req]: [HttpRequest; 1] = seen.requests().try_into().unwrap();
+    let solicitudes: Vec<_> = seen.requests().into_iter().filter(title_history).collect();
+    let [req]: [HttpRequest; 1] = solicitudes.try_into().unwrap();
     assert_eq!(req.header_value("x-xbl-contract-version"), Some("2"));
     assert_eq!(req.header_value("x-xbl-client-name"), Some("XboxApp"));
     assert_eq!(req.header_value("x-xbl-client-type"), Some("UWA"));
@@ -156,6 +176,194 @@ async fn maps_summary_with_devices_and_counts() {
     );
     assert_eq!(req.header_value("Accept-Language"), Some("es-CO"));
     assert!(req.url().unwrap().as_str().contains("maxItems=1000"));
+}
+
+fn titulo_moderno(id: &str) -> Value {
+    json!({
+        "titleId": id,
+        "type": "Game",
+        "devices": ["XboxOne"],
+        "achievement": { "sourceVersion": 2, "totalAchievements": 1 }
+    })
+}
+
+#[tokio::test]
+async fn fetch_games_sets_xbox_minutes_played() {
+    let (c, _) = connector(|req| {
+        if title_history(req) {
+            let mut historial: Value =
+                serde_json::from_str(&fixture("xbox/title_history.json")).unwrap();
+            let titulos = historial["titles"].as_array_mut().unwrap();
+            // Habilitar los logros de Mugen para comprobar su estadística vacía.
+            let mugen = titulos
+                .iter_mut()
+                .find(|titulo| titulo["titleId"] == MUGEN)
+                .unwrap();
+            mugen["achievement"] = titulo_moderno(MUGEN)["achievement"].clone();
+            titulos.push(titulo_moderno("42"));
+            MockReply::new(200, historial.to_string())
+        } else {
+            routes(req)
+        }
+    });
+    let juegos = c.fetch_games().await.unwrap();
+    let minutos = |id| {
+        juegos
+            .iter()
+            .find(|s| s.game.key.external_id == id)
+            .unwrap()
+            .game
+            .playtime_minutes
+    };
+    assert_eq!(minutos(RESIDENT_EVIL), Some(8));
+    assert_eq!(minutos(FORZA), Some(34));
+    assert_eq!(minutos("42"), None);
+    assert_eq!(minutos(MUGEN), None);
+}
+
+#[tokio::test]
+async fn fetch_games_never_requests_360_minutes() {
+    let (c, seen) = connector(routes);
+    c.fetch_games().await.unwrap();
+    let solicitudes: Vec<_> = seen
+        .requests()
+        .into_iter()
+        .filter(solicitud_de_minutos)
+        .collect();
+    let [solicitud] = solicitudes.as_slice() else {
+        panic!("se esperaba una petición de minutos");
+    };
+    assert_eq!(solicitud.method(), "POST");
+    assert_eq!(solicitud.header_value("x-xbl-contract-version"), Some("2"));
+    let cuerpo: Value = serde_json::from_str(solicitud.json_body().unwrap()).unwrap();
+    assert_eq!(cuerpo["arrangebyfield"], "xuid");
+    assert_eq!(cuerpo["xuids"], json!([XUID]));
+    assert_eq!(cuerpo["groups"], json!([]));
+    let ids: HashSet<_> = cuerpo["stats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|stat| {
+            assert_eq!(stat["name"], "MinutesPlayed");
+            stat["titleId"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(ids, HashSet::from([FORZA, RESIDENT_EVIL]));
+}
+
+#[tokio::test]
+async fn fetch_games_batches_minutes_by_100() {
+    let lotes = AtomicUsize::new(0);
+    let (c, seen) = connector(move |req| {
+        if title_history(req) {
+            let titulos: Vec<_> = (1..=230)
+                .map(|id| titulo_moderno(&id.to_string()))
+                .collect();
+            return MockReply::new(200, json!({ "titles": titulos }).to_string());
+        }
+        if lotes.fetch_add(1, Ordering::Relaxed) == 1 {
+            return MockReply::new(500, "");
+        }
+        let cuerpo: Value = serde_json::from_str(req.json_body().unwrap()).unwrap();
+        let stats: Vec<_> = cuerpo["stats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(
+                |stat| json!({ "titleid": stat["titleId"], "name": "MinutesPlayed", "value": "1" }),
+            )
+            .collect();
+        MockReply::new(
+            200,
+            json!({ "statlistscollection": [{ "stats": stats }] }).to_string(),
+        )
+    });
+    let juegos = c.fetch_games().await.unwrap();
+    assert_eq!(juegos.len(), 230);
+    let cuerpos: Vec<Value> = seen
+        .requests()
+        .iter()
+        .filter(|req| solicitud_de_minutos(req))
+        .map(|req| serde_json::from_str(req.json_body().unwrap()).unwrap())
+        .collect();
+    let stats: Vec<_> = cuerpos
+        .iter()
+        .map(|cuerpo| cuerpo["stats"].as_array().unwrap())
+        .collect();
+    assert_eq!(
+        stats.iter().map(|lote| lote.len()).collect::<Vec<_>>(),
+        [100, 100, 30]
+    );
+    let ids_fallidos: HashSet<_> = stats[1]
+        .iter()
+        .map(|stat| stat["titleId"].as_str().unwrap())
+        .collect();
+    for resumen in juegos {
+        let id = resumen.game.key.external_id.as_str();
+        assert_eq!(
+            resumen.game.playtime_minutes,
+            (!ids_fallidos.contains(id)).then_some(1),
+            "juego {id}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn fetch_games_survives_userstats_failure() {
+    let (c, seen) = connector(|req| {
+        if solicitud_de_minutos(req) {
+            MockReply::new(500, "")
+        } else {
+            routes(req)
+        }
+    });
+    let juegos = c.fetch_games().await.unwrap();
+    assert_eq!(juegos.len(), 3);
+    assert!(juegos.iter().all(|s| s.game.playtime_minutes.is_none()));
+    assert_eq!(
+        seen.requests()
+            .iter()
+            .filter(|req| solicitud_de_minutos(req))
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn fetch_games_ignora_estadisticas_invalidas() {
+    let (c, _) = connector(|req| {
+        if !solicitud_de_minutos(req) {
+            return routes(req);
+        }
+        MockReply::new(
+            200,
+            json!({
+                "statlistscollection": [
+                    { "stats": [
+                        null,
+                        { "titleid": [], "value": "10" },
+                        { "titleid": RESIDENT_EVIL, "value": "-1" },
+                        { "titleid": RESIDENT_EVIL, "value": "sin dato" },
+                        { "titleid": RESIDENT_EVIL },
+                        { "titleid": FORZA, "value": "0" }
+                    ] },
+                    { "stats": null }
+                ]
+            })
+            .to_string(),
+        )
+    });
+    let juegos = c.fetch_games().await.unwrap();
+    let minutos = |id| {
+        juegos
+            .iter()
+            .find(|s| s.game.key.external_id == id)
+            .unwrap()
+            .game
+            .playtime_minutes
+    };
+    assert_eq!(minutos(FORZA), Some(0));
+    assert_eq!(minutos(RESIDENT_EVIL), None);
 }
 
 #[tokio::test]
@@ -222,8 +430,7 @@ async fn follows_continuation_token() {
     let (c, seen) = connector(routes);
     c.fetch_games().await.unwrap();
     c.fetch_game_detail(&game(FORZA)).await.unwrap();
-    let requests = seen.requests();
-    let requests = &requests[1..];
+    let requests = solicitudes_de_logros(&seen);
     assert_eq!(requests.len(), 2);
     assert!(
         requests[1]
@@ -237,7 +444,7 @@ async fn follows_continuation_token() {
 #[tokio::test]
 async fn repeated_continuation_stops() {
     let (c, seen) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             routes(req)
         } else {
             MockReply::new(200, fixture("xbox/achievements_modern.json"))
@@ -245,7 +452,7 @@ async fn repeated_continuation_stops() {
     });
     c.fetch_games().await.unwrap();
     let d = c.fetch_game_detail(&game(FORZA)).await.unwrap();
-    assert_eq!(seen.requests()[1..].len(), 2);
+    assert_eq!(solicitudes_de_logros(&seen).len(), 2);
     assert_eq!(achievement_ids(&d), ["1", "2", "3"]);
 }
 
@@ -265,7 +472,7 @@ fn page360(ids: &[i32], token: Option<&str>) -> MockReply {
 #[tokio::test]
 async fn xbox360_lists_follow_paging_with_max_items() {
     let (c, seen) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             return routes(req);
         }
         let url = req.url().unwrap();
@@ -283,7 +490,7 @@ async fn xbox360_lists_follow_paging_with_max_items() {
     let d = c.fetch_game_detail(&game(DANTE)).await.unwrap();
     assert_eq!(achievement_ids(&d), ["1", "2", "8", "9"]);
     assert_eq!(unlocked_ids(&d), HashSet::from(["1", "8"]));
-    let urls: Vec<_> = seen.requests()[1..]
+    let urls: Vec<_> = solicitudes_de_logros(&seen)
         .iter()
         .map(|req| req.url().unwrap().to_string())
         .collect();
@@ -303,7 +510,7 @@ async fn xbox360_lists_follow_paging_with_max_items() {
 #[tokio::test]
 async fn xbox360_repeated_token_stops_without_duplicates() {
     let (c, seen) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             routes(req)
         } else {
             page360(&[1, 2], Some("siempre"))
@@ -311,7 +518,7 @@ async fn xbox360_repeated_token_stops_without_duplicates() {
     });
     c.fetch_games().await.unwrap();
     let d = c.fetch_game_detail(&game(DANTE)).await.unwrap();
-    assert_eq!(seen.requests()[1..].len(), 4);
+    assert_eq!(solicitudes_de_logros(&seen).len(), 4);
     assert_eq!(achievement_ids(&d), ["1", "2"]);
     assert_eq!(d.unlocks.len(), 2);
 }
@@ -322,8 +529,7 @@ async fn xbox360_detail_joins_all_and_earned() {
     c.fetch_games().await.unwrap();
     let d = c.fetch_game_detail(&game(DANTE)).await.unwrap();
     assert_eq!(achievement_ids(&d), ["1", "2", "8", "9"]);
-    let requests = seen.requests();
-    let requests = &requests[1..];
+    let requests = solicitudes_de_logros(&seen);
     assert!(
         requests
             .iter()
@@ -367,7 +573,7 @@ async fn unknown_title_is_unexpected() {
 #[tokio::test]
 async fn rate_limit_propagates() {
     let (c, _) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             routes(req)
         } else {
             MockReply::new(429, "")
@@ -383,7 +589,7 @@ async fn rate_limit_propagates() {
 #[tokio::test]
 async fn server_error_is_not_empty_detail() {
     let (c, _) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             routes(req)
         } else {
             MockReply::new(500, "boom")
@@ -401,7 +607,7 @@ async fn server_error_is_not_empty_detail() {
 #[tokio::test]
 async fn malformed_detail_is_unexpected() {
     let (c, _) = connector(|req| {
-        if title_history(req) {
+        if title_history(req) || solicitud_de_minutos(req) {
             routes(req)
         } else {
             MockReply::new(200, "no es json")
