@@ -1,6 +1,7 @@
 package dev.logros.ui.home
 
 import dev.logros.core.art.GameArt
+import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.meanCompletion
 import dev.logros.core.model.Account
@@ -21,6 +22,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Instant
@@ -75,6 +77,8 @@ data class PlatformSummaryUi(
 
 data class NextGoalUi(val key: GameKey, val title: String, val portraitUrl: String?, val text: String, val fraction: Float)
 
+data class HomeActivityDay(val date: LocalDate, val unlocks: Int)
+
 data class SyncAlertUi(val platform: Platform, val message: String)
 
 data class HomeUi(
@@ -94,6 +98,7 @@ data class HomeUi(
     val featuredIndex: Int = 0,
     /** Clave del juego destacado activo; `null` si [featured] está vacía. */
     val featuredKey: GameKey? = featured.getOrNull(featuredIndex)?.key,
+    val dailyActivity: List<HomeActivityDay> = emptyList(),
 )
 
 /** Orden de plataformas en el Inicio. */
@@ -102,6 +107,7 @@ private val PLATFORM_ORDER = listOf(Platform.PSN, Platform.STEAM, Platform.RETRO
 private const val RECENT_LIMIT = 12
 private const val FEATURED_LIMIT = 5
 const val WEEKS = 12
+const val ACTIVITY_DAYS = 7
 const val ACTIVITY_LIMIT = 6
 
 /** Desbloqueos por semana (lunes a domingo, en [zone]); el último valor es la semana de [now]. */
@@ -128,6 +134,17 @@ private fun weeklyStart(now: Instant, zone: TimeZone, weeks: Int): LocalDate {
 fun weeklySince(now: Instant, zone: TimeZone, weeks: Int = WEEKS): Instant =
     weeklyStart(now, zone, weeks).atStartOfDayIn(zone)
 
+internal fun dailyCounts(times: List<Instant>, now: Instant, zone: TimeZone): List<HomeActivityDay> {
+    val start = now.toLocalDateTime(zone).date.minus(ACTIVITY_DAYS - 1, DateTimeUnit.DAY)
+    val counts = IntArray(ACTIVITY_DAYS)
+    for (time in times) {
+        if (time > now) continue
+        val day = start.daysUntil(time.toLocalDateTime(zone).date)
+        if (day in counts.indices) counts[day]++
+    }
+    return counts.mapIndexed { day, count -> HomeActivityDay(start.plus(day, DateTimeUnit.DAY), count) }
+}
+
 /** Texto de puntos de un desbloqueo según la plataforma; Steam no muestra nada. */
 fun pointsText(platform: Platform, tier: Tier?, points: Int?): String? = when (platform) {
     Platform.XBOX -> points?.let { "+$it G" }
@@ -145,19 +162,28 @@ fun pointsText(platform: Platform, tier: Tier?, points: Int?): String? = when (p
 
 private fun GameArt.tile(): String? = portraitThumbUrl ?: portraitUrl
 
+internal fun GameListEntry.totalProgress(): Progress =
+    Progress(base.earned + dlc.earned, base.total + dlc.total)
+
+internal fun GameListEntry.isFullyCompleted(): Boolean =
+    dlc.earned == dlc.total && isCompleted(base, platinumAt != null, raAward?.kind)
+
 /**
  * Entre los juegos empezados y sin terminar, el que menos logros tiene por ganar; empate: el más reciente (primero).
- * Un juego ya completo ([isCompleted]: premio de RA completado o masterizado, o platino) no cuenta aunque le falten.
+ * Se incluyen los DLC. Con ellos completos, un platino o premio de RA puede completar la base.
  */
 fun nextGoal(games: List<GameListEntry>, art: Map<GameKey, GameArt>): NextGoalUi? {
     val e = games
-        .filter { it.base.earned > 0 && it.base.earned < it.base.total }
-        .filterNot { isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) }
-        .minByOrNull { it.base.total - it.base.earned } ?: return null
-    val left = e.base.total - e.base.earned
-    val text = if (left == 1) "Te falta 1 logro para completar ${e.game.title}"
-    else "Te faltan $left logros para completar ${e.game.title}"
-    return NextGoalUi(e.game.key, e.game.title, art[e.game.key]?.tile(), text, e.base.earned.toFloat() / e.base.total)
+        .filterNot { it.isFullyCompleted() }
+        .map { it to it.totalProgress() }
+        .filter { (_, progress) -> progress.earned > 0 && progress.earned < progress.total }
+        .minByOrNull { (_, progress) -> progress.total - progress.earned } ?: return null
+    val (entry, progress) = e
+    val left = progress.total - progress.earned
+    val text = if (left == 1) "Te falta 1 logro para completar ${entry.game.title}"
+    else "Te faltan $left logros para completar ${entry.game.title}"
+    val cover = art[entry.game.key]?.tile() ?: entry.game.coverUrl
+    return NextGoalUi(entry.game.key, entry.game.title, cover, text, progress.earned.toFloat() / progress.total)
 }
 
 /**
@@ -233,7 +259,7 @@ private fun profileLine(account: Account, games: List<GameListEntry>): String {
         )
         Platform.STEAM -> listOf(
             stat("level")?.let { "Nivel $it" },
-            "${formatThousands(mine.count { isFull(it) })} al 100%",
+            "${formatThousands(mine.count { it.isFullyCompleted() })} al 100%",
         )
         Platform.RETROACHIEVEMENTS -> listOf(
             stat("TotalPoints")?.let { "$it pts" },
@@ -241,7 +267,7 @@ private fun profileLine(account: Account, games: List<GameListEntry>): String {
         )
         Platform.XBOX -> listOf(
             stat("gamerscore")?.let { "$it G" },
-            "${formatThousands(mine.count { isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) })} completos",
+            "${formatThousands(mine.count { it.isFullyCompleted() })} completos",
         )
     }
     return parts.filterNotNull().joinToString(" · ")
@@ -262,6 +288,7 @@ fun buildHomeUi(
     unlocks: List<RecentUnlock> = emptyList(),
     weekly: List<Int> = List(WEEKS) { 0 },
     preferredPrimary: Platform? = null,
+    daily: List<HomeActivityDay> = emptyList(),
 ): HomeUi {
     val ordered = PLATFORM_ORDER.mapNotNull { p -> accounts.firstOrNull { it.platform == p } }
     val identity = mainIdentity(accounts, preferredPrimary)
@@ -272,34 +299,37 @@ fun buildHomeUi(
         backgroundImageUrl = steam?.nativeStats?.get("backgroundImage"),
         kpis = kpis(games),
         recent = games.filter { it.lastActivityAt != null }.take(RECENT_LIMIT).map { e ->
+            val percent = e.totalProgress().percent
             RecentTileUi(
                 key = e.game.key,
                 title = e.game.title,
                 coverUrl = e.game.coverUrl,
                 platform = e.game.key.platform,
-                caption = "${e.game.subPlatform ?: platformLabel(e.game.key.platform)} · ${percentLabel(e.base.percent)}",
-                percent = e.base.percent,
+                caption = "${e.game.subPlatform ?: platformLabel(e.game.key.platform)} · ${percentLabel(percent)}",
+                percent = percent,
                 portraitUrl = art[e.game.key]?.tile(),
             )
         },
         alerts = PLATFORM_ORDER.mapNotNull { p -> errors[p]?.let { SyncAlertUi(p, alertMessage(p, it)) } },
         featured = games.filter { it.lastActivityAt != null }.take(FEATURED_LIMIT).map { e ->
             val a = art[e.game.key]
+            val progress = e.totalProgress()
             FeaturedUi(
                 key = e.game.key,
                 title = e.game.title,
                 platform = e.game.key.platform,
                 heroUrl = a?.heroUrl,
                 logoUrl = a?.logoUrl,
-                percent = e.base.percent,
-                progressText = if (e.base.total > 0) {
-                    "${percentLabel(e.base.percent)} · ${e.base.earned}/${e.base.total}"
+                percent = progress.percent,
+                progressText = if (progress.total > 0) {
+                    "${percentLabel(progress.percent)} · ${progress.earned}/${progress.total}"
                 } else {
-                    "${e.base.earned} logros"
+                    "${progress.earned} logros"
                 },
             )
         },
         weeklyActivity = weekly,
+        dailyActivity = daily,
         activity = activityRows(unlocks.take(ACTIVITY_LIMIT), now),
         platforms = ordered.map { acc ->
             val mean = meanCompletion(games.filter { it.game.key.platform == acc.platform }.map { it.base })

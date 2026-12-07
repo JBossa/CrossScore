@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.home.PlatformSummaryUi
+import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.lineOf
@@ -106,12 +108,13 @@ private fun PlatformCard(item: PlatformSummaryUi, modifier: Modifier, onClick: (
             .glass(TileShape)
             .clip(TileShape)
             // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Abrir perfil", onClick = onClick)
             .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Avatar(item)
         Spacer(Modifier.height(8.dp))
+        Text(platformLabel(item.platform), style = t.label, color = p.lineOf(item.platform), textAlign = TextAlign.Center)
         Text(
             item.username,
             style = t.body.copy(fontWeight = FontWeight.SemiBold),

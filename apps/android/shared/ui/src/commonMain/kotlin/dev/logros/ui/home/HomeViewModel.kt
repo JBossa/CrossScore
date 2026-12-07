@@ -44,9 +44,11 @@ private class Core(
 private class Extras(
     val art: Map<GameKey, GameArt>,
     val unlocks: List<RecentUnlock>,
-    val weekly: List<Int>,
+    val activity: Activity,
     val preferredPrimary: Platform?,
 )
+
+private data class Activity(val weekly: List<Int>, val daily: List<HomeActivityDay>)
 
 /**
  * Estado del Inicio: combina cuentas, lista de juegos, sincronizaciones, errores, arte y actividad del repositorio.
@@ -75,16 +77,18 @@ class HomeViewModel(
 
     // La cota de la gráfica solo cambia al empezar una semana: no se vuelve a suscribir en cada tick. El conteo se
     // hace fuera del hilo principal y solo emite si el resultado cambia (la consulta re-emite con cada escritura).
-    private val weekly: Flow<List<Int>> = now.map { weeklySince(it, zone) }.distinctUntilChanged().flatMapLatest { since ->
-        repo.observeUnlockTimes(since).combine(now) { times, at -> weeklyCounts(times, at, zone) }
+    private val activity: Flow<Activity> = now.map { weeklySince(it, zone) }.distinctUntilChanged().flatMapLatest { since ->
+        repo.observeUnlockTimes(since).combine(now) { times, at ->
+            Activity(weeklyCounts(times, at, zone), dailyCounts(times, at, zone))
+        }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private val extras: Flow<Extras> = combine(
         artRepo?.observeArt() ?: flowOf(emptyMap()),
         repo.observeRecentUnlocks(ACTIVITY_LIMIT),
-        weekly,
+        activity,
         prefs?.primaryPlatform ?: flowOf(null),
-    ) { art, unlocks, counts, primary -> Extras(art, unlocks, counts, primary) }
+        ) { art, unlocks, counts, primary -> Extras(art, unlocks, counts, primary) }
 
     // Qué juego se ve de destacado (null = el primero de la lista). Se guarda el juego y no la posición: una
     // sincronización que reordene la actividad no cambia el destacado bajo los dedos.
@@ -102,7 +106,7 @@ class HomeViewModel(
         ) { c, x, selectedKey ->
             val base = buildHomeUi(
                 c.accounts, c.games, c.states, c.errors, c.now,
-                x.art, x.unlocks, x.weekly, x.preferredPrimary,
+                x.art, x.unlocks, x.activity.weekly, x.preferredPrimary, x.activity.daily,
             )
             val list = base.featured
             val at = selectedKey?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
@@ -127,13 +131,14 @@ class HomeViewModel(
      * L1/R1: el destacado anterior ([by] = -1) o el siguiente (+1), sin dar la vuelta. Si la lista encogió, se cuenta
      * desde el último que queda.
      */
-    fun stepFeatured(by: Int) {
+    fun stepFeatured(by: Int, wrap: Boolean = false) {
         val ui = state.value ?: return
         val list = ui.featured
         if (list.isEmpty()) return
         val current = selectedFeaturedKey.value?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
             ?: ui.featuredIndex.coerceIn(0, list.lastIndex)
-        selectedFeaturedKey.value = list[(current + by).coerceIn(0, list.lastIndex)].key
+        val next = if (wrap) (current + by).mod(list.size) else (current + by).coerceIn(0, list.lastIndex)
+        selectedFeaturedKey.value = list[next].key
     }
 
     /** Vuelve al primer destacado (el Inicio empieza de nuevo). */

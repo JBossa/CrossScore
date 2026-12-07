@@ -67,6 +67,37 @@ class HomeLogicTest {
     }
 
     @Test
+    fun featuredRecentAndNextGoalUseAllAchievementGroups() {
+        val game = entry("DLC", base = Progress(10, 10), dlc = Progress(1, 2), lastActivityAt = now)
+        val ui = build(listOf(account(Platform.STEAM)), listOf(game))
+
+        assertEquals("92% · 11/12", ui.featured.single().progressText)
+        assertEquals("Steam · 92%", ui.recent.single().caption)
+        val goal = checkNotNull(ui.nextGoal)
+        assertEquals("Te falta 1 logro para completar DLC", goal.text)
+        assertEquals(11f / 12f, goal.fraction)
+        assertEquals("cover-DLC", goal.portraitUrl)
+        assertEquals("0 al 100%", ui.platforms.single().line)
+    }
+
+    @Test
+    fun dailyCountsUseLocalDatesAndIgnoreFutureUnlocks() {
+        val midnightInBogota = Instant.parse("2026-12-07T05:00:00Z")
+        val times = listOf(
+            Instant.parse("2026-12-01T04:59:59Z"),
+            Instant.parse("2026-12-01T05:00:00Z"),
+            midnightInBogota - 1.seconds,
+            midnightInBogota,
+            midnightInBogota + 1.seconds,
+        )
+
+        val days = dailyCounts(times, midnightInBogota, TimeZone.of("America/Bogota"))
+        assertEquals(listOf(1, 0, 0, 0, 0, 1, 1), days.map { it.unlocks })
+        assertEquals("2026-12-01", days.first().date.toString())
+        assertEquals("2026-12-07", days.last().date.toString())
+    }
+
+    @Test
     fun noAccounts() {
         val ui = build()
         assertNull(ui.greeting)

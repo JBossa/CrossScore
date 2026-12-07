@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -213,7 +212,6 @@ private fun IdentityBlock(
         ProfileAvatar(
             username = profile.username,
             avatarUrl = profile.avatarUrl,
-            platform = profile.platform,
             ringColor = platformLine,
             size = if (compact) 68.dp else 84.dp,
         )
@@ -222,7 +220,7 @@ private fun IdentityBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(8.dp).background(platformLine, CircleShape))
+                PlatformTag(profile.platform, size = 18.dp)
                 Text(
                     platformLabel(profile.platform),
                     style = t.label,
@@ -235,7 +233,7 @@ private fun IdentityBlock(
                 profile.username,
                 style = if (compact) t.title.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold) else t.display,
                 color = p.text,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             val pills = buildList {
@@ -259,13 +257,11 @@ private fun IdentityBlock(
 private fun ProfileAvatar(
     username: String,
     avatarUrl: String?,
-    platform: Platform,
     ringColor: Color,
     size: Dp,
 ) {
     val p = Logros.palette
     var failed by remember(avatarUrl) { mutableStateOf(false) }
-    val tagSize = if (size >= 80.dp) 26.dp else 22.dp
     Box(Modifier.size(size)) {
         val circle = Modifier
             .fillMaxSize()
@@ -290,7 +286,6 @@ private fun ProfileAvatar(
                 )
             }
         }
-        PlatformTag(platform, Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp), size = tagSize)
     }
 }
 

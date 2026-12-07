@@ -80,6 +80,26 @@ class ProfileLogicTest {
     }
 
     @Test
+    fun steamCountsAllGroupsForCompletionAndKeepsBaseShowcase() {
+        val game = entry("DLC", base = Progress(10, 10), dlc = Progress(1, 2), lastActivityAt = t0)
+        val ui = assertIs<ProfileUi.Steam>(buildProfileUi(account(Platform.STEAM), listOf(game), zone))
+        assertEquals(StatUi("0", "Al 100%"), ui.stats[1])
+        assertEquals("11/12 logros", ui.recent.single().progress)
+        assertEquals("DLC", ui.showcase.single().title)
+    }
+
+    @Test
+    fun psnRowsIncludeDlcAndStopAtTheMaximumLevel() {
+        val game = entry("DLC", Platform.PSN, Progress(10, 10), Progress(1, 2), lastActivityAt = t0)
+        val account = account(Platform.PSN, mapOf("level" to "999", "levelProgress" to "0"))
+        val ui = assertIs<ProfileUi.Psn>(buildProfileUi(account, listOf(game), zone))
+        assertEquals(100, ui.levelProgress)
+        assertEquals("Nivel máximo", ui.progressText)
+        assertEquals("11/12", ui.recent.single().progress)
+        assertNull(ui.recent.single().extra)
+    }
+
+    @Test
     fun steamShowcaseOrdersByRarity() {
         val games = listOf(
             entry("common", base = Progress(10, 10), rare = 0, meanRarity = 40.0),

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,22 +23,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.components.ProgressRing
 import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
+import dev.logros.ui.games.formatThousands
+import dev.logros.ui.home.HomeActivityDay
 import dev.logros.ui.home.HomeKpis
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.PillShape
+import kotlinx.datetime.number
 import kotlin.math.roundToInt
 
 const val KPI_MEAN_LABEL = "Completado medio"
@@ -60,44 +70,62 @@ fun ProgressCard(
     weekly: List<Int>,
     modifier: Modifier = Modifier,
     onOpenStats: (() -> Unit)? = null,
+    daily: List<HomeActivityDay> = emptyList(),
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val labelBelowRing = maxWidth < RingLabelBelow
+        val compact = maxWidth < 400.dp
         if (maxWidth < StackBelow) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatsPanel(kpis, labelBelowRing, Modifier.fillMaxWidth())
-                ChartPanel(weekly, Modifier.fillMaxWidth().height(128.dp), onOpenStats)
+                StatsPanel(kpis, labelBelowRing, compact, Modifier.fillMaxWidth())
+                ChartPanel(weekly, daily, Modifier.fillMaxWidth().height(156.dp), onOpenStats)
             }
         } else {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                StatsPanel(kpis, labelBelowRing = false, Modifier.weight(2.15f).fillMaxHeight())
-                ChartPanel(weekly, Modifier.weight(1.15f).fillMaxHeight(), onOpenStats)
+                StatsPanel(kpis, labelBelowRing = false, compact = false, Modifier.weight(2.15f).fillMaxHeight())
+                ChartPanel(weekly, daily, Modifier.weight(1.15f).fillMaxHeight().heightIn(min = 142.dp), onOpenStats)
             }
         }
     }
 }
 
 @Composable
-private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, modifier: Modifier) {
+private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, compact: Boolean, modifier: Modifier) {
     val p = Logros.palette
     val t = Logros.type
+    val ring = @Composable {
+        Box(contentAlignment = Alignment.Center) {
+            ProgressRing(
+                kpis.meanPercent,
+                size = if (compact) 54.dp else 76.dp,
+                color = p.accentLine,
+                label = null,
+                trackColor = p.track,
+                cap = StrokeCap.Round,
+            )
+            Text(kpis.meanCompletion, style = t.number.copy(fontSize = 19.sp), color = p.text, maxLines = 1)
+        }
+    }
+    if (compact) {
+        Column(modifier.glass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ring()
+                    Text(KPI_MEAN_LABEL, style = t.label, color = p.text, modifier = Modifier.padding(top = 6.dp))
+                }
+                Stat(LogrosIcons.Trophy, kpis.platinumOrFull, KPI_PLATINUM_LABEL, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Stat(LogrosIcons.CheckCircle, kpis.completed, KPI_COMPLETED_LABEL, Modifier.weight(1f))
+                Stat(LogrosIcons.Layers, kpis.totalUnlocks, KPI_UNLOCKS_LABEL, Modifier.weight(1f))
+            }
+        }
+        return
+    }
     Row(
         modifier.height(IntrinsicSize.Min).glass().padding(horizontal = if (labelBelowRing) 14.dp else 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ring = @Composable {
-            Box(contentAlignment = Alignment.Center) {
-                ProgressRing(
-                    kpis.meanPercent,
-                    size = 76.dp,
-                    color = p.accentLine,
-                    label = null,
-                    trackColor = p.track,
-                    cap = StrokeCap.Round,
-                )
-                Text(kpis.meanCompletion, style = t.number.copy(fontSize = 19.sp), color = p.text, maxLines = 1)
-            }
-        }
         if (labelBelowRing) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ring()
@@ -118,57 +146,84 @@ private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, modifier: Modifi
 }
 
 @Composable
-private fun ChartPanel(weekly: List<Int>, modifier: Modifier, onOpenStats: (() -> Unit)?) {
+private fun ChartPanel(
+    weekly: List<Int>,
+    daily: List<HomeActivityDay>,
+    modifier: Modifier,
+    onOpenStats: (() -> Unit)?,
+) {
     val p = Logros.palette
-    var selectedWeek by remember(weekly.size) { mutableStateOf<Int?>(null) }
-    val total = weekly.sum()
-    val avgTenths = if (weekly.isEmpty()) 0 else ((total * 10.0) / weekly.size).roundToInt()
-    val avgLabel = if (avgTenths % 10 == 0) "${avgTenths / 10}" else "${avgTenths / 10},${avgTenths % 10}"
-    val selected = selectedWeek?.takeIf { it in weekly.indices }
-    val metricText = if (selected != null) {
-        val count = weekly[selected]
-        val plural = if (count == 1) "1 logro" else "$count logros"
-        "$plural · ${weeklyBarLabel(selected, weekly.size)}"
+    var dailySelected by rememberSaveable { mutableStateOf(false) }
+    val showDays = dailySelected && daily.isNotEmpty()
+    val counts = if (showDays) daily.map { it.unlocks } else weekly
+    val title = if (showDays) "Actividad (${daily.size} días)" else ACTIVITY_CHART_DESCRIPTION
+    val periodLabel: (Int) -> String = if (showDays) {
+        { i -> daily[i].date.let { "${it.day}/${it.month.number}/${it.year}" } }
     } else {
-        "$total · med $avgLabel/sem"
+        { i -> weeklyBarLabel(i, counts.size) }
+    }
+    var selectedPeriod by remember(showDays, daily.lastOrNull()?.date) { mutableStateOf<Int?>(null) }
+    val total = counts.sum()
+    val avgTenths = if (counts.isEmpty()) 0 else ((total * 10.0) / counts.size).roundToInt()
+    val avgLabel = if (avgTenths % 10 == 0) "${avgTenths / 10}" else "${avgTenths / 10},${avgTenths % 10}"
+    val selected = selectedPeriod?.takeIf { it in counts.indices }
+    val metricText = if (selected != null) {
+        val count = counts[selected]
+        val plural = if (count == 1) "1 logro" else "${formatThousands(count)} logros"
+        "$plural · ${periodLabel(selected)}"
+    } else {
+        "${formatThousands(total)} logros · $avgLabel/${if (showDays) "día" else "sem"}"
     }
 
     Column(modifier.glass().padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
         val headerMod = if (onOpenStats != null) {
             Modifier
-                .fillMaxWidth()
                 .focusProperties { canFocus = false }
-                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpenStats)
+                .heightIn(min = 48.dp)
+                .clickable(
+                    interactionSource = null, indication = null, role = Role.Button,
+                    onClickLabel = "Ver estadísticas", onClick = onOpenStats,
+                )
         } else {
-            Modifier.fillMaxWidth()
+            Modifier.heightIn(min = 40.dp)
         }
         Row(
-            headerMod,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                ACTIVITY_CHART_DESCRIPTION,
-                style = Logros.type.label,
-                color = p.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                metricText,
-                style = Logros.type.label.copy(fontSize = 11.sp),
-                color = if (selected != null) p.accentLine else p.text,
-                maxLines = 1,
-            )
+            Column(Modifier.weight(1f).then(headerMod), verticalArrangement = Arrangement.Center) {
+                Text(title, style = Logros.type.label, color = p.textMuted)
+                Text(metricText, style = Logros.type.label.copy(fontSize = 11.sp), color = if (selected != null) p.accentLine else p.text)
+            }
+            if (daily.isNotEmpty()) {
+                val label = if (showDays) "Mostrar 12 semanas" else "Mostrar 7 días"
+                Box(
+                    Modifier.heightIn(min = 48.dp)
+                        .focusGlow(PillShape, grow = false)
+                        .clip(PillShape)
+                        .clickable(interactionSource = null, indication = null, role = Role.Button) { dailySelected = !showDays }
+                        .semantics { contentDescription = label }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (showDays) "12 sem." else "7 días", style = Logros.type.label, color = p.accentLine)
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
         ActivityChart(
-            weekly = weekly,
+            weekly = counts,
             modifier = Modifier.fillMaxWidth().weight(1f),
             selectedIndex = selected,
-            onSelect = { idx -> selectedWeek = if (selectedWeek == idx) null else idx },
+            onSelect = { idx -> selectedPeriod = if (selectedPeriod == idx) null else idx },
+            description = title,
+            periodLabel = periodLabel,
+            axisLabels = if (showDays) {
+                listOf(periodLabel(0).substringBeforeLast('/'), periodLabel(counts.size / 2).substringBeforeLast('/'), "Hoy")
+            } else {
+                listOf("-${counts.lastIndex}s", "-${counts.size / 2}s", "Actual")
+            },
         )
     }
 }
