@@ -16,8 +16,7 @@ use logros_store::{GameListEntry, Store};
 use rusqlite::{Connection, params};
 use tempfile::tempdir;
 
-/// Consulta original (previa a la optimización) usada únicamente como oráculo
-/// de referencia en estas pruebas de equivalencia.
+/// Consulta de referencia con subconsultas correlacionadas para las pruebas de equivalencia.
 const SELECT_GAME_LIST_REFERENCE: &str = r#"
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
@@ -75,6 +74,8 @@ SELECT
         JOIN achievement_group ag ON ag.platform = a.platform AND ag.game_id = a.game_id AND ag.group_id = a.group_id
         JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
         WHERE a.platform = g.platform AND a.game_id = g.external_id AND ag.is_base = 1 AND u.unlocked_at > 0) AS last_base_unlock_at,
+    (SELECT MAX(u.unlocked_at) FROM unlock u
+        WHERE u.platform = g.platform AND u.game_id = g.external_id AND u.unlocked_at > 0) AS last_unlock_at,
     (SELECT COUNT(*) FROM achievement a
         JOIN unlock u ON u.platform = a.platform AND u.game_id = a.game_id AND u.achievement_id = a.external_id
         WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent < 10) AS rare_earned,
@@ -126,8 +127,9 @@ fn query_game_list_reference(conn: &Connection) -> Vec<GameListEntry> {
             let platinum_at: Option<i64> = r.get(26)?;
             let first_unlock_at: Option<i64> = r.get(27)?;
             let last_base_unlock_at: Option<i64> = r.get(28)?;
-            let rare_earned: i64 = r.get(29)?;
-            let mean_rarity: Option<f64> = r.get(30)?;
+            let last_unlock_at: Option<i64> = r.get(29)?;
+            let rare_earned: i64 = r.get(30)?;
+            let mean_rarity: Option<f64> = r.get(31)?;
 
             let has_detail = detail_synced_at.is_some();
             let mut earned_by_tier = BTreeMap::new();
@@ -198,6 +200,7 @@ fn query_game_list_reference(conn: &Connection) -> Vec<GameListEntry> {
                 platinum_at: opt_ts(platinum_at),
                 first_unlock_at: opt_ts(first_unlock_at),
                 last_base_unlock_at: opt_ts(last_base_unlock_at),
+                last_unlock_at: opt_ts(last_unlock_at),
                 ra_award,
                 last_activity_at: opt_ts(last_activity_at),
                 rare_earned: i32::try_from(rare_earned).unwrap(),
@@ -260,6 +263,11 @@ fn assert_game_lists_equivalent(actual: &[GameListEntry], expected: &[GameListEn
         assert_eq!(
             a.last_base_unlock_at, e.last_base_unlock_at,
             "fila {idx} ({:?}): distinto last_base_unlock_at",
+            e.game.key
+        );
+        assert_eq!(
+            a.last_unlock_at, e.last_unlock_at,
+            "fila {idx} ({:?}): distinto last_unlock_at",
             e.game.key
         );
         assert_eq!(

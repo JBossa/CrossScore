@@ -1007,6 +1007,82 @@ fn game_list_counts_base_dlc_tiers_and_dates() {
 }
 
 #[test]
+fn game_list_reports_last_unlock_across_groups() {
+    let store = Store::open_in_memory().unwrap();
+    let juego_con_dlc = key("1", Platform::Psn);
+    let juego_sin_fecha = key("2", Platform::Psn);
+
+    for (juego, logros) in [
+        (
+            &juego_con_dlc,
+            &[
+                (BASE_GROUP_ID, ts(1_000)),
+                (BASE_GROUP_ID, ts(2_000)),
+                ("001", ts(5_000)),
+                ("001", UNKNOWN_UNLOCK_TIME),
+            ][..],
+        ),
+        (
+            &juego_sin_fecha,
+            &[(BASE_GROUP_ID, UNKNOWN_UNLOCK_TIME)][..],
+        ),
+    ] {
+        let grupos: Vec<_> = logros
+            .iter()
+            .map(|(grupo, _)| *grupo)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|grupo| AchievementGroup {
+                game: juego.clone(),
+                group_id: grupo.into(),
+                name: grupo.into(),
+                is_base: grupo == BASE_GROUP_ID,
+            })
+            .collect();
+        let (logros, desbloqueos): (Vec<_>, Vec<_>) = logros
+            .iter()
+            .enumerate()
+            .map(|(indice, (grupo, fecha))| {
+                let logro = ach(juego, &indice.to_string(), None, grupo);
+                let desbloqueo = Unlock {
+                    achievement: logro.key.clone(),
+                    unlocked_at: *fecha,
+                    hardcore_at: None,
+                };
+                (logro, desbloqueo)
+            })
+            .unzip();
+        store
+            .save_game_detail(&GameDetailWrite {
+                metadata: None,
+                game: &game_from_key(juego),
+                groups: &grupos,
+                achievements: &logros,
+                unlocks: &desbloqueos,
+                synced_at: t2(),
+                activity_at: None,
+                summary_counts: None,
+                summary_earned: None,
+            })
+            .unwrap();
+    }
+
+    let listado = store.game_list().unwrap();
+    let con_dlc = listado
+        .iter()
+        .find(|fila| fila.game.key == juego_con_dlc)
+        .unwrap();
+    assert_eq!(con_dlc.last_base_unlock_at, Some(ts(2_000)));
+    assert_eq!(con_dlc.last_unlock_at, Some(ts(5_000)));
+
+    let sin_fecha = listado
+        .iter()
+        .find(|fila| fila.game.key == juego_sin_fecha)
+        .unwrap();
+    assert_eq!(sin_fecha.last_unlock_at, None);
+}
+
+#[test]
 fn game_list_points_only_when_achievements_have_points() {
     let store = Store::open_in_memory().unwrap();
     let x = key("x", Platform::Xbox);

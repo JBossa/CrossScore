@@ -130,6 +130,8 @@ pub struct GameListEntry {
     pub first_unlock_at: Option<Timestamp>,
     /// Desbloqueo más reciente con fecha conocida del grupo base.
     pub last_base_unlock_at: Option<Timestamp>,
+    /// Desbloqueo más reciente con fecha conocida, de cualquier grupo.
+    pub last_unlock_at: Option<Timestamp>,
     pub ra_award: Option<RaGameAward>,
     pub last_activity_at: Option<Timestamp>,
     /// Ganados con rareza global menor al 10 %, de todos los grupos.

@@ -120,6 +120,11 @@ El dueño aceptó el enfoque "datos en el core"; el ajuste de 1 frente a 2 es de
 - El `UPSERT` de `games` ya usa `COALESCE(?, playtime_minutes)` (`core/crates/store/src/repo.rs`), así que una
   sync sin horas no borra las guardadas; mantenerlo y cubrirlo con una prueba.
 
+## Decisiones del controlador
+
+1. El mapa PSN `titleId → [npCommunicationId]` se guarda en el `SecretStore` existente bajo la clave `psn.titleMap` (JSON), mediante un trait nuevo inyectado al conector, en vez de una tabla nueva: los conectores no tienen acceso al `Store` y el mapa no cambia nunca. Solo se consultan los `titleId` que no están en el mapa; un `titleId` sin listas se guarda con lista vacía para no repetirlo.
+2. Xbox: como el lote acepta toda la biblioteca, en cada sincronización se piden los minutos de **todos** los títulos no-360 en lotes de 100. Sustituye a "solo los que avanzaron" del diseño: es más simple y siempre está al día.
+
 ## Verificación previa obligatoria
 
 Ninguna de las dos APIs está documentada. **Antes de cablear el conector**, la primera tarea es una prueba con
