@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use logros_connector_psn::{PsnTokenStore, PsnTokens};
+use logros_connector_psn::{PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_xbox::{XboxTokenStore, XboxTokens};
 use logros_model::TokenSaveError;
 
@@ -27,6 +27,7 @@ pub mod secret_keys {
     pub const STEAM_ID: &str = "steam.id";
     pub const STEAM_API_KEY: &str = "steam.apiKey";
     pub const PSN_TOKENS: &str = "psn.tokens";
+    pub const PSN_TITLE_MAP: &str = "psn.titleMap";
     pub const XBOX_TOKENS: &str = "xbox.tokens";
     pub const SGDB_API_KEY: &str = "sgdb.apiKey";
 }
@@ -97,6 +98,30 @@ impl PsnTokenStore for SecretPsnTokens {
         self.0
             .put(secret_keys::PSN_TOKENS, &tokens.to_json())
             .map_err(|_| TokenSaveError)
+    }
+}
+
+/// Guarda el mapa de títulos de PSN como un único secreto JSON.
+pub struct SecretPsnTitleMap(pub Arc<dyn SecretStore>);
+
+#[async_trait]
+impl PsnTitleMapStore for SecretPsnTitleMap {
+    async fn load(&self) -> HashMap<String, Vec<String>> {
+        self.0
+            .get(secret_keys::PSN_TITLE_MAP)
+            .ok()
+            .flatten()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    async fn save(&self, map: HashMap<String, Vec<String>>) {
+        let saved = serde_json::to_string(&map)
+            .map_err(|_| SecretStoreError)
+            .and_then(|json| self.0.put(secret_keys::PSN_TITLE_MAP, &json));
+        if saved.is_err() {
+            tracing::warn!("No se pudo guardar el mapa de títulos de PSN");
+        }
     }
 }
 

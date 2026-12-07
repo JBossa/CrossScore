@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use logros_http::json::{
@@ -22,6 +23,7 @@ pub const PSN_PRIVATE_MESSAGE: &str =
 
 const PSN_TROPHY_LANGUAGE: &str = "es-419";
 const REFRESH_MARGIN_MS: i64 = 60_000;
+pub(super) const TITLE_MAP_BATCH_SIZE: usize = 5;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +99,40 @@ struct PsnTitlesPageDto {
     next_offset: Option<i64>,
     #[serde(default, deserialize_with = "lenient_i64")]
     total_item_count: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PsnPlayedTitleDto {
+    pub title_id: String,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
+    pub play_duration: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PsnPlayedTitlesPageDto {
+    titles: Vec<PsnPlayedTitleDto>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    next_offset: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct PsnTitleListsDto {
+    titles: Vec<PsnTitleListsEntryDto>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PsnTitleListsEntryDto {
+    np_title_id: String,
+    trophy_titles: Vec<PsnTrophyListDto>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PsnTrophyListDto {
+    np_communication_id: String,
 }
 
 #[derive(Deserialize)]
@@ -198,6 +234,49 @@ impl PsnApi {
             offset = next;
         }
         Ok(all)
+    }
+
+    pub async fn played_titles(&self) -> Result<Vec<PsnPlayedTitleDto>, ConnectorError> {
+        let url = format!("{PSN_API_BASE}/gamelist/v2/users/me/titles");
+        let mut all = Vec::new();
+        let mut offset = 0;
+        loop {
+            let request = HttpRequest::get(&url)
+                .query("categories", "ps4_game,ps5_native_game")
+                .query("limit", "200")
+                .query("offset", offset.to_string());
+            let page: PsnPlayedTitlesPageDto = self.get(request, false).await?;
+            all.extend(page.titles);
+            let Some(next) = page.next_offset.filter(|&next| next > offset) else {
+                break;
+            };
+            offset = next;
+        }
+        Ok(all)
+    }
+
+    pub async fn title_lists(
+        &self,
+        title_ids: &[String],
+    ) -> Result<HashMap<String, Vec<String>>, ConnectorError> {
+        debug_assert!(title_ids.len() <= TITLE_MAP_BATCH_SIZE);
+        let request = HttpRequest::get(&format!(
+            "{PSN_API_BASE}/trophy/v1/users/me/titles/trophyTitles"
+        ))
+        .query("npTitleIds", title_ids.join(","));
+        let response: PsnTitleListsDto = self.get(request, true).await?;
+        Ok(response
+            .titles
+            .into_iter()
+            .map(|entry| {
+                let lists = entry
+                    .trophy_titles
+                    .into_iter()
+                    .map(|list| list.np_communication_id)
+                    .collect();
+                (entry.np_title_id, lists)
+            })
+            .collect())
     }
 
     pub async fn trophy_groups(
@@ -370,7 +449,7 @@ impl PsnApi {
     }
 }
 
-fn error_kind(err: &ConnectorError) -> &'static str {
+pub(super) fn error_kind(err: &ConnectorError) -> &'static str {
     match err {
         ConnectorError::Unauthorized(_) => "Unauthorized",
         ConnectorError::RateLimited { .. } => "RateLimited",

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -9,14 +9,17 @@ use logros_model::{
     Account, ConnectorError, GameDetail, GameKey, GameSummary, Platform, PlatformConnector,
 };
 
-use crate::api::PsnApi;
+use crate::api::{PsnApi, TITLE_MAP_BATCH_SIZE, error_kind};
 use crate::mapper::{build_psn_account, build_psn_detail, non_blank};
-use crate::{PSN_SERVICE, PsnTokenStore};
+use crate::playtime::playtime_by_list;
+use crate::{PSN_SERVICE, PsnTitleMapStore, PsnTokenStore};
 
-/// Conector de PSN con cliente HTTP, almacén de tokens y reloj inyectados.
+/// Conector de PSN con cliente HTTP, almacenes de tokens y títulos, y reloj inyectados.
 pub struct PsnConnector {
     api: PsnApi,
     known: Mutex<HashMap<String, Known>>,
+    titles: Arc<dyn PsnTitleMapStore>,
+    title_map_lock: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -26,11 +29,47 @@ struct Known {
 }
 
 impl PsnConnector {
-    pub fn new(http: ApiClient, tokens: Arc<dyn PsnTokenStore>, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        http: ApiClient,
+        tokens: Arc<dyn PsnTokenStore>,
+        titles: Arc<dyn PsnTitleMapStore>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             api: PsnApi::new(http, tokens, clock),
             known: Mutex::default(),
+            titles,
+            title_map_lock: tokio::sync::Mutex::default(),
         }
+    }
+
+    async fn fetch_playtime(&self) -> Result<HashMap<String, i32>, ConnectorError> {
+        let played = self.api.played_titles().await?;
+        let _guard = self.title_map_lock.lock().await;
+        let mut title_map = self.titles.load().await;
+        let cached_count = title_map.len();
+        let mut seen = HashSet::new();
+        let unknown: Vec<_> = played
+            .iter()
+            .map(|title| &title.title_id)
+            .filter(|&id| non_blank(id) && !title_map.contains_key(id) && seen.insert(id))
+            .cloned()
+            .collect();
+
+        let result = async {
+            for batch in unknown.chunks(TITLE_MAP_BATCH_SIZE) {
+                let mut lists = self.api.title_lists(batch).await?;
+                for id in batch {
+                    title_map.insert(id.clone(), lists.remove(id).unwrap_or_default());
+                }
+            }
+            Ok(playtime_by_list(&played, &title_map))
+        }
+        .await;
+        if title_map.len() != cached_count {
+            self.titles.save(title_map).await;
+        }
+        result
     }
 }
 
@@ -90,6 +129,19 @@ impl PlatformConnector for PsnConnector {
             games.push(summary);
         }
         *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
+        match self.fetch_playtime().await {
+            Ok(playtime) => {
+                for summary in &mut games {
+                    summary.game.playtime_minutes =
+                        playtime.get(&summary.game.key.external_id).copied();
+                }
+            }
+            Err(error) => tracing::warn!(
+                target: "logros_connector_psn",
+                "descarga de horas jugadas fallida {}",
+                error_kind(&error)
+            ),
+        }
         Ok(games)
     }
 

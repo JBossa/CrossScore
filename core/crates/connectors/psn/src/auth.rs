@@ -164,7 +164,7 @@ impl fmt::Debug for PsnAuth {
 #[cfg(test)]
 mod tests {
     use super::{PsnAuth, TokenResponse};
-    use crate::{MemoryPsnTokenStore, PsnConnector, PsnTokens};
+    use crate::{MemoryPsnTitleMapStore, MemoryPsnTokenStore, PsnConnector, PsnTokens};
     use logros_http::ApiClient;
     use logros_http::testing::{ManualClock, MockTransport};
     use std::sync::Arc;
@@ -187,7 +187,12 @@ mod tests {
         let clock = Arc::new(ManualClock::new(0));
         let auth = PsnAuth::new(http.clone(), clock.clone());
         let store = Arc::new(MemoryPsnTokenStore::new(Some(tokens.clone())));
-        let connector = PsnConnector::new(http, store, clock);
+        let connector = PsnConnector::new(
+            http,
+            store,
+            Arc::new(MemoryPsnTitleMapStore::default()),
+            clock,
+        );
 
         assert_eq!(format!("{tokens:?}"), "PsnTokens(***)");
         assert_eq!(format!("{response:?}"), "TokenResponse(***)");

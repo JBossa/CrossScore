@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use logros_connector_psn::{
-    MemoryPsnTokenStore, PSN_PRIVATE_MESSAGE, PSN_SESSION_EXPIRED_MESSAGE,
+    MemoryPsnTitleMapStore, MemoryPsnTokenStore, PSN_PRIVATE_MESSAGE, PSN_SESSION_EXPIRED_MESSAGE,
     PSN_SESSION_SAVE_MESSAGE, PsnConnector, PsnTokenStore, PsnTokens,
 };
 use logros_http::testing::{ManualClock, MockReply, MockTransport, fixture};
@@ -79,6 +79,7 @@ fn connector_with_store(store: Arc<dyn PsnTokenStore>, transport: MockTransport)
     PsnConnector::new(
         ApiClient::new(Arc::new(transport)),
         store,
+        Arc::new(MemoryPsnTitleMapStore::default()),
         Arc::new(ManualClock::new(1_000_000)),
     )
 }
@@ -420,6 +421,7 @@ async fn dropping_the_call_during_renew_still_saves_tokens() {
     let c = PsnConnector::new(
         client.clone(),
         store.clone(),
+        Arc::new(MemoryPsnTitleMapStore::default()),
         Arc::new(ManualClock::new(1_000_000)),
     );
     let mut call = Box::pin(c.fetch_profile());
