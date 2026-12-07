@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
@@ -36,6 +39,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 object LogrosIcons {
     val Home: ImageVector get() = Icons.Outlined.Home
     val Games: ImageVector get() = Icons.Outlined.SportsEsports
+    val Backlog: ImageVector get() = Icons.Outlined.Bookmarks
+    val Search: ImageVector get() = Icons.Outlined.Search
+    val Widgets: ImageVector get() = Icons.Outlined.Widgets
     val Stats: ImageVector get() = Icons.Outlined.BarChart
     val Profiles: ImageVector get() = Icons.Outlined.People
     val Add: ImageVector get() = Icons.Outlined.Add

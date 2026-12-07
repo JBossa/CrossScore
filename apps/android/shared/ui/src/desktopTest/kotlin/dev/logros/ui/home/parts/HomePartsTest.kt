@@ -24,12 +24,14 @@ import dev.logros.core.model.Platform
 import dev.logros.ui.home.ActivityRowUi
 import dev.logros.ui.home.FeaturedUi
 import dev.logros.ui.home.HomeKpis
+import dev.logros.ui.home.HomeActivityDay
 import dev.logros.ui.home.NextGoalUi
 import dev.logros.ui.home.PlatformSummaryUi
 import dev.logros.ui.home.RecentTileUi
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.LogrosTheme
 import dev.logros.ui.theme.contrastRatio
+import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -137,6 +139,24 @@ class HomePartsTest {
             onNodeWithText(it).assertIsDisplayed()
         }
         listOf("60%", "113", "99", "6.038").forEach { onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    fun progressChartSwitchesToDaysAndDescribesSelectedCount() = runComposeUiTest {
+        setContent {
+            LogrosTheme {
+                ProgressCard(
+                    HomeKpis("60%", "113", "99", "6.038", meanPercent = 60.0),
+                    List(12) { 0 },
+                    Modifier.width(300.dp),
+                    daily = List(7) { HomeActivityDay(LocalDate(2026, 12, it + 1), it) },
+                )
+            }
+        }
+        onNodeWithContentDescription("Mostrar 7 días").assertIsDisplayed().performClick()
+        onNodeWithContentDescription("Actividad (7 días)").assertIsDisplayed()
+        onNodeWithContentDescription("2/12/2026 · 1 logro").assertIsDisplayed().performClick()
+        onNodeWithText("1 logro · 2/12/2026").assertIsDisplayed()
     }
 
     @Test

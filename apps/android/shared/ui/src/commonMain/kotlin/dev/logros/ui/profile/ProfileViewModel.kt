@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -25,11 +26,14 @@ class ProfileViewModel(
     repo: AchievementRepository,
     platform: Platform,
     scope: CoroutineScope,
-    zone: TimeZone = TimeZone.currentSystemDefault(),
+    internal val zone: TimeZone = TimeZone.currentSystemDefault(),
     artRepo: GameArtRepository? = null,
     prefs: UserPreferencesRepository? = null,
     clock: Clock = Clock.System,
 ) {
+    internal val selectedTab = MutableStateFlow(ProfileTab.SUMMARY)
+    internal val gamesSort = MutableStateFlow(ProfileGamesSort.RECENT)
+
     val state: StateFlow<ProfileUi?> =
         combine(
             repo.observeAccounts(),

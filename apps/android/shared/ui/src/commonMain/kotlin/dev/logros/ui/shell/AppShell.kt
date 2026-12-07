@@ -94,6 +94,7 @@ fun AppShell(
     settingsAlert: Boolean = false,
     crashNotice: Boolean = false,
     onDismissCrashNotice: () -> Unit = {},
+    onSearch: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val sidebarFocus = remember { SidebarFocus() }
@@ -159,6 +160,7 @@ fun AppShell(
                         onSync = onSync,
                         focus = sidebarFocus,
                         settingsAlert = settingsAlert,
+                        onSearch = onSearch,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),

@@ -1,5 +1,6 @@
 package dev.logros.android
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
@@ -10,26 +11,41 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import dev.logros.core.log.AppLog
+import dev.logros.android.widget.pinHomeWidget
+import dev.logros.android.widget.widgetDestination
 import dev.logros.ui.AppRoot
 import dev.logros.ui.input.Trigger
 import dev.logros.ui.input.TriggerEdge
 import dev.logros.ui.input.TriggerKeys
+import dev.logros.ui.nav.Dest
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
     private val triggerKeys = TriggerKeys()
     private val triggerDownTime = mutableMapOf<Trigger, Long>()
+    private val widgetRoute = MutableStateFlow<Dest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) widgetRoute.value = intent.widgetDestination()
         setContent {
             val crashNotice by crashNoticeState.collectAsState()
+            val widgetDestination by widgetRoute.collectAsState()
             AppRoot(
                 crashNotice = crashNotice,
                 onDismissCrashNotice = { crashNoticeState.value = false },
+                widgetDestination = widgetDestination,
+                onWidgetDestinationHandled = { widgetRoute.compareAndSet(it, null) },
+                onPinWidget = { pinHomeWidget(this, it) },
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetRoute.value = intent.widgetDestination()
     }
 
     override fun onStart() {

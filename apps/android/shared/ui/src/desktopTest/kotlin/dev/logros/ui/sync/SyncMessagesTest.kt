@@ -12,6 +12,14 @@ import kotlin.test.assertEquals
 
 class SyncMessagesTest {
     @Test
+    fun percentLabelReservesOneHundredForCompletedProgress() {
+        assertEquals("99%", percentLabel(99.9))
+        assertEquals("100%", percentLabel(100.0))
+        assertEquals("51%", percentLabel(50.5))
+        assertEquals("—", percentLabel(null))
+    }
+
+    @Test
     fun reportsErrorsAndSkippedGames() {
         val results = linkedMapOf(
             Platform.PSN to PlatformSyncResult.Failed(ConnectorError.Unauthorized("Clave inválida")),

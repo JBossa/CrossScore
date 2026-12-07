@@ -1,7 +1,6 @@
 package dev.logros.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,10 +46,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.logros.data.art.ArtStatus
-import dev.logros.data.repo.DatabaseStats
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SyncInterval
@@ -64,14 +61,13 @@ import dev.logros.ui.components.PadButtonStyle
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.components.fieldColors
 import dev.logros.ui.components.fieldFocusHalo
-import dev.logros.ui.design.DataChip
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
-import dev.logros.ui.games.formatThousands
+import dev.logros.ui.games.catalog.IgdbCatalog
 import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.sync.platformRunProgressText
 import dev.logros.ui.theme.AccentColor
@@ -81,9 +77,11 @@ import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.ThemeMode
 import dev.logros.ui.theme.themeModeLabel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-enum class SettingsPart { APPEARANCE, ACCOUNTS, STEAMGRIDDB, SYNC }
+enum class SettingsPart { APPEARANCE, ACCOUNTS, STEAMGRIDDB, IGDB, SYNC }
 
 const val SGDB_API_KEY_URL = "https://www.steamgriddb.com/profile/preferences/api"
 
@@ -114,8 +112,7 @@ fun syncIntervalLabel(interval: SyncInterval): String = when (interval) {
 }
 
 /**
- * Ajustes: columna desplazable de tarjetas de vidrio (Apariencia, Cuentas,
- * SteamGridDB, Sincronización y Base de datos local).
+ * Ajustes de la app en una columna desplazable.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -136,14 +133,16 @@ fun SettingsScreen(
     preferences: UserPreferences = UserPreferences(),
     onSyncInterval: (SyncInterval) -> Unit = {},
     runSnapshot: SyncRunSnapshot = SyncRunSnapshot(),
-    dbStats: DatabaseStats? = null,
     verboseLogging: Boolean = false,
     onVerboseLoggingChange: (Boolean) -> Unit = {},
     onShareLogs: () -> Unit = {},
+    igdbCatalog: IgdbCatalog? = null,
+    onPinWidget: ((HomeWidget) -> Boolean)? = null,
 ) {
     val modeRequesters = remember { ThemeMode.entries.associateWith { FocusRequester() } }
     val accountsRequester = remember { FocusRequester() }
     val sgdbRequester = remember { FocusRequester() }
+    val igdbRequester = remember { FocusRequester() }
     val syncRequester = remember { FocusRequester() }
     // El modo elegido al entrar, una sola vez: elegir otro (con el ratón) no vuelve a pedir el foco.
     val initialMode = remember { appearance.mode }
@@ -151,6 +150,7 @@ fun SettingsScreen(
     when (focusPart) {
         null, SettingsPart.APPEARANCE -> InitialFocus(modeRequesters.getValue(initialMode))
         SettingsPart.STEAMGRIDDB -> InitialFocus(sgdbRequester)
+        SettingsPart.IGDB -> InitialFocus(if (igdbCatalog != null) igdbRequester else sgdbRequester)
         SettingsPart.SYNC -> InitialFocus(syncRequester)
         SettingsPart.ACCOUNTS -> InitialFocus(accountsRequester)
     }
@@ -161,16 +161,17 @@ fun SettingsScreen(
     ) {
         SettingsCard("Apariencia", LogrosIcons.Palette) {
             SectionLabel("Modo")
-            Row(
+            FlowRow(
                 Modifier.background(Logros.palette.track, PillShape).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ThemeMode.entries.forEach { m ->
                     ModeSegment(m, selected = m == appearance.mode, onClick = { onMode(m) }, requester = modeRequesters.getValue(m))
                 }
             }
             SectionLabel("Acento")
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccentColor.entries.forEach { a ->
                     AccentSwatch(a, selected = a == appearance.accent, onClick = { onAccent(a) })
                 }
@@ -194,6 +195,23 @@ fun SettingsScreen(
                 onKeyChanged = onSgdbKeyChanged,
                 onDownloadArt = onDownloadArt,
             )
+        }
+        if (igdbCatalog != null) IgdbSettings(igdbCatalog, igdbRequester)
+        if (onPinWidget != null) {
+            SettingsCard("Widgets de inicio", LogrosIcons.Widgets) {
+                var pinHelp by remember { mutableStateOf(false) }
+                Text("Agrega un widget a la pantalla de inicio de Android.", style = Logros.type.body, color = Logros.palette.textMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeWidget.entries.forEach { widget ->
+                        PadButton(widget.title, style = PadButtonStyle.OUTLINED, onClick = { pinHelp = !onPinWidget(widget) })
+                    }
+                }
+                if (pinHelp) Text(
+                    "Mantén pulsado un espacio vacío en la pantalla de inicio y busca CrossScore en Widgets.",
+                    style = Logros.type.body,
+                    color = Logros.palette.textMuted,
+                )
+            }
         }
         SettingsCard("Sincronización", LogrosIcons.Sync) {
             SectionLabel("Frecuencia automática")
@@ -236,23 +254,6 @@ fun SettingsScreen(
                 active = !runSnapshot.running,
                 modifier = Modifier.testTag(SETTINGS_SYNC_NOW_TAG).focusRequester(syncRequester),
             )
-        }
-        if (dbStats != null) {
-            SettingsCard("Base de datos local", LogrosIcons.Storage) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    DataChip("Cuentas", formatThousands(dbStats.accounts))
-                    DataChip("Juegos", "${formatThousands(dbStats.gamesWithDetail)}/${formatThousands(dbStats.gamesTotal)} detalle")
-                    DataChip("Carátulas", formatThousands(dbStats.gamesWithArt))
-                    DataChip("Logros", formatThousands(dbStats.achievementsTotal))
-                    DataChip("Desbloqueos", formatThousands(dbStats.unlocksTotal))
-                    if (dbStats.unlocksUndated > 0) {
-                        DataChip("Sin fecha", formatThousands(dbStats.unlocksUndated))
-                    }
-                }
-            }
         }
         SettingsCard("Registros", LogrosIcons.Logs) {
             val p = Logros.palette
@@ -395,177 +396,144 @@ private fun SteamGridDbPart(
     val p = Logros.palette
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
+    val fieldRequester = remember { FocusRequester() }
     var value by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<Boolean?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(secrets) {
-        val key = secrets.get(SecretKeys.SGDB_API_KEY)
-        if (!key.isNullOrBlank()) {
-            saved = true
-            // Si el usuario ya empezó a escribir mientras cargaba el almacén, mantener el campo abierto.
-            if (value.isNotEmpty()) editing = true
+        try {
+            saved = !secrets.get(SecretKeys.SGDB_API_KEY).isNullOrBlank()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            saved = false
+            error = "No se pudo leer la conexión de SteamGridDB."
+        }
+    }
+
+    fun closeEditor() {
+        value = ""
+        editing = false
+        error = null
+    }
+
+    fun save(key: String?) {
+        if (busy) return
+        busy = true
+        error = null
+        val operation = appScope.async {
+            try {
+                if (key == null) secrets.remove(SecretKeys.SGDB_API_KEY)
+                else secrets.put(SecretKeys.SGDB_API_KEY, key)
+                onKeyChanged()
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        }
+        scope.launch {
+            try {
+                if (operation.await()) {
+                    saved = key != null
+                    closeEditor()
+                } else {
+                    error = "No se pudo actualizar la conexión de SteamGridDB."
+                }
+            } finally {
+                busy = false
+            }
         }
     }
 
     Text(
-        "Clave de API para descargar carátulas, portadas y logos en alta resolución desde SteamGridDB.",
+        "Descarga carátulas, fondos y logos para tus juegos.",
         style = Logros.type.body,
         color = p.textMuted,
     )
-    Row(
-        Modifier
-            .testTag(SETTINGS_SGDB_LINK_TAG)
-            .focusGlow(PillShape, grow = false)
-            .background(p.accentSoft, PillShape)
-            .clickable(role = Role.Button) { runCatching { uriHandler.openUri(SGDB_API_KEY_URL) } }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(LogrosIcons.OpenInNew, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(16.dp))
-        Text(
-            "Obtener clave de API en SteamGridDB",
-            style = Logros.type.label,
-            color = p.accentLine,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-
-    if (saved && !editing) {
-        // Estado colapsado (igual que las cuentas vinculadas): nunca deja el token expuesto en pantalla.
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    if (status == ArtStatus.INVALID_KEY) "Clave no válida" else "Clave guardada",
-                    style = Logros.type.body,
-                    color = if (status == ArtStatus.INVALID_KEY) p.danger else p.text,
-                )
-                Text(
-                    if (status == ArtStatus.INVALID_KEY) {
-                        "SteamGridDB rechazó la clave; cámbiala para descargar carátulas."
-                    } else {
-                        "Token protegido en el almacén seguro del dispositivo."
-                    },
-                    style = Logros.type.label,
-                    color = p.textMuted,
-                )
-            }
-        }
-        if (artProgress.active) {
-            val label = if (artProgress.total > 0) {
-                "Descargando carátulas ${artProgress.done}/${artProgress.total}…"
-            } else {
-                "Buscando carátulas…"
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, style = Logros.type.label, color = p.accentLine)
-                if (artProgress.total > 0) {
-                    ProgressBar(
-                        fraction = (artProgress.done.toFloat() / artProgress.total).coerceIn(0f, 1f),
-                        color = p.accentLine,
-                        height = 5.dp,
-                        trackColor = p.track,
-                    )
-                }
-            }
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PadButton(
-                text = if (artProgress.active) "Descargando carátulas…" else "Descargar carátulas ahora",
-                active = !syncing && status != ArtStatus.INVALID_KEY,
-                modifier = Modifier.testTag(SETTINGS_SGDB_DOWNLOAD_TAG).focusRequester(requester),
-                onClick = onDownloadArt,
-            )
-            PadButton(
-                text = "Cambiar clave",
-                style = PadButtonStyle.OUTLINED,
-                active = !syncing,
-                modifier = Modifier.testTag(SETTINGS_SGDB_EDIT_TAG),
-                onClick = {
-                    value = ""
-                    editing = true
-                },
-            )
-            PadButton(
-                text = "Quitar",
-                style = PadButtonStyle.OUTLINED,
-                active = !syncing,
-                modifier = Modifier.testTag(SETTINGS_SGDB_REMOVE_TAG),
-                onClick = {
-                    val done = appScope.launch {
-                        secrets.remove(SecretKeys.SGDB_API_KEY)
-                        onKeyChanged()
-                    }
-                    scope.launch {
-                        done.join()
-                        value = ""
-                        saved = false
-                        editing = false
-                    }
-                },
-            )
-        }
-    } else {
+    Text(
+        when {
+            saved == null -> "Comprobando conexión…"
+            saved == false -> "Sin conectar"
+            status == ArtStatus.INVALID_KEY -> "Clave no válida"
+            else -> "Conectado"
+        },
+        style = Logros.type.body,
+        color = if (saved == true && status == ArtStatus.INVALID_KEY) p.danger else p.text,
+    )
+    if (editing) {
+        InitialFocus(fieldRequester)
         OutlinedTextField(
             value = value,
             onValueChange = { value = it },
             label = { Text("Clave de SteamGridDB") },
             singleLine = true,
+            enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-            modifier = Modifier.widthIn(max = 420.dp).testTag(SETTINGS_SGDB_FIELD_TAG).focusRequester(requester).fieldFocusHalo(),
+            modifier = Modifier.widthIn(max = 420.dp).testTag(SETTINGS_SGDB_FIELD_TAG).focusRequester(fieldRequester).fieldFocusHalo(),
             colors = fieldColors(),
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    }
+    error?.let { Text(it, style = Logros.type.body, color = p.danger) }
+    if (artProgress.active) {
+        val label = if (artProgress.total > 0) "Descargando carátulas ${artProgress.done}/${artProgress.total}…"
+        else "Buscando carátulas…"
+        Text(label, style = Logros.type.label, color = p.accentLine)
+        if (artProgress.total > 0) {
+            ProgressBar(
+                fraction = (artProgress.done.toFloat() / artProgress.total).coerceIn(0f, 1f),
+                color = p.accentLine,
+                height = 5.dp,
+                trackColor = p.track,
+            )
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (editing) {
             PadButton(
-                text = "Guardar",
-                active = value.isNotBlank(),
+                text = if (busy) "Guardando…" else "Guardar",
+                active = !busy && value.isNotBlank(),
                 modifier = Modifier.testTag(SETTINGS_SGDB_SAVE_TAG),
+                onClick = { save(value.trim()) },
+            )
+            PadButton("Cancelar", style = PadButtonStyle.OUTLINED, active = !busy, onClick = ::closeEditor)
+        } else {
+            PadButton(
+                text = if (saved == true) "Editar conexión" else "Configurar",
+                style = PadButtonStyle.OUTLINED,
+                active = saved != null && !busy,
+                modifier = Modifier.testTag(SETTINGS_SGDB_EDIT_TAG).focusRequester(requester),
                 onClick = {
-                    val key = value.trim()
-                    val done = appScope.launch {
-                        secrets.put(SecretKeys.SGDB_API_KEY, key)
-                        onKeyChanged()
-                    }
-                    scope.launch {
-                        done.join()
-                        value = ""
-                        saved = true
-                        editing = false
-                    }
+                    error = null
+                    editing = true
                 },
             )
-            if (editing) {
+            if (saved == true) {
                 PadButton(
-                    text = "Cancelar",
-                    style = PadButtonStyle.OUTLINED,
-                    onClick = {
-                        value = ""
-                        editing = false
-                    },
+                    text = "Descargar carátulas ahora",
+                    active = !busy && !syncing && status != ArtStatus.INVALID_KEY,
+                    modifier = Modifier.testTag(SETTINGS_SGDB_DOWNLOAD_TAG),
+                    onClick = onDownloadArt,
                 )
-            } else {
                 PadButton(
-                    text = "Quitar",
+                    text = "Desconectar",
                     style = PadButtonStyle.OUTLINED,
-                    active = false,
+                    active = !busy && !syncing,
                     modifier = Modifier.testTag(SETTINGS_SGDB_REMOVE_TAG),
-                    onClick = {},
+                    onClick = { save(null) },
                 )
             }
         }
+        PadButton(
+            text = "Obtener clave de API en SteamGridDB",
+            style = PadButtonStyle.TEXT,
+            modifier = Modifier.testTag(SETTINGS_SGDB_LINK_TAG),
+            onClick = { runCatching { uriHandler.openUri(SGDB_API_KEY_URL) } },
+        )
     }
-    Text("Arte: SteamGridDB", style = Logros.type.label, color = p.textMuted)
 }

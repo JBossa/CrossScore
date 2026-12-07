@@ -25,8 +25,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -395,6 +397,20 @@ class HomeScreenTest {
             waitFeatured("Beta")
             // El foco no se mueve del botón.
             onNodeWithTag(HOME_FEATURED_OPEN_TAG).assertIsFocused()
+        }
+    }
+
+    @Test fun touchCarouselWrapsAndCanEnableRotation() {
+        withScreen {
+            waitFeatured("Alfa")
+            onNodeWithContentDescription("Destacado anterior").performClick()
+            waitFeatured("Gamma")
+            onNodeWithContentDescription("Destacado siguiente").performClick()
+            waitFeatured("Alfa")
+            onNodeWithContentDescription("Reproducir destacados").performClick()
+            onNodeWithContentDescription("Pausar rotación").assertIsDisplayed()
+            onNodeWithContentDescription("Pausar rotación").performClick()
+            onNodeWithContentDescription("Reproducir destacados").assertIsDisplayed()
         }
     }
 

@@ -7,6 +7,7 @@ import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.GameMetadata
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
@@ -46,7 +47,10 @@ data class GameListEntry(
     val rareEarned: Int = 0,
     /** Promedio de la rareza global de los logros que la tienen; null si ninguno. */
     val meanRarity: Double? = null,
+    val groupProgress: List<GameGroupProgress> = emptyList(),
 )
+
+data class GameGroupProgress(val groupId: String, val name: String, val isBase: Boolean, val progress: Progress)
 
 data class GameDetailData(
     val game: Game,
@@ -64,6 +68,8 @@ data class GameDetailData(
      * Es lo que se muestra mientras no hay detalle.
      */
     val summary: Progress? = null,
+    val nativeMetadata: GameMetadata? = null,
+    val igdbMetadata: GameMetadata? = null,
 )
 
 /** Un desbloqueo con fecha conocida, para la actividad reciente del Inicio. */
@@ -152,10 +158,14 @@ interface AchievementRepository {
     fun observeGames(platform: Platform?, limit: Int? = null): Flow<List<GameWithProgress>>
 
     /** Orden: lastActivityAt descendente (sin actividad al final), luego título. */
-    fun observeGameList(): Flow<List<GameListEntry>>
+    fun observeGameList(includeGroupProgress: Boolean = false): Flow<List<GameListEntry>>
 
     /** null si el juego no existe. Se vuelve a emitir cuando cambian el juego, su premio de RA o la cuenta. */
     fun observeGameDetail(key: GameKey): Flow<GameDetailData?>
+
+    suspend fun findIgdbMetadata(key: GameKey): GameMetadata?
+
+    suspend fun saveIgdbMetadata(key: GameKey, metadata: GameMetadata)
 
     /** Los [limit] desbloqueos más recientes de todas las plataformas (sin los de fecha desconocida), de más nuevo a más viejo. */
     fun observeRecentUnlocks(limit: Int): Flow<List<RecentUnlock>>

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +56,9 @@ fun ActivityChart(
     modifier: Modifier = Modifier,
     selectedIndex: Int? = null,
     onSelect: ((Int) -> Unit)? = null,
+    description: String = ACTIVITY_CHART_DESCRIPTION,
+    periodLabel: (Int) -> String = { weeklyBarLabel(it, weekly.size) },
+    axisLabels: List<String> = listOf("-${weekly.lastIndex}s", "-${weekly.size / 2}s", "Actual"),
 ) {
     val p = Logros.palette
     val rawMax = weekly.maxOrNull() ?: 0
@@ -64,7 +68,7 @@ fun ActivityChart(
     val axisStyle = Logros.type.label.copy(fontSize = 10.sp, lineHeight = 12.sp)
 
     Column(
-        modifier.semantics { contentDescription = ACTIVITY_CHART_DESCRIPTION },
+        modifier.semantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
@@ -102,8 +106,8 @@ fun ActivityChart(
                         val isSelected = selectedIndex == i
                         val isCurrent = i == weekly.lastIndex
                         val color = when {
-                            count == 0 -> p.track
                             isSelected -> p.accentLine
+                            count == 0 -> p.track
                             selectedIndex != null -> p.accentLine.copy(alpha = 0.32f)
                             isCurrent -> p.accentLine
                             else -> p.accentLine.copy(alpha = PastAlpha)
@@ -124,6 +128,10 @@ fun ActivityChart(
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .semantics {
+                                    contentDescription = "${periodLabel(i)} · ${if (count == 1) "1 logro" else "$count logros"}"
+                                    if (onSelect != null) selected = isSelected
+                                }
                                 .then(clickMod),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
@@ -153,9 +161,7 @@ fun ActivityChart(
                 Modifier.fillMaxWidth().padding(end = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("-${weekly.lastIndex}s", style = axisStyle, color = p.textMuted)
-                Text("-${weekly.size / 2}s", style = axisStyle, color = p.textMuted)
-                Text("Actual", style = axisStyle, color = p.textMuted)
+                axisLabels.forEach { Text(it, style = axisStyle, color = p.textMuted) }
             }
         }
     }

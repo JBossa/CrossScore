@@ -23,17 +23,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.home.NextGoalUi
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
+import dev.logros.ui.theme.lineOf
+import kotlin.math.roundToInt
 
 const val NEXT_GOAL_EMPTY_TEXT = "Sin objetivos pendientes"
 
@@ -64,24 +67,27 @@ fun NextGoalCard(goal: NextGoalUi?, onOpen: () -> Unit, modifier: Modifier = Mod
             .glass()
             .clip(PanelShape)
             // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
-            .clickable(interactionSource = null, indication = null, onClick = onOpen)
-            .padding(16.dp),
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Abrir juego", onClick = onOpen)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrophyBadge(active = true)
-        Spacer(Modifier.width(14.dp))
+        Box(Modifier.size(width = 50.dp, height = 70.dp), contentAlignment = Alignment.Center) {
+            Thumb(goal.portraitUrl)
+            PlatformTag(goal.key.platform, Modifier.align(Alignment.BottomEnd), size = 18.dp)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 goal.text,
                 style = t.body.copy(fontWeight = FontWeight.SemiBold),
                 color = p.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(10.dp))
-            ProgressBar(goal.fraction, color = p.accentLine, height = 6.dp, trackColor = p.track)
+            Spacer(Modifier.height(6.dp))
+            val platformColor = p.lineOf(goal.key.platform)
+            Text("${(goal.fraction * 100).roundToInt()}% completado", style = t.label, color = p.textMuted)
+            Spacer(Modifier.height(4.dp))
+            ProgressBar(goal.fraction, color = platformColor, height = 5.dp, trackColor = p.track)
         }
-        goal.portraitUrl?.let { url -> Thumb(url) }
         Spacer(Modifier.width(6.dp))
         Icon(LogrosIcons.ChevronRight, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(22.dp))
     }
@@ -105,10 +111,12 @@ private fun TrophyBadge(active: Boolean) {
 
 /** Portada pequeña del juego (2:3); si no carga, no ocupa sitio. */
 @Composable
-private fun Thumb(url: String) {
+private fun Thumb(url: String?) {
     var failed by remember(url) { mutableStateOf(false) }
-    if (failed) return
-    Spacer(Modifier.width(14.dp))
+    if (url == null || failed) {
+        TrophyBadge(active = true)
+        return
+    }
     AsyncImage(
         model = url,
         contentDescription = null,

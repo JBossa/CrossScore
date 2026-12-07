@@ -34,6 +34,7 @@ import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.ui.settings.SETTINGS_SGDB_FIELD_TAG
+import dev.logros.ui.settings.SETTINGS_SGDB_EDIT_TAG
 import dev.logros.ui.settings.SETTINGS_SGDB_REMOVE_TAG
 import dev.logros.ui.settings.SETTINGS_SGDB_SAVE_TAG
 import androidx.compose.ui.test.performTextInput
@@ -141,6 +142,20 @@ class AppNavigationTest {
     private fun ComposeUiTest.waitAnyFocus() =
         waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
 
+    @Test fun globalSearchOpensLibraryResultsAndPassesCatalogQueryToBacklog() = withApp { _, nav ->
+        onNodeWithTag("sidebar-search-games").performScrollTo().performClick()
+        onNodeWithTag("search-games.query").performTextInput("Álfa")
+        val result = "search-games.result.${alfa.platform}.${alfa.externalId}"
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(result).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(result).performClick()
+        waitDest(nav, Dest.GameDetail(alfa))
+
+        onNodeWithTag("sidebar-search-games").performScrollTo().performClick()
+        onNodeWithTag("search-games.query").performTextInput("Lost Odyssey")
+        onNodeWithText("Buscar en IGDB").performClick()
+        waitDest(nav, Dest.Backlog("Lost Odyssey"))
+    }
+
     private fun ComposeUiTest.waitFocused(tag: String) =
         waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 
@@ -225,10 +240,11 @@ class AppNavigationTest {
         val secrets = InMemorySecretStore()
         withApp(settings = settings, secrets = secrets) { _, _ ->
             openSection(Section.SETTINGS)
+            onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
             onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
             onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
             waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Conectado").fetchSemanticsNodes().isNotEmpty() }
             assertTrue(onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isEmpty())
         }
     }
@@ -242,9 +258,9 @@ class AppNavigationTest {
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performScrollTo().performClick()
             waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
-            waitForIdle()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Sin conectar").fetchSemanticsNodes().isNotEmpty() }
             assertTrue(onAllNodesWithText("Clave no válida").fetchSemanticsNodes().isEmpty())
-            assertTrue(onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isEmpty())
+            assertTrue(onAllNodesWithText("Conectado").fetchSemanticsNodes().isEmpty())
             assertEquals(null, runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
         }
     }
@@ -275,6 +291,7 @@ class AppNavigationTest {
                 background.launch { engine.syncAll() }
                 waitUntil(timeoutMillis = 10_000) { engine.isSyncing.value }
                 openSection(Section.SETTINGS)
+                onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
                 onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
                 onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) { stored(settings, ArtStatus.SETTING_KEY) == null }
@@ -317,6 +334,7 @@ class AppNavigationTest {
                 waitDest(nav, Dest.Settings)
                 onNodeWithTag(SETTINGS_SYNC_NOW_TAG).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) { runs.get() == 1 }
+                onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
                 onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performScrollTo().performTextInput("nueva")
                 onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "nueva" }
@@ -483,7 +501,7 @@ class AppNavigationTest {
         waitDest(nav, Dest.GameDetail(alfa))
         waitAnyFocus()
         nextSection()
-        waitDest(nav, Dest.Stats)
+        waitDest(nav, Dest.Backlog())
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
@@ -545,7 +563,7 @@ class AppNavigationTest {
         onNodeWithTag(third).requestFocus()
         waitFocused(third)
         nextSection()
-        waitDest(nav, Dest.Stats)
+        waitDest(nav, Dest.Backlog())
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
@@ -589,6 +607,10 @@ class AppNavigationTest {
         runOnIdle { nav.push(Dest.GameDetail(alfa)) }
         waitDest(nav, Dest.GameDetail(alfa))
         waitSelected(sidebarTag(Section.GAMES), true)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.Backlog())
+        waitSelected(sidebarTag(Section.BACKLOG), true)
         waitAnyFocus()
         nextSection()
         waitDest(nav, Dest.Stats)

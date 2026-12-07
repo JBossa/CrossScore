@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,11 +48,14 @@ import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.trophyTierLabel
 import dev.logros.ui.games.DetailHeader
+import dev.logros.ui.games.catalog.GameCatalogInfo
 import dev.logros.ui.theme.LocalPalette
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.paletteFor
+import dev.logros.ui.theme.lineOf
 import kotlin.math.roundToInt
 
 /**
@@ -59,7 +63,12 @@ import kotlin.math.roundToInt
  * y los logos de SteamGridDB mantengan contraste en ambos modos.
  */
 @Composable
-fun DetailHero(header: DetailHeader, modifier: Modifier = Modifier) {
+fun DetailHero(
+    header: DetailHeader,
+    modifier: Modifier = Modifier,
+    catalog: GameCatalogInfo = GameCatalogInfo(),
+    banner: String? = null,
+) {
     val accent = Logros.palette.accent
     val stage = remember(accent) { paletteFor(dark = true, accent = accent) }
     CompositionLocalProvider(LocalPalette provides stage, LocalContentColor provides stage.text) {
@@ -70,45 +79,61 @@ fun DetailHero(header: DetailHeader, modifier: Modifier = Modifier) {
                 .background(stage.background)
                 .border(1.dp, stage.border, PanelShape),
         ) {
-            val compact = maxHeight < 170.dp
-            HeroBackdrop(header.heroUrl, header.coverUrl)
+            val heroHeight = maxHeight
+            val compact = heroHeight < 170.dp
+            val covers = listOfNotNull(
+                header.coverArtUrl?.let { ArtworkSource(it) },
+                header.coverUrl?.let { ArtworkSource(it, fit = true) },
+                catalog.nativeCoverUrl?.let { ArtworkSource(it, fit = true) },
+                catalog.igdbCoverUrl?.let { ArtworkSource(it) },
+            ).distinctBy { it.url }
+            val banners = listOfNotNull(banner, header.heroUrl, catalog.nativeHeroUrl, catalog.igdbHeroUrl)
+            HeroBackdrop((banners.map { ArtworkSource(it) } + covers).distinctBy { it.url }, stage.lineOf(header.platform))
             HeroScrim(stage.background)
-            Column(
+            Row(
                 Modifier
                     .fillMaxSize()
                     .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 12.dp else 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HeroTitle(header.title, header.logoUrl, compact)
-                    if (header.subtitle.isNotBlank()) {
-                        Text(
-                            header.subtitle,
-                            style = Logros.type.label,
-                            color = stage.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                if (covers.isNotEmpty() && heroHeight >= 96.dp) {
+                    GameArtwork(covers, Modifier.heightIn(max = if (compact) 100.dp else 155.dp)
+                        .aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(TileShape))
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    PlatformTag(header.platform)
-                    header.percent?.let { pct ->
-                        Pill("${pct.roundToInt()}%", emphasis = PillEmphasis.ACCENT)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HeroTitle(header.title, header.logoUrl, compact)
+                        if (header.subtitle.isNotBlank()) {
+                            Text(header.subtitle, style = Logros.type.label, color = stage.textMuted,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val activity = listOfNotNull(
+                            header.playtimeText?.let { "$it de juego" },
+                            header.lastPlayedText?.let { "Última partida $it" },
+                        ).joinToString(" · ")
+                        if (activity.isNotEmpty() && heroHeight >= 118.dp) {
+                            Text(activity, style = Logros.type.label, color = stage.textMuted,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    if (header.base.total > 0) {
-                        Pill("${header.base.earned}/${header.totalText}")
-                    }
-                    header.pointsText?.let { Pill(it) }
-                    if (header.earnedByTier.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlatformTag(header.platform)
+                        header.percent?.let { pct -> Pill("${pct.roundToInt()}%", emphasis = PillEmphasis.ACCENT) }
+                        if (header.total.total > 0) Pill("${header.total.earned}/${header.totalText}")
+                        header.hardcore?.takeIf { it.earned > 0 }?.let { Pill("Hardcore ${it.earned}/${it.total}") }
+                        header.pointsText?.let { Pill(it) }
                         HeroTierCounts(header.earnedByTier)
+                        header.rank?.let { Pill(it.name) }
+                        header.completionText?.let { Pill(it) }
                     }
-                    header.rank?.let { Pill(it.name) }
-                    header.completionText?.let { Pill(it) }
                 }
             }
         }
@@ -116,8 +141,7 @@ fun DetailHero(header: DetailHeader, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BoxScope.HeroBackdrop(heroUrl: String?, coverUrl: String?) {
-    val fill = Logros.palette.accentFill
+private fun BoxScope.HeroBackdrop(sources: List<ArtworkSource>, fill: Color) {
     Box(
         Modifier.matchParentSize().drawBehind {
             drawRect(
@@ -131,26 +155,7 @@ private fun BoxScope.HeroBackdrop(heroUrl: String?, coverUrl: String?) {
             )
         },
     )
-    var heroFailed by remember(heroUrl) { mutableStateOf(false) }
-    var coverFailed by remember(coverUrl) { mutableStateOf(false) }
-    val art = Modifier.fillMaxHeight().fillMaxWidth(0.75f).align(Alignment.CenterEnd)
-    when {
-        heroUrl != null && !heroFailed -> AsyncImage(
-            model = heroUrl,
-            contentDescription = null,
-            modifier = art,
-            contentScale = ContentScale.Crop,
-            onError = { heroFailed = true },
-        )
-        coverUrl != null && !coverFailed -> AsyncImage(
-            model = coverUrl,
-            contentDescription = null,
-            modifier = art,
-            contentScale = ContentScale.Crop,
-            alpha = 0.55f,
-            onError = { coverFailed = true },
-        )
-    }
+    GameArtwork(sources, Modifier.fillMaxHeight().fillMaxWidth(0.75f).align(Alignment.CenterEnd))
 }
 
 @Composable

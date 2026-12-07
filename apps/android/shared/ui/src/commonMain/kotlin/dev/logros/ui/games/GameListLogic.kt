@@ -1,6 +1,7 @@
 package dev.logros.ui.games
 
 import dev.logros.core.art.GameArt
+import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
 import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.rank
@@ -8,6 +9,7 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.games.catalog.foldGameTitle
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
 
@@ -23,7 +25,10 @@ data class GameListQuery(
     val platform: Platform? = null,
     val sort: GameSort = GameSort.RECENT,
     val filter: GameFilter = GameFilter.ALL,
+    val search: String = "",
 )
+
+data class GameProgressSegment(val name: String, val isBase: Boolean, val progress: Progress)
 
 data class GameRowUi(
     val key: GameKey,
@@ -42,10 +47,14 @@ data class GameRowUi(
     val dlcText: String?,
     /** `<plataforma> · <p>%`, o solo la plataforma sin total. */
     val platformCaption: String,
+    val progressSegments: List<GameProgressSegment> = emptyList(),
+    val igdbCoverUrl: String? = null,
 )
 
 private fun GameListEntry.isDone(): Boolean =
-    isCompleted(base, platinumAt != null, raAward?.kind)
+    dlc.earned >= dlc.total && isCompleted(base, platinumAt != null, raAward?.kind)
+
+private fun GameListEntry.totalProgress() = Progress(base.earned + dlc.earned, base.total + dlc.total)
 
 fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEntry> {
     val byPlatform = if (q.platform == null) entries else entries.filter { it.game.key.platform == q.platform }
@@ -55,13 +64,18 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
         GameFilter.NOT_STARTED -> byPlatform.filter { !it.isDone() && it.base.earned + it.dlc.earned == 0 }
         GameFilter.IN_PROGRESS -> byPlatform.filter { !it.isDone() && it.base.earned + it.dlc.earned > 0 }
     }
+    val words = foldGameTitle(q.search).split(Regex("\\s+")).filter(String::isNotEmpty)
+    val matches = if (words.isEmpty()) filtered else filtered.filter { entry ->
+        val title = foldGameTitle(entry.game.title)
+        words.all { it in title }
+    }
     return when (q.sort) {
-        GameSort.RECENT -> filtered
-        GameSort.PERCENT -> filtered.sortedWith(
-            compareByDescending<GameListEntry> { it.base.percent ?: Double.NEGATIVE_INFINITY }
+        GameSort.RECENT -> matches
+        GameSort.PERCENT -> matches.sortedWith(
+            compareByDescending<GameListEntry> { it.totalProgress().percent ?: Double.NEGATIVE_INFINITY }
                 .thenBy { it.game.title.lowercase() },
         )
-        GameSort.ALPHA -> filtered.sortedBy { it.game.title.lowercase() }
+        GameSort.ALPHA -> matches.sortedBy { it.game.title.lowercase() }
     }
 }
 
@@ -69,9 +83,23 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
 fun linkedPlatformChips(linked: List<Platform>): List<Platform?> =
     listOf<Platform?>(null) + Platform.entries.filter { it in linked }
 
-fun toRowUi(e: GameListEntry, art: GameArt? = null): GameRowUi {
-    val percent = e.base.percent
+fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null): GameRowUi {
+    val progress = e.totalProgress()
+    val percent = progress.percent
+    val subsetLabel = when {
+        e.game.key.platform != Platform.RETROACHIEVEMENTS -> "DLC"
+        e.dlcGroups == 1 -> "subset"
+        else -> "subsets"
+    }
     val comp = completion(e.base, e.platinumAt, e.raAward, e.firstUnlockAt, e.lastBaseUnlockAt)
+    val segments = e.groupProgress.filter { it.progress.total > 0 }.map {
+        GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress)
+    }.ifEmpty {
+        listOf(
+            GameProgressSegment("Juego base", true, e.base),
+            GameProgressSegment(if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel" else subsetLabel, false, e.dlc),
+        ).filter { it.progress.total > 0 }
+    }
     return GameRowUi(
         key = e.game.key,
         title = e.game.title,
@@ -80,12 +108,14 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null): GameRowUi {
         platform = e.game.key.platform,
         subPlatform = e.game.subPlatform,
         percent = percent,
-        progressText = if (e.base.total == 0) "—" else "${e.base.earned}/${e.base.total}",
+        progressText = if (progress.total == 0) "—" else "${progress.earned}/${progress.total}",
         earnedByTier = e.earnedByTier,
         pointsText = e.points?.let { pointsLabel(e.game.key.platform, it) },
-        rank = if (e.base.total > 0 && percent != null) rank(percent) else null,
-        completionText = comp?.let { completionText(it) },
-        dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} DLC · ${e.dlc.earned}/${e.dlc.total}" else null,
+        rank = percent?.let(::rank),
+        completionText = comp?.takeUnless { it.kind == CompletionKind.FULL && e.dlc.total > 0 }?.let(::completionText),
+        dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel · ${e.dlc.earned}/${e.dlc.total}" else null,
         platformCaption = platformLabel(e.game.key.platform) + (percent?.let { " · ${percentLabel(it)}" } ?: ""),
+        progressSegments = segments,
+        igdbCoverUrl = igdbCoverUrl,
     )
 }

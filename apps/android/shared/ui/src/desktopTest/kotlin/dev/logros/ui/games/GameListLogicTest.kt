@@ -9,6 +9,7 @@ import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
 import dev.logros.data.repo.GameListEntry
+import dev.logros.data.repo.GameGroupProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -51,6 +52,28 @@ class GameListLogicTest {
     fun percentSortPutsUnknownLast() {
         val all = listOf(entry("zero", Progress(0, 0)), entry("b", Progress(5, 10)), entry("a", Progress(5, 10)), entry("top", Progress(9, 10)))
         assertEquals(listOf("top", "a", "b", "zero"), titles(applyQuery(all, GameListQuery(sort = GameSort.PERCENT))))
+    }
+
+    @Test
+    fun searchMatchesEveryTermIgnoringAccentsAndRespectsPlatform() {
+        val all = listOf(entry("Pokémon Edición Roja"), entry("Pokémon Edición Azul"),
+            entry("Pokémon Edición Roja", platform = Platform.RETROACHIEVEMENTS))
+        val query = GameListQuery(platform = Platform.RETROACHIEVEMENTS, search = " roja  POKEMON ")
+        assertEquals(listOf(all[2]), applyQuery(all, query))
+    }
+
+    @Test
+    fun progressIncludesNamedSubsetsForSortingFilteringAndDisplay() {
+        val partial = entry("Sonic", base = Progress(10, 10), dlc = Progress(0, 10), dlcGroups = 1,
+            platform = Platform.RETROACHIEVEMENTS).copy(groupProgress = listOf(
+            GameGroupProgress("base", "Base", true, Progress(10, 10)),
+            GameGroupProgress("extra", "Desafíos", false, Progress(0, 10)),
+        ))
+        val other = entry("Otro", Progress(6, 10))
+        assertEquals(listOf(other, partial), applyQuery(listOf(partial, other), GameListQuery(sort = GameSort.PERCENT)))
+        assertEquals(emptyList(), applyQuery(listOf(partial), GameListQuery(filter = GameFilter.COMPLETED)))
+        assertEquals("10/20", toRowUi(partial).progressText)
+        assertEquals(listOf("Juego base", "Desafíos"), toRowUi(partial).progressSegments.map { it.name })
     }
 
     @Test

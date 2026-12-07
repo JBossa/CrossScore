@@ -36,12 +36,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -144,6 +150,7 @@ private val TitleRoom = 52.dp
 
 /** Desde este ancho de contenido, la actividad va a la izquierda y el resumen y el objetivo a la derecha. */
 private val TwoColumnsMinWidth = 720.dp
+private val CompactHeroWidth = 560.dp
 
 /**
  * Peso de la columna derecha frente a la de la actividad (1): a 1280×720 caben las cuatro tarjetas de plataforma en una
@@ -261,7 +268,7 @@ fun HomeScreen(
         } else {
             HomeContent(
                 u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
-                focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats,
+                focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats, vm::stepFeatured,
             )
         }
     }
@@ -285,6 +292,7 @@ private class Focusables(val restorer: FocusRestorer, private val order: Map<Str
 private class TopBlockSizes {
     var block = IntSize.Zero
     var hero by mutableIntStateOf(0)
+    var heroOffset = 0f
 }
 
 @Composable
@@ -301,6 +309,7 @@ private fun HomeContent(
     onOpenProfile: (Platform) -> Unit,
     onOpenGame: (GameKey) -> Unit,
     onOpenStats: (() -> Unit)?,
+    onStepFeatured: (Int, Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val topRequester = remember { BringIntoViewRequester() }
@@ -313,17 +322,35 @@ private fun HomeContent(
     fun revealTop() {
         scope.launch {
             val s = sizes
-            val bottom = if (progressStop) s.hero else s.block.height
+            val bottom = if (progressStop) s.hero + s.heroOffset else s.block.height.toFloat()
             topRequester.bringIntoView(Rect(0f, -room, s.block.width.toFloat(), bottom + room))
         }
     }
 
     val scroll = rememberScrollState()
-    // El video del destacado solo corre mientras el destacado se ve: con el desplazamiento más allá de su alto, no.
-    val heroVisible by remember { derivedStateOf { sizes.hero == 0 || scroll.value < sizes.hero } }
+    var scrollTop by remember { mutableStateOf<Float?>(null) }
+    var heroTop by remember { mutableStateOf<Float?>(null) }
+    val viewportPx = with(density) { viewport.toPx() }
+    val heroVisible by remember(viewportPx) {
+        derivedStateOf {
+            val top = heroTop ?: return@derivedStateOf false
+            val viewportTop = scrollTop ?: return@derivedStateOf false
+            top + sizes.hero > viewportTop && top < viewportTop + viewportPx
+        }
+    }
+    var carouselFocused by remember { mutableStateOf(false) }
+    var rotateFeatured by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(rotateFeatured, carouselFocused, heroVisible, u.featuredKey, u.featured.size) {
+        if (rotateFeatured && !carouselFocused && heroVisible && u.featured.size > 1) {
+            delay(8_000)
+            onStepFeatured(1, true)
+        }
+    }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(EdgeRoom),
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { scrollTop = it.positionInRoot().y }
+            .verticalScroll(scroll).padding(EdgeRoom),
         verticalArrangement = Arrangement.spacedBy(SectionGap),
     ) {
         Column(
@@ -336,10 +363,12 @@ private fun HomeContent(
             val shown = featuredIndex.coerceIn(0, u.featured.lastIndex.coerceAtLeast(0))
             val featured = u.featured.getOrNull(shown)
             if (featured != null) {
+                val separateGreeting = width < CompactHeroWidth
+                if (separateGreeting) Greeting(u)
                 FeaturedHero(
                     item = featured,
-                    greeting = u.greeting,
-                    status = u.statusText,
+                    greeting = u.greeting.takeUnless { separateGreeting },
+                    status = if (separateGreeting) "" else u.statusText,
                     fallbackVideoUrl = u.backgroundVideoUrl,
                     fallbackImageUrl = u.backgroundImageUrl,
                     cache = cache,
@@ -347,14 +376,33 @@ private fun HomeContent(
                     openModifier = Modifier
                         .testTag(HOME_FEATURED_OPEN_TAG)
                         .then(focusables.memory(FEATURED_OPEN_ID))
+                        .focusProperties {
+                            // Las acciones de la gráfica siguen accesibles desde la derecha del carrusel.
+                            // Al bajar desde «Ver logros» se mantiene el recorrido principal del Inicio.
+                            down = if (progressStop) {
+                                focusables.restorer.requester(PROGRESS_ID)
+                            } else {
+                                u.recent.getOrNull(recentState.firstVisibleItemIndex)
+                                    ?.let { focusables.restorer.requester(recentId(it.key)) }
+                                    ?: FocusRequester.Default
+                            }
+                        }
                         .onFocusChanged { if (it.isFocused) revealTop() },
                     modifier = Modifier
                         .height(max(viewport * FEATURED_HEIGHT_FRACTION, FeaturedMinHeight))
                         .testTag(HOME_FEATURED_TAG)
-                        .onSizeChanged { sizes.hero = it.height },
+                        .onSizeChanged { sizes.hero = it.height }
+                        .onGloballyPositioned {
+                            heroTop = it.positionInRoot().y
+                            sizes.heroOffset = it.positionInParent().y
+                        },
                     position = shown,
                     count = u.featured.size,
                     videoPlaying = heroVisible,
+                    onStep = { onStepFeatured(it, true) },
+                    rotating = rotateFeatured,
+                    onToggleRotation = { rotateFeatured = !rotateFeatured },
+                    onCarouselFocus = { carouselFocused = it },
                 )
             } else {
                 Greeting(u)
@@ -373,10 +421,16 @@ private fun HomeContent(
                     Modifier.testTag(HOME_PROGRESS_TAG)
                 },
                 onOpenStats = onOpenStats,
+                daily = u.dailyActivity,
             )
         }
         if (u.recent.isNotEmpty()) {
-            RecentSection(u.recent, viewport, focusables, recentState, onOpenGame)
+            val up = when {
+                progressStop -> focusables.restorer.requester(PROGRESS_ID)
+                u.featured.isNotEmpty() -> focusables.restorer.requester(FEATURED_OPEN_ID)
+                else -> FocusRequester.Default
+            }
+            RecentSection(u.recent, viewport, focusables, recentState, onOpenGame, up)
         }
         val activity = @Composable { mod: Modifier ->
             if (u.activity.isNotEmpty()) ActivitySection(u.activity, focusables, onOpenGame, mod)
@@ -457,6 +511,7 @@ private fun RecentSection(
     focusables: Focusables,
     state: LazyListState,
     onOpenGame: (GameKey) -> Unit,
+    upTo: FocusRequester,
 ) {
     val width = (viewport * PortraitHeightFraction).coerceIn(PortraitMinWidth, PortraitMaxWidth)
     Column(verticalArrangement = Arrangement.spacedBy(TitleGap)) {
@@ -466,7 +521,7 @@ private fun RecentSection(
         LazyRow(
             Modifier.fillMaxWidth().widenBy(EdgeRoom),
             state = state,
-            contentPadding = PaddingValues(horizontal = EdgeRoom),
+            contentPadding = PaddingValues(start = EdgeRoom, end = EdgeRoom, bottom = HaloRoom),
             horizontalArrangement = Arrangement.spacedBy(PortraitGap),
         ) {
             items(recent, key = { recentId(it.key) }) { tile ->
@@ -476,7 +531,8 @@ private fun RecentSection(
                     modifier = Modifier
                         .width(width)
                         .testTag(homeRecentTag(tile.key))
-                        .then(focusables.item(recentId(tile.key), top = TitleRoom, horizontal = EdgeRoom)),
+                        .then(focusables.item(recentId(tile.key), top = TitleRoom, horizontal = EdgeRoom))
+                        .focusProperties { up = upTo },
                 )
             }
         }

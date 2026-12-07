@@ -113,7 +113,7 @@ class ThemeTest {
             }
         }
         waitForIdle()
-        assertEquals(12, seen.size)
+        assertEquals(2 * AccentColor.entries.size, seen.size)
         seen.forEach { (key, s) ->
             val tag = "dark=${key.first} accent=${key.second}"
             fun check(name: String, min: Float, fg: Color, on: Color) {

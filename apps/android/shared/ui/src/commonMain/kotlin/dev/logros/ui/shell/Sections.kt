@@ -14,13 +14,14 @@ import dev.logros.ui.nav.Section
 fun sectionLabel(s: Section): String = when (s) {
     Section.HOME -> "Inicio"
     Section.GAMES -> "Juegos"
+    Section.BACKLOG -> "Backlog"
     Section.STATS -> "Estadísticas"
     Section.PROFILES -> "Perfiles"
     Section.SETTINGS -> "Ajustes"
 }
 
 /**
- * Sección vecina para L2/R2 en el orden Inicio, Juegos, Perfiles, Ajustes: salta las que no están en [enabled] y no da
+ * Sección vecina para L2/R2: salta las que no están en [enabled] y no da
  * la vuelta. Null si no hay ninguna en esa dirección.
  */
 fun stepSection(current: Section, enabled: Set<Section>, step: Int): Section? {

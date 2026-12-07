@@ -15,6 +15,8 @@ import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.repo.GameDetailData
+import dev.logros.ui.games.catalog.GameCatalogInfo
+import dev.logros.ui.games.catalog.combineCatalogInfo
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
@@ -35,7 +37,10 @@ data class DetailOptions(
 )
 
 /** Chip de pestaña, p. ej. "Juego base 41/41". */
-data class DetailTab(val groupId: String, val title: String, val progress: Progress)
+data class DetailTab(val groupId: String, val title: String, val progress: Progress, val hardcoreEarned: Int? = null) {
+    val completed: Boolean get() = progress.total > 0 && progress.earned >= progress.total
+    val remaining: Int get() = (progress.total - progress.earned).coerceAtLeast(0)
+}
 
 data class AchievementRowUi(
     val key: AchievementKey,
@@ -54,6 +59,7 @@ data class AchievementRowUi(
     val rarityPercent: Double? = null,
     /** Marcado como secreto por la plataforma (conservado aunque se revele manualmente para poder volver a ocultarlo). */
     val hidden: Boolean = false,
+    val groupId: String = "",
 )
 
 /** Conteo de ganados/totales para una banda de rareza en el juego. */
@@ -91,7 +97,7 @@ data class DetailHeader(
     val coverUrl: String?,
     val heroUrl: String?,
     val logoUrl: String?,
-    /** Porcentaje del grupo base; null sin total. */
+    /** Porcentaje de todos los grupos; null sin total. */
     val percent: Double?,
     /** Grupo base; sin detalle, los contadores del resumen (los mismos que muestra la fila de la lista). */
     val base: Progress,
@@ -104,6 +110,11 @@ data class DetailHeader(
     val rank: Rank?,
     val firstUnlockText: String? = null,
     val milestone: DetailMilestone? = null,
+    val total: Progress = base,
+    val coverArtUrl: String? = null,
+    val lastPlayedText: String? = null,
+    val playtimeText: String? = null,
+    val hardcore: Progress? = null,
 )
 
 data class ChartPoint(val at: Instant, val cumulative: Int)
@@ -121,6 +132,10 @@ data class DetailUi(
     val unearnedHiddenKeys: List<AchievementKey> = emptyList(),
     val allHiddenRevealed: Boolean = false,
     val metrics: GameMetricsSummary = GameMetricsSummary(),
+    val catalog: GameCatalogInfo = GameCatalogInfo(),
+    val bannerOverride: String? = null,
+    val recentUnlocks: List<AchievementRowUi> = emptyList(),
+    val pendingPreview: List<AchievementRowUi> = emptyList(),
 )
 
 private const val BASE_TAB_TITLE = "Juego base"
@@ -172,13 +187,19 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             masked = masked,
             rarityPercent = a.globalRarityPercent,
             hidden = a.hidden,
+            groupId = a.groupId,
         )
     }
 
     val byGroup = achievements.groupBy { it.groupId }
     val tabs = if (!data.hasDetail) emptyList() else data.groups.map { g ->
         val list = byGroup[g.groupId].orEmpty()
-        DetailTab(g.groupId, if (g.isBase) BASE_TAB_TITLE else g.name, Progress(list.count(::isEarned), list.size))
+        DetailTab(
+            g.groupId,
+            if (g.isBase) BASE_TAB_TITLE else g.name,
+            Progress(list.count(::isEarned), list.size),
+            if (platform == Platform.RETROACHIEVEMENTS) list.count { unlocks[it.key]?.hardcoreAt != null } else null,
+        )
     }
     val selectedTab = if (tabs.isEmpty()) 0 else options.tab.coerceIn(0, tabs.lastIndex)
 
@@ -219,12 +240,13 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
     val knownTimes = achievements.mapNotNull { knownTime(unlocks[it.key]) }.sorted()
     val chart = knownTimes.mapIndexed { i, at -> ChartPoint(at, i + 1) }
 
-    // Encabezado: todo sale del grupo base.
     val baseGroup = data.groups.firstOrNull { it.isBase }
     val baseList = baseGroup?.let { byGroup[it.groupId].orEmpty() }.orEmpty()
     val baseEarned = baseList.filter(::isEarned)
     val base = if (data.hasDetail) Progress(baseEarned.size, baseList.size) else data.summary ?: Progress(0, 0)
-    val earnedByTier = baseEarned.mapNotNull { it.tier }.groupingBy { it }.eachCount()
+    val earned = achievements.filter(::isEarned)
+    val total = if (data.hasDetail) Progress(earned.size, achievements.size) else base
+    val earnedByTier = earned.mapNotNull { it.tier }.groupingBy { it }.eachCount()
     val withPoints = baseList.filter { it.points != null }
     val pointsText = if (withPoints.isEmpty()) null else pointsLabel(
         platform,
@@ -237,7 +259,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         hasAnyUnlock -> formatDate(UNKNOWN_UNLOCK_TIME, zone)
         else -> null
     }
-    val lastBaseUnlockAt = baseEarned.mapNotNull { knownTime(unlocks[it.key]) }.maxOrNull()
+    val lastUnlockAt = knownTimes.lastOrNull()
     val earnedPlatinums = achievements.filter { it.tier == Tier.PLATINUM && isEarned(it) }
     val platinumAt = earnedPlatinums
         .mapNotNull { knownTime(unlocks[it.key]) }
@@ -249,11 +271,11 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             else -> null
         }
         earnedPlatinums.isNotEmpty() -> DetailMilestone("Platino", formatDate(platinumAt ?: UNKNOWN_UNLOCK_TIME, zone))
-        base.total > 0 && base.earned == base.total ->
-            DetailMilestone("100%", formatDate(lastBaseUnlockAt ?: UNKNOWN_UNLOCK_TIME, zone))
+        total.total > 0 && total.earned == total.total ->
+            DetailMilestone("100%", formatDate(lastUnlockAt ?: UNKNOWN_UNLOCK_TIME, zone))
         else -> null
     }
-    val comp = completion(base, platinumAt, data.raAward, firstUnlockAt, lastBaseUnlockAt)
+    val comp = completion(total, platinumAt, data.raAward, firstUnlockAt, lastUnlockAt)
     val datesText = firstUnlockAt?.let { first ->
         val firstTerm = (if (platform == Platform.PSN) "Primer trofeo " else "Primer logro ") + formatDate(first, zone)
         if (comp == null) {
@@ -276,25 +298,32 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         coverUrl = game.coverUrl,
         heroUrl = art?.heroUrl,
         logoUrl = art?.logoUrl,
-        percent = base.percent,
+        percent = total.percent,
         base = base,
-        totalText = if (base.total == 0) "—" else base.total.toString(),
+        totalText = if (total.total == 0) "—" else total.total.toString(),
         earnedByTier = earnedByTier,
         pointsText = pointsText,
-        completionText = comp?.let(::completionText),
+        completionText = comp?.let(::completionText) ?: "Platino obtenido".takeIf { earnedPlatinums.isNotEmpty() },
         datesText = datesText,
-        rank = base.percent?.let(::rank),
+        rank = total.percent?.let(::rank),
         firstUnlockText = firstUnlockText,
         milestone = milestone,
+        total = total,
+        coverArtUrl = art?.portraitThumbUrl ?: art?.portraitUrl,
+        lastPlayedText = game.lastPlayedAt?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
+            ?.let { formatDate(it, zone) },
+        playtimeText = game.playtimeMinutes?.takeIf { it >= 0 }?.let { "${formatOneDecimal(it / 60.0)} h" },
+        hardcore = if (platform == Platform.RETROACHIEVEMENTS && data.hasDetail) {
+            Progress(tabs.sumOf { it.hardcoreEarned ?: 0 }, total.total)
+        } else null,
     )
     val unearnedHiddenKeys = achievements.filter { it.hidden && !isEarned(it) }.map { it.key }
     val allHiddenRevealed = unearnedHiddenKeys.isNotEmpty() && unearnedHiddenKeys.all { it in options.revealed }
 
-    val totalEarnedAll = achievements.count(::isEarned)
+    val totalEarnedAll = earned.size
     val totalAchievementsAll = achievements.size
     val datedCount = knownTimes.size
     val undatedCount = (totalEarnedAll - datedCount).coerceAtLeast(0)
-    val lastUnlockAt = knownTimes.lastOrNull()
     val activeSpan = if (firstUnlockAt != null && lastUnlockAt != null && lastUnlockAt > firstUnlockAt) {
         lastUnlockAt - firstUnlockAt
     } else {
@@ -357,5 +386,11 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         unearnedHiddenKeys = unearnedHiddenKeys,
         allHiddenRevealed = allHiddenRevealed,
         metrics = metrics,
+        catalog = combineCatalogInfo(data.nativeMetadata, data.igdbMetadata),
+        recentUnlocks = achievements.mapNotNull { a -> knownTime(unlocks[a.key])?.let { a to it } }
+            .sortedWith(compareByDescending<Pair<Achievement, Instant>> { it.second }.thenBy { it.first.displayOrder })
+            .take(3).map { row(it.first) },
+        pendingPreview = achievements.filterNot(::isEarned)
+            .sortedWith(compareBy<Achievement> { it.hidden }.thenBy { it.displayOrder }).take(3).map(::row),
     )
 }

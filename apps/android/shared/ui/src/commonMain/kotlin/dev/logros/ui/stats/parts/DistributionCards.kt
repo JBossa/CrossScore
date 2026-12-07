@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.CompletionBucket
 import dev.logros.core.metrics.DistributionSlice
@@ -27,7 +24,6 @@ import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.rarityName
 import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.lineOf
 import kotlin.math.roundToInt
 
 /** Distribución de desbloqueos por banda de rareza (conservando aparte los desbloqueos sin dato de rareza). */
@@ -110,19 +106,11 @@ fun CompletionBucketsCard(
         }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             buckets.forEach { slice ->
-                val color = when (slice.key) {
-                    CompletionBucket.COMPLETE -> p.gold
-                    CompletionBucket.NEAR_FULL -> p.accentLine
-                    CompletionBucket.MID_HIGH -> p.platinum
-                    CompletionBucket.MID_LOW -> p.success
-                    CompletionBucket.LOW -> p.silver
-                    CompletionBucket.ZERO -> p.textMuted
-                }
                 DistributionRow(
                     label = completionBucketLabel(slice.key),
                     count = slice.count,
                     fraction = slice.fraction.toFloat(),
-                    color = color,
+                    color = completionColor(slice.key, p),
                 )
             }
         }
@@ -145,54 +133,15 @@ fun CategoryDistributionCard(
             return@GlassPanel
         }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            slices.take(10).forEach { slice ->
+            slices.forEach { slice ->
                 val platform = if (isPlatformKeys) Platform.entries.firstOrNull { it.name == slice.key } else null
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (platform != null) {
-                        Row(
-                            Modifier.width(126.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PlatformTag(platform, size = 18.dp)
-                            Text(
-                                platformLabel(platform),
-                                style = Logros.type.label,
-                                color = p.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Text(
-                            slice.key,
-                            style = Logros.type.label,
-                            color = p.text,
-                            modifier = Modifier.width(126.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ProgressBar(
-                        fraction = slice.fraction.toFloat(),
-                        color = platform?.let { p.lineOf(it) } ?: p.accentLine,
-                        height = 7.dp,
-                        trackColor = p.track,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "${formatThousands(slice.count)} (${(slice.fraction * 100.0).roundToInt()}%)",
-                        style = Logros.type.label,
-                        color = p.textMuted,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(74.dp),
-                        maxLines = 1,
-                    )
-                }
+                DistributionRow(
+                    label = platform?.let(::platformLabel) ?: slice.key,
+                    count = slice.count,
+                    fraction = slice.fraction.toFloat(),
+                    color = platform?.let { statsPlatformColor(it, p) } ?: p.accentLine,
+                    platform = platform,
+                )
             }
         }
     }
@@ -213,41 +162,13 @@ fun PlatformUnlocksCard(
         }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             slices.forEach { slice ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        Modifier.width(126.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlatformTag(slice.key, size = 18.dp)
-                        Text(
-                            platformLabel(slice.key),
-                            style = Logros.type.label,
-                            color = p.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ProgressBar(
-                        fraction = slice.fraction.toFloat(),
-                        color = p.lineOf(slice.key),
-                        height = 7.dp,
-                        trackColor = p.track,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "${formatThousands(slice.count)} (${(slice.fraction * 100.0).roundToInt()}%)",
-                        style = Logros.type.label,
-                        color = p.textMuted,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(82.dp),
-                        maxLines = 1,
-                    )
-                }
+                DistributionRow(
+                    label = platformLabel(slice.key),
+                    count = slice.count,
+                    fraction = slice.fraction.toFloat(),
+                    color = statsPlatformColor(slice.key, p),
+                    platform = slice.key,
+                )
             }
         }
     }
@@ -259,35 +180,27 @@ private fun DistributionRow(
     count: Int,
     fraction: Float,
     color: Color,
+    platform: Platform? = null,
 ) {
     val p = Logros.palette
-    Row(
+    Column(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(
-            label,
-            style = Logros.type.label.copy(fontWeight = FontWeight.Medium),
-            color = p.text,
-            modifier = Modifier.width(92.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (platform != null) PlatformTag(platform, size = 18.dp)
+            Text(label, style = Logros.type.label, color = p.text, modifier = Modifier.weight(1f))
+            Text(
+                "${formatThousands(count)} (${(fraction * 100f).roundToInt()}%)",
+                style = Logros.type.label, color = p.textMuted, textAlign = TextAlign.End,
+            )
+        }
         ProgressBar(
             fraction = fraction,
             color = color,
-            height = 7.dp,
+            height = 5.dp,
             trackColor = p.track,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "${formatThousands(count)} (${(fraction * 100f).roundToInt()}%)",
-            style = Logros.type.label,
-            color = p.textMuted,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(78.dp),
-            maxLines = 1,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

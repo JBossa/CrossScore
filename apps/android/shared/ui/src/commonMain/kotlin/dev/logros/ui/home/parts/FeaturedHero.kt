@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -22,6 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -38,11 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -116,6 +122,10 @@ fun FeaturedHero(
     position: Int = 0,
     count: Int = 1,
     videoPlaying: Boolean = true,
+    onStep: ((Int) -> Unit)? = null,
+    rotating: Boolean = false,
+    onToggleRotation: () -> Unit = {},
+    onCarouselFocus: (Boolean) -> Unit = {},
 ) {
     val accent = Logros.palette.accent
     val stage = remember(accent) { paletteFor(dark = true, accent = accent) }
@@ -126,7 +136,9 @@ fun FeaturedHero(
                 .heightIn(min = 200.dp)
                 .clip(shape)
                 .background(stage.background)
-                .border(1.dp, stage.border, shape),
+                .border(1.dp, stage.border, shape)
+                .onFocusChanged { onCarouselFocus(it.hasFocus) }
+                .focusGroup(),
         ) {
             val compact = maxHeight < CompactHeight
             val textWidth = (maxWidth * if (compact) 0.68f else 0.5f).coerceIn(300.dp, 580.dp).coerceAtMost(maxWidth)
@@ -134,11 +146,15 @@ fun FeaturedHero(
             Scrim(textWidth / maxWidth)
             HeroText(item, greeting, status, compact, onOpen, openModifier, Modifier.width(textWidth))
             if (count > 1) {
-                PageDots(
-                    position,
-                    count,
-                    Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (compact) 18.dp else 24.dp),
-                )
+                if (onStep == null) {
+                    PageDots(position, count, Modifier.align(Alignment.BottomEnd).padding(18.dp))
+                } else {
+                    val controlsAlignment = if (maxWidth < 532.dp) Alignment.TopEnd else Alignment.BottomEnd
+                    CarouselControls(
+                        position, count, rotating, onStep, onToggleRotation,
+                        Modifier.align(controlsAlignment).padding(8.dp),
+                    )
+                }
             }
         }
     }
@@ -250,7 +266,9 @@ private fun HeroText(
     val vertical = if (compact) 14.dp else 26.dp
     Column(modifier.fillMaxHeight().padding(start = side, top = vertical, bottom = vertical, end = 12.dp)) {
         if (greeting != null) Greeting(greeting, compact)
-        Text(status, style = t.body, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (status.isNotEmpty()) {
+            Text(status, style = t.body, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         // Lo del juego va abajo; el logo se lleva lo que sobre (hasta su máximo).
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Bottom) {
             Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
@@ -356,6 +374,50 @@ private fun Progress(item: FeaturedUi) {
                 trackColor = p.track,
             )
         }
+    }
+}
+
+@Composable
+private fun CarouselControls(
+    position: Int,
+    count: Int,
+    rotating: Boolean,
+    onStep: (Int) -> Unit,
+    onToggleRotation: () -> Unit,
+    modifier: Modifier,
+) {
+    val p = Logros.palette
+    Row(
+        modifier.background(p.background.copy(alpha = 0.92f), PillShape).border(1.dp, p.border, PillShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CarouselButton(Icons.Outlined.ChevronLeft, "Destacado anterior") { onStep(-1) }
+        Text(
+            "${position + 1}/$count",
+            style = Logros.type.label,
+            color = p.text,
+            modifier = Modifier.semantics { contentDescription = "Destacado ${position + 1} de $count" },
+        )
+        CarouselButton(LogrosIcons.ChevronRight, "Destacado siguiente") { onStep(1) }
+        CarouselButton(
+            if (rotating) Icons.Rounded.Pause else LogrosIcons.Play,
+            if (rotating) "Pausar rotación" else "Reproducir destacados",
+            onToggleRotation,
+        )
+    }
+}
+
+@Composable
+private fun CarouselButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .focusGlow(PillShape, grow = false)
+            .clip(PillShape)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = Logros.palette.text, modifier = Modifier.size(20.dp))
     }
 }
 

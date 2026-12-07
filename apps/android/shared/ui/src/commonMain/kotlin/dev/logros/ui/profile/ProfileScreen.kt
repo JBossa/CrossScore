@@ -20,7 +20,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.logros.core.metrics.PsnLevelMilestone
 import dev.logros.core.model.GameKey
 import dev.logros.ui.components.FocusMemory
 import dev.logros.ui.components.rememberFocusRestorer
@@ -89,6 +89,7 @@ private fun tabId(tab: ProfileTab) = "tab:${tab.name}"
 private fun showcaseId(k: GameKey) = "showcase:${k.platform.name}:${k.externalId}"
 private fun activityId(k: GameKey) = "activity:${k.platform.name}:${k.externalId}"
 private fun gameId(k: GameKey) = "game:${k.platform.name}:${k.externalId}"
+private fun milestoneId(milestone: PsnLevelMilestone) = "psn-level:${milestone.level}"
 
 private val EdgeRoom = 14.dp
 private val SectionGap = 18.dp
@@ -118,8 +119,8 @@ fun ProfileScreen(
     val scroll = rememberScrollState()
     var bannerHeight by remember { mutableIntStateOf(0) }
     val bannerVisible by remember { derivedStateOf { bannerHeight == 0 || scroll.value < bannerHeight } }
-    var selectedTab by remember { mutableStateOf(ProfileTab.SUMMARY) }
-    var gamesSort by remember { mutableStateOf(ProfileGamesSort.RECENT) }
+    val selectedTab by vm.selectedTab.collectAsState()
+    val gamesSort by vm.gamesSort.collectAsState()
 
     PlatformBackHandler(canGoBack, onBack)
 
@@ -142,7 +143,7 @@ fun ProfileScreen(
     val tabIds = ProfileTab.entries.map(::tabId)
     val bodyIds = when (selectedTab) {
         ProfileTab.SUMMARY -> showcase.map { showcaseId(it.key) } + recent.map { activityId(it.key) }
-        ProfileTab.METRICS -> emptyList()
+        ProfileTab.METRICS -> current?.metrics?.psnLevelTimeline?.milestones.orEmpty().takeLast(5).asReversed().map(::milestoneId)
         ProfileTab.GAMES -> sortedGames.map { gameId(it.key) }
     }
     val ids: List<String> = listOf(HEADER_ID, STATS_ID) + tabIds + bodyIds
@@ -159,9 +160,13 @@ fun ProfileScreen(
         if (!restorer.initialDone) {
             // Primera fila de actividad; si no hay, el primer juego del expositor; sin juegos, la cabecera.
             // Volviendo de un juego, lo recordado.
-            val preferred = u.recent.firstOrNull()?.let { activityId(it.key) }
-                ?: showcase.firstOrNull()?.let { showcaseId(it.key) }
-                ?: HEADER_ID
+            val preferred = if (selectedTab == ProfileTab.SUMMARY) {
+                u.recent.firstOrNull()?.let { activityId(it.key) }
+                    ?: showcase.firstOrNull()?.let { showcaseId(it.key) }
+                    ?: HEADER_ID
+            } else {
+                tabId(selectedTab)
+            }
             restorer.initial(ids, preferred, ::focusId)
             return@LaunchedEffect
         }
@@ -217,7 +222,7 @@ fun ProfileScreen(
             ProfileTabBar(
                 selectedTab = selectedTab,
                 gamesCount = u.allGames.size,
-                onSelect = { selectedTab = it },
+                onSelect = { vm.selectedTab.value = it },
                 tabModifier = { tab -> Modifier.testTag(profileTabTag(tab)).then(tracker(tabId(tab))) },
             )
             when (selectedTab) {
@@ -259,7 +264,9 @@ fun ProfileScreen(
                         StatsReportBody(
                             report = report,
                             onOpenGame = onOpenGame,
+                            zone = vm.zone,
                             wide = wide,
+                            milestoneModifier = { tracker(milestoneId(it)) },
                         )
                     }
                 }
@@ -278,7 +285,7 @@ fun ProfileScreen(
                                         .testTag(profileGamesSortTag(option))
                                         .focusGlow(PillShape, grow = false)
                                         .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                                            gamesSort = option
+                                            vm.gamesSort.value = option
                                         },
                                     emphasis = if (gamesSort == option) PillEmphasis.ACCENT else PillEmphasis.GLASS,
                                 )

@@ -2,6 +2,7 @@ package dev.logros.ui.stats
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -123,7 +124,7 @@ class StatsScreenTest {
                 onNodeWithText("Evolución de nivel PSN").performScrollTo().assertIsDisplayed()
 
                 // Clic en el logro más raro abre el juego correspondiente.
-                onNodeWithText("Platino Astro").performScrollTo().performClick()
+                onNode(hasText("Platino Astro") and hasText("2,5% · Ultra raro")).performScrollTo().performClick()
                 assertEquals(listOf(psnGame), opened)
             } finally {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }

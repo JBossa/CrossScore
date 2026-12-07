@@ -67,7 +67,7 @@ fun StatsHighlightsCard(
     val mean = highlights.meanCompletion
     GlassPanel(modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compact = maxWidth < 680.dp
+            val compact = maxWidth < 760.dp
             val ring = @Composable {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -141,11 +141,11 @@ private fun KpiTile(label: String, value: String, modifier: Modifier = Modifier)
         modifier
             .background(p.surfaceRaised.copy(alpha = 0.65f), TileShape)
             .border(1.dp, p.border, TileShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(value, style = Logros.type.number.copy(fontSize = 20.sp), color = p.text, maxLines = 1)
-        Text(label, style = Logros.type.label, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = Logros.type.label, color = p.textMuted)
     }
 }
 

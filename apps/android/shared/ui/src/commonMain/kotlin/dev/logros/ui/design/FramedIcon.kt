@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +24,6 @@ import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.frameOf
-import dev.logros.ui.theme.onFrameOf
 
 /**
  * Icono cuadrado con marco del color de la plataforma y pestaña con su abreviatura.
@@ -83,12 +81,7 @@ fun FramedIcon(
                 .semantics { contentDescription = platformLabel(platform) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = platformLogoVector(platform),
-                contentDescription = null,
-                tint = p.onFrameOf(platform),
-                modifier = Modifier.size(13.dp),
-            )
+            PlatformLogo(platform, Modifier.size(15.dp))
         }
     }
 }

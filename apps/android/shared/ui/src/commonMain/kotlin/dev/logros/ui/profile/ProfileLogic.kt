@@ -1,9 +1,7 @@
 package dev.logros.ui.profile
 
 import dev.logros.core.art.GameArt
-import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.StatsReport
-import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.meanCompletion
 import dev.logros.core.model.Account
 import dev.logros.core.model.GameKey
@@ -14,6 +12,8 @@ import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.formatDate
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.toRowUi
+import dev.logros.ui.home.isFullyCompleted
+import dev.logros.ui.home.totalProgress
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
 import kotlinx.datetime.TimeZone
@@ -122,12 +122,6 @@ private fun hoursText(minutes: Int): String {
 
 private fun GameListEntry.baseComplete(): Boolean = base.total > 0 && base.earned == base.total
 
-private fun GameListEntry.isDone(): Boolean = isCompleted(base, platinumAt != null, raAward?.kind)
-
-/** Logros ganados y totales incluyendo DLC. */
-private fun GameListEntry.allProgress(): Progress =
-    if (dlc.total > 0) Progress(base.earned + dlc.earned, base.total + dlc.total) else base
-
 private fun Account.intStat(key: String): Int? = nativeStats[key]?.toIntOrNull()
 
 private fun recentGames(games: List<GameListEntry>): List<GameListEntry> =
@@ -145,7 +139,7 @@ private fun steamActivity(e: GameListEntry, zone: TimeZone, art: GameArt?): Acti
         e.game.playtimeMinutes?.let { "${hoursText(it)} h" },
         e.game.lastPlayedAt?.let { "última sesión ${formatDate(it, zone)}" },
     )
-    val all = e.allProgress()
+    val all = e.totalProgress()
     return ActivityRowUi(
         key = e.game.key,
         title = e.game.title,
@@ -154,21 +148,23 @@ private fun steamActivity(e: GameListEntry, zone: TimeZone, art: GameArt?): Acti
         progress = "${all.earned}/${all.total} logros",
         extra = if (e.rareEarned > 0) raresText(e.rareEarned) else null,
         coverArtUrl = art.portraitArt(),
-        percent = if (all.total > 0) all.earned * 100.0 / all.total else null,
+        percent = all.percent,
     )
 }
 
 private fun genericActivity(e: GameListEntry, art: GameArt?): ActivityRowUi {
     val row = toRowUi(e, art)
+    val progress = e.totalProgress()
+    val showsBaseCompletion = e.dlc.total > 0 && e.platinumAt == null && e.raAward == null && e.baseComplete()
     return ActivityRowUi(
         key = e.game.key,
         title = e.game.title,
         coverUrl = e.game.coverUrl,
         detail = e.game.subPlatform ?: platformLabel(e.game.key.platform),
-        progress = row.progressText,
-        extra = row.completionText,
+        progress = if (progress.total > 0) "${progress.earned}/${progress.total}" else DASH,
+        extra = row.completionText.takeUnless { showsBaseCompletion },
         coverArtUrl = row.coverArtUrl,
-        percent = row.percent,
+        percent = progress.percent,
     )
 }
 
@@ -196,7 +192,7 @@ private fun showcase(
         eligible.take(SHOWCASE_LIMIT)
     }
     return selected.map { e ->
-        val earned = e.allProgress().earned
+        val earned = e.totalProgress().earned
         val caption = if (e.rareEarned > 0) "$earned logros · ${raresText(e.rareEarned)}" else "$earned logros"
         ShowcaseUi(
             key = e.game.key,
@@ -236,7 +232,7 @@ fun buildProfileUi(
                 avatarUrl = account.avatarUrl,
                 stats = listOf(
                     StatUi(formatThousands(games.size), "Juegos"),
-                    StatUi(formatThousands(games.count { it.baseComplete() }), "Al 100%"),
+                    StatUi(formatThousands(games.count { it.isFullyCompleted() }), "Al 100%"),
                     StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
                     StatUi(minutes?.let { "${hoursText(it)} h" } ?: DASH, "Últimas 2 semanas"),
                 ),
@@ -253,7 +249,8 @@ fun buildProfileUi(
         }
         Platform.PSN -> {
             val level = account.intStat("level")
-            val progress = account.intStat("levelProgress")
+            val maxLevel = level != null && level >= 999
+            val progress = if (maxLevel) 100 else account.intStat("levelProgress")
             val platinums = account.intStat("platinum") ?: games.count { it.platinumAt != null }
             val trophiesMap = listOf(
                 Tier.PLATINUM to "platinum", Tier.GOLD to "gold", Tier.SILVER to "silver", Tier.BRONZE to "bronze",
@@ -272,7 +269,11 @@ fun buildProfileUi(
                 recent = recentEntries.map { genericActivity(it, artByGame[it.game.key]) },
                 level = level,
                 levelProgress = progress,
-                progressText = if (level != null && progress != null) "$progress% para el ${level + 1}" else null,
+                progressText = when {
+                    maxLevel -> "Nivel máximo"
+                    level != null && progress != null -> "$progress% para el ${level + 1}"
+                    else -> null
+                },
                 trophies = trophiesMap,
                 allGames = allOrdered.map { genericActivity(it, artByGame[it.game.key]) },
                 metrics = metrics,
@@ -301,7 +302,7 @@ fun buildProfileUi(
             avatarUrl = account.avatarUrl,
             stats = listOf(
                 StatUi(account.intStat("gamerscore")?.let { formatThousands(it) } ?: DASH, "Gamerscore"),
-                StatUi(formatThousands(games.count { it.isDone() }), "Juegos completados"),
+                StatUi(formatThousands(games.count { it.isFullyCompleted() }), "Juegos completados"),
                 StatUi(formatThousands(games.size), "Juegos"),
                 StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
             ),

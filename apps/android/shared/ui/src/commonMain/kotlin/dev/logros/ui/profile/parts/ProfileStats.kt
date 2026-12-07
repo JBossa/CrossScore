@@ -30,6 +30,7 @@ import dev.logros.core.model.Tier
 import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.trophyTierLabel
+import dev.logros.ui.games.formatThousands
 import dev.logros.ui.profile.ProfileUi
 import dev.logros.ui.profile.StatUi
 import dev.logros.ui.theme.Logros
@@ -73,7 +74,7 @@ fun ProfileStats(
                 }
             }
             if (profile is ProfileUi.Psn) {
-                TrophiesPanel(trophiesTitle, profile.trophies, Modifier.fillMaxWidth())
+                TrophiesPanel(trophiesTitle, profile.trophies, narrow, Modifier.fillMaxWidth())
             }
         }
     }
@@ -92,7 +93,7 @@ private fun StatTile(stat: StatUi, accent: Color, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).height(34.dp).background(accent, PillShape))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 stat.value,
                 style = t.number.copy(fontSize = 22.sp),
@@ -104,15 +105,13 @@ private fun StatTile(stat: StatUi, accent: Color, modifier: Modifier) {
                 stat.label,
                 style = t.label.copy(fontWeight = FontWeight.Normal),
                 color = p.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Modifier) {
+private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, narrow: Boolean, modifier: Modifier) {
     val p = Logros.palette
     val t = Logros.type
     // Los colores de los trofeos (platino, oro, plata, bronce) son claros: van en pastillas oscuras para mantener
@@ -125,22 +124,24 @@ private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Mod
         Tier.BRONZE to darkChip.bronze,
     ).mapNotNull { (tier, color) -> trophies[tier]?.let { Triple(tier, it, color) } }
 
-    Row(
+    Column(
         modifier
             .testTag(PROFILE_TROPHIES_TAG)
             .glass(PanelShape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, style = t.title.copy(fontSize = 15.sp), color = p.text, maxLines = 1)
-        Spacer(Modifier.weight(1f))
         if (tiers.isEmpty()) {
             Text("—", style = t.label, color = p.textMuted)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                tiers.forEach { (tier, count, color) ->
-                    TrophyChip(tier, count, color, darkChip.surfaceRaised)
+            val columns = if (narrow) 2 else 4
+            tiers.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (tier, count, color) ->
+                        TrophyChip(tier, count, color, darkChip.surfaceRaised, Modifier.weight(1f))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -148,16 +149,21 @@ private fun TrophiesPanel(title: String, trophies: Map<Tier, Int>, modifier: Mod
 }
 
 @Composable
-private fun TrophyChip(tier: Tier, count: Int, color: Color, background: Color) {
+private fun TrophyChip(tier: Tier, count: Int, color: Color, background: Color, modifier: Modifier) {
+    val label = trophyTierLabel(tier)
+    val value = formatThousands(count)
     Row(
-        Modifier
+        modifier
             .background(background, PillShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "${trophyTierLabel(tier)}: $count" },
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$label: $count" },
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrophyTierIcon(tier, size = 14.dp, tint = color)
-        Text("$count", style = Logros.type.label, color = color, maxLines = 1)
+        TrophyTierIcon(tier, size = 18.dp, tint = color)
+        Column {
+            Text(value, style = Logros.type.body, color = color)
+            Text(label, style = Logros.type.label, color = color)
+        }
     }
 }

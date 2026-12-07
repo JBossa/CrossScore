@@ -11,16 +11,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.paletteFor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.input.key.Key
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.ArtStatus
-import dev.logros.data.repo.DatabaseStats
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.settings.UserPreferences
@@ -99,12 +99,15 @@ class SettingsScreenTest {
                 )
             }
         }
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsNotEnabled()
+        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertDoesNotExist()
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
         onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
         waitUntil(timeoutMillis = 2_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == "abc123" }
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsEnabled()
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performClick()
+        waitUntil(timeoutMillis = 2_000) {
+            runCatching { onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsEnabled() }.isSuccess
+        }
+        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performScrollTo().performClick()
         waitUntil(timeoutMillis = 2_000) { runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) } == null }
         assertNull(runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
     }
@@ -134,6 +137,7 @@ class SettingsScreenTest {
                 )
             }
         }
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
         onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
         waitUntil(timeoutMillis = 2_000) { changed >= 1 }
@@ -191,7 +195,7 @@ class SettingsScreenTest {
         assertEquals(1, synced)
     }
 
-    @Test fun blankSgdbKeyIsNotStoredAndRemoveStaysFocusable() = runComposeUiTest {
+    @Test fun blankSgdbKeyIsNotStoredAndSaveStaysFocusable() = runComposeUiTest {
         val secrets = InMemorySecretStore()
         setContent {
             LogrosTheme {
@@ -202,16 +206,17 @@ class SettingsScreenTest {
                 )
             }
         }
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("   ")
         onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
         waitForIdle()
         assertNull(runBlocking { secrets.get(SecretKeys.SGDB_API_KEY) })
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsNotEnabled()
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).requestFocus()
-        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsFocused()
+        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).assertIsNotEnabled()
+        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).requestFocus()
+        onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).assertIsFocused()
     }
 
-    @Test fun storedKeyDoesNotOverwriteTypedText() = runComposeUiTest {
+    @Test fun storedKeyIsNeverShownInConnectionEditor() = runComposeUiTest {
         val secrets = object : SecretStore {
             private val inner = InMemorySecretStore()
             val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -229,10 +234,13 @@ class SettingsScreenTest {
                 )
             }
         }
-        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("nueva")
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertDoesNotExist()
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).assertIsNotEnabled()
         secrets.gate.complete(Unit)
-        waitForIdle()
-        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assert(hasText("nueva"))
+        waitUntil(timeoutMillis = 2_000) { onAllNodesWithText("Conectado").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
+        onNodeWithTag(SETTINGS_SGDB_FIELD_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
     }
 
     /** Un almacén que no termina de guardar ni de quitar hasta que se abre [gate]. */
@@ -270,13 +278,14 @@ class SettingsScreenTest {
                         }
                     }
                     if (save) {
+                        onNodeWithTag(SETTINGS_SGDB_EDIT_TAG).performScrollTo().performClick()
                         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).performTextInput("abc123")
                         onNodeWithTag(SETTINGS_SGDB_SAVE_TAG).performClick()
                     } else {
                         waitUntil(timeoutMillis = 2_000) {
                             runCatching { onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).assertIsEnabled() }.isSuccess
                         }
-                        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performClick()
+                        onNodeWithTag(SETTINGS_SGDB_REMOVE_TAG).performScrollTo().performClick()
                     }
                     waitForIdle()
                     shown = false
@@ -419,7 +428,7 @@ class SettingsScreenTest {
                 )
             }
         }
-        waitUntil(timeoutMillis = 2_000) { onAllNodesWithText("Clave guardada").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 2_000) { onAllNodesWithText("Conectado").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(SETTINGS_SGDB_LINK_TAG).assertExists()
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertDoesNotExist()
         onNodeWithTag(SETTINGS_SGDB_DOWNLOAD_TAG).performScrollTo().performClick()
@@ -428,7 +437,7 @@ class SettingsScreenTest {
         onNodeWithTag(SETTINGS_SGDB_FIELD_TAG).assertExists()
     }
 
-    @Test fun settingsExposesIntervalAndDatabaseStatsWithoutProfilePreferences() = runComposeUiTest {
+    @Test fun settingsExposesIntervalWithoutLocalDiagnostics() = runComposeUiTest {
         var pickedInterval: SyncInterval? = null
         setContent {
             LogrosTheme {
@@ -443,14 +452,12 @@ class SettingsScreenTest {
                     accounts = {},
                     preferences = UserPreferences(syncInterval = SyncInterval.HOURS_2),
                     onSyncInterval = { pickedInterval = it },
-                    dbStats = DatabaseStats(accounts = 2, gamesTotal = 50, gamesWithDetail = 45, gamesWithArt = 40, achievementsTotal = 1200, unlocksTotal = 600, unlocksUndated = 5),
                 )
             }
         }
         onNodeWithText("Preferencias de perfil").assertDoesNotExist()
         onNodeWithTag(settingsSyncIntervalTag(SyncInterval.MANUAL)).performScrollTo().performClick()
         assertEquals(SyncInterval.MANUAL, pickedInterval)
-        onNodeWithText("45/50 detalle").performScrollTo().assertExists()
-        onNodeWithText("1.200").performScrollTo().assertExists()
+        onNodeWithText("Base de datos local").assertDoesNotExist()
     }
 }

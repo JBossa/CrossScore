@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.logros.core.metrics.PsnLevelMilestone
 import dev.logros.core.metrics.StatsReport
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
@@ -147,13 +148,14 @@ fun StatsReportBody(
     onOpenGame: (GameKey) -> Unit,
     zone: TimeZone = TimeZone.currentSystemDefault(),
     wide: Boolean = true,
+    milestoneModifier: (PsnLevelMilestone) -> Modifier = { Modifier },
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
         StatsHighlightsCard(report.highlights)
 
         if (wide) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
-                ScreenTimeActivityCard(report.monthlyActivity, Modifier.weight(1.15f))
+                ScreenTimeActivityCard(report.monthlyActivity, Modifier.weight(1.15f), report.filter)
                 CumulativeLineChartCard(report.cumulativeProgression, report.highlights.undatedUnlocks, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
@@ -166,7 +168,7 @@ fun StatsReportBody(
                 CategoryDistributionCard(catTitle, report.gamesByCategory, isPlatformKeys = report.filter == null, Modifier.weight(1f))
             }
         } else {
-            ScreenTimeActivityCard(report.monthlyActivity)
+            ScreenTimeActivityCard(report.monthlyActivity, platform = report.filter)
             CumulativeLineChartCard(report.cumulativeProgression, report.highlights.undatedUnlocks)
             RarityDistributionCard(report.rarity)
             CompletionBucketsCard(report.completionBuckets)
@@ -186,7 +188,7 @@ fun StatsReportBody(
         )
 
         report.psnLevelTimeline?.let { timeline ->
-            PsnTimelineCard(timeline = timeline, zone = zone)
+            PsnTimelineCard(timeline = timeline, zone = zone, onOpenGame = onOpenGame, milestoneModifier = milestoneModifier)
         }
 
         RecordsCard(report.highlights, onOpenGame = onOpenGame)
