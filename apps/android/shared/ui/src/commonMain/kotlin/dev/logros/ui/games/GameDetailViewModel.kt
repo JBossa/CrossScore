@@ -6,17 +6,24 @@ import dev.logros.core.model.GameKey
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameDetailData
+import dev.logros.ui.games.catalog.CatalogGame
+import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.catalogAttempt
+import dev.logros.ui.games.catalog.combineCatalogInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.datetime.TimeZone
 
@@ -26,13 +33,14 @@ import kotlinx.datetime.TimeZone
  */
 class GameDetailViewModel internal constructor(
     repo: AchievementRepository,
-    key: GameKey,
+    private val key: GameKey,
     scope: CoroutineScope,
     zone: TimeZone = TimeZone.currentSystemDefault(),
     gamepad: Boolean,
     artRepo: GameArtRepository? = null,
     initial: DetailOptions = DetailOptions(),
     private val build: (GameDetailData, DetailOptions, TimeZone, Boolean, GameArt?) -> DetailUi,
+    private val catalog: GameCatalogLoader? = null,
 ) {
     constructor(
         repo: AchievementRepository,
@@ -42,7 +50,31 @@ class GameDetailViewModel internal constructor(
         gamepad: Boolean,
         artRepo: GameArtRepository? = null,
         initial: DetailOptions = DetailOptions(),
-    ) : this(repo, key, scope, zone, gamepad, artRepo, initial, ::buildDetailUi)
+        catalog: GameCatalogLoader? = null,
+    ) : this(repo, key, scope, zone, gamepad, artRepo, initial, ::buildDetailUi, catalog)
+
+    private val data = repo.observeGameDetail(key).shareIn(scope, SharingStarted.Eagerly, replay = 1)
+    internal val catalogAvailable = (catalog?.configurationChanges?.map {
+        catalogAttempt { catalog.isConfigured() }.getOrDefault(false)
+    } ?: flowOf(false)).stateIn(scope, SharingStarted.Eagerly, false)
+    internal val catalogStatus = MutableStateFlow<String?>(null)
+    internal val canCustomizeBanner: Boolean get() = catalog != null
+
+    init {
+        if (catalog != null) scope.launch {
+            combine(data.map { it?.game?.let { game -> game.title to game.subPlatform } }.distinctUntilChanged(),
+                catalog.configurationChanges) { game, _ -> game }
+                .collectLatest { game ->
+                    catalogStatus.value = null
+                    if (game != null && catalogAttempt { catalog.isConfigured() }.getOrDefault(false)) {
+                        val (title, subPlatform) = game
+                        catalogStatus.value = "Cargando información de IGDB…"
+                        catalogStatus.value = catalogAttempt { catalog.load(key, title, subPlatform) }.exceptionOrNull()
+                            ?.let { "No se pudieron consultar los datos de IGDB." }
+                    }
+                }
+        }
+    }
 
     // El foco va aparte: moverlo (cada paso del D-pad) no debe reconstruir toda la pantalla.
     private val _options = MutableStateFlow(initial.copy(focused = null))
@@ -59,12 +91,32 @@ class GameDetailViewModel internal constructor(
     /** Null mientras carga o si el juego no existe. */
     val state: StateFlow<DetailUi?> =
         combine(
-            repo.observeGameDetail(key),
+            data,
             _options,
             (artRepo?.observeArt() ?: flowOf(emptyMap<GameKey, GameArt>())).map { it[key] }.distinctUntilChanged(),
-        ) { data, o, art ->
-            data?.let { build(it, o, zone, gamepad, art) }.also { tabCount = it?.tabs?.size ?: 0 }
+            catalog?.preference(key) ?: flowOf(null),
+            catalog?.banner(key) ?: flowOf(null),
+        ) { detail, o, art, preference, banner ->
+            detail?.let {
+                val ui = build(it, o, zone, gamepad, art)
+                ui.copy(
+                    catalog = if (preference == "manual") combineCatalogInfo(it.nativeMetadata, it.igdbMetadata, true) else ui.catalog,
+                    bannerOverride = banner,
+                )
+            }.also { tabCount = it?.tabs?.size ?: 0 }
         }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    internal suspend fun searchCatalog(title: String): List<CatalogGame> = catalog?.search(title).orEmpty()
+
+    internal suspend fun saveCatalogMatch(match: CatalogGame) {
+        catalog?.saveManualMatch(key, match)
+        catalogStatus.value = null
+    }
+
+    internal suspend fun translateSummary(summary: String): String =
+        catalogAttempt { catalog?.descriptions?.getSpanish(summary) }.getOrNull() ?: summary
+
+    internal suspend fun updateBanner(url: String?) { catalog?.setBanner(key, url) }
 
     /** Pestaña a la que se pasó, o null si no se movió (ya estaba en el borde o no hay pestañas). */
     fun nextTab(): Int? = moveTab(+1)
@@ -93,6 +145,12 @@ class GameDetailViewModel internal constructor(
 
     fun cycleSort() = _options.update { it.copy(sort = it.sort.next()) }
     fun toggleHideEarned() = _options.update { it.copy(hideEarned = !it.hideEarned) }
+
+    internal fun showAchievement(tab: Int, row: AchievementRowUi) {
+        if (tab !in 0 until tabCount) return
+        setFocused(row.key)
+        _options.update { it.copy(tab = tab, hideEarned = it.hideEarned && !row.earned) }
+    }
     fun toggleReveal(key: AchievementKey) =
         _options.update { it.copy(revealed = if (key in it.revealed) it.revealed - key else it.revealed + key) }
 

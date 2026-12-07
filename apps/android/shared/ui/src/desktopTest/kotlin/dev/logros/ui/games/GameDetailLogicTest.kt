@@ -161,8 +161,9 @@ class GameDetailLogicTest {
         assertEquals("Primer trofeo 26/7/2026 · Platino 17/8/2026", h.datesText)
         assertEquals(Rank.B, h.rank)
         assertEquals(Progress(3, 4), h.base)
+        assertEquals(Progress(4, 6), h.total)
         assertEquals("PS4 · JBossa100", h.subtitle)
-        assertEquals(mapOf(Tier.PLATINUM to 1, Tier.GOLD to 1, Tier.BRONZE to 1), h.earnedByTier)
+        assertEquals(mapOf(Tier.PLATINUM to 1, Tier.GOLD to 2, Tier.BRONZE to 1), h.earnedByTier)
         assertNull(h.pointsText)
     }
 
@@ -171,7 +172,8 @@ class GameDetailLogicTest {
         val h = buildDetailUi(psnData(), DetailOptions(), zone, true, GameArt(1, "h", "l", "p")).header
         assertEquals("h", h.heroUrl)
         assertEquals("l", h.logoUrl)
-        assertEquals(75.0, h.percent)
+        assertEquals(200.0 / 3, h.percent!!, 0.0001)
+        assertEquals("p", h.coverArtUrl)
         val none = ui().header
         assertNull(none.heroUrl)
         assertNull(none.logoUrl)
@@ -203,6 +205,8 @@ class GameDetailLogicTest {
         assertFalse(u.rows.single { it.key.externalId == "b" }.hardcore)
         assertEquals("10 pts", u.rows.single { it.key.externalId == "a" }.pointsText)
         assertEquals("15/15 pts", u.header.pointsText)
+        assertEquals(Progress(1, 2), u.header.hardcore)
+        assertEquals(1, u.tabs.single().hardcoreEarned)
         assertEquals("", u.header.subtitle)
         assertEquals("Primer logro 1/8/2026 · 100% 17/8/2026", u.header.datesText)
     }

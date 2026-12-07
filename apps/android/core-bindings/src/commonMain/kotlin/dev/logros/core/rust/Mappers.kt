@@ -19,6 +19,8 @@ import dev.logros.core.ffi.GameArt as FfiGameArt
 import dev.logros.core.ffi.GameDetailData as FfiGameDetailData
 import dev.logros.core.ffi.GameKey as FfiGameKey
 import dev.logros.core.ffi.GameListEntry as FfiGameListEntry
+import dev.logros.core.ffi.GameGroupProgress as FfiGameGroupProgress
+import dev.logros.core.ffi.GameMetadata as FfiGameMetadata
 import dev.logros.core.ffi.GameWithProgress as FfiGameWithProgress
 import dev.logros.core.ffi.LinkResult as FfiLinkResult
 import dev.logros.core.ffi.MonthlyActivityPoint as FfiMonthlyActivityPoint
@@ -92,6 +94,8 @@ import dev.logros.data.link.XboxLinkStep
 import dev.logros.data.repo.DatabaseStats
 import dev.logros.data.repo.GameDetailData
 import dev.logros.data.repo.GameListEntry
+import dev.logros.data.repo.GameGroupProgress
+import dev.logros.core.model.GameMetadata
 import dev.logros.data.repo.GameWithProgress
 import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.RecentUnlock
@@ -374,6 +378,16 @@ internal fun FfiGameDetailData.toDomain(): GameDetailData = GameDetailData(
         unlock.achievement to unlock
     },
     summary = summary?.toDomain(),
+)
+
+internal fun FfiGameGroupProgress.toDomain() = GameGroupProgress(groupId, name, isBase, progress.toDomain())
+
+internal fun FfiGameMetadata.toDomain() = GameMetadata(
+    igdbId, summary, releaseDate, developers, publishers, genres, screenshots, coverUrl, heroUrl,
+)
+
+internal fun GameMetadata.toFfi() = FfiGameMetadata(
+    igdbId, summary, releaseDate, developers, publishers, genres, screenshots, coverUrl, heroUrl,
 )
 
 internal fun FfiRecentUnlock.toDomain(): RecentUnlock = RecentUnlock(

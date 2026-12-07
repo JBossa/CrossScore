@@ -26,15 +26,25 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -43,11 +53,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -58,7 +71,6 @@ import dev.logros.core.metrics.Rank
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.rememberFocusRestorer
-import dev.logros.ui.design.CoverCard
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
@@ -66,9 +78,11 @@ import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
+import dev.logros.ui.games.parts.LibraryGameCard
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
+import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
@@ -169,7 +183,7 @@ private fun Density.coverGrid(available: Int, viewport: Int): CoverGrid {
 
 /**
  * Juegos: la cabecera (`Juegos` y `<n> juegos`), las pastillas (plataformas vinculadas a la izquierda, estado en el
- * centro y el orden a la derecha) y la cuadrícula de portadas ([CoverCard]) con el rango en una esquina. Todo se
+ * centro y el orden a la derecha) y la cuadrícula de portadas con el rango en una esquina. Todo se
  * desplaza junto, como en el Inicio: en pantallas bajas la cuadrícula aprovecha toda la altura.
  *
  * Mando: L1/R1 cambian de plataforma (sin dar la vuelta) y X el orden; con el foco en la cuadrícula, el foco pasa a la
@@ -199,6 +213,18 @@ fun GameListScreen(
     val chipRequesters = remember { mutableMapOf<Platform?, FocusRequester>() }
     val state = remember { ScreenFocus() }
     val metrics = remember { GridMetrics() }
+    val searchField = remember { FocusRequester() }
+    val searchButton = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var showSearch by remember { mutableStateOf(query.search.isNotEmpty()) }
+
+    LaunchedEffect(showSearch) {
+        if (state.searchFocusPending) {
+            withFrameNanos { }
+            restorer.request(if (showSearch) searchField else searchButton)
+            state.searchFocusPending = false
+        }
+    }
 
     fun cardRequester(k: GameKey) = cardRequesters.getOrPut(k) { FocusRequester() }
     fun chipRequester(p: Platform?) = chipRequesters.getOrPut(p) { FocusRequester() }
@@ -219,6 +245,14 @@ fun GameListScreen(
         change()
         state.untouched = false
         if (vm.query.value != before) state.refocusFor = if (fromCard) vm.query.value else null
+    }
+
+    fun closeSearch() {
+        state.searchFocusPending = true
+        state.onCard = false
+        showSearch = false
+        changeQuery { vm.setSearch("") }
+        keyboard?.hide()
     }
 
     fun stepPlatform(by: Int) {
@@ -265,6 +299,7 @@ fun GameListScreen(
         }
     }
 
+    PlatformBackHandler(showSearch, ::closeSearch)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -273,6 +308,7 @@ fun GameListScreen(
                     PadAction.PREV_TAB -> stepPlatform(-1)
                     PadAction.NEXT_TAB -> stepPlatform(1)
                     PadAction.SORT -> changeQuery { vm.cycleSort() }
+                    PadAction.BACK -> if (showSearch) closeSearch() else return@onPadAction false
                     else -> return@onPadAction false
                 }
                 true
@@ -340,7 +376,39 @@ fun GameListScreen(
         ) {
             item(key = TOP_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = TOP_KEY) {
                 Column(Modifier.fillMaxWidth().onSizeChanged { metrics.top = it.height }) {
-                    Header(shown?.rows?.size, Modifier.onSizeChanged { metrics.header = it.height })
+                    Column(Modifier.fillMaxWidth().onSizeChanged { metrics.header = it.height }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Header(shown?.rows?.size, Modifier.weight(1f))
+                            IconButton(
+                                modifier = Modifier.focusRequester(searchButton).onFocusChanged {
+                                    if (it.isFocused) chipFocused(null, isPlatform = false)
+                                },
+                                onClick = {
+                                    if (showSearch) closeSearch() else {
+                                        chipFocused(null, isPlatform = false)
+                                        state.searchFocusPending = true
+                                        showSearch = true
+                                    }
+                                },
+                            ) {
+                                Icon(if (showSearch) Icons.Filled.Close else Icons.Filled.Search,
+                                    if (showSearch) "Cerrar búsqueda" else "Buscar juegos")
+                            }
+                        }
+                        if (showSearch) {
+                            OutlinedTextField(
+                                value = query.search,
+                                onValueChange = { term -> changeQuery { vm.setSearch(term) } },
+                                modifier = Modifier.fillMaxWidth().focusRequester(searchField).onFocusChanged {
+                                    if (it.isFocused) chipFocused(null, isPlatform = false)
+                                }.testTag("games-search"),
+                                label = { Text("Buscar por título") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(HeaderGap))
                     PillGroups(
                         available = contentWidth,
@@ -393,21 +461,29 @@ fun GameListScreen(
                     )
                 }
             }
-            if (shown != null && rows.isEmpty()) {
+            if (shown == null) {
+                item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(26.dp).semantics { contentDescription = "Cargando juegos" },
+                            color = Logros.palette.accentLine, strokeWidth = 3.dp)
+                    }
+                }
+            } else if (rows.isEmpty()) {
                 item(key = EMPTY_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = EMPTY_KEY) {
-                    val libraryEmpty = query.platform == null && query.filter == GameFilter.ALL
-                    EmptyCard(if (libraryEmpty) EMPTY_LIBRARY_TEXT else NO_MATCH_TEXT, libraryEmpty)
+                    val searching = query.search.isNotBlank()
+                    val libraryEmpty = !searching && query.platform == null && query.filter == GameFilter.ALL
+                    val message = when {
+                        searching -> "Ningún juego coincide con tu búsqueda."
+                        libraryEmpty -> EMPTY_LIBRARY_TEXT
+                        else -> NO_MATCH_TEXT
+                    }
+                    EmptyCard(message, libraryEmpty)
                 }
             }
             itemsIndexed(rows, key = { _, row -> cardKey(row.key) }, contentType = { _, _ -> CARD_TYPE }) { index, row ->
                 val requester = cardRequester(row.key)
-                CoverCard(
-                    title = row.title,
-                    imageUrl = row.coverArtUrl,
-                    fallbackCoverUrl = row.coverUrl,
-                    caption = row.platformCaption,
-                    percent = row.percent,
-                    badge = row.rank?.let { rank -> { RankBadge(rank) } },
+                LibraryGameCard(
+                    row = row,
                     onClick = { onOpen(row.key) },
                     modifier = Modifier
                         .testTag(gameRowTag(row.key))
@@ -419,7 +495,7 @@ fun GameListScreen(
                             }
                         }
                         .bringIntoViewWithHalo(top = if (index < columns) firstRowTop else HaloRoom, bottom = HaloRoom),
-                )
+                ) { row.rank?.let { RankBadge(it) } }
                 if (initial.pending == row.key) {
                     // La portada ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
                     LaunchedEffect(row.key) {
@@ -460,6 +536,7 @@ private class ScreenFocus {
     var onCard = false
     var refocusFor: GameListQuery? = null
     var autoChip: Any? = UNSET
+    var searchFocusPending = false
     var untouched = false
 }
 

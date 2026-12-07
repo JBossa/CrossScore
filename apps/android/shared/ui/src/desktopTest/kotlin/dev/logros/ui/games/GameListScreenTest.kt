@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
@@ -107,6 +108,20 @@ class GameListScreenTest {
     private fun ComposeUiTest.cardCount(): Int =
         listOf("1", "2", "3", "4").sumOf { onAllNodesWithTag(gameRowTag(key(it))).fetchSemanticsNodes().size } +
             onAllNodesWithTag(gameRowTag(GameKey(Platform.STEAM, "9"))).fetchSemanticsNodes().size
+
+    @Test fun searchesLibraryAndClearsOnBack() {
+        withScreen {
+            waitForText("Alfa")
+            onNode(hasContentDescription("Buscar juegos")).performClick()
+            val field = onNodeWithTag("games-search")
+            field.performTextInput("BETA")
+            waitForNoText("Alfa")
+            assertEquals(1, cardCount())
+            field.performKeyInput { pressKey(Key.Escape) }
+            waitForText("Alfa")
+            assertEquals(3, cardCount())
+        }
+    }
 
     @Test fun showsHeaderCountAndGrid() {
         withScreen {

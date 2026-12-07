@@ -14,6 +14,7 @@ import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
+import dev.logros.core.model.GameMetadata
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Unlock
@@ -209,15 +210,35 @@ private class RustAchievementRepository(
                 .map { it.toDomain() }
         }
 
-    override fun observeGameList(): Flow<List<GameListEntry>> =
+    override fun observeGameList(includeGroupProgress: Boolean): Flow<List<GameListEntry>> =
         live.observe(DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
-            core.gameList().map { it.toDomain() }
+            val entries = core.gameList()
+            val groups = if (includeGroupProgress && entries.any { it.dlcGroups > 0 }) {
+                core.gameGroupProgress().groupBy { it.game }
+            } else emptyMap()
+            entries.map { entry ->
+                val row = entry.toDomain()
+                val groupProgress = groups[entry.game.key]
+                if (row.dlcGroups == 0 || groupProgress == null) row
+                else row.copy(groupProgress = groupProgress.map { it.toDomain() })
+            }
         }
 
     override fun observeGameDetail(key: GameKey): Flow<GameDetailData?> =
-        live.observe(DataTopic.GAMES, DataTopic.ACHIEVEMENTS, DataTopic.ACCOUNTS) {
-            core.gameDetail(key.toFfi())?.toDomain()
+        live.observe(DataTopic.GAMES, DataTopic.ACHIEVEMENTS, DataTopic.ACCOUNTS, DataTopic.GAME_ART) {
+            val ffiKey = key.toFfi()
+            core.gameDetail(ffiKey)?.toDomain()?.copy(
+                nativeMetadata = core.gameCatalogMetadata(ffiKey, igdb = false)?.toDomain(),
+                igdbMetadata = core.gameCatalogMetadata(ffiKey, igdb = true)?.toDomain(),
+            )
         }
+
+    override suspend fun findIgdbMetadata(key: GameKey): GameMetadata? =
+        coreCall { core.gameCatalogMetadata(key.toFfi(), igdb = true)?.toDomain() }
+
+    override suspend fun saveIgdbMetadata(key: GameKey, metadata: GameMetadata) {
+        coreCall { core.saveIgdbMetadata(key.toFfi(), metadata.toFfi()) }
+    }
 
     override fun observeRecentUnlocks(limit: Int): Flow<List<RecentUnlock>> =
         live.observe(DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
