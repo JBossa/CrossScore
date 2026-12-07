@@ -20,4 +20,5 @@ enum class AccentColor(val label: String, val fill: Color, val bright: Color) {
     VERDE("Verde", Color(0xFF15803D), Color(0xFF4ADE80)),
     AMBAR("Ámbar", Color(0xFFB45309), Color(0xFFFBBF24)),
     ROSA("Rosa", Color(0xFFBE185D), Color(0xFFF472B6)),
+    ROJO("Rojo", Color(0xFFB91C1C), Color(0xFFF87171)),
 }

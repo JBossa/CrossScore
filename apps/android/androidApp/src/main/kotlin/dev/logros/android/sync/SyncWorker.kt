@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.logros.android.widget.scheduleWidgetRefresh
 import dev.logros.core.log.AppLog
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.sync.PlatformSyncResult
@@ -36,17 +39,18 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val engine: SyncEngine by inject()
 
     override suspend fun doWork(): Result {
-        AppLog.info("sync-worker", "Inicio de sincronización periódica")
+        AppLog.info("sync-worker", "Inicio de sincronización en segundo plano")
         return try {
             val results = engine.syncAll()
             val failed = results.values.count { it is PlatformSyncResult.Failed }
             AppLog.info(
                 "sync-worker",
-                "Fin de sincronización periódica (plataformas=${results.size}, fallos=$failed)",
+                "Fin de sincronización en segundo plano (plataformas=${results.size}, fallos=$failed)",
             )
+            scheduleWidgetRefresh(applicationContext)
             Result.success()
         } catch (e: CancellationException) {
-            AppLog.info("sync-worker", "Sincronización periódica cancelada")
+            AppLog.info("sync-worker", "Sincronización en segundo plano cancelada")
             throw e
         } catch (e: Throwable) {
             AppLog.error("sync-worker", "Fallo en sincronización periódica (${e::class.simpleName})")
@@ -56,6 +60,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         private const val UNIQUE_NAME = "logros-periodic-sync"
+
+        fun requestFromWidget(context: Context) {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("crossscore-widget-sync", ExistingWorkPolicy.KEEP, request)
+        }
 
         fun schedule(context: Context) = applySchedule(context, SyncInterval.HOURS_2)
 

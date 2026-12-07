@@ -19,6 +19,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".widget.ActivityWidgetProvider" android:exported="false" android:label="@string/widget_activity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_activity" />
+        </receiver>
+        <receiver android:name=".widget.StatsWidgetProvider" android:exported="false" android:label="@string/widget_stats">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stats" />
+        </receiver>
+        <receiver android:name=".widget.BacklogWidgetProvider" android:exported="false" android:label="@string/widget_backlog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_backlog" />
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="dev.logros.android.logs"

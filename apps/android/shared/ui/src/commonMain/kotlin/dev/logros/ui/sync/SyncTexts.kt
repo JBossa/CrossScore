@@ -25,7 +25,11 @@ fun platformLabel(platform: Platform): String = when (platform) {
     Platform.XBOX -> "Xbox"
 }
 
-fun percentLabel(percent: Double?): String = percent?.let { "${it.roundToInt()}%" } ?: "—"
+fun percentLabel(percent: Double?): String {
+    if (percent == null) return "—"
+    val rounded = percent.roundToInt()
+    return "${if (percent < 100) rounded.coerceAtMost(99) else rounded}%"
+}
 
 fun syncErrorMessage(error: ConnectorError): String = when (error) {
     is ConnectorError.Unauthorized -> error.message ?: "Error al sincronizar"

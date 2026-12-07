@@ -3,14 +3,18 @@ package dev.logros.android
 import android.app.Application
 import android.util.Log
 import dev.logros.android.sync.SyncWorker
+import dev.logros.android.widget.scheduleWidgetRefresh
 import dev.logros.core.ffi.coreVersion
 import dev.logros.core.log.AppLog
 import dev.logros.core.rust.RustCore
 import dev.logros.data.settings.UserPreferencesRepository
+import dev.logros.ui.backlog.BacklogStore
 import dev.logros.ui.di.AppScope
 import dev.logros.ui.di.androidModule
 import dev.logros.ui.di.sharedModule
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.context.startKoin
@@ -59,6 +63,17 @@ class LogrosApplication : Application() {
             appScope.launch {
                 prefs.syncInterval.distinctUntilChanged().collect { interval ->
                     SyncWorker.applySchedule(this@LogrosApplication, interval)
+                }
+            }
+            appScope.launch {
+                combine(core.achievements.observeAccounts(), core.achievements.observeSyncStates(), ::Pair)
+                    .distinctUntilChanged().drop(1).collect {
+                        scheduleWidgetRefresh(this@LogrosApplication)
+                    }
+            }
+            appScope.launch {
+                koin.get<BacklogStore>().observeNextToPlay().drop(1).collect {
+                    scheduleWidgetRefresh(this@LogrosApplication)
                 }
             }
         }

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">CrossScore</string>
+    <string name="widget_activity">Actividad de CrossScore</string>
+    <string name="widget_stats">Estadísticas de CrossScore</string>
+    <string name="widget_backlog">Backlog de CrossScore</string>
+    <string name="widget_sync">Sincronizar</string>
+    <string name="widget_sync_queued">Sincronización programada</string>
 </resources>

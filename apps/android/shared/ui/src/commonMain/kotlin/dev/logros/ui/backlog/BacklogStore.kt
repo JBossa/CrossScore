@@ -108,33 +108,28 @@ class BacklogStore(
             trackedKey = key,
         )
         val manualId = manualBacklogId(platform, cleanTitle)
+        var stored = entry
         change { list ->
             val existingIndex = list.indexOfFirst { it.game.id == id }
             val manualIndex = if (id > 0L) list.indexOfFirst { it.game.id == manualId } else -1
-            when {
-                existingIndex >= 0 -> {
-                    val previous = list[existingIndex]
-                    list[existingIndex] = if (entry.trackedKey == null && previous.trackedKey != null) {
-                        entry.copy(trackedKey = previous.trackedKey)
-                    } else {
-                        entry
-                    }
-                    if (manualIndex >= 0 && manualIndex != existingIndex) {
-                        list.removeAt(manualIndex)
-                    }
-                }
-                manualIndex >= 0 -> {
-                    val previous = list[manualIndex]
-                    list[manualIndex] = if (entry.trackedKey == null && previous.trackedKey != null) {
-                        entry.copy(trackedKey = previous.trackedKey)
-                    } else {
-                        entry
-                    }
-                }
-                else -> list.add(entry)
+            val index = if (existingIndex >= 0) existingIndex else manualIndex
+            if (index < 0) {
+                list.add(entry)
+            } else {
+                val previous = list[index]
+                stored = previous.copy(
+                    game = previous.game.copy(
+                        id = id,
+                        coverUrl = previous.game.coverUrl ?: coverUrl,
+                        steamAppId = previous.game.steamAppId ?: steamAppId,
+                    ),
+                    trackedKey = previous.trackedKey ?: key,
+                )
+                list[index] = stored
+                if (manualIndex >= 0 && manualIndex != index) list.removeAt(manualIndex)
             }
         }
-        return entry
+        return stored
     }
 
     /** Persiste un nuevo orden de prioridad; ignora IDs repetidos y conserva al final los no listados. */

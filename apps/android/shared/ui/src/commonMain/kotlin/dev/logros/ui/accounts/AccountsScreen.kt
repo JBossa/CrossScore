@@ -3,7 +3,9 @@ package dev.logros.ui.accounts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
+import dev.logros.ui.theme.lineOf
 import dev.logros.core.model.Account
 import dev.logros.core.model.Platform
 import dev.logros.data.link.AccountService
@@ -78,21 +81,29 @@ fun AccountsCard(
     onLinkXbox: () -> Unit,
     /** Plataforma cuyo botón "Vincular" recibe el foco al entrar (la de la pantalla de vincular de la que se vuelve). */
     focusPlatform: Platform? = null,
+    focusFirstAvailable: Boolean = false,
 ) {
     val accounts by remember(repo) { repo.observeAccounts() }.collectAsState(emptyList<Account>())
     val errors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
     val syncing by engine.isSyncing.collectAsState()
     // Plataformas vinculadas (secretos presentes); se relee tras desvincular.
     var linked by remember { mutableStateOf<Set<Platform>>(emptySet()) }
+    var linkedLoaded by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val linkRequesters = remember { rows.associate { it.platform to FocusRequester() } }
-    if (focusPlatform != null) InitialFocus(linkRequesters.getValue(focusPlatform))
 
     LaunchedEffect(reload) {
         linked = rows.filter { row -> row.secretKeys.all { !secrets.get(it).isNullOrBlank() } }.map { it.platform }.toSet()
+        linkedLoaded = true
     }
+    val initialFocus = remember(focusPlatform, focusFirstAvailable, linkedLoaded) {
+        focusPlatform ?: if (focusFirstAvailable && linkedLoaded) {
+            rows.firstOrNull { it.platform !in linked }?.platform ?: rows.first().platform
+        } else null
+    }
+    if (initialFocus != null) InitialFocus(linkRequesters.getValue(initialFocus))
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEach { row ->
@@ -109,47 +120,64 @@ fun AccountsCard(
             } else {
                 Modifier.fillMaxWidth()
             }
-            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlatformTag(row.platform)
-                Column(Modifier.weight(1f)) {
-                    Text(row.label, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold), color = Logros.palette.text)
-                    Text(
-                        accountStatusText(isLinked, username, error),
-                        style = Logros.type.label, color = if (hasError) Logros.palette.danger else Logros.palette.textMuted,
+            val identity: @Composable (Modifier) -> Unit = { modifier ->
+                Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlatformTag(row.platform)
+                    Column {
+                        Text(row.label, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold), color = Logros.palette.lineOf(row.platform))
+                        Text(
+                            accountStatusText(isLinked, username, error),
+                            style = Logros.type.label, color = if (hasError) Logros.palette.danger else Logros.palette.textMuted,
+                        )
+                    }
+                }
+            }
+            val actions: @Composable () -> Unit = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // PadButton conserva el foco del mando mientras termina la sincronización.
+                    PadButton(
+                        text = if (isLinked) "Volver a vincular" else "Vincular",
+                        active = !syncing,
+                        modifier = Modifier.focusRequester(linkRequesters.getValue(row.platform)),
+                        onClick = when (row.platform) {
+                            Platform.RETROACHIEVEMENTS -> onLinkRa
+                            Platform.STEAM -> onLinkSteam
+                            Platform.PSN -> onLinkPsn
+                            Platform.XBOX -> onLinkXbox
+                        },
+                    )
+                    PadButton(
+                        text = "Desvincular",
+                        style = PadButtonStyle.OUTLINED,
+                        active = isLinked && !busy && !syncing,
+                        onClick = {
+                            busy = true
+                            message = null
+                            appScope.launch {
+                                try {
+                                    val r = accountService.unlink(row.platform)
+                                    if (r is LinkResult.Error) message = r.message
+                                } finally {
+                                    reload++
+                                    busy = false
+                                }
+                            }
+                        },
                     )
                 }
-                // Vincular y desvincular esperan a la sincronización (el motor además la detiene).
-                // Sin disponibilidad los botones siguen enfocables (PadButton): con mando, deshabilitar el enfocado
-                // dejaría la pantalla sin foco.
-                PadButton(
-                    text = if (isLinked) "Volver a vincular" else "Vincular",
-                    active = !syncing,
-                    modifier = Modifier.focusRequester(linkRequesters.getValue(row.platform)),
-                    onClick = when (row.platform) {
-                        Platform.RETROACHIEVEMENTS -> onLinkRa
-                        Platform.STEAM -> onLinkSteam
-                        Platform.PSN -> onLinkPsn
-                        Platform.XBOX -> onLinkXbox
-                    },
-                )
-                PadButton(
-                    text = "Desvincular",
-                    style = PadButtonStyle.OUTLINED,
-                    active = isLinked && !busy && !syncing,
-                    onClick = {
-                        busy = true
-                        message = null
-                        appScope.launch { // AppScope: salir de la pantalla no interrumpe el desvinculado
-                            try {
-                                val r = accountService.unlink(row.platform)
-                                if (r is LinkResult.Error) message = r.message
-                            } finally {
-                                reload++
-                                busy = false
-                            }
-                        }
-                    },
-                )
+            }
+            BoxWithConstraints(rowMod) {
+                if (maxWidth >= 530.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        identity(Modifier.weight(1f))
+                        actions()
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        identity(Modifier.fillMaxWidth())
+                        actions()
+                    }
+                }
             }
         }
         if (syncing) Text(WAITING_FOR_SYNC_MESSAGE, style = Logros.type.label, color = Logros.palette.textMuted)

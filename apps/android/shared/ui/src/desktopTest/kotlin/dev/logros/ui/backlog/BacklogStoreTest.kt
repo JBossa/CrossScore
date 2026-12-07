@@ -183,6 +183,18 @@ class BacklogStoreTest {
         assertEquals("+2 juegos más en Backlog", topSixAgain.moreText)
     }
 
+    @Test fun addingFromDetailPreservesTheExistingPlanAndCatalogMetadata() = runBlocking {
+        val store = BacklogStore(InMemorySettingsStore())
+        val title = BacklogTitle(25, "Portal 2", year = "2011", platforms = listOf("PlayStation 3", "PC"), steamAppId = 620u)
+        store.save(BacklogEntry(title, "PlayStation"))
+
+        val key = GameKey(Platform.STEAM, "620")
+        val saved = store.addFromDetail("Portal 2", Platform.STEAM, 25, key)
+
+        assertEquals(BacklogEntry(title, "PlayStation", key), saved)
+        assertEquals(listOf(saved), store.load())
+    }
+
     @Test fun libraryConfirmationRequiresTheSteamIdOrTheSavedIgdbMatch() = openTestCore().use { core ->
         runBlocking {
             val sameName = Game(GameKey(Platform.PSN, "other"), "Portal 2", null, null, null, null, null)

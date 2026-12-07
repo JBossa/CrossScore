@@ -61,7 +61,7 @@ class SidebarTest {
         val calls = Calls()
         shell(calls)
         listOf(
-            "CrossScore", "Inicio", "Juegos", "Estadísticas", "Perfiles", "user-psn", "user-steam", "Agregar perfil",
+            "CrossScore", "Inicio", "Juegos", "Backlog", "Estadísticas", "Perfiles", "user-psn", "user-steam", "Agregar perfil",
             "Sincronizado hace 3 min", "Ajustes",
         ).forEach { onNodeWithText(it).assertIsDisplayed() }
         onNodeWithTag(sidebarProfileTag(Platform.STEAM)).performClick()
@@ -79,10 +79,10 @@ class SidebarTest {
     @Test fun railItemsHaveDescriptionsAndAreFocusable() = runDesktopComposeUiTest(960, 540) {
         shell()
         onNodeWithContentDescription("CrossScore").assertIsDisplayed()
-        listOf("Inicio", "Juegos", "Estadísticas", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
+        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
             onAllNodesWithText(it).assertCountEquals(0)
         }
-        listOf("Inicio", "Juegos", "Estadísticas", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
+        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
             .forEach { description ->
                 onNodeWithContentDescription(description).requestFocus()
                 waitUntil(timeoutMillis = 10_000) {
@@ -121,7 +121,7 @@ class SidebarTest {
         shell(section = Section.PROFILES, currentProfile = Platform.STEAM)
         onNodeWithTag(sidebarProfileTag(Platform.STEAM)).assert(selected(true))
         onNodeWithTag(sidebarProfileTag(Platform.PSN)).assert(selected(false))
-        listOf(Section.HOME, Section.GAMES, Section.STATS, Section.SETTINGS).forEach {
+        listOf(Section.HOME, Section.GAMES, Section.BACKLOG, Section.STATS, Section.SETTINGS).forEach {
             onNodeWithTag(sidebarTag(it)).assert(selected(false))
         }
     }

@@ -7,6 +7,12 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
+import dev.logros.ui.backlog.BacklogStore
+import dev.logros.ui.backlog.BacklogSteamCatalog
+import dev.logros.ui.backlog.SteamAchievementCatalog
+import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.GameDescriptionTranslator
+import dev.logros.ui.games.catalog.IgdbCatalog
 import org.koin.dsl.module
 
 /**
@@ -21,4 +27,9 @@ val sharedModule = module {
     single<UserPreferencesRepository> { get<RustCore>().preferences }
     single<SyncEngine> { get<RustCore>().sync }
     single<AccountService> { get<RustCore>().accounts }
+    single { IgdbCatalog(get(), get()) }
+    single { GameDescriptionTranslator(get(), get()) }
+    single { GameCatalogLoader(get(), get(), get(), get()) }
+    single { BacklogStore(get()) }
+    single<BacklogSteamCatalog> { SteamAchievementCatalog(get()) }
 }

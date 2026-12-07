@@ -7,6 +7,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -59,7 +63,16 @@ import dev.logros.data.settings.UserPreferences
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
 import dev.logros.ui.accounts.AccountsCard
+import dev.logros.ui.backlog.BACKLOG_HINTS
+import dev.logros.ui.backlog.BacklogCatalog
+import dev.logros.ui.backlog.BacklogDescriptionTranslator
+import dev.logros.ui.backlog.BacklogScreen
+import dev.logros.ui.backlog.BacklogSteamCatalog
+import dev.logros.ui.backlog.BacklogStore
+import dev.logros.ui.backlog.BacklogTab
+import dev.logros.ui.backlog.BacklogViewModel
 import dev.logros.ui.settings.AppearanceRepository
+import dev.logros.ui.settings.HomeWidget
 import dev.logros.ui.settings.LogSharing
 import dev.logros.ui.settings.SettingsPart
 import dev.logros.ui.settings.SettingsScreen
@@ -73,6 +86,9 @@ import dev.logros.ui.games.GameListScreen
 import dev.logros.ui.games.GameListViewModel
 import dev.logros.ui.games.gameListHints
 import dev.logros.ui.games.linkedPlatformChips
+import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.IgdbBacklogCatalog
+import dev.logros.ui.games.catalog.IgdbCatalog
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PlatformBackHandler
@@ -93,6 +109,7 @@ import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
 import dev.logros.ui.nav.sectionOf
 import dev.logros.ui.shell.AppShell
+import dev.logros.ui.shell.GameSearchDialog
 import dev.logros.ui.stats.STATS_HINTS
 import dev.logros.ui.stats.StatsScreen
 import dev.logros.ui.stats.StatsViewModel
@@ -133,6 +150,9 @@ private class ShownDest {
 fun AppRoot(
     crashNotice: Boolean = false,
     onDismissCrashNotice: () -> Unit = {},
+    widgetDestination: Dest? = null,
+    onWidgetDestinationHandled: (Dest) -> Unit = {},
+    onPinWidget: ((HomeWidget) -> Boolean)? = null,
 ) {
     val koin = remember { KoinPlatform.getKoin() }
     val http = remember { koin.get<HttpClient>() }
@@ -157,6 +177,13 @@ fun AppRoot(
         logSharing = remember { koin.getOrNull<LogSharing>() },
         crashNotice = crashNotice,
         onDismissCrashNotice = onDismissCrashNotice,
+        igdbCatalog = remember { koin.getOrNull<IgdbCatalog>() },
+        catalogLoader = remember { koin.getOrNull<GameCatalogLoader>() },
+        backlogStore = remember { koin.get<BacklogStore>() },
+        backlogSteamCatalog = remember { koin.getOrNull<BacklogSteamCatalog>() },
+        widgetDestination = widgetDestination,
+        onWidgetDestinationHandled = onWidgetDestinationHandled,
+        onPinWidget = onPinWidget,
     )
 }
 
@@ -176,6 +203,13 @@ fun AppContent(
     logSharing: LogSharing? = null,
     crashNotice: Boolean = false,
     onDismissCrashNotice: () -> Unit = {},
+    igdbCatalog: IgdbCatalog? = null,
+    catalogLoader: GameCatalogLoader? = null,
+    backlogStore: BacklogStore = remember(settings) { BacklogStore(settings) },
+    backlogSteamCatalog: BacklogSteamCatalog? = null,
+    widgetDestination: Dest? = null,
+    onWidgetDestinationHandled: (Dest) -> Unit = {},
+    onPinWidget: ((HomeWidget) -> Boolean)? = null,
 ) {
     val userPreferences by prefs.preferences.collectAsState(UserPreferences())
     val dest by navigator.current.collectAsState()
@@ -186,7 +220,6 @@ fun AppContent(
     val linked = accounts.orEmpty()
     val lastSync by remember(repo) { repo.observeSyncStates().map { it.values.maxOrNull() } }.collectAsState(null)
     val syncErrors by remember(repo) { repo.observeSyncErrors() }.collectAsState(emptyMap())
-    val dbStats by remember(repo) { repo.observeDatabaseStats() }.collectAsState(null)
     val runSnapshot by engine.runSnapshot.collectAsState()
     val now by rememberNow()
     // Cuenta principal y expositor de Steam siempre en automático.
@@ -195,7 +228,25 @@ fun AppContent(
     val syncNotice by syncController.status.collectAsState()
     val syncing by engine.isSyncing.collectAsState()
     val shownNotice = rememberShownNotice(syncNotice, syncing)
-    val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope) }
+    val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope, catalog = catalogLoader) }
+    val uiScope = rememberCoroutineScope()
+    val snackbarHost = remember { SnackbarHostState() }
+    val backlogViewModel = remember(backlogStore, repo, igdbCatalog, backlogSteamCatalog, catalogLoader) {
+        lazy {
+            BacklogViewModel(
+                store = backlogStore,
+                scope = uiScope,
+                catalog = igdbCatalog?.let(::IgdbBacklogCatalog) ?: BacklogCatalog.Unconfigured,
+                steamCatalog = backlogSteamCatalog,
+                translator = catalogLoader?.descriptions?.let { descriptions ->
+                    BacklogDescriptionTranslator(descriptions::getSpanish)
+                },
+                gamesRepo = repo,
+                igdbIdOf = { game -> repo.findIgdbMetadata(game)?.igdbId },
+            )
+        }
+    }
+    var searchOpen by remember { mutableStateOf(false) }
     val statsViewModel = remember { StatsViewModel(repo, appScope, artRepo = artRepo) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
@@ -232,30 +283,29 @@ fun AppContent(
     val appearance by appearanceRepository.appearance.collectAsState(null)
     // Al volver a Ajustes (Cuentas), el foco va al botón de la plataforma cuya pantalla de vincular se abrió.
     var lastLink by remember { mutableStateOf<Platform?>(null) }
-    var focusAccounts by remember { mutableStateOf(false) }
+    var pendingSettingsPart by remember { mutableStateOf<SettingsPart?>(null) }
     // Una vinculación abandonada (B desde la pantalla de vincular abierta en el Inicio, o cambiar de sección) no deja
     // pendiente ir a Cuentas: solo Ajustes o una pantalla de vincular la conservan.
     LaunchedEffect(dest) {
         if (!dest.isLink && dest != Dest.Settings) {
-            focusAccounts = false
+            pendingSettingsPart = null
             lastLink = null
         }
     }
-    // Cada ida a Cuentas rehace Ajustes: estando ya en Ajustes, se vuelve a entrar (por Cuentas) en lugar de quedarse
-    // como estaba con la petición pendiente para la próxima entrada.
-    var accountsVisits by remember { mutableStateOf(0) }
+    // Una entrada directa en Ajustes tiene su propia petición de foco, incluso desde los propios Ajustes.
+    var settingsVisits by remember { mutableStateOf(0) }
     fun openLink(p: Platform, d: Dest) {
         lastLink = p
-        focusAccounts = true
+        pendingSettingsPart = SettingsPart.ACCOUNTS
         navigator.push(d)
     }
-    // «Agregar perfil» de la barra y del Inicio (sin cuentas): Ajustes con el foco en Cuentas.
-    fun goToAccounts() {
+    fun goToSettings(part: SettingsPart) {
         lastLink = null
-        focusAccounts = true
-        accountsVisits++
+        pendingSettingsPart = part
+        settingsVisits++
         switchTo(Dest.Settings)
     }
+    fun goToAccounts() = goToSettings(SettingsPart.ACCOUNTS)
 
     // Al desvincular una plataforma, sus juegos y su perfil salen de todas las pilas (no se vuelve a una pantalla vacía).
     LaunchedEffect(accounts) {
@@ -270,6 +320,7 @@ fun AppContent(
     val enabled = buildSet {
         add(Section.HOME)
         add(Section.GAMES)
+        add(Section.BACKLOG)
         add(Section.STATS)
         if (linked.isNotEmpty()) add(Section.PROFILES)
         add(Section.SETTINGS)
@@ -277,6 +328,7 @@ fun AppContent(
     fun rootOf(s: Section): Dest? = when (s) {
         Section.HOME -> Dest.Home
         Section.GAMES -> Dest.Games
+        Section.BACKLOG -> Dest.Backlog()
         Section.STATS -> Dest.Stats
         Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
         Section.SETTINGS -> Dest.Settings
@@ -299,6 +351,34 @@ fun AppContent(
         if (navigator.stackOf(Section.PROFILES).firstOrNull() == d) select(Section.PROFILES) else switchTo(d)
     }
 
+    LaunchedEffect(widgetDestination, accounts) {
+        val target = widgetDestination ?: return@LaunchedEffect
+        when (target) {
+            Dest.Home -> select(Section.HOME)
+            Dest.Stats -> select(Section.STATS)
+            is Dest.Backlog -> {
+                backlogViewModel.value.selectTab(BacklogTab.LIST)
+                switchTo(target)
+            }
+            Dest.Settings -> goToAccounts()
+            is Dest.Profile -> {
+                val currentAccounts = accounts ?: return@LaunchedEffect
+                if (target.platform in currentAccounts) openProfileRow(target.platform)
+            }
+            is Dest.GameDetail -> {
+                val currentAccounts = accounts ?: return@LaunchedEffect
+                if (target.key.platform in currentAccounts) {
+                    if (navigator.section.value != Section.GAMES) select(Section.GAMES)
+                    val current = navigator.current.value
+                    if (current is Dest.GameDetail && current != target) navigator.replaceTop(target)
+                    else if (current != target) navigator.push(target)
+                }
+            }
+            else -> Unit
+        }
+        onWidgetDestinationHandled(target)
+    }
+
     val onLinked = remember {
         // Tras vincular se lanza la primera sincronización en AppScope y se vuelve a Ajustes (Cuentas).
         onLinkedHandler(appScope, { engine.syncAll() }) { navigator.switchTo(Dest.Settings) }
@@ -319,6 +399,7 @@ fun AppContent(
     val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
         Dest.Games -> gameListHints(linkedPlatformChips(linked).size)
+        is Dest.Backlog -> BACKLOG_HINTS
         Dest.Stats -> STATS_HINTS
         is Dest.GameDetail -> detailOf(section, (dest as Dest.GameDetail).key).hints
         Dest.Settings -> SETTINGS_HINTS
@@ -351,6 +432,12 @@ fun AppContent(
                     navigator.push(Dest.GameDetail(key))
                 },
             )
+            is Dest.Backlog -> BacklogScreen(
+                vm = backlogViewModel.value,
+                onOpenGame = { game -> navigator.push(Dest.GameDetail(game)) },
+                onOpenSettings = { goToSettings(SettingsPart.IGDB) },
+                initialQuery = d.catalogQuery,
+            )
             Dest.Stats -> StatsScreen(
                 vm = statsViewModel,
                 onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
@@ -359,18 +446,39 @@ fun AppContent(
                 val memory = remember { detailOf(s, d.key) }
                 val detailScope = rememberCoroutineScope()
                 val vm = remember {
-                    GameDetailViewModel(repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo, initial = memory.options)
+                    GameDetailViewModel(
+                        repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo,
+                        initial = memory.options, catalog = catalogLoader,
+                    )
                 }
                 DisposableEffect(vm) { onDispose { memory.options = vm.options.value } }
-                GameDetailScreen(vm, onBack = back, active = s == section, onHints = { memory.hints = it })
+                GameDetailScreen(
+                    vm, onBack = back, active = s == section, onHints = { memory.hints = it },
+                    onAddToBacklog = { title, platform, igdbId ->
+                        val cover = vm.state.value?.header?.let { it.coverArtUrl ?: it.coverUrl }
+                        appScope.launch {
+                            val message = try {
+                                backlogStore.addFromDetail(title, platform, igdbId, key = d.key, coverUrl = cover)
+                                "Guardado en el backlog"
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                AppLog.error("backlog", "No se pudo guardar el juego", e)
+                                "No se pudo guardar en el backlog"
+                            }
+                            uiScope.launch {
+                                snackbarHost.currentSnackbarData?.dismiss()
+                                snackbarHost.showSnackbar(message)
+                            }
+                        }
+                    },
+                )
             }
-            Dest.Settings -> key(accountsVisits) {
-                // El foco de Cuentas es de un solo uso: se toma al entrar y se olvida; las demás entradas a Ajustes
-                // (barra lateral, L2/R2) empiezan por el modo elegido.
-                val entryPart = remember { if (focusAccounts) SettingsPart.ACCOUNTS else null }
+            Dest.Settings -> key(settingsVisits) {
+                val entryPart = remember { pendingSettingsPart }
                 val entryPlatform = remember { lastLink }
                 LaunchedEffect(Unit) {
-                    focusAccounts = false
+                    pendingSettingsPart = null
                     lastLink = null
                 }
                 SettingsScreen(
@@ -389,7 +497,8 @@ fun AppContent(
                     preferences = userPreferences,
                     onSyncInterval = { interval -> appScope.launch { prefs.setSyncInterval(interval) } },
                     runSnapshot = runSnapshot,
-                    dbStats = dbStats,
+                    igdbCatalog = igdbCatalog,
+                    onPinWidget = onPinWidget,
                     verboseLogging = verboseLogging,
                     onVerboseLoggingChange = { verbose ->
                         AppLog.setVerbose(verbose)
@@ -415,6 +524,7 @@ fun AppContent(
                             onLinkPsn = { openLink(Platform.PSN, Dest.LinkPsn) },
                             onLinkXbox = { openLink(Platform.XBOX, Dest.LinkXbox) },
                             focusPlatform = entryPlatform,
+                            focusFirstAvailable = entryPart == SettingsPart.ACCOUNTS,
                         )
                     },
                 )
@@ -511,6 +621,7 @@ fun AppContent(
                 settingsAlert = syncErrors.isNotEmpty(),
                 crashNotice = crashNotice,
                 onDismissCrashNotice = onDismissCrashNotice,
+                onSearch = { searchOpen = true },
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.
@@ -525,6 +636,23 @@ fun AppContent(
                     label = "section",
                 ) { s -> SectionScreen(s) }
             }
+            if (searchOpen) {
+                val library by remember(repo) { repo.observeGames(platform = null) }.collectAsState(null)
+                GameSearchDialog(
+                    library = library,
+                    onOpenGame = { game ->
+                        searchOpen = false
+                        val target = Dest.GameDetail(game)
+                        if (navigator.current.value != target) navigator.push(target)
+                    },
+                    onSearchCatalog = { query ->
+                        searchOpen = false
+                        switchTo(Dest.Backlog(query))
+                    },
+                    onDismiss = { searchOpen = false },
+                )
+            }
+            SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
