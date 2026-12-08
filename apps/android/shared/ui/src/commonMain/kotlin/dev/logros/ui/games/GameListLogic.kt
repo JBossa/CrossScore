@@ -92,7 +92,8 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         e.dlcGroups == 1 -> "subset"
         else -> "subsets"
     }
-    val completados = completions(e.base, e.dlc, e.platinumAt, e.raAward, e.firstUnlockAt, e.lastBaseUnlockAt, e.lastUnlockAt)
+    val completados = completions(e.game.key.platform, e.base, e.dlc, e.platinumAt, e.raAward,
+        e.firstUnlockAt, e.lastBaseUnlockAt, e.lastUnlockAt)
     val segments = e.groupProgress.filter { it.progress.total > 0 }.map {
         GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress)
     }.ifEmpty {

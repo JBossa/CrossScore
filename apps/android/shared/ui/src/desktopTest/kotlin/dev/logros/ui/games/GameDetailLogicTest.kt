@@ -193,6 +193,8 @@ class GameDetailLogicTest {
         val cabecera = ui(datos).header
         assertEquals("Completado en 2 semanas, 6 días", cabecera.completionText)
         assertEquals("Platino en 1 semana, 3 días", cabecera.secondaryCompletionText)
+        assertEquals(DetailMilestone("Completado", "21/8/2026"), cabecera.milestone)
+        assertEquals("Primer trofeo 1/8/2026 · Completado 21/8/2026", cabecera.datesText)
     }
 
     @Test
@@ -207,7 +209,10 @@ class GameDetailLogicTest {
     @Test
     fun cabeceraMuestraSoloTiempoDeJuegoPositivo() {
         val datos = psnData()
-        for ((minutos, esperado) in listOf(null to null, 0 to null, 2538 to "42,3 h")) {
+        for ((minutos, esperado) in listOf(
+            null to null, -1 to null, 0 to null,
+            1 to "1 min", 2 to "2 min", 59 to "59 min", 60 to "1,0 h", 2538 to "42,3 h",
+        )) {
             val cabecera = ui(datos.copy(game = datos.game.copy(playtimeMinutes = minutos))).header
             assertEquals(esperado, cabecera.playtimeText)
         }
@@ -244,6 +249,29 @@ class GameDetailLogicTest {
         assertEquals("", u.header.subtitle)
         assertEquals("Primer logro 1/8/2026 · 100% base 17/8/2026", u.header.datesText)
         assertEquals("100% base", u.header.milestone?.label)
+        assertEquals("100% base en 2 semanas, 2 días", u.header.completionText)
+        assertNull(u.header.secondaryCompletionText)
+    }
+
+    @Test
+    fun cabeceraSinDlcNiPlatinoMuestraHitoCompletado() {
+        for (plataforma in listOf(Platform.STEAM, Platform.XBOX)) {
+            val juego = GameKey(plataforma, "1")
+            val a = ach(juego, "a", "base", 0, null, null)
+            val b = ach(juego, "b", "base", 1, null, null)
+            val datos = GameDetailData(
+                game = Game(juego, "Juego completo", null, null, null, null, null),
+                accountName = null, raAward = null, hasDetail = true,
+                groups = listOf(AchievementGroup(juego, "base", "Base", true)),
+                achievements = listOf(a, b),
+                unlocks = mapOf(unlock(a, goldAt), unlock(b, platAt)),
+            )
+
+            val cabecera = ui(datos).header
+            assertEquals("Completado en 2 semanas, 2 días", cabecera.completionText)
+            assertEquals(DetailMilestone("Completado", "17/8/2026"), cabecera.milestone)
+            assertEquals("Primer logro 1/8/2026 · Completado 17/8/2026", cabecera.datesText)
+        }
     }
 
     @Test

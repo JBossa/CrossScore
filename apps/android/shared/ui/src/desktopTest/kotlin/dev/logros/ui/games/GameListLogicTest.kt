@@ -130,9 +130,25 @@ class GameListLogicTest {
     }
 
     @Test
+    fun filaDeRetroAchievementsSinPremioNoMuestraCompletadoTotal() {
+        val día = 86_400_000L
+        val entrada = entry("Sonic", Progress(2, 2), platform = Platform.RETROACHIEVEMENTS).copy(
+            firstUnlockAt = Instant.fromEpochMilliseconds(día),
+            lastBaseUnlockAt = Instant.fromEpochMilliseconds(2 * día),
+            lastUnlockAt = Instant.fromEpochMilliseconds(2 * día),
+        )
+
+        assertNull(toRowUi(entrada).completionText)
+    }
+
+    @Test
     fun filaMuestraSoloTiempoDeJuegoPositivo() {
         val entrada = entry("Reanimal")
-        for ((minutos, esperado) in listOf(null to null, 0 to null, 2538 to "42,3 h jugadas")) {
+        for ((minutos, esperado) in listOf(
+            null to null, -1 to null, 0 to null,
+            1 to "1 min jugados", 2 to "2 min jugados", 59 to "59 min jugados",
+            60 to "1,0 h jugadas", 2538 to "42,3 h jugadas",
+        )) {
             val fila = toRowUi(entrada.copy(game = entrada.game.copy(playtimeMinutes = minutos)))
             assertEquals(esperado, fila.playtimeText)
         }

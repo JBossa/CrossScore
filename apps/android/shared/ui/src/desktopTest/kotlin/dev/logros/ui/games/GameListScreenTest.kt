@@ -157,7 +157,7 @@ class GameListScreenTest {
         }
     }
 
-    @Test fun tarjetaMuestraPuntosCompletadoHorasYDlcEnOrden() = runComposeUiTest {
+    @Test fun tarjetaMuestraSoloCompletadoYTiempoDeJuego() = runComposeUiTest {
         val juego = game(GameKey(Platform.XBOX, "reanimal"), "Reanimal").copy(playtimeMinutes = 2538)
         val primero = Instant.parse("2026-08-01T10:00:00Z")
         val últimaBase = Instant.parse("2026-08-11T10:00:00Z")
@@ -170,7 +170,7 @@ class GameListScreenTest {
         )
         setContent { LogrosTheme { LibraryGameCard(toRowUi(entrada), {}, Modifier.size(240.dp, 480.dp)) {} } }
 
-        onNodeWithText("100/100 G · Completado en 2 semanas, 6 días · 42,3 h jugadas · 1 DLC · 2/2")
+        onNodeWithText("Completado en 2 semanas, 6 días · 42,3 h jugadas")
             .assertIsDisplayed()
     }
 

@@ -271,7 +271,10 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
     fun hito(tipo: CompletionKind, fecha: Instant?) =
         DetailMilestone(completionLabel(tipo), formatDate(fecha ?: UNKNOWN_UNLOCK_TIME, zone))
     val premio = data.raAward
+    val completados = completions(platform, base, dlc, platinumAt, premio, firstUnlockAt, lastBaseUnlockAt, lastUnlockAt)
+    val completado = completados.primaryCompletion
     val milestone = when {
+        completado?.kind == CompletionKind.ALL -> hito(completado.kind, completado.doneAt)
         premio != null -> when (premio.kind) {
             RaAwardKind.MASTERED, RaAwardKind.COMPLETED -> DetailMilestone(awardLabel(premio.kind), formatDate(premio.at, zone))
             else -> null
@@ -280,14 +283,12 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         base.total > 0 && base.earned == base.total -> hito(CompletionKind.FULL, lastBaseUnlockAt)
         else -> null
     }
-    val completadoBase = completion(base, platinumAt, premio, firstUnlockAt, lastBaseUnlockAt)
-    val completados = completions(base, dlc, platinumAt, premio, firstUnlockAt, lastBaseUnlockAt, lastUnlockAt)
     val datesText = firstUnlockAt?.let { first ->
         val firstTerm = (if (platform == Platform.PSN) "Primer trofeo " else "Primer logro ") + formatDate(first, zone)
-        if (completadoBase == null) {
+        if (completado == null) {
             firstTerm
         } else {
-            "$firstTerm · ${completionLabel(completadoBase.kind)} ${formatDate(completadoBase.doneAt, zone)}"
+            "$firstTerm · ${completionLabel(completado.kind)} ${formatDate(completado.doneAt, zone)}"
         }
     }
 
@@ -312,7 +313,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         coverArtUrl = art?.portraitThumbUrl ?: art?.portraitUrl,
         lastPlayedText = game.lastPlayedAt?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
             ?.let { formatDate(it, zone) },
-        playtimeText = game.playtimeMinutes?.takeIf { it > 0 }?.let { "${formatOneDecimal(it / 60.0)} h" },
+        playtimeText = playtimeDurationText(game.playtimeMinutes),
         hardcore = if (platform == Platform.RETROACHIEVEMENTS && data.hasDetail) {
             Progress(tabs.sumOf { it.hardcoreEarned ?: 0 }, total.total)
         } else null,
