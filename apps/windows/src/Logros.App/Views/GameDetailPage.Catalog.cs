@@ -42,6 +42,8 @@ public sealed partial class GameDetailPage
         Galería.Visibility = Mostrar(_capturas.Length > 0);
         ActualizarResumenEditorial(fuenteResumen);
         MostrarTexto(LanzamientoEditorial, fecha is null ? null : $"Lanzamiento · {FechaEditorial(fecha)}");
+        TiempoDeJuegoEditorial.Visibility = Mostrar(cabecera.PlaytimeText is not null);
+        ValorTiempoDeJuego.Text = cabecera.PlaytimeText ?? "";
         MostrarTexto(GénerosEditoriales, CampoEditorial("Géneros", géneros));
         MostrarTexto(DesarrolloEditorial, CampoEditorial("Desarrollo", estudios));
         MostrarTexto(PublicaciónEditorial, CampoEditorial("Publicación", editores));
@@ -88,6 +90,7 @@ public sealed partial class GameDetailPage
     {
         var presentación = Galería.Visibility == Visibility.Visible || DescripciónEditorial.Visibility == Visibility.Visible;
         var datos = LanzamientoEditorial.Visibility == Visibility.Visible ||
+            TiempoDeJuegoEditorial.Visibility == Visibility.Visible ||
             GénerosEditoriales.Visibility == Visibility.Visible || DesarrolloEditorial.Visibility == Visibility.Visible ||
             PublicaciónEditorial.Visibility == Visibility.Visible || EstadoEditorial.Visibility == Visibility.Visible;
         var enColumnas = _ancho >= 790 && presentación && datos;

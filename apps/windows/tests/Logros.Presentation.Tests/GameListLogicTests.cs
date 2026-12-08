@@ -177,9 +177,28 @@ public class GameListLogicTests
         Assert.Equal("Completado en 2 semanas, 6 días", ToRowUi(entrada).CompletionText);
     }
 
+    [Fact]
+    public void FilaDeRetroAchievementsSinPremioNoMuestraCompletadoTotal()
+    {
+        const long día = 86_400_000;
+        var entrada = Entrada("Sonic", new(2, 2), plataforma: Platform.RetroAchievements) with
+        {
+            FirstUnlockAtMs = día,
+            LastBaseUnlockAtMs = 2 * día,
+            LastUnlockAtMs = 2 * día,
+        };
+
+        Assert.Null(ToRowUi(entrada).CompletionText);
+    }
+
     [Theory]
     [InlineData(null, null)]
+    [InlineData(-1, null)]
     [InlineData(0, null)]
+    [InlineData(1, "1 min jugados")]
+    [InlineData(2, "2 min jugados")]
+    [InlineData(59, "59 min jugados")]
+    [InlineData(60, "1,0 h jugadas")]
     [InlineData(2538, "42,3 h jugadas")]
     public void FilaMuestraSoloTiempoDeJuegoPositivo(int? minutos, string? esperado)
     {

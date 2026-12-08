@@ -121,7 +121,7 @@ public class FormatTests
     {
         var platino = PrimerDesbloqueo + 10 * Día;
         var último = PrimerDesbloqueo + 20 * Día;
-        var textos = Completions(new(10, 10), new(2, 2), platino, null, PrimerDesbloqueo, platino, último);
+        var textos = Completions(Platform.Psn, new(10, 10), new(2, 2), platino, null, PrimerDesbloqueo, platino, último);
 
         Assert.Equal("Completado en 2 semanas, 6 días", textos.Row);
         Assert.Equal(textos.Row, textos.Primary);
@@ -132,7 +132,7 @@ public class FormatTests
     public void Sekiro_PlatinoSinDlc_MuestraPlatino()
     {
         var platino = PrimerDesbloqueo + 10 * Día;
-        var textos = Completions(new(10, 10), new(0, 0), platino, null, PrimerDesbloqueo, platino, platino);
+        var textos = Completions(Platform.Psn, new(10, 10), new(0, 0), platino, null, PrimerDesbloqueo, platino, platino);
 
         Assert.Equal("Platino en 1 semana, 3 días", textos.Row);
         Assert.Equal(textos.Row, textos.Primary);
@@ -143,7 +143,7 @@ public class FormatTests
     public void LittleMisfortune_SinPlatinoCompleto_MuestraCompletado()
     {
         var último = PrimerDesbloqueo + 10 * Día;
-        var textos = Completions(new(15, 15), new(0, 0), null, null, PrimerDesbloqueo, último, último);
+        var textos = Completions(Platform.Steam, new(15, 15), new(0, 0), null, null, PrimerDesbloqueo, último, último);
 
         Assert.Equal("Completado en 1 semana, 3 días", textos.Row);
         Assert.Equal(textos.Row, textos.Primary);
@@ -155,7 +155,7 @@ public class FormatTests
     {
         var últimaBase = PrimerDesbloqueo + 10 * Día;
         var último = PrimerDesbloqueo + 20 * Día;
-        var textos = Completions(new(10, 10), new(1, 2), null, null, PrimerDesbloqueo, últimaBase, último);
+        var textos = Completions(Platform.Xbox, new(10, 10), new(1, 2), null, null, PrimerDesbloqueo, últimaBase, último);
 
         Assert.Null(textos.Row);
         Assert.Equal("100% base en 1 semana, 3 días", textos.Primary);
@@ -167,7 +167,7 @@ public class FormatTests
     {
         var platino = PrimerDesbloqueo + 10 * Día;
         var último = PrimerDesbloqueo + 20 * Día;
-        var textos = Completions(new(10, 10), new(1, 2), platino, null, PrimerDesbloqueo, platino, último);
+        var textos = Completions(Platform.Psn, new(10, 10), new(1, 2), platino, null, PrimerDesbloqueo, platino, último);
 
         Assert.Equal("Platino en 1 semana, 3 días", textos.Row);
         Assert.Equal(textos.Row, textos.Primary);
@@ -179,7 +179,8 @@ public class FormatTests
     {
         var premio = new RaGameAward(RaAwardKind.Mastered, PrimerDesbloqueo + 10 * Día);
         var último = PrimerDesbloqueo + 20 * Día;
-        var textos = Completions(new(10, 10), new(2, 2), null, premio, PrimerDesbloqueo, premio.AtMs, último);
+        var textos = Completions(Platform.RetroAchievements, new(10, 10), new(2, 2), null, premio,
+            PrimerDesbloqueo, premio.AtMs, último);
 
         Assert.Equal("Masterizado en 1 semana, 3 días", textos.Row);
         Assert.Equal(textos.Row, textos.Primary);
@@ -190,7 +191,7 @@ public class FormatTests
     public void FechasDesconocidas_SinTexto()
     {
         var último = PrimerDesbloqueo + 10 * Día;
-        var textos = Completions(new(10, 10), new(2, 2), último, null, null, último, último);
+        var textos = Completions(Platform.Psn, new(10, 10), new(2, 2), último, null, null, último, último);
 
         Assert.Null(textos.Row);
         Assert.Null(textos.Primary);
@@ -202,19 +203,22 @@ public class FormatTests
     {
         var primero = PrimerDesbloqueo;
         var último = primero + Día;
-        Assert.Null(FullCompletion(new(0, 0), new(2, 2), null, primero, último));
-        Assert.Null(FullCompletion(new(9, 10), new(2, 2), null, primero, último));
-        Assert.Null(FullCompletion(new(10, 10), new(2, 2), null, primero, null));
-        Assert.Null(FullCompletion(new(10, 10), new(2, 2), null, último, primero));
+        Assert.Null(FullCompletion(Platform.Steam, new(0, 0), new(2, 2), null, primero, último));
+        Assert.Null(FullCompletion(Platform.Steam, new(9, 10), new(2, 2), null, primero, último));
+        Assert.Null(FullCompletion(Platform.Steam, new(10, 10), new(2, 2), null, primero, null));
+        Assert.Null(FullCompletion(Platform.Steam, new(10, 10), new(2, 2), null, último, primero));
         Assert.Equal(new Completion(CompletionKind.All, primero, primero),
-            FullCompletion(new(1, 1), new(0, 0), null, primero, primero));
+            FullCompletion(Platform.Steam, new(1, 1), new(0, 0), null, primero, primero));
     }
 
     [Theory]
     [InlineData(null, null)]
     [InlineData(-1, null)]
     [InlineData(0, null)]
-    [InlineData(30, "0,5 h jugadas")]
+    [InlineData(1, "1 min jugados")]
+    [InlineData(2, "2 min jugados")]
+    [InlineData(59, "59 min jugados")]
+    [InlineData(60, "1,0 h jugadas")]
     [InlineData(2538, "42,3 h jugadas")]
     public void PlaytimeText(int? minutos, string? esperado) => Assert.Equal(esperado, Format.PlaytimeText(minutos));
 

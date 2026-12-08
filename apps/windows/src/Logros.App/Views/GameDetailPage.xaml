@@ -228,6 +228,14 @@
                                 <TextBlock Text="Datos del juego" Style="{StaticResource SubtitleTextBlockStyle}"
                                            AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock x:Name="LanzamientoEditorial" Style="{StaticResource Secundario}" />
+                                <Border x:Name="TiempoDeJuegoEditorial" HorizontalAlignment="Left" Padding="8,4"
+                                        CornerRadius="8" Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                        Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="Tiempo de juego" Style="{StaticResource Secundario}" />
+                                        <TextBlock x:Name="ValorTiempoDeJuego" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock x:Name="GénerosEditoriales" Style="{StaticResource Secundario}" />
                                 <TextBlock x:Name="DesarrolloEditorial" Style="{StaticResource Secundario}" />
                                 <TextBlock x:Name="PublicaciónEditorial" Style="{StaticResource Secundario}" />

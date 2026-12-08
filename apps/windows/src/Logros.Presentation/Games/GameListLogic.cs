@@ -122,7 +122,7 @@ public static class GameListLogic
         var plataforma = e.Game.Key.Platform;
         var progreso = TotalProgress(e);
         var porcentaje = Format.ProgressPercent(progreso);
-        var completados = Format.Completions(e.Base, e.Dlc, e.PlatinumAtMs, e.RaAward,
+        var completados = Format.Completions(plataforma, e.Base, e.Dlc, e.PlatinumAtMs, e.RaAward,
             e.FirstUnlockAtMs, e.LastBaseUnlockAtMs, e.LastUnlockAtMs);
         var rótulo = Labels.PlatformLabel(plataforma);
         return new GameRowUi(

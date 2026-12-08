@@ -11,7 +11,7 @@ public enum CompletionKind { Platinum, Full, RaCompleted, RaMastered, All }
 
 public sealed record Completion(CompletionKind Kind, long FirstAtMs, long DoneAtMs);
 
-public sealed record CompletionTexts(string? Row, string? Primary, string? Secondary);
+public sealed record CompletionTexts(string? Row, string? Primary, string? Secondary, Completion? PrimaryCompletion);
 
 public static class Format
 {
@@ -56,7 +56,16 @@ public static class Format
     }
 
     public static string? PlaytimeText(int? minutes) =>
-        minutes is int minutos && minutos > 0 ? $"{FormatOneDecimal(minutos / 60.0)} h jugadas" : null;
+        PlaytimeDurationText(minutes) is { } duración
+            ? $"{duración} {(minutes is < 60 ? "jugados" : "jugadas")}"
+            : null;
+
+    internal static string? PlaytimeDurationText(int? minutes) => minutes switch
+    {
+        null or <= 0 => null,
+        < 60 => Invariant($"{minutes} min"),
+        _ => $"{FormatOneDecimal(minutes.Value / 60.0)} h",
+    };
 
     public static string FormatUnlockTime(long atMs, TimeZoneInfo zone)
     {
@@ -114,30 +123,31 @@ public static class Format
     public static string CompletionText(Completion c) =>
         $"{CompletionLabel(c.Kind)} en {LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs)}";
 
-    public static Completion? FullCompletion(Progress @base, Progress dlc, RaGameAward? raAward,
+    public static Completion? FullCompletion(Platform plataforma, Progress @base, Progress dlc, RaGameAward? raAward,
         long? firstUnlockAtMs, long? lastUnlockAtMs)
     {
-        if (raAward is not null || @base.Total == 0 || @base.Earned != @base.Total || dlc.Earned != dlc.Total ||
+        if (plataforma == Platform.RetroAchievements || raAward is not null ||
+            @base.Total == 0 || @base.Earned != @base.Total || dlc.Earned != dlc.Total ||
             firstUnlockAtMs is not long primero || lastUnlockAtMs is not long último || último < primero)
             return null;
 
         return new Completion(CompletionKind.All, primero, último);
     }
 
-    public static CompletionTexts Completions(Progress @base, Progress dlc, long? platinumAtMs, RaGameAward? raAward,
+    public static CompletionTexts Completions(Platform plataforma, Progress @base, Progress dlc, long? platinumAtMs, RaGameAward? raAward,
         long? firstUnlockAtMs, long? lastBaseUnlockAtMs, long? lastUnlockAtMs)
     {
         var completadoBase = Completion(@base, platinumAtMs, raAward, firstUnlockAtMs, lastBaseUnlockAtMs);
-        var completadoTotal = FullCompletion(@base, dlc, raAward, firstUnlockAtMs, lastUnlockAtMs);
+        var completadoTotal = FullCompletion(plataforma, @base, dlc, raAward, firstUnlockAtMs, lastUnlockAtMs);
         if (completadoTotal is { } total && (dlc.Total > 0 || completadoBase?.Kind != CompletionKind.Platinum))
         {
             var textoTotal = CompletionText(total);
             var textoPlatino = completadoBase is { Kind: CompletionKind.Platinum } ? CompletionText(completadoBase) : null;
-            return new CompletionTexts(textoTotal, textoTotal, textoPlatino);
+            return new CompletionTexts(textoTotal, textoTotal, textoPlatino, total);
         }
 
         var textoBase = completadoBase is { } hitoBase ? CompletionText(hitoBase) : null;
-        return new CompletionTexts(completadoBase?.Kind == CompletionKind.Full ? null : textoBase, textoBase, null);
+        return new CompletionTexts(completadoBase?.Kind == CompletionKind.Full ? null : textoBase, textoBase, null, completadoBase);
     }
 
     internal static string CompletionLabel(CompletionKind tipo) => tipo switch
