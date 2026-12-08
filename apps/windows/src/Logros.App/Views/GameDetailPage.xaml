@@ -154,6 +154,7 @@
                                            AutomationProperties.HeadingLevel="Level1" />
                                 <TextBlock x:Name="Progreso" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="Completado" Style="{StaticResource Secundario}" />
+                                <TextBlock x:Name="CompletadoSecundario" Style="{StaticResource Secundario}" />
                                 <TextBlock x:Name="DatosDePartida" Style="{StaticResource Secundario}" />
                                 <Button x:Name="VerTodos" Margin="0,4,0,0" HorizontalAlignment="Left"
                                         Click="AlVerTodos" Style="{StaticResource AccentButtonStyle}" />

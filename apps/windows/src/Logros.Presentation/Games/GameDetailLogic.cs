@@ -87,7 +87,8 @@ public sealed record DetailHeader(
     string? CoverArtUrl = null,
     string? LastPlayedText = null,
     string? PlaytimeText = null,
-    string? SubPlatform = null);
+    string? SubPlatform = null,
+    string? SecondaryCompletionText = null);
 
 public sealed record ChartPoint(long AtMs, int Cumulative);
 
@@ -245,6 +246,7 @@ public static class GameDetailLogic
         var progresoBase = datos.HasDetail ? new Progress(ganados.Length, grupoBase.Length) : datos.Summary ?? new Progress(0, 0);
         var progreso = datos.HasDetail ? new Progress(logros.Count(logro => desbloqueos.ContainsKey(logro.Key)), logros.Length)
             : progresoBase;
+        var progresoDlc = new Progress(progreso.Earned - progresoBase.Earned, progreso.Total - progresoBase.Total);
         var porcentaje = Format.ProgressPercent(progreso);
         var tiposGanados = logros.Where(logro => logro.Tier.HasValue && desbloqueos.ContainsKey(logro.Key))
             .GroupBy(logro => logro.Tier.GetValueOrDefault())
@@ -257,6 +259,7 @@ public static class GameDetailLogic
         var primeraFechaVisible = primeraFecha.HasValue || logros.Any(logro => desbloqueos.ContainsKey(logro.Key))
             ? Format.FormatDate(primeraFecha ?? Instants.UnknownUnlockTimeMs, zona)
             : null;
+        var últimaFechaBase = FechasConocidas(ganados, desbloqueos).Select(fecha => (long?)fecha).Max();
         var últimaFecha = FechasConocidas(logros, desbloqueos).Select(fecha => (long?)fecha).Max();
         var platinos = logros.Where(logro => logro.Tier == Tier.Platinum && desbloqueos.ContainsKey(logro.Key)).ToArray();
         var fechaPlatino = FechasConocidas(platinos, desbloqueos).Select(fecha => (long?)fecha).Min();
@@ -266,24 +269,26 @@ public static class GameDetailLogic
                 new DetailMilestone(Labels.AwardLabel(premio.Kind), Format.FormatDate(premio.AtMs, zona)),
             not null => null,
             _ when platinos.Length > 0 => Hito(CompletionKind.Platinum, fechaPlatino),
-            _ when LogrosFfiMethods.IsCompleted(progreso, false, null) => Hito(CompletionKind.Full, últimaFecha),
+            _ when LogrosFfiMethods.IsCompleted(progresoBase, false, null) => Hito(CompletionKind.Full, últimaFechaBase),
             _ => null,
         };
 
-        var completado = Format.Completion(progreso, fechaPlatino, datos.RaAward, primeraFecha, últimaFecha);
+        var completadoBase = Format.Completion(progresoBase, fechaPlatino, datos.RaAward, primeraFecha, últimaFechaBase);
+        var completados = Format.Completions(progresoBase, progresoDlc, fechaPlatino, datos.RaAward,
+            primeraFecha, últimaFechaBase, últimaFecha);
         string? fechas = null;
         if (primeraFecha.HasValue)
         {
             var primerLogro = plataforma == Platform.Psn ? "Primer trofeo" : "Primer logro";
             fechas = $"{primerLogro} {primeraFechaVisible}";
-            if (completado is { })
-                fechas += $" · {Format.CompletionLabel(completado.Kind)} {Format.FormatDate(completado.DoneAtMs, zona)}";
+            if (completadoBase is { })
+                fechas += $" · {Format.CompletionLabel(completadoBase.Kind)} {Format.FormatDate(completadoBase.DoneAtMs, zona)}";
         }
 
         // PSN y RetroAchievements también usan este campo para actividad de logros.
         var últimaPartida = plataforma is Platform.Steam or Platform.Xbox && juego.LastPlayedAtMs is long fechaPartida
             ? Format.FormatDate(fechaPartida, zona) : null;
-        var horas = juego.PlaytimeMinutes is int minutos && minutos >= 0
+        var horas = juego.PlaytimeMinutes is int minutos && minutos > 0
             ? $"{Format.FormatOneDecimal(minutos / 60.0)} h" : null;
 
         return new DetailHeader(
@@ -299,8 +304,7 @@ public static class GameDetailLogic
             TotalText: progreso.Total == 0 ? "—" : progreso.Total.ToString(CultureInfo.InvariantCulture),
             EarnedByTier: tiposGanados,
             PointsText: puntos,
-            CompletionText: completado is { } ? Format.CompletionText(completado)
-                : platinos.Length > 0 ? "Platino obtenido" : null,
+            CompletionText: completados.Primary ?? (platinos.Length > 0 ? "Platino obtenido" : null),
             DatesText: fechas,
             Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
             FirstUnlockText: primeraFechaVisible,
@@ -308,7 +312,8 @@ public static class GameDetailLogic
             CoverArtUrl: GameListLogic.PortraitArt(arte),
             LastPlayedText: últimaPartida,
             PlaytimeText: horas,
-            SubPlatform: juego.SubPlatform);
+            SubPlatform: juego.SubPlatform,
+            SecondaryCompletionText: completados.Secondary);
 
         DetailMilestone Hito(CompletionKind tipo, long? fecha) =>
             new(Format.CompletionLabel(tipo), Format.FormatDate(fecha ?? Instants.UnknownUnlockTimeMs, zona));

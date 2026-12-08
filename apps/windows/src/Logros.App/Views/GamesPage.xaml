@@ -61,9 +61,9 @@
                                        Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock Text="{x:Bind PlatformCaption}" Style="{StaticResource Secundario}"
                                        tema:PlatformTint.Platform="{x:Bind Platform}" />
-                            <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, DlcText)}"
+                            <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, PlaytimeText, DlcText)}"
                                        Style="{StaticResource Secundario}"
-                                       Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, DlcText)}" />
+                                       Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, PlaytimeText, DlcText)}" />
                             <controles:SubsetProgressBar Segments="{x:Bind ProgressBar}" Platform="{x:Bind Platform}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MinWidth="60">

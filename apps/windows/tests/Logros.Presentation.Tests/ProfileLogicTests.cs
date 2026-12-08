@@ -261,7 +261,7 @@ public class ProfileLogicTests
         Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null,
         string? subplataforma = null, int? minutos = null, long? últimaSesión = null, int raros = 0, double? rarezaMedia = null) =>
         new(new Game(new GameKey(plataforma, título), título, $"cover-{título}", null, subplataforma, últimaSesión, minutos),
-            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, premio, actividad, raros, rarezaMedia);
+            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, actividad, raros, rarezaMedia);
 
     private static Account Cuenta(Platform plataforma, Dictionary<string, string>? datos = null) =>
         new(plataforma, "id", "user", "avatar", datos ?? []);

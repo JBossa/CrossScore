@@ -69,7 +69,8 @@ public sealed record GameRowUi(
     string? CompletionText,
     string? DlcText,
     string PlatformCaption,
-    GameProgressBarUi? ProgressBar = null);
+    GameProgressBarUi? ProgressBar = null,
+    string? PlaytimeText = null);
 
 public static class GameListLogic
 {
@@ -121,9 +122,8 @@ public static class GameListLogic
         var plataforma = e.Game.Key.Platform;
         var progreso = TotalProgress(e);
         var porcentaje = Format.ProgressPercent(progreso);
-        var completado = Format.Completion(e.Base, e.PlatinumAtMs, e.RaAward, e.FirstUnlockAtMs, e.LastBaseUnlockAtMs);
-        var textoCompletado = completado is { } hito && (hito.Kind != CompletionKind.Full || e.Dlc.Total == 0)
-            ? Format.CompletionText(hito) : null;
+        var completados = Format.Completions(e.Base, e.Dlc, e.PlatinumAtMs, e.RaAward,
+            e.FirstUnlockAtMs, e.LastBaseUnlockAtMs, e.LastUnlockAtMs);
         var rótulo = Labels.PlatformLabel(plataforma);
         return new GameRowUi(
             Key: e.Game.Key,
@@ -137,10 +137,11 @@ public static class GameListLogic
             EarnedByTier: e.EarnedByTier,
             PointsText: e.Points is { } puntos ? Format.PointsLabel(plataforma, puntos) : null,
             Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
-            CompletionText: textoCompletado,
+            CompletionText: completados.Row,
             DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} DLC · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo,
-            ProgressBar: CrearBarraDeProgreso(e, groups));
+            ProgressBar: CrearBarraDeProgreso(e, groups),
+            PlaytimeText: Format.PlaytimeText(e.Game.PlaytimeMinutes));
     }
 
     public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas) =>

@@ -163,6 +163,33 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void FilaConPlatinoYDlcCompletosMuestraCompletadoTotal()
+    {
+        const long día = 86_400_000;
+        var entrada = Entrada("Reanimal", new(4, 4), new(2, 2), gruposDlc: 1, plataforma: Platform.Psn) with
+        {
+            FirstUnlockAtMs = día,
+            PlatinumAtMs = 11 * día,
+            LastBaseUnlockAtMs = 11 * día,
+            LastUnlockAtMs = 21 * día,
+        };
+
+        Assert.Equal("Completado en 2 semanas, 6 días", ToRowUi(entrada).CompletionText);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0, null)]
+    [InlineData(2538, "42,3 h jugadas")]
+    public void FilaMuestraSoloTiempoDeJuegoPositivo(int? minutos, string? esperado)
+    {
+        var entrada = Entrada("Reanimal");
+        var fila = ToRowUi(entrada with { Game = entrada.Game with { PlaytimeMinutes = minutos } });
+
+        Assert.Equal(esperado, fila.PlaytimeText);
+    }
+
+    [Fact]
     public void RowDlcText()
     {
         Assert.Null(ToRowUi(Entrada("x")).DlcText);
@@ -232,7 +259,7 @@ public class GameListLogicTests
         int gruposDlc = 0, Platform plataforma = Platform.Steam, RaGameAward? premio = null) =>
         new(new Game(new GameKey(plataforma, título), título, null, null, null, null, null),
             true, progreso ?? new Progress(0, 10), dlc ?? new Progress(0, 0), gruposDlc, [], null,
-            null, null, null, premio, null, 0, null);
+            null, null, null, null, premio, null, 0, null);
 
     private static IEnumerable<string> Títulos(IEnumerable<GameListEntry> entradas) =>
         entradas.Select(entrada => entrada.Game.Title);

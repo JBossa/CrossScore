@@ -383,7 +383,7 @@ public class HomeLogicTests
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,
         Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null, string? subplataforma = null) =>
         new(new Game(new GameKey(plataforma, título), título, $"cover-{título}", null, subplataforma, null, null),
-            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, premio, actividad, 0, null);
+            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, actividad, 0, null);
 
     private static Account Cuenta(Platform plataforma, string? nombre = null, Dictionary<string, string>? datos = null)
     {

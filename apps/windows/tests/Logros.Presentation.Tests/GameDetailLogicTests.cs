@@ -244,6 +244,46 @@ public class GameDetailLogicTests
     }
 
     [Fact]
+    public void CabeceraConDlcCompletoUsaLaÚltimaFechaConocidaDeCualquierGrupo()
+    {
+        var fechaInicial = Instante("2026-08-01T10:00:00Z");
+        var fechaPlatino = Instante("2026-08-11T10:00:00Z");
+        var fechaFinal = Instante("2026-08-21T10:00:00Z");
+        var datos = DatosPsn(desbloqueos:
+        [
+            Desbloqueo(Oro, fechaInicial), Desbloqueo(Plata, fechaInicial),
+            Desbloqueo(Platino, fechaPlatino), Desbloqueo(Bronce, fechaPlatino),
+            Desbloqueo(Dlc1, fechaFinal), Desbloqueo(Dlc2, Instants.UnknownUnlockTimeMs),
+        ]);
+
+        var cabecera = Detalle(datos).Header;
+        Assert.Equal("Completado en 2 semanas, 6 días", cabecera.CompletionText);
+        Assert.Equal("Platino en 1 semana, 3 días", cabecera.SecondaryCompletionText);
+    }
+
+    [Fact]
+    public void CabeceraConPlatinoSinFechaConservaElTextoDeRespaldo()
+    {
+        var datos = DatosPsn(desbloqueos: [Desbloqueo(Platino, Instants.UnknownUnlockTimeMs)]);
+        var cabecera = Detalle(datos).Header;
+
+        Assert.Equal("Platino obtenido", cabecera.CompletionText);
+        Assert.Null(cabecera.SecondaryCompletionText);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0, null)]
+    [InlineData(2538, "42,3 h")]
+    public void CabeceraMuestraSoloTiempoDeJuegoPositivo(int? minutos, string? esperado)
+    {
+        var datos = DatosPsn();
+        var cabecera = Detalle(datos with { Game = datos.Game with { PlaytimeMinutes = minutos } }).Header;
+
+        Assert.Equal(esperado, cabecera.PlaytimeText);
+    }
+
+    [Fact]
     public void HeaderWithFirstUnlockButNoCompletion()
     {
         var cabecera = Detalle(DatosPsn(desbloqueos: [Desbloqueo(Dlc1, FechaDlc)])).Header;
@@ -268,7 +308,8 @@ public class GameDetailLogicTests
         Assert.Equal("10 pts", filaA.PointsText);
         Assert.Equal("15/15 pts", detalle.Header.PointsText);
         Assert.Equal("", detalle.Header.Subtitle);
-        Assert.Equal("Primer logro 1/8/2026 · 100% 17/8/2026", detalle.Header.DatesText);
+        Assert.Equal("Primer logro 1/8/2026 · 100% base 17/8/2026", detalle.Header.DatesText);
+        Assert.Equal("100% base", detalle.Header.Milestone?.Label);
     }
 
     [Fact]

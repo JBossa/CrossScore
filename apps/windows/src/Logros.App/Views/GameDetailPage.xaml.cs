@@ -115,6 +115,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
         Porcentaje.Percent = cabecera.Percent ?? double.NaN;
         Porcentaje.Visibility = Mostrar(cabecera.Percent.HasValue);
         MostrarTexto(Completado, cabecera.CompletionText);
+        MostrarTexto(CompletadoSecundario, cabecera.SecondaryCompletionText);
         MostrarTexto(DatosDePartida, Unir(
             cabecera.PlaytimeText is { } tiempo ? $"{tiempo} de juego" : null,
             cabecera.LastPlayedText is { } fecha ? $"Última partida {fecha}" : null));

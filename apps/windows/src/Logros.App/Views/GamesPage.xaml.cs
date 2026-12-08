@@ -225,9 +225,9 @@ public sealed partial class GamesPage : Page, IDisposable
             AutomationProperties.SetName(args.ItemContainer, juego.Title);
     }
 
-    public static string EtiquetasAdicionales(string? puntos, string? completado, string? dlc) =>
-        string.Join(" · ", new[] { puntos, completado, dlc }.OfType<string>());
+    public static string EtiquetasAdicionales(string? puntos, string? completado, string? horas, string? dlc) =>
+        string.Join(" · ", new[] { puntos, completado, horas, dlc }.OfType<string>());
 
-    public static Visibility MostrarEtiquetas(string? puntos, string? completado, string? dlc) =>
-        puntos is null && completado is null && dlc is null ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility MostrarEtiquetas(string? puntos, string? completado, string? horas, string? dlc) =>
+        puntos is null && completado is null && horas is null && dlc is null ? Visibility.Collapsed : Visibility.Visible;
 }
