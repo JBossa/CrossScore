@@ -100,6 +100,19 @@ class ProfileLogicTest {
     }
 
     @Test
+    fun actividadPsnMuestraCompletadoTotalSinPlatino() {
+        val último = Instant.parse("2026-12-09T12:00:00Z")
+        val juego = entry("DLC", Platform.PSN, Progress(10, 10), Progress(2, 2), lastActivityAt = último).copy(
+            firstUnlockAt = t0,
+            lastBaseUnlockAt = Instant.parse("2026-11-29T12:00:00Z"),
+            lastUnlockAt = último,
+        )
+        val perfil = buildProfileUi(account(Platform.PSN), listOf(juego), zone)
+
+        assertEquals("Completado en 2 semanas, 6 días", perfil.recent.single().extra)
+    }
+
+    @Test
     fun steamShowcaseOrdersByRarity() {
         val games = listOf(
             entry("common", base = Progress(10, 10), rare = 0, meanRarity = 40.0),

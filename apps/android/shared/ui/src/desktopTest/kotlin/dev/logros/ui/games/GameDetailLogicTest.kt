@@ -180,6 +180,40 @@ class GameDetailLogicTest {
     }
 
     @Test
+    fun cabeceraConDlcCompletoUsaLaÚltimaFechaConocidaDeCualquierGrupo() {
+        val fechaInicial = Instant.parse("2026-08-01T10:00:00Z")
+        val fechaPlatino = Instant.parse("2026-08-11T10:00:00Z")
+        val fechaFinal = Instant.parse("2026-08-21T10:00:00Z")
+        val datos = psnData(unlocks = mapOf(
+            unlock(gold, fechaInicial), unlock(silver, fechaInicial),
+            unlock(plat, fechaPlatino), unlock(bronze, fechaPlatino),
+            unlock(dlc1, fechaFinal), unlock(dlc2, UNKNOWN_UNLOCK_TIME),
+        ))
+
+        val cabecera = ui(datos).header
+        assertEquals("Completado en 2 semanas, 6 días", cabecera.completionText)
+        assertEquals("Platino en 1 semana, 3 días", cabecera.secondaryCompletionText)
+    }
+
+    @Test
+    fun cabeceraConPlatinoSinFechaConservaElTextoDeRespaldo() {
+        val datos = psnData(unlocks = mapOf(unlock(plat, UNKNOWN_UNLOCK_TIME)))
+        val cabecera = ui(datos).header
+
+        assertEquals("Platino obtenido", cabecera.completionText)
+        assertNull(cabecera.secondaryCompletionText)
+    }
+
+    @Test
+    fun cabeceraMuestraSoloTiempoDeJuegoPositivo() {
+        val datos = psnData()
+        for ((minutos, esperado) in listOf(null to null, 0 to null, 2538 to "42,3 h")) {
+            val cabecera = ui(datos.copy(game = datos.game.copy(playtimeMinutes = minutos))).header
+            assertEquals(esperado, cabecera.playtimeText)
+        }
+    }
+
+    @Test
     fun headerWithFirstUnlockButNoCompletion() {
         val h = ui(psnData(unlocks = mapOf(unlock(dlc1, dlcAt)))).header
         assertNull(h.completionText)
@@ -208,7 +242,8 @@ class GameDetailLogicTest {
         assertEquals(Progress(1, 2), u.header.hardcore)
         assertEquals(1, u.tabs.single().hardcoreEarned)
         assertEquals("", u.header.subtitle)
-        assertEquals("Primer logro 1/8/2026 · 100% 17/8/2026", u.header.datesText)
+        assertEquals("Primer logro 1/8/2026 · 100% base 17/8/2026", u.header.datesText)
+        assertEquals("100% base", u.header.milestone?.label)
     }
 
     @Test

@@ -40,6 +40,8 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.games.parts.LibraryGameCard
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.coroutines.CoroutineScope
@@ -153,6 +155,23 @@ class GameListScreenTest {
                 runCatching { onNodeWithTag(GAMES_COUNT_TAG).assertTextEquals("1 juego") }.isSuccess
             }
         }
+    }
+
+    @Test fun tarjetaMuestraPuntosCompletadoHorasYDlcEnOrden() = runComposeUiTest {
+        val juego = game(GameKey(Platform.XBOX, "reanimal"), "Reanimal").copy(playtimeMinutes = 2538)
+        val primero = Instant.parse("2026-08-01T10:00:00Z")
+        val últimaBase = Instant.parse("2026-08-11T10:00:00Z")
+        val último = Instant.parse("2026-08-21T10:00:00Z")
+        val entrada = GameListEntry(
+            game = juego, hasDetail = true, base = Progress(4, 4), dlc = Progress(2, 2),
+            dlcGroups = 1, earnedByTier = emptyMap(), points = Progress(100, 100),
+            platinumAt = null, firstUnlockAt = primero, lastBaseUnlockAt = últimaBase,
+            lastUnlockAt = último, raAward = null, lastActivityAt = último,
+        )
+        setContent { LogrosTheme { LibraryGameCard(toRowUi(entrada), {}, Modifier.size(240.dp, 480.dp)) {} } }
+
+        onNodeWithText("100/100 G · Completado en 2 semanas, 6 días · 42,3 h jugadas · 1 DLC · 2/2")
+            .assertIsDisplayed()
     }
 
     /** L1/R1 recorren las pastillas de plataforma (solo las vinculadas, sin dar la vuelta) y filtran la cuadrícula. */

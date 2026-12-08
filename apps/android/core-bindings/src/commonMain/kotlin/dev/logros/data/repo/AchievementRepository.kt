@@ -48,6 +48,8 @@ data class GameListEntry(
     /** Promedio de la rareza global de los logros que la tienen; null si ninguno. */
     val meanRarity: Double? = null,
     val groupProgress: List<GameGroupProgress> = emptyList(),
+    /** Desbloqueo más reciente con fecha conocida, de cualquier grupo. */
+    val lastUnlockAt: Instant? = null,
 )
 
 data class GameGroupProgress(val groupId: String, val name: String, val isBase: Boolean, val progress: Progress)

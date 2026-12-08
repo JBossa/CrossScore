@@ -117,6 +117,28 @@ class GameListLogicTest {
     }
 
     @Test
+    fun filaConPlatinoYDlcCompletosMuestraCompletadoTotal() {
+        val día = 86_400_000L
+        val entrada = entry("Reanimal", Progress(4, 4), Progress(2, 2), dlcGroups = 1, platform = Platform.PSN).copy(
+            firstUnlockAt = Instant.fromEpochMilliseconds(día),
+            platinumAt = Instant.fromEpochMilliseconds(11 * día),
+            lastBaseUnlockAt = Instant.fromEpochMilliseconds(11 * día),
+            lastUnlockAt = Instant.fromEpochMilliseconds(21 * día),
+        )
+
+        assertEquals("Completado en 2 semanas, 6 días", toRowUi(entrada).completionText)
+    }
+
+    @Test
+    fun filaMuestraSoloTiempoDeJuegoPositivo() {
+        val entrada = entry("Reanimal")
+        for ((minutos, esperado) in listOf(null to null, 0 to null, 2538 to "42,3 h jugadas")) {
+            val fila = toRowUi(entrada.copy(game = entrada.game.copy(playtimeMinutes = minutos)))
+            assertEquals(esperado, fila.playtimeText)
+        }
+    }
+
+    @Test
     fun rowDlcText() {
         assertNull(toRowUi(entry("x")).dlcText)
         assertEquals("1 DLC · 1/2", toRowUi(entry("x", dlc = Progress(1, 2), dlcGroups = 1)).dlcText)

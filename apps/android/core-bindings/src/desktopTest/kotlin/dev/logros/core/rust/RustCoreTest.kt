@@ -31,6 +31,7 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.Tier
+import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.link.LinkResult
@@ -375,6 +376,46 @@ class RustCoreTest {
 
             assertFailsWith<IllegalStateException> {
                 core.achievements.accountOf(Platform.PSN)
+            }
+        }
+    }
+
+    @Test
+    fun listadoMapeaElÚltimoDesbloqueoConFechaDeCualquierGrupo(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                val clave = GameKey(Platform.PSN, "NPWR100")
+                val juego = Game(clave, "Astro Bot", null, null, null, null, null)
+                val grupos = listOf(
+                    AchievementGroup(clave, BASE_GROUP_ID, "Base", isBase = true),
+                    AchievementGroup(clave, "001", "DLC", isBase = false),
+                )
+                val base = Achievement(AchievementKey(clave, "0"), BASE_GROUP_ID, "Base", "", null, null, null, null, false, 0)
+                val dlc = base.copy(key = AchievementKey(clave, "1"), groupId = "001", name = "DLC", displayOrder = 1)
+                val dlcSinFecha = dlc.copy(key = AchievementKey(clave, "2"), displayOrder = 2)
+                val fechaBase = Instant.parse("2026-08-11T10:00:00Z")
+                val fechaDlc = Instant.parse("2026-08-21T10:00:00Z")
+                val sinFecha = GameKey(Platform.PSN, "NPWR101")
+
+                core.achievements.saveGameSummary(juego.copy(key = sinFecha), null, fechaDlc, Progress(1, 1))
+                core.achievements.saveGameDetail(
+                    game = juego,
+                    groups = grupos,
+                    achievements = listOf(base, dlc, dlcSinFecha),
+                    unlocks = listOf(
+                        Unlock(base.key, fechaBase, null), Unlock(dlc.key, fechaDlc, null),
+                        Unlock(dlcSinFecha.key, UNKNOWN_UNLOCK_TIME, null),
+                    ),
+                    syncedAt = fechaDlc,
+                    activityAt = fechaDlc,
+                    summaryCounts = Progress(1, 1),
+                )
+
+                val filas = core.achievements.observeGameList().first().associateBy { it.game.key }
+                val fila = filas.getValue(clave)
+                assertEquals(fechaBase, fila.lastBaseUnlockAt)
+                assertEquals(fechaDlc, fila.lastUnlockAt)
+                assertEquals(null, filas.getValue(sinFecha).lastUnlockAt)
             }
         }
     }

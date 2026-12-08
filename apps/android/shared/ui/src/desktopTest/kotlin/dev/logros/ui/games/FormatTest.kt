@@ -9,6 +9,7 @@ import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 class FormatTest {
@@ -73,7 +74,7 @@ class FormatTest {
     fun completionFullWithoutPlatinum() {
         val c = completion(Progress(10, 10), null, null, first, Instant.parse("2026-07-27T12:00:00Z"))!!
         assertEquals(CompletionKind.FULL, c.kind)
-        assertEquals("100% en 1 día, 2 horas", completionText(c))
+        assertEquals("100% base en 1 día, 2 horas", completionText(c))
         assertNull(completion(Progress(9, 10), null, null, first, Instant.parse("2026-07-27T12:00:00Z")))
         assertNull(completion(Progress(0, 0), null, null, first, Instant.parse("2026-07-27T12:00:00Z")))
     }
@@ -102,5 +103,101 @@ class FormatTest {
     @Test
     fun completionNullWhenDoneBeforeFirst() {
         assertNull(completion(Progress(10, 10), Instant.parse("2026-07-01T12:00:00Z"), null, first, null))
+    }
+
+    @Test
+    fun reanimalPlatinoYDlcCompletosMuestraCompletado() {
+        val platino = first + 10.days
+        val último = first + 20.days
+        val textos = completions(Progress(10, 10), Progress(2, 2), platino, null, first, platino, último)
+
+        assertEquals("Completado en 2 semanas, 6 días", textos.row)
+        assertEquals(textos.row, textos.primary)
+        assertEquals("Platino en 1 semana, 3 días", textos.secondary)
+    }
+
+    @Test
+    fun sekiroPlatinoSinDlcMuestraPlatino() {
+        val platino = first + 10.days
+        val textos = completions(Progress(10, 10), Progress(0, 0), platino, null, first, platino, platino)
+
+        assertEquals("Platino en 1 semana, 3 días", textos.row)
+        assertEquals(textos.row, textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun littleMisfortuneSinPlatinoCompletoMuestraCompletado() {
+        val último = first + 10.days
+        val textos = completions(Progress(15, 15), Progress(0, 0), null, null, first, último, último)
+
+        assertEquals("Completado en 1 semana, 3 días", textos.row)
+        assertEquals(textos.row, textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun baseCompletaDlcPendienteSinPlatinoSoloFicha() {
+        val últimaBase = first + 10.days
+        val último = first + 20.days
+        val textos = completions(Progress(10, 10), Progress(1, 2), null, null, first, últimaBase, último)
+
+        assertNull(textos.row)
+        assertEquals("100% base en 1 semana, 3 días", textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun platinoConDlcPendienteMuestraPlatino() {
+        val platino = first + 10.days
+        val último = first + 20.days
+        val textos = completions(Progress(10, 10), Progress(1, 2), platino, null, first, platino, último)
+
+        assertEquals("Platino en 1 semana, 3 días", textos.row)
+        assertEquals(textos.row, textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun raNoUsaCompletadoTotal() {
+        val premio = RaGameAward(RaAwardKind.MASTERED, first + 10.days)
+        val último = first + 20.days
+        val textos = completions(Progress(10, 10), Progress(2, 2), null, premio, first, premio.at, último)
+
+        assertEquals("Masterizado en 1 semana, 3 días", textos.row)
+        assertEquals(textos.row, textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun fechasDesconocidasSinTexto() {
+        val último = first + 10.days
+        val textos = completions(Progress(10, 10), Progress(2, 2), último, null, null, último, último)
+
+        assertNull(textos.row)
+        assertNull(textos.primary)
+        assertNull(textos.secondary)
+    }
+
+    @Test
+    fun completadoTotalRequiereBaseCompletaYFechasVálidas() {
+        val último = first + 1.days
+        assertNull(fullCompletion(Progress(0, 0), Progress(2, 2), null, first, último))
+        assertNull(fullCompletion(Progress(9, 10), Progress(2, 2), null, first, último))
+        assertNull(fullCompletion(Progress(10, 10), Progress(2, 2), null, first, null))
+        assertNull(fullCompletion(Progress(10, 10), Progress(2, 2), null, último, first))
+        assertEquals(
+            Completion(CompletionKind.ALL, first, first),
+            fullCompletion(Progress(1, 1), Progress(0, 0), null, first, first),
+        )
+    }
+
+    @Test
+    fun playtimeText() {
+        assertNull(playtimeText(null))
+        assertNull(playtimeText(-1))
+        assertNull(playtimeText(0))
+        assertEquals("0,5 h jugadas", playtimeText(30))
+        assertEquals("42,3 h jugadas", playtimeText(2538))
     }
 }

@@ -360,6 +360,7 @@ internal fun FfiGameListEntry.toDomain(): GameListEntry = GameListEntry(
     platinumAt = platinumAtMs?.toInstant(),
     firstUnlockAt = firstUnlockAtMs?.toInstant(),
     lastBaseUnlockAt = lastBaseUnlockAtMs?.toInstant(),
+    lastUnlockAt = lastUnlockAtMs?.toInstant(),
     raAward = raAward?.toDomain(),
     lastActivityAt = lastActivityAtMs?.toInstant(),
     rareEarned = rareEarned,

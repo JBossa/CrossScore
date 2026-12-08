@@ -79,6 +79,10 @@ internal fun LibraryGameCard(
                     Text(row.progressText, style = Logros.type.label.copy(fontSize = 11.sp), color = palette.textMuted)
                 }
             }
+            val etiquetas = listOfNotNull(row.pointsText, row.completionText, row.playtimeText, row.dlcText)
+            if (etiquetas.isNotEmpty()) {
+                Text(etiquetas.joinToString(" · "), style = Logros.type.label.copy(fontSize = 11.sp), color = palette.textMuted)
+            }
         }
     }
 }
