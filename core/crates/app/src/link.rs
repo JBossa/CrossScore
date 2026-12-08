@@ -113,7 +113,7 @@ fn platform_secret_keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::RetroAchievements => &[secret_keys::RA_USERNAME, secret_keys::RA_API_KEY],
         Platform::Steam => &[secret_keys::STEAM_ID, secret_keys::STEAM_API_KEY],
-        Platform::Psn => &[secret_keys::PSN_TOKENS],
+        Platform::Psn => &[secret_keys::PSN_TOKENS, secret_keys::PSN_TITLE_MAP],
         Platform::Xbox => &[secret_keys::XBOX_TOKENS],
     }
 }

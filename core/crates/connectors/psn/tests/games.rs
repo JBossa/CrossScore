@@ -289,11 +289,8 @@ async fn conserva_el_mapa_del_primer_lote_si_falla_el_segundo() {
     );
     let games = c.fetch_games().await.unwrap();
     assert_eq!(games.len(), 2);
-    assert!(
-        games
-            .iter()
-            .all(|summary| summary.game.playtime_minutes.is_none())
-    );
+    assert_eq!(games[0].game.playtime_minutes, Some(705));
+    assert_eq!(games[1].game.playtime_minutes, None);
 
     let requests = transport.requests();
     let batches: Vec<_> = requests
@@ -305,6 +302,99 @@ async fn conserva_el_mapa_del_primer_lote_si_falla_el_segundo() {
     assert_eq!(saved.len(), 5);
     assert!(batches[0].split(',').all(|id| saved.contains_key(id)));
     assert!(!saved.contains_key(&batches[1]));
+}
+
+#[tokio::test]
+async fn usa_el_mapa_conocido_y_solo_detiene_los_lotes_ante_errores_de_acceso() {
+    for (status, lotes, minutos) in [(400, 2, 705), (403, 1, 630), (429, 1, 630)] {
+        let titles = Arc::new(MemoryPsnTitleMapStore::new(HashMap::from([(
+            "PPSA01234_00".into(),
+            vec![astro().external_id],
+        )])));
+        let (c, transport) = connector_with_store(
+            Arc::new(MemoryPsnTokenStore::new(Some(valid_tokens()))),
+            titles.clone(),
+            move |req| {
+                if req.url().unwrap().path().ends_with(GAMELIST_PATH) {
+                    return MockReply::new(
+                        200,
+                        r#"{"titles":[{"titleId":"PPSA01234_00","playDuration":"PT10H30M"},
+                            {"titleId":"A"},{"titleId":"B"},{"titleId":"C"},{"titleId":"D"},
+                            {"titleId":"E"},{"titleId":"CUSA05555_00","playDuration":"PT1H15M"}]}"#,
+                    );
+                }
+                if query(req, "npTitleIds").as_deref() == Some("A,B,C,D,E") {
+                    return MockReply::new(status, "");
+                }
+                default_handler(req)
+            },
+        );
+
+        let games = c.fetch_games().await.unwrap();
+        assert_eq!(games[0].game.playtime_minutes, Some(minutos), "{status}");
+        let requests = transport.requests();
+        let batches: Vec<_> = requests
+            .iter()
+            .filter_map(|req| query(req, "npTitleIds"))
+            .collect();
+        assert_eq!(batches.len(), lotes, "{status}");
+        assert_eq!(titles.load().await.len(), lotes, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn descarta_titulos_sin_id_sin_perder_las_horas_de_la_pagina() {
+    let (c, _) = connector(|req| {
+        if req.url().unwrap().path().ends_with(GAMELIST_PATH) {
+            return MockReply::new(
+                200,
+                r#"{"titles":[{"playDuration":"PT5H"},{"titleId":"PPSA01234_00","playDuration":"PT2H"}]}"#,
+            );
+        }
+        default_handler(req)
+    });
+
+    let games = c.fetch_games().await.unwrap();
+    assert_eq!(games[0].game.playtime_minutes, Some(120));
+}
+
+#[tokio::test]
+async fn tolera_entradas_del_mapa_sin_trofeos_y_objetos_invalidos() {
+    let (c, _) = connector(|req| {
+        if req.url().unwrap().path().ends_with(TITLE_MAP_PATH) {
+            return MockReply::new(
+                200,
+                r#"{"titles":[
+                    {"npTitleId":"CUSA07777_00"},
+                    {"trophyTitles":[]},
+                    {"npTitleId":"PPSA01234_00","trophyTitles":[{},{"npCommunicationId":"NPWR22810_00"}]}
+                ]}"#,
+            );
+        }
+        default_handler(req)
+    });
+
+    let games = c.fetch_games().await.unwrap();
+    assert_eq!(games[0].game.playtime_minutes, Some(630));
+}
+
+#[tokio::test]
+async fn cuenta_una_vez_un_titulo_repetido_entre_paginas() {
+    let (c, _) = connector(|req| {
+        if req.url().unwrap().path().ends_with(GAMELIST_PATH) {
+            if query(req, "offset").as_deref() == Some("4") {
+                return MockReply::new(
+                    200,
+                    r#"{"titles":[{"titleId":"PPSA01234_00","playDuration":"PT10H30M"}]}"#,
+                );
+            }
+            return gamelist_paginado(req);
+        }
+        default_handler(req)
+    });
+
+    let games = c.fetch_games().await.unwrap();
+    assert_eq!(games[0].game.playtime_minutes, Some(705));
 }
 
 #[tokio::test]

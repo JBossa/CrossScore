@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use logros_http::json::{
     JsonObject, decode_lenient_or_unexpected, deserialize_lenient_bool, deserialize_lenient_string,
-    deserialize_objects, deserialize_optional_object, lenient_f64, lenient_i64,
+    deserialize_objects, deserialize_optional_object, deserialize_tolerant_objects, lenient_f64,
+    lenient_i64,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
@@ -82,20 +83,6 @@ struct UserStat {
     title_id: Option<Text>,
     #[serde(default, deserialize_with = "lenient_i64")]
     value: Option<i64>,
-}
-
-fn deserialize_tolerant_objects<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned,
-{
-    let raw = Box::<RawValue>::deserialize(deserializer)?;
-    let items = serde_json::from_str::<Vec<&RawValue>>(raw.get()).unwrap_or_default();
-    Ok(items
-        .into_iter()
-        .filter_map(|item| serde_json::from_str::<JsonObject<T>>(item.get()).ok())
-        .map(|object| object.0)
-        .collect())
 }
 
 #[derive(Deserialize)]

@@ -84,6 +84,21 @@ pub fn deserialize_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Ok(objects.into_iter().map(|object| object.0).collect())
 }
 
+/// Deserializa los objetos válidos de un arreglo y descarta las entradas mal formadas.
+pub fn deserialize_tolerant_objects<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let raw = Box::<RawValue>::deserialize(deserializer)?;
+    let items = serde_json::from_str::<Vec<&RawValue>>(raw.get()).unwrap_or_default();
+    Ok(items
+        .into_iter()
+        .filter_map(|item| serde_json::from_str::<JsonObject<T>>(item.get()).ok())
+        .map(|object| object.0)
+        .collect())
+}
+
 /// Lee el contenido de un primitivo como texto, como las cadenas con isLenient de kotlinx.
 /// Conserva la grafía de los números y booleanos y descarta null, objetos y arreglos.
 pub fn primitive_content(raw: &RawValue) -> Option<String> {

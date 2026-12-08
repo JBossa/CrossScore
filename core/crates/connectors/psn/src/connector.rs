@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -48,28 +48,40 @@ impl PsnConnector {
         let _guard = self.title_map_lock.lock().await;
         let mut title_map = self.titles.load().await;
         let cached_count = title_map.len();
-        let mut seen = HashSet::new();
         let unknown: Vec<_> = played
             .iter()
             .map(|title| &title.title_id)
-            .filter(|&id| non_blank(id) && !title_map.contains_key(id) && seen.insert(id))
+            .filter(|&id| non_blank(id) && !title_map.contains_key(id))
             .cloned()
             .collect();
 
-        let result = async {
-            for batch in unknown.chunks(TITLE_MAP_BATCH_SIZE) {
-                let mut lists = self.api.title_lists(batch).await?;
-                for id in batch {
-                    title_map.insert(id.clone(), lists.remove(id).unwrap_or_default());
+        for batch in unknown.chunks(TITLE_MAP_BATCH_SIZE) {
+            match self.api.title_lists(batch).await {
+                Ok(mut lists) => {
+                    for id in batch {
+                        title_map.insert(id.clone(), lists.remove(id).unwrap_or_default());
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        target: "logros_connector_psn",
+                        "resolución de lote de títulos fallida {}",
+                        error_kind(&error)
+                    );
+                    if matches!(
+                        error,
+                        ConnectorError::Unauthorized(_) | ConnectorError::RateLimited { .. }
+                    ) {
+                        break;
+                    }
                 }
             }
-            Ok(playtime_by_list(&played, &title_map))
         }
-        .await;
+        let playtime = playtime_by_list(&played, &title_map);
         if title_map.len() != cached_count {
             self.titles.save(title_map).await;
         }
-        result
+        Ok(playtime)
     }
 }
 

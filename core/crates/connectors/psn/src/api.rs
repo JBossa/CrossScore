@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use logros_http::json::{
     JsonObject, decode_lenient_or_unexpected, deserialize_lenient_string, deserialize_objects,
-    deserialize_optional_lenient_bool, deserialize_optional_object, lenient_i64,
+    deserialize_optional_lenient_bool, deserialize_optional_object, deserialize_tolerant_objects,
+    lenient_i64,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
@@ -112,6 +113,7 @@ pub(super) struct PsnPlayedTitleDto {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PsnPlayedTitlesPageDto {
+    #[serde(default, deserialize_with = "deserialize_tolerant_objects")]
     titles: Vec<PsnPlayedTitleDto>,
     #[serde(default, deserialize_with = "lenient_i64")]
     next_offset: Option<i64>,
@@ -119,6 +121,7 @@ struct PsnPlayedTitlesPageDto {
 
 #[derive(Deserialize)]
 struct PsnTitleListsDto {
+    #[serde(default, deserialize_with = "deserialize_tolerant_objects")]
     titles: Vec<PsnTitleListsEntryDto>,
 }
 
@@ -126,6 +129,7 @@ struct PsnTitleListsDto {
 #[serde(rename_all = "camelCase")]
 struct PsnTitleListsEntryDto {
     np_title_id: String,
+    #[serde(default, deserialize_with = "deserialize_tolerant_objects")]
     trophy_titles: Vec<PsnTrophyListDto>,
 }
 
@@ -239,6 +243,7 @@ impl PsnApi {
     pub async fn played_titles(&self) -> Result<Vec<PsnPlayedTitleDto>, ConnectorError> {
         let url = format!("{PSN_API_BASE}/gamelist/v2/users/me/titles");
         let mut all = Vec::new();
+        let mut seen = HashSet::new();
         let mut offset = 0;
         loop {
             let request = HttpRequest::get(&url)
@@ -246,7 +251,11 @@ impl PsnApi {
                 .query("limit", "200")
                 .query("offset", offset.to_string());
             let page: PsnPlayedTitlesPageDto = self.get(request, false).await?;
-            all.extend(page.titles);
+            all.extend(
+                page.titles
+                    .into_iter()
+                    .filter(|title| seen.insert(title.title_id.clone())),
+            );
             let Some(next) = page.next_offset.filter(|&next| next > offset) else {
                 break;
             };
