@@ -1,20 +1,43 @@
 <p align="center">
-  <img src="docs/assets/crossscore-logo.png" alt="Logo de CrossScore" width="128" />
+  <img src="docs/assets/crossscore-logo.png" alt="CrossScore, tracker de logros y trofeos para Steam, PlayStation, Xbox y RetroAchievements" width="128" />
 </p>
 
-<h1 align="center">CrossScore</h1>
+<h1 align="center">CrossScore: tracker de logros y trofeos para Steam, PlayStation, Xbox y RetroAchievements</h1>
 
 <p align="center">
-  Tu biblioteca, logros y trofeos de <strong>Steam, PlayStation Network, Xbox y RetroAchievements</strong> en un solo lugar.
+  Tu biblioteca, logros y trofeos de <strong>Steam, PlayStation Network (PSN), Xbox y RetroAchievements</strong> en un solo lugar, en <strong>Windows</strong> y <strong>Android</strong>.<br />
+  <em>Cross-platform achievement and trophy tracker for Steam, PSN, Xbox and RetroAchievements.</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/JBossa/CrossScore/releases/latest"><img src="https://img.shields.io/github/v/release/JBossa/CrossScore?label=versi%C3%B3n" alt="Última versión de CrossScore" /></a>
+  <a href="https://github.com/JBossa/CrossScore/releases"><img src="https://img.shields.io/github/downloads/JBossa/CrossScore/total?label=descargas" alt="Descargas totales de CrossScore" /></a>
+  <img src="https://img.shields.io/badge/plataformas-Windows%20%7C%20Android-5b3fd1" alt="Plataformas: Windows y Android" />
+  <img src="https://img.shields.io/badge/n%C3%BAcleo-Rust-b7410e?logo=rust" alt="Núcleo escrito en Rust" />
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/JBossa/CrossScore?label=licencia" alt="Licencia MIT" /></a>
 </p>
 
 ---
 
-CrossScore reúne tu biblioteca, logros y trofeos de **Steam, PlayStation Network, Xbox y RetroAchievements**. Puedes consultar cuánto te falta para completar un juego, revisar tus últimos desbloqueos y seguir tu progreso con estadísticas por plataforma.
+**CrossScore** es un tracker de logros y trofeos de código abierto que reúne tu biblioteca de **Steam, PlayStation Network, Xbox y RetroAchievements**. Puedes consultar cuánto te falta para completar un juego o conseguir el platino, revisar tus últimos desbloqueos y seguir tu progreso con estadísticas por plataforma.
 
-Hay dos apps, **Windows** (WinUI 3) y **Android** (Jetpack Compose). Comparten un núcleo en Rust y guardan el historial en SQLite en cada dispositivo. Una vez sincronizados los datos, puedes consultarlos sin conexión. Cada app se conecta a los servicios que vincules desde Ajustes. CrossScore funciona sin servidor propio.
+Hay dos apps, **Windows** (WinUI 3) y **Android** (Jetpack Compose). Comparten un núcleo en Rust y guardan el historial en SQLite en cada dispositivo. Una vez sincronizados los datos, puedes consultarlos sin conexión. Cada app se conecta a los servicios que vincules desde Ajustes. CrossScore funciona sin servidor propio: tus credenciales solo se usan para conectar con cada servicio.
 
-Puedes descargar la versión de Windows (instalador o portable) desde [GitHub Releases](https://github.com/JBossa/CrossScore/releases) o compilar desde el código siguiendo esta guía.
+## Características
+
+- **Todas tus plataformas juntas.** Logros de Steam, trofeos de PlayStation, logros de Xbox y Xbox 360 con gamerscore, y logros de RetroAchievements con modo hardcore y subsets.
+- **Progreso y completado.** Porcentaje por juego, platinos y juegos al 100 %, rareza de cada logro, tiempo jugado y completado total de tu biblioteca.
+- **Estadísticas.** Actividad semanal, desbloqueos recientes, nivel de PSN y resumen por plataforma.
+- **Backlog.** Organiza los juegos que quieres completar y consulta los logros pendientes.
+- **Guías.** Accesos a guías de trofeos de PSNProfiles y guías de Steam desde la ficha de cada juego.
+- **Carátulas y fichas.** Portadas de SteamGridDB (opcional) y datos de juego de IGDB.
+- **Widgets.** Widgets de escritorio en Windows y widgets de pantalla de inicio en Android.
+- **Sin conexión y privado.** Los datos se guardan en SQLite en tu equipo; no hay cuentas ni servidores de CrossScore.
+
+## Descargar
+
+- **Windows 10/11 (x64):** instalador `CrossScore-win-Setup.exe` o versión portable `CrossScore-win-Portable.zip` en la [última versión de GitHub Releases](https://github.com/JBossa/CrossScore/releases/latest). La app se actualiza sola con Velopack.
+- **Android 10 o posterior:** APK `CrossScore-<versión>.apk` en [GitHub Releases](https://github.com/JBossa/CrossScore/releases), cuando esté adjunto a la versión, o [compílalo desde el código](#android).
 
 ## Primer arranque
 
@@ -113,6 +136,18 @@ Desde la raíz, `bash scripts/package-android.sh` genera `dist/android/CrossScor
 La versión se mantiene en [`core/Cargo.toml`](core/Cargo.toml). `bash scripts/version.sh x.y.z` la propaga a Windows y Android. El [flujo de empaquetado](.github/workflows/release.yml) puede ejecutarse manualmente sobre una rama para generar artefactos de prueba. La publicación en GitHub Releases se activa con etiquetas `v*` y exige una clave de Android en los secretos de GitHub Actions. El archivo de firma se proporciona como `ANDROID_KEYSTORE_BASE64` junto con el alias y las dos contraseñas `LOGROS_*` indicadas arriba.
 
 </details>
+
+## In English
+
+**CrossScore** is a free, open-source **achievement tracker and trophy tracker** for **Windows and Android**. It brings your **Steam achievements**, **PlayStation (PSN) trophies**, **Xbox achievements and gamerscore**, and **RetroAchievements** (including hardcore mode and subsets) into a single library, so you can see how close you are to 100% completion or the next platinum.
+
+- Per-game progress, platinum and 100% counts, achievement rarity, playtime and overall completion.
+- Weekly activity charts, recent unlocks, PSN level and per-platform statistics.
+- Backlog planning, PSNProfiles trophy guides and Steam guides, SteamGridDB cover art and IGDB metadata.
+- Desktop widgets on Windows and home screen widgets on Android.
+- Offline-first and private: a shared Rust core stores everything in a local SQLite database, with no CrossScore account or server.
+
+Download the Windows installer or portable build from [GitHub Releases](https://github.com/JBossa/CrossScore/releases/latest), or build the apps from source using the instructions above. The UI is currently in Spanish.
 
 ## Licencia
 
