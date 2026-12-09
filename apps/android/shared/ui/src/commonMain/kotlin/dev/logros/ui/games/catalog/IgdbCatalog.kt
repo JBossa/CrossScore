@@ -49,10 +49,16 @@ data class CatalogGame(
     internal val platformAbbreviations: List<String> = emptyList(),
 )
 
+data class IgdbGuideHints(
+    val steamAppId: UInt?,
+    val hasPlayStationTrophyPlatform: Boolean,
+)
+
 class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
     private val client = http.config { followRedirects = false }
     private val requests = Mutex()
     private val detailsCache = mutableMapOf<Long, CatalogGame>()
+    private val guideHintsCache = mutableMapOf<Long, IgdbGuideHints>()
     private val revision = MutableStateFlow(0)
     internal val configurationChanges = revision.asStateFlow()
 
@@ -73,6 +79,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         }.toString())
         token = authenticated
         detailsCache.clear()
+        guideHintsCache.clear()
         revision.value++
     }
 
@@ -80,6 +87,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         secrets.remove(CREDENTIAL_KEY)
         token = null
         detailsCache.clear()
+        guideHintsCache.clear()
         revision.value++
     }
 
@@ -89,7 +97,28 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         if (igdbId <= 0) return null
         detailsCache[igdbId] ?: query("games", "$GAME_FIELDS where id = $igdbId; limit 1;")
             .firstNotNullOfOrNull { it.toGame(includeArtworks = true) }
-            ?.also { detailsCache[igdbId] = it }
+            ?.also {
+                detailsCache[igdbId] = it
+                guideHintsCache[igdbId] = it.toGuideHints()
+            }
+    }
+
+    suspend fun getGuideHints(igdbId: Long): IgdbGuideHints? = requests.withLock {
+        if (igdbId <= 0 || credentials() == null) return null
+        guideHintsCache[igdbId]?.let { return it }
+        detailsCache[igdbId]?.let { details ->
+            return details.toGuideHints().also { guideHintsCache[igdbId] = it }
+        }
+        val obj = query("games", "$GUIDE_HINTS_FIELDS where id = $igdbId; limit 1;").firstOrNull()
+            ?: return null
+        val linkedSteamIds = obj["external_games"].objects().filter { it["external_game_source"].integer() == 1L }
+            .mapNotNull { it["uid"].string()?.toUIntOrNull()?.takeIf { id -> id > 0u } }.distinct()
+        val platformObjects = obj["platforms"].objects()
+        val platformNames = platformObjects.names() + platformObjects.names("abbreviation")
+        IgdbGuideHints(
+            steamAppId = linkedSteamIds.singleOrNull(),
+            hasPlayStationTrophyPlatform = platformNames.any(::isPlayStationTrophyPlatform),
+        ).also { guideHintsCache[igdbId] = it }
     }
 
     suspend fun search(title: String): List<CatalogGame> = search(title, GAME_FIELDS)
@@ -102,7 +131,9 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
             }.mapNotNull { it["game"].integer()?.takeIf { id -> id > 0 } }.distinct()
             matches.singleOrNull()?.let { id ->
                 requests.withLock { query("games", "$GAME_FIELDS where id = $id; limit 1;") }
-                    .firstNotNullOfOrNull { it.toGame() }?.let { return it }
+                    .firstNotNullOfOrNull { it.toGame() }
+                    ?.also { game -> requests.withLock { guideHintsCache[game.id] = game.toGuideHints() } }
+                    ?.let { return it }
             }
         }
 
@@ -133,8 +164,15 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         val clean = title.trim().replace(WHITESPACE, " ")
         if (clean.isEmpty()) return emptyList()
         val escaped = clean.replace("\\", "\\\\").replace("\"", "\\\"")
-        return requests.withLock { query("games", "search \"$escaped\"; $fields limit 15;") }
-            .mapNotNull { it.toGame() }
+        return requests.withLock {
+            query("games", "search \"$escaped\"; $fields limit 15;")
+                .mapNotNull { it.toGame() }
+                .also { games ->
+                    if (fields == GAME_FIELDS) {
+                        for (game in games) guideHintsCache[game.id] = game.toGuideHints()
+                    }
+                }
+        }
     }
 
     private suspend fun credentials(): Credentials? {
@@ -197,6 +235,8 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         const val GAME_FIELDS = "fields name,slug,alternative_names.name,first_release_date,platforms.name," +
             "platforms.abbreviation,summary,genres.name,cover.image_id,artworks.image_id,screenshots.image_id," +
             "involved_companies.company.name,involved_companies.developer,involved_companies.publisher," +
+            "external_games.external_game_source,external_games.uid;"
+        const val GUIDE_HINTS_FIELDS = "fields platforms.name,platforms.abbreviation," +
             "external_games.external_game_source,external_games.uid;"
         val WHITESPACE = Regex("\\s+")
         val GAME_OF_THE_YEAR_SUFFIX = Regex(
@@ -270,6 +310,17 @@ private fun titleScore(title: String, words: List<String>, candidate: String): I
     val common = words.intersect(theirs.toSet()).size
     val length = maxOf(words.size, theirs.size)
     return if (common > 0 && 2 * common >= length) 60 * common / length else 0
+}
+
+private fun CatalogGame.toGuideHints(): IgdbGuideHints = IgdbGuideHints(
+    steamAppId = steamAppId,
+    hasPlayStationTrophyPlatform = (platforms + platformAbbreviations).any(::isPlayStationTrophyPlatform),
+)
+
+internal fun isPlayStationTrophyPlatform(value: String): Boolean {
+    val normalized = normalizeConsole(value)
+    return normalized == "ps3" || normalized == "ps4" || normalized == "ps5" ||
+        normalized == "psvita" || normalized == "ps vita" || normalized == "vita"
 }
 
 private fun normalizeConsole(value: String) = normalizeCatalogName(value).replace("playstation ", "ps")

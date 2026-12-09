@@ -56,6 +56,19 @@
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style x:Key="BotónGuía" TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="IconoEnlaceExterno" TargetType="FontIcon">
+            <Setter Property="Glyph" Value="&#xE8A7;" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
         <Style x:Key="TítuloSubset" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -189,6 +202,9 @@
                                                             Click="AlCambiarBannerDesdeIgdb" />
                                             <MenuFlyoutItem x:Name="RestablecerBanner" Text="Volver al banner automático"
                                                             Click="AlRestablecerBanner" Visibility="Collapsed" />
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem x:Name="EnlazarGuíaPsnProfiles" Text="Enlazar guía de PSNProfiles"
+                                                            Click="AlConfigurarGuíaPsnProfiles" />
                                         </MenuFlyout>
                                     </Button.Flyout>
                                 </Button>
@@ -265,6 +281,23 @@
                                     <TextBlock Text="Consolas" Style="{StaticResource SubtitleTextBlockStyle}"
                                                AutomationProperties.HeadingLevel="Level2" />
                                     <controles:WrapPanel x:Name="ConsolasDelJuego" HorizontalSpacing="8" VerticalSpacing="8" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="TarjetaGuías" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="Guías" Style="{StaticResource SubtitleTextBlockStyle}"
+                                                   VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                                        <Button x:Name="EditarGuíaPsnProfiles" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}"
+                                                Padding="0" Width="32" Height="30" Click="AlConfigurarGuíaPsnProfiles"
+                                                ToolTipService.ToolTip="Enlazar URL directa de PSNProfiles"
+                                                AutomationProperties.Name="Enlazar URL directa de PSNProfiles">
+                                            <FontIcon Glyph="&#xE71B;" FontSize="14" />
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock x:Name="EstadoGuías" Style="{StaticResource Secundario}" Visibility="Collapsed"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                    <StackPanel x:Name="BotonesGuías" Spacing="8" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

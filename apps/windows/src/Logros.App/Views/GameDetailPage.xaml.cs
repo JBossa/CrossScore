@@ -63,6 +63,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
         _visita = null;
         _vidaCatálogo.Cancel();
         _vidaCatálogo.Dispose();
+        CancelarConsultaGuías();
         modelo.PropertyChanged -= CambióElModelo;
         modelo.Dispose();
     }
@@ -72,6 +73,11 @@ public sealed partial class GameDetailPage : Page, IDisposable
         if (args.PropertyName == nameof(GameDetailViewModel.BannerOverride))
         {
             ActualizarBanner();
+            return;
+        }
+        if (args.PropertyName == nameof(GameDetailViewModel.CustomPsnProfilesGuideUrl))
+        {
+            AplicarEnlacePsnProfilesPersonalizado();
             return;
         }
         if (args.PropertyName == nameof(GameDetailViewModel.State) ||
@@ -129,6 +135,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
             nativo?.CoverUrl, igdb?.CoverUrl));
         ActualizarBanner();
         ActualizarCatálogo(cabecera, nativo, igdb);
+        ActualizarGuías(cabecera, igdb?.IgdbId);
         ActualizarTiempos(estado);
 
         ActualizarPestañas(estado);

@@ -152,7 +152,7 @@ public sealed partial class GameDetailPage
         var datos = LanzamientoEditorial.Visibility == Visibility.Visible ||
             GénerosEditoriales.Visibility == Visibility.Visible || DesarrolloEditorial.Visibility == Visibility.Visible ||
             PublicaciónEditorial.Visibility == Visibility.Visible || EstadoEditorial.Visibility == Visibility.Visible;
-        var lateral = datos || TarjetaConsolas.Visibility == Visibility.Visible;
+        var lateral = datos || TarjetaConsolas.Visibility == Visibility.Visible || TarjetaGuías.Visibility == Visibility.Visible;
         var enColumnas = _ancho >= 790 && presentación && lateral;
         PresentaciónPrincipal.Visibility = Mostrar(presentación);
         FichaEditorial.Visibility = Mostrar(datos);

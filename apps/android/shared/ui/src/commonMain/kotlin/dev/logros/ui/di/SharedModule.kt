@@ -12,6 +12,7 @@ import dev.logros.ui.backlog.BacklogSteamCatalog
 import dev.logros.ui.backlog.SteamAchievementCatalog
 import dev.logros.ui.games.catalog.GameCatalogLoader
 import dev.logros.ui.games.catalog.GameDescriptionTranslator
+import dev.logros.ui.games.catalog.GameGuidesCatalog
 import dev.logros.ui.games.catalog.IgdbCatalog
 import org.koin.dsl.module
 
@@ -30,6 +31,7 @@ val sharedModule = module {
     single { IgdbCatalog(get(), get()) }
     single { GameDescriptionTranslator(get(), get()) }
     single { GameCatalogLoader(get(), get(), get(), get()) }
+    single { GameGuidesCatalog(get(), get(), get()) }
     single { BacklogStore(get()) }
     single<BacklogSteamCatalog> { SteamAchievementCatalog(get()) }
 }

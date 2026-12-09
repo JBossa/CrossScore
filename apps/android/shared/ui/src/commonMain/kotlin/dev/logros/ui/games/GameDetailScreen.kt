@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -45,10 +46,13 @@ import dev.logros.ui.games.parts.AchievementGrid
 import dev.logros.ui.games.parts.AchievementPanel
 import dev.logros.ui.games.parts.BannerSheet
 import dev.logros.ui.games.parts.CatalogMatchSheet
+import dev.logros.ui.games.parts.DETAIL_GUIDES_BUTTON_TAG
 import dev.logros.ui.games.parts.DetailHero
 import dev.logros.ui.games.parts.DetailTabs
 import dev.logros.ui.games.parts.DetailsSheet
+import dev.logros.ui.games.parts.GameGuidesSheet
 import dev.logros.ui.games.parts.GameInformation
+import dev.logros.ui.games.parts.PsnProfilesLinkSheet
 import dev.logros.ui.games.parts.ScreenshotViewer
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
@@ -71,7 +75,7 @@ const val NOTHING_LEFT_TEXT = "No quedan logros por ganar."
 const val DETAIL_TOGGLE_HIDDEN_TAG = "detail-toggle-hidden"
 const val DETAIL_METRICS_BUTTON_TAG = "detail-metrics-btn"
 
-private enum class DetailModal { METRICS, INFORMATION, CATALOG, BANNER, SCREENSHOTS }
+private enum class DetailModal { METRICS, INFORMATION, GUIDES, PSNP_GUIDE_LINK, CATALOG, BANNER, SCREENSHOTS }
 private val noBacklogAction: (String, Platform, Long?) -> Unit = { _, _, _ -> }
 
 fun achievementRowTag(key: AchievementKey): String = "achievement-row-${key.externalId}"
@@ -95,6 +99,10 @@ fun GameDetailScreen(
     val options by vm.options.collectAsState()
     val catalogAvailable by vm.catalogAvailable.collectAsState()
     val catalogStatus by vm.catalogStatus.collectAsState()
+    val guides by vm.guides.collectAsState()
+    val guidesLoading by vm.guidesLoading.collectAsState()
+    val customPsnProfilesUrl by vm.customPsnProfilesUrl.collectAsState()
+    val uriHandler = LocalUriHandler.current
     val rows = model.rows
     val ids = remember(rows) { rows.map { it.key.externalId } }
     val indices = remember(ids) { ids.withIndex().associate { (index, id) -> id to index } }
@@ -106,11 +114,14 @@ fun GameDetailScreen(
     var requestedTab by remember { mutableStateOf<Int?>(null) }
     var requestedRow by remember { mutableStateOf<String?>(null) }
     var modal by remember { mutableStateOf<DetailModal?>(null) }
+    var psnLinkReturnModal by remember { mutableStateOf(DetailModal.GUIDES) }
     var screenshot by remember { mutableStateOf(0) }
     val modalState = rememberSaveableStateHolder()
     val sheetOpen = modal != null
     val hasInfo = model.catalog.hasEditorialInfo || model.recentUnlocks.isNotEmpty() || model.pendingPreview.isNotEmpty() ||
-        model.header.playtimeText != null || model.header.lastPlayedText != null || catalogAvailable || vm.canCustomizeBanner
+        model.header.playtimeText != null || model.header.lastPlayedText != null || catalogAvailable ||
+        vm.canCustomizeBanner || guides.hasAny || vm.canManageGuides
+    val openGuideUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
     LaunchedEffect(modal, model.catalog.screenshots.isEmpty()) {
         if (modal == DetailModal.SCREENSHOTS && model.catalog.screenshots.isEmpty()) modal = DetailModal.INFORMATION
     }
@@ -221,6 +232,9 @@ fun GameDetailScreen(
                     }
                 }
                 ActionPill("Métricas", Modifier.testTag(DETAIL_METRICS_BUTTON_TAG)) { modal = DetailModal.METRICS }
+                if (guides.hasAny || guidesLoading) {
+                    ActionPill("Guías", Modifier.testTag(DETAIL_GUIDES_BUTTON_TAG)) { modal = DetailModal.GUIDES }
+                }
                 if (hasInfo) ActionPill("Información") { modal = DetailModal.INFORMATION }
                 if (onAddToBacklog !== noBacklogAction) {
                     ActionPill("Añadir al backlog") {
@@ -279,10 +293,19 @@ fun GameDetailScreen(
                     catalogStatus = catalogStatus,
                     canMatch = catalogAvailable,
                     canCustomizeBanner = vm.canCustomizeBanner,
+                    guides = guides,
+                    guidesLoading = guidesLoading,
+                    canManageGuides = vm.canManageGuides,
+                    hasCustomPsnGuide = customPsnProfilesUrl != null,
                     translate = vm::translateSummary,
                     onDismiss = { modal = null },
                     onMatch = { modal = DetailModal.CATALOG },
                     onBanner = { modal = DetailModal.BANNER },
+                    onOpenGuideUrl = openGuideUrl,
+                    onEditPsnGuide = {
+                        psnLinkReturnModal = DetailModal.INFORMATION
+                        modal = DetailModal.PSNP_GUIDE_LINK
+                    },
                     onScreenshot = { index ->
                         screenshot = index
                         modal = DetailModal.SCREENSHOTS
@@ -298,6 +321,23 @@ fun GameDetailScreen(
                     },
                 )
             }
+            DetailModal.GUIDES -> GameGuidesSheet(
+                guides = guides,
+                loading = guidesLoading,
+                hasCustomPsnUrl = customPsnProfilesUrl != null,
+                canEditPsnUrl = vm.canManageGuides,
+                onOpenUrl = openGuideUrl,
+                onEditPsnUrl = {
+                    psnLinkReturnModal = DetailModal.GUIDES
+                    modal = DetailModal.PSNP_GUIDE_LINK
+                },
+                onDismiss = { modal = null },
+            )
+            DetailModal.PSNP_GUIDE_LINK -> PsnProfilesLinkSheet(
+                currentUrl = customPsnProfilesUrl,
+                save = vm::saveCustomPsnProfilesUrl,
+                onDismiss = { modal = psnLinkReturnModal },
+            )
             DetailModal.CATALOG -> CatalogMatchSheet(model.header.title, vm::searchCatalog, vm::saveCatalogMatch) {
                 modal = DetailModal.INFORMATION
             }

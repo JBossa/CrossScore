@@ -42,6 +42,7 @@ internal sealed class AppServices : IDisposable
         Backlog = new BacklogStore(host);
         Widgets = new WidgetLayoutStore(host);
         Catalog = new GameCatalogLoader(host, Igdb, ScreenshotCache.PrefetchAsync);
+        Guides = new GameGuidesCatalog(host, Igdb);
         Sync = new SyncController(host, host, ui);
         Scheduler = new SyncScheduler(host, host, _reloj);
         Appearance = new AppearanceSettings(host, ui);
@@ -79,6 +80,7 @@ internal sealed class AppServices : IDisposable
     public WidgetLayoutStore Widgets { get; }
     public SteamAchievementCatalog SteamCatalog { get; } = new();
     public GameCatalogLoader Catalog { get; }
+    public GameGuidesCatalog Guides { get; }
 
     public SettingsViewModel CreateSettings() => new(_host, _host, _host, _secretos, Sync, Appearance, _ui, _carpetaRegistros);
     public HomeViewModel CreateHome() => new(_host, _ui, _reloj);
@@ -130,6 +132,7 @@ internal sealed class AppServices : IDisposable
         try
         {
             Catalog.Dispose();
+            Guides.Dispose();
             Scheduler.Stop();
             Shell.Dispose();
             Appearance.Dispose();

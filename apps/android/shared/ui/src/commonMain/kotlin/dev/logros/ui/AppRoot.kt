@@ -87,6 +87,7 @@ import dev.logros.ui.games.GameListViewModel
 import dev.logros.ui.games.gameListHints
 import dev.logros.ui.games.linkedPlatformChips
 import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.GameGuidesCatalog
 import dev.logros.ui.games.catalog.IgdbBacklogCatalog
 import dev.logros.ui.games.catalog.IgdbCatalog
 import dev.logros.ui.input.Hint
@@ -179,6 +180,7 @@ fun AppRoot(
         onDismissCrashNotice = onDismissCrashNotice,
         igdbCatalog = remember { koin.getOrNull<IgdbCatalog>() },
         catalogLoader = remember { koin.getOrNull<GameCatalogLoader>() },
+        guidesCatalog = remember { koin.getOrNull<GameGuidesCatalog>() },
         backlogStore = remember { koin.get<BacklogStore>() },
         backlogSteamCatalog = remember { koin.getOrNull<BacklogSteamCatalog>() },
         widgetDestination = widgetDestination,
@@ -205,6 +207,7 @@ fun AppContent(
     onDismissCrashNotice: () -> Unit = {},
     igdbCatalog: IgdbCatalog? = null,
     catalogLoader: GameCatalogLoader? = null,
+    guidesCatalog: GameGuidesCatalog? = null,
     backlogStore: BacklogStore = remember(settings) { BacklogStore(settings) },
     backlogSteamCatalog: BacklogSteamCatalog? = null,
     widgetDestination: Dest? = null,
@@ -448,7 +451,7 @@ fun AppContent(
                 val vm = remember {
                     GameDetailViewModel(
                         repo, d.key, detailScope, gamepad = isGamepadPlatform, artRepo = artRepo,
-                        initial = memory.options, catalog = catalogLoader,
+                        initial = memory.options, catalog = catalogLoader, guidesCatalog = guidesCatalog,
                     )
                 }
                 DisposableEffect(vm) { onDispose { memory.options = vm.options.value } }
