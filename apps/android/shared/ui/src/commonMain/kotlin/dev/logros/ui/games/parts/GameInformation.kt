@@ -31,6 +31,7 @@ import dev.logros.ui.design.DataChip
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.AchievementRowUi
 import dev.logros.ui.games.DetailUi
+import dev.logros.ui.games.catalog.GameGuides
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import kotlinx.datetime.LocalDate
@@ -41,10 +42,16 @@ internal fun GameInformation(
     catalogStatus: String?,
     canMatch: Boolean,
     canCustomizeBanner: Boolean,
+    guides: GameGuides = GameGuides.Empty,
+    guidesLoading: Boolean = false,
+    canManageGuides: Boolean = false,
+    hasCustomPsnGuide: Boolean = false,
     translate: suspend (String) -> String,
     onDismiss: () -> Unit,
     onMatch: () -> Unit,
     onBanner: () -> Unit,
+    onOpenGuideUrl: (String) -> Unit = {},
+    onEditPsnGuide: () -> Unit = {},
     onScreenshot: (Int) -> Unit,
     onAchievement: (AchievementRowUi) -> Unit,
 ) {
@@ -87,13 +94,20 @@ internal fun GameInformation(
         }
         AchievementPreview("Desbloqueos recientes", detail.recentUnlocks, onAchievement)
         AchievementPreview("Pendientes", detail.pendingPreview, onAchievement)
+        if (guides.hasAny || guidesLoading) {
+            Text("Guías", style = Logros.type.title, color = Logros.palette.text)
+            GameGuidesLinks(guides = guides, loading = guidesLoading, onOpenUrl = onOpenGuideUrl)
+        }
         catalogStatus?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
-        if (canMatch || canCustomizeBanner) {
+        if (canMatch || canCustomizeBanner || canManageGuides) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canMatch) TextButton(onClick = onMatch) {
                     Text(if (info.igdbId == null) "Vincular con IGDB" else "Corregir coincidencia de IGDB")
                 }
                 if (canCustomizeBanner) TextButton(onClick = onBanner) { Text("Cambiar banner") }
+                if (canManageGuides) TextButton(onClick = onEditPsnGuide) {
+                    Text(if (hasCustomPsnGuide) "Editar guía de PSNProfiles" else "Enlazar guía de PSNProfiles")
+                }
             }
         }
     }

@@ -8,6 +8,10 @@ import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameDetailData
 import dev.logros.ui.games.catalog.CatalogGame
 import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.GameGuideRules
+import dev.logros.ui.games.catalog.GameGuides
+import dev.logros.ui.games.catalog.GameGuidesCatalog
+import dev.logros.ui.games.catalog.PsnProfilesGuideLink
 import dev.logros.ui.games.catalog.catalogAttempt
 import dev.logros.ui.games.catalog.combineCatalogInfo
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +45,7 @@ class GameDetailViewModel internal constructor(
     initial: DetailOptions = DetailOptions(),
     private val build: (GameDetailData, DetailOptions, TimeZone, Boolean, GameArt?) -> DetailUi,
     private val catalog: GameCatalogLoader? = null,
+    private val guidesCatalog: GameGuidesCatalog? = null,
 ) {
     constructor(
         repo: AchievementRepository,
@@ -51,7 +56,8 @@ class GameDetailViewModel internal constructor(
         artRepo: GameArtRepository? = null,
         initial: DetailOptions = DetailOptions(),
         catalog: GameCatalogLoader? = null,
-    ) : this(repo, key, scope, zone, gamepad, artRepo, initial, ::buildDetailUi, catalog)
+        guidesCatalog: GameGuidesCatalog? = null,
+    ) : this(repo, key, scope, zone, gamepad, artRepo, initial, ::buildDetailUi, catalog, guidesCatalog)
 
     private val data = repo.observeGameDetail(key).shareIn(scope, SharingStarted.Eagerly, replay = 1)
     internal val catalogAvailable = (catalog?.configurationChanges?.map {
@@ -59,6 +65,16 @@ class GameDetailViewModel internal constructor(
     } ?: flowOf(false)).stateIn(scope, SharingStarted.Eagerly, false)
     internal val catalogStatus = MutableStateFlow<String?>(null)
     internal val canCustomizeBanner: Boolean get() = catalog != null
+    internal val canManageGuides: Boolean get() = guidesCatalog != null
+    private val autoGuides = MutableStateFlow(GameGuides.Empty)
+    internal val guidesLoading = MutableStateFlow(false)
+    internal val customPsnProfilesUrl: StateFlow<String?> = (guidesCatalog?.observeCustomPsnProfilesUrl(key) ?: flowOf(null))
+        .stateIn(scope, SharingStarted.Eagerly, null)
+    internal val guides: StateFlow<GameGuides> = combine(autoGuides, customPsnProfilesUrl) { auto, custom ->
+        val normalized = GameGuideRules.tryNormalizePsnProfilesUrl(custom)
+        val psn = if (normalized != null) PsnProfilesGuideLink(normalized, isCustomDirectUrl = true) else auto.psnProfiles
+        GameGuides(auto.steam, psn)
+    }.stateIn(scope, SharingStarted.Eagerly, GameGuides.Empty)
 
     init {
         if (catalog != null) scope.launch {
@@ -72,6 +88,25 @@ class GameDetailViewModel internal constructor(
                         catalogStatus.value = catalogAttempt { catalog.load(key, title, subPlatform) }.exceptionOrNull()
                             ?.let { "No se pudieron consultar los datos de IGDB." }
                     }
+                }
+        }
+        if (guidesCatalog != null) scope.launch {
+            data.map { detail -> detail?.let { it.game.title to it.igdbMetadata?.igdbId } }
+                .distinctUntilChanged()
+                .collectLatest { info ->
+                    if (info == null) {
+                        autoGuides.value = GameGuides.Empty
+                        guidesLoading.value = false
+                        return@collectLatest
+                    }
+                    val (title, igdbId) = info
+                    if (!autoGuides.value.hasAny) {
+                        autoGuides.value = GameGuidesCatalog.buildImmediate(key, title, null)
+                    }
+                    guidesLoading.value = true
+                    val resolved = catalogAttempt { guidesCatalog.getGuides(key, title, igdbId, null) }.getOrNull()
+                    if (resolved != null) autoGuides.value = resolved
+                    guidesLoading.value = false
                 }
         }
     }
@@ -117,6 +152,8 @@ class GameDetailViewModel internal constructor(
         catalogAttempt { catalog?.descriptions?.getSpanish(summary) }.getOrNull() ?: summary
 
     internal suspend fun updateBanner(url: String?) { catalog?.setBanner(key, url) }
+
+    internal suspend fun saveCustomPsnProfilesUrl(url: String?) { guidesCatalog?.saveCustomPsnProfilesUrl(key, url) }
 
     /** Pestaña a la que se pasó, o null si no se movió (ya estaba en el borde o no hay pestañas). */
     fun nextTab(): Int? = moveTab(+1)

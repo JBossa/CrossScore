@@ -48,7 +48,8 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
             new LiveReload<Catálogo>(host, ui, [DataTopic.GameArt, DataTopic.Games, DataTopic.Achievements, DataTopic.Settings],
                 core => new(core.FoundArt().FirstOrDefault(entrada => entrada.Key == key)?.Art,
                     core.GameCatalogMetadata(key, false), core.GameCatalogMetadata(key, true),
-                    core.Setting(BannerSetting(key)), core.Setting(IgdbPreferenceSetting(key)) == "manual"), AplicarArte),
+                    core.Setting(BannerSetting(key)), core.Setting(IgdbPreferenceSetting(key)) == "manual",
+                    core.Setting(GameGuidesCatalog.CustomPsnProfilesSetting(key))), AplicarArte),
         ];
     }
 
@@ -57,6 +58,7 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
     public GameMetadata? NativeMetadata { get; private set; }
     public GameMetadata? IgdbMetadata { get; private set; }
     public string? BannerOverride { get; private set; }
+    public string? CustomPsnProfilesGuideUrl { get; private set; }
     public bool PreferIgdb { get; private set; }
     public static string BannerSetting(GameKey key) => $"windows.banner.{key.Platform}:{key.ExternalId}";
     public static string IgdbPreferenceSetting(GameKey key) => $"windows.igdb-match.{key.Platform}:{key.ExternalId}";
@@ -154,12 +156,16 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
                 return;
 
             var cambióBanner = BannerOverride != catálogo.Banner;
+            var cambióGuíaPsn = CustomPsnProfilesGuideUrl != catálogo.GuíaPsnProfiles;
             BannerOverride = catálogo.Banner;
+            CustomPsnProfilesGuideUrl = catálogo.GuíaPsnProfiles;
             if (_arteLeído && _arte == catálogo.Arte && PreferIgdb == catálogo.PreferirIgdb &&
                 MismosMetadatos(NativeMetadata, catálogo.Nativo) && MismosMetadatos(IgdbMetadata, catálogo.Igdb))
             {
                 if (cambióBanner)
                     OnPropertyChanged(nameof(BannerOverride));
+                if (cambióGuíaPsn)
+                    OnPropertyChanged(nameof(CustomPsnProfilesGuideUrl));
                 return;
             }
 
@@ -190,5 +196,5 @@ public sealed class GameDetailViewModel : ObservableObject, IDisposable
         return anterior is not null || State is not null;
     }
 
-    private sealed record Catálogo(GameArt? Arte, GameMetadata? Nativo, GameMetadata? Igdb, string? Banner, bool PreferirIgdb);
+    private sealed record Catálogo(GameArt? Arte, GameMetadata? Nativo, GameMetadata? Igdb, string? Banner, bool PreferirIgdb, string? GuíaPsnProfiles);
 }

@@ -14,7 +14,10 @@ public sealed record IgdbGame(long Id, string Name, string Details, GameMetadata
 {
     public IReadOnlyList<string> AlternativeNames { get; init; } = [];
     public IReadOnlyList<string> Platforms { get; init; } = [];
+    public uint? SteamAppId { get; init; }
 }
+
+public sealed record IgdbGuideHints(uint? SteamAppId, bool HasPlayStationTrophyPlatform);
 
 public sealed class IgdbCatalog
 {
@@ -22,7 +25,9 @@ public sealed class IgdbCatalog
     private const string GameFields =
         "fields name,alternative_names.name,first_release_date,platforms.name,platforms.abbreviation,summary,genres.name,cover.image_id," +
         "artworks.image_id,screenshots.image_id,involved_companies.company.name,involved_companies.developer," +
-        "involved_companies.publisher;";
+        "involved_companies.publisher,external_games.external_game_source,external_games.uid;";
+    private const string GuideHintsFields =
+        "fields platforms.name,platforms.abbreviation,external_games.external_game_source,external_games.uid;";
     private const string BacklogFields =
         "fields name,slug,first_release_date,platforms.name,cover.image_id,external_games.external_game_source,external_games.uid;";
     private const string BacklogDetailsFields =
@@ -40,6 +45,7 @@ public sealed class IgdbCatalog
     private readonly SecretStore _secrets;
     private readonly SemaphoreSlim _requests = new(1);
     private readonly ConcurrentDictionary<long, BacklogGameDetails> _backlogDetails = new();
+    private readonly ConcurrentDictionary<long, IgdbGuideHints> _guideHints = new();
     private Credentials? _credentials;
     private string? _accessToken;
     private DateTimeOffset _expiresAt;
@@ -89,6 +95,7 @@ public sealed class IgdbCatalog
             Volatile.Write(ref _credentials, null);
             _accessToken = null;
             _backlogDetails.Clear();
+            _guideHints.Clear();
         }
         finally
         {
@@ -111,7 +118,7 @@ public sealed class IgdbCatalog
 
         var games = await QueryAsync<GameResult>("games", GameFields +
             FormattableString.Invariant($" where id = {matches[0]}; limit 1;"), cancellationToken).ConfigureAwait(false);
-        return games.Select(ToGame).FirstOrDefault();
+        return games.Select(MapAndRemember).FirstOrDefault();
     }
 
     public async Task<IgdbGame?> FindBestMatchAsync(GameKey key, string title, string? subPlatform, CancellationToken cancellationToken)
@@ -200,7 +207,14 @@ public sealed class IgdbCatalog
     public async Task<IReadOnlyList<IgdbGame>> SearchAsync(string title, CancellationToken cancellationToken)
     {
         var games = await SearchGamesAsync(title, GameFields, cancellationToken).ConfigureAwait(false);
-        return games.Select(ToGame).ToArray();
+        return games.Select(MapAndRemember).ToArray();
+    }
+
+    private IgdbGame MapAndRemember(GameResult game)
+    {
+        if (game.Id > 0)
+            _guideHints[game.Id] = ToGuideHints(game);
+        return ToGame(game);
     }
 
     public async Task<IReadOnlyList<BacklogTitle>> SearchBacklogAsync(string title, CancellationToken cancellationToken)
@@ -232,7 +246,32 @@ public sealed class IgdbCatalog
 
         var details = ToBacklogDetails(game);
         _backlogDetails[igdbId] = details;
+        _guideHints[igdbId] = ToGuideHints(game);
         return details;
+    }
+
+    public async Task<IgdbGuideHints?> GetGuideHintsAsync(long igdbId, CancellationToken cancellationToken)
+    {
+        if (igdbId <= 0 || !IsConfigured)
+            return null;
+        if (_guideHints.TryGetValue(igdbId, out var cached))
+            return cached;
+        if (_backlogDetails.TryGetValue(igdbId, out var details))
+        {
+            var fromDetails = new IgdbGuideHints(details.SteamAppId, HasPlayStationTrophyPlatform(details.Platforms));
+            _guideHints[igdbId] = fromDetails;
+            return fromDetails;
+        }
+
+        var games = await QueryAsync<GameResult>("games", GuideHintsFields +
+            FormattableString.Invariant($" where id = {igdbId}; limit 1;"), cancellationToken).ConfigureAwait(false);
+        var game = games.FirstOrDefault(candidate => candidate.Id > 0);
+        if (game is null)
+            return null;
+
+        var hints = ToGuideHints(game);
+        _guideHints[igdbId] = hints;
+        return hints;
     }
 
     private async Task<GameResult[]> SearchGamesAsync(string title, string fields, CancellationToken cancellationToken)
@@ -329,8 +368,23 @@ public sealed class IgdbCatalog
         {
             AlternativeNames = Names(game.AlternativeNames ?? []),
             Platforms = Names(platforms).Concat(platforms.Select(platform => platform.Abbreviation).OfType<string>()).ToArray(),
+            SteamAppId = ExtractSteamId(game.ExternalGames),
         };
     }
+
+    private static IgdbGuideHints ToGuideHints(GameResult game)
+    {
+        var platforms = game.Platforms ?? [];
+        var names = Names(platforms).Concat(platforms.Select(platform => platform.Abbreviation).OfType<string>());
+        return new IgdbGuideHints(ExtractSteamId(game.ExternalGames), HasPlayStationTrophyPlatform(names));
+    }
+
+    internal static bool HasPlayStationTrophyPlatform(IEnumerable<string> platforms) =>
+        platforms.Any(platform =>
+        {
+            var normalized = PlatformName(platform);
+            return normalized is "ps3" or "ps4" or "ps5" or "psvita" or "ps vita" or "vita";
+        });
 
     private static uint? ExtractSteamId(ExternalLink[]? externalGames)
     {
