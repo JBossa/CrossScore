@@ -11,7 +11,12 @@ public enum CompletionKind { Platinum, Full, RaCompleted, RaMastered, All }
 
 public sealed record Completion(CompletionKind Kind, long FirstAtMs, long DoneAtMs);
 
-public sealed record CompletionTexts(string? Row, string? Primary, string? Secondary, Completion? PrimaryCompletion);
+public sealed record CompletionTexts(
+    string? Row,
+    string? Primary,
+    string? Secondary,
+    Completion? PrimaryCompletion,
+    Completion? SecondaryCompletion = null);
 
 public static class Format
 {
@@ -121,7 +126,10 @@ public static class Format
     }
 
     public static string CompletionText(Completion c) =>
-        $"{CompletionLabel(c.Kind)} en {LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs)}";
+        $"{CompletionLabel(c.Kind)} en {CompletionDurationText(c)}";
+
+    internal static string CompletionDurationText(Completion c) =>
+        LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs);
 
     public static Completion? FullCompletion(Platform plataforma, Progress @base, Progress dlc, RaGameAward? raAward,
         long? firstUnlockAtMs, long? lastUnlockAtMs)
@@ -142,8 +150,9 @@ public static class Format
         if (completadoTotal is { } total && (dlc.Total > 0 || completadoBase?.Kind != CompletionKind.Platinum))
         {
             var textoTotal = CompletionText(total);
-            var textoPlatino = completadoBase is { Kind: CompletionKind.Platinum } ? CompletionText(completadoBase) : null;
-            return new CompletionTexts(textoTotal, textoTotal, textoPlatino, total);
+            var platino = completadoBase is { Kind: CompletionKind.Platinum } ? completadoBase : null;
+            var textoPlatino = platino is not null ? CompletionText(platino) : null;
+            return new CompletionTexts(textoTotal, textoTotal, textoPlatino, total, platino);
         }
 
         var textoBase = completadoBase is { } hitoBase ? CompletionText(hitoBase) : null;

@@ -79,6 +79,23 @@
         <Style x:Key="BarraCompletada" TargetType="ProgressBar">
             <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
         </Style>
+        <Style x:Key="BotónFiltro" TargetType="ToggleButton">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="ChipConsola" TargetType="Border">
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="EtiquetaChipConsola" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <DataTemplate x:Key="VistaPreviaLogro" x:DataType="juegos:AchievementRowUi">
             <Grid ColumnDefinitions="Auto,*" Padding="0,7" ColumnSpacing="10"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
@@ -111,14 +128,14 @@
         </DataTemplate>
         </ResourceDictionary>
     </Page.Resources>
-    <Grid MaxWidth="1400" Padding="24,0,24,0">
+    <Grid MaxWidth="1400">
         <ProgressRing x:Name="Cargando" IsActive="True" Width="32" Height="32" AutomationProperties.Name="Cargando logros" />
         <TextBlock x:Name="NoDisponible" Text="Este juego ya no está disponible." Style="{StaticResource Secundario}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-        <ListView x:Name="Logros" ContainerContentChanging="AlPrepararFila" SelectionMode="None"
+        <ListView x:Name="Logros" Padding="24,0,28,24" ContainerContentChanging="AlPrepararFila" SelectionMode="None"
                   AutomationProperties.Name="Logros" Visibility="Collapsed">
             <ListView.Header>
-                <StackPanel Spacing="16" Padding="0,20,0,12">
+                <StackPanel x:Name="CabeceraLista" Spacing="16" Padding="0,20,0,12" SizeChanged="AlCambiarAncho">
                     <Grid CornerRadius="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                         <Grid.Background><SolidColorBrush Color="{ThemeResource FondoCabecera}" /></Grid.Background>
                         <Grid x:Name="FondoDelJuego" HorizontalAlignment="Right" Height="0" Visibility="Collapsed"
@@ -191,6 +208,13 @@
                             <Grid x:Name="GridSubsets" ColumnSpacing="10" RowSpacing="10" />
                         </StackPanel>
                     </Border>
+                    <Border x:Name="TarjetaTiempos" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Tiempo de juego" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <Grid x:Name="DatosTiempos" ColumnSpacing="12" RowSpacing="12" />
+                        </StackPanel>
+                    </Border>
                     <Grid x:Name="VistaGeneral" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto" Visibility="Collapsed">
                         <StackPanel x:Name="PresentaciónPrincipal" Spacing="12">
                             <Border x:Name="Galería" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
@@ -199,7 +223,7 @@
                                                AutomationProperties.HeadingLevel="Level2" />
                                     <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                                   VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                                        <ItemsControl x:Name="Capturas" Margin="0,0,0,16">
+                                        <ItemsControl x:Name="Capturas" Margin="0,0,0,18">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
@@ -223,26 +247,27 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <Border x:Name="FichaEditorial" Grid.Row="1" VerticalAlignment="Top" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Datos del juego" Style="{StaticResource SubtitleTextBlockStyle}"
-                                           AutomationProperties.HeadingLevel="Level2" />
-                                <TextBlock x:Name="LanzamientoEditorial" Style="{StaticResource Secundario}" />
-                                <Border x:Name="TiempoDeJuegoEditorial" HorizontalAlignment="Left" Padding="8,4"
-                                        CornerRadius="8" Background="{ThemeResource ControlFillColorDefaultBrush}"
-                                        Visibility="Collapsed">
-                                    <StackPanel>
-                                        <TextBlock Text="Tiempo de juego" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="ValorTiempoDeJuego" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    </StackPanel>
-                                </Border>
-                                <TextBlock x:Name="GénerosEditoriales" Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="DesarrolloEditorial" Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="PublicaciónEditorial" Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="EstadoEditorial" Style="{StaticResource Secundario}"
-                                           Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel x:Name="ColumnaEditorial" Grid.Row="1" VerticalAlignment="Top" Spacing="12" Visibility="Collapsed">
+                            <Border x:Name="FichaEditorial" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Datos del juego" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               AutomationProperties.HeadingLevel="Level2" />
+                                    <TextBlock x:Name="LanzamientoEditorial" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="GénerosEditoriales" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="DesarrolloEditorial" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="PublicaciónEditorial" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="EstadoEditorial" Style="{StaticResource Secundario}"
+                                               Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="TarjetaConsolas" Style="{StaticResource TarjetaMétrica}" Visibility="Collapsed">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Consolas" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               AutomationProperties.HeadingLevel="Level2" />
+                                    <controles:WrapPanel x:Name="ConsolasDelJuego" HorizontalSpacing="8" VerticalSpacing="8" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                     <StackPanel x:Name="Métricas" Spacing="12">
                         <Grid x:Name="TarjetasDeMétricas" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
@@ -277,7 +302,7 @@
                         </Grid>
                         <Border x:Name="TarjetaDeHitos" Style="{StaticResource TarjetaMétrica}">
                             <StackPanel Spacing="12">
-                                <TextBlock Text="Hitos" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                <TextBlock Text="Hitos" Style="{StaticResource SubtitleTextBlockStyle}"
                                            AutomationProperties.HeadingLevel="Level2" />
                                 <Grid x:Name="DatosMétricas" ColumnSpacing="12" RowSpacing="12" />
                             </StackPanel>
@@ -303,12 +328,14 @@
                             </StackPanel>
                         </Expander>
                     </StackPanel>
-                    <StackPanel x:Name="SecciónLogros" Spacing="8">
+                    <StackPanel x:Name="SecciónLogros" Spacing="10">
                         <TextBlock x:Name="TítuloDeLogros" Text="Logros" Style="{StaticResource SubtitleTextBlockStyle}"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <ScrollViewer x:Name="DesplazamientoPestañas" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                      VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                            <SelectorBar x:Name="Pestañas" SelectionChanged="AlCambiarPestaña"
+                                      VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
+                                      SizeChanged="AlMedirPestañas">
+                            <SelectorBar x:Name="Pestañas" Padding="0,0,8,0" SelectionChanged="AlCambiarPestaña"
+                                         SizeChanged="AlMedirPestañas"
                                          AutomationProperties.Name="Base / DLC" />
                         </ScrollViewer>
                         <Border x:Name="ProgresoSubsetActivo" Padding="12,10" CornerRadius="8" BorderThickness="1"
@@ -324,17 +351,49 @@
                                 <ProgressBar x:Name="BarraSubsetActivo" Maximum="100" />
                             </StackPanel>
                         </Border>
-                        <Grid ColumnDefinitions="Auto,Auto,Auto" RowDefinitions="Auto,Auto"
-                              ColumnSpacing="8" RowSpacing="8">
-                            <ComboBox x:Name="Orden" Header="Orden de logros" SelectionChanged="AlCambiarOrden">
-                                <ComboBoxItem Content="Fecha" />
-                                <ComboBoxItem Content="Rareza" />
-                                <ComboBoxItem Content="Tipo" />
-                            </ComboBox>
-                            <CheckBox x:Name="OcultarGanados" Grid.Column="1" VerticalAlignment="Bottom"
-                                      Content="Solo pendientes" Click="AlOcultarGanados" />
-                            <Button x:Name="Ocultos" Grid.Column="2" VerticalAlignment="Bottom" Click="AlRevelarOcultos" />
-                        </Grid>
+                        <Border x:Name="BarraDeFiltros" Padding="12,8" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                Visibility="Collapsed">
+                            <Grid x:Name="GridFiltros" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                                  ColumnSpacing="12" RowSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE8CB;" FontSize="14" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock Text="Ordenar" VerticalAlignment="Center"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <ComboBox x:Name="Orden" MinWidth="124" Height="32" CornerRadius="6"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="Orden de logros"
+                                              SelectionChanged="AlCambiarOrden">
+                                        <ComboBoxItem Content="Fecha" />
+                                        <ComboBoxItem Content="Rareza" />
+                                        <ComboBoxItem Content="Tipo" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel x:Name="GrupoFiltros" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <ToggleButton x:Name="OcultarGanados" Style="{StaticResource BotónFiltro}"
+                                                  Click="AlOcultarGanados">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE71C;" FontSize="13" VerticalAlignment="Center"
+                                                      AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock Text="Solo pendientes" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="Ocultos" Style="{StaticResource BotónFiltro}"
+                                                  Click="AlRevelarOcultos">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon x:Name="IconoOcultos" Glyph="&#xE7B3;" FontSize="13" VerticalAlignment="Center"
+                                                      AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock x:Name="TextoOcultos" Text="Revelar ocultos" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
                     <TextBlock x:Name="Vacío" Margin="0,12" Style="{StaticResource Secundario}" Visibility="Collapsed" />
                 </StackPanel>
@@ -347,12 +406,14 @@
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Margin" Value="0,0,6,4" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="MinHeight" Value="0" />
+                    <Setter Property="Margin" Value="0,0,0,6" />
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="juegos:AchievementRowUi">
-                    <Grid Padding="8,10" ColumnSpacing="12" CornerRadius="8"
+                    <Grid Padding="12,10" ColumnSpacing="12" CornerRadius="8"
                           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                         <Grid.ColumnDefinitions>

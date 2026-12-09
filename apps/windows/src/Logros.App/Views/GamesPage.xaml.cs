@@ -46,10 +46,10 @@ public sealed partial class GamesPage : Page, IDisposable
             Título.Text = $"Juegos de {Labels.PlatformLabel(perfil)}";
             PlatformTint.SetPlatform(Título, perfil);
             modelo.SetPlatform(perfil);
-            Plataformas.Visibility = Visibility.Collapsed;
+            GrupoPlataformas.Visibility = Visibility.Collapsed;
             ControlesDeLista.ColumnDefinitions.RemoveAt(2);
-            Grid.SetColumn(Filtros, 0);
-            Grid.SetColumn(Orden, 1);
+            Grid.SetColumn(GrupoFiltros, 0);
+            Grid.SetColumn(GrupoOrden, 1);
         }
         if (visita.GameQuery is { } consulta)
         {

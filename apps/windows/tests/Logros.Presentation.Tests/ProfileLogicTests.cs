@@ -257,6 +257,145 @@ public class ProfileLogicTests
         Assert.Equal("sin-actividad", ui.AllGames[^1].Title);
     }
 
+    [Fact]
+    public void RecentActivityAlwaysIncludesBaseAndSubsetsAcrossAllPlatforms()
+    {
+        var mafia = Entrada("mafia", Platform.Psn, progreso: new(50, 50), dlc: new(9, 13), platino: Fecha, actividad: Fecha + 300);
+        var untilDawn = Entrada("until-dawn", Platform.Psn, progreso: new(1, 29), actividad: Fecha + 200);
+        var sinLogros = Entrada("sin-logros", Platform.Psn, progreso: new(0, 0), actividad: Fecha + 100);
+        var respaldoDlc = Entrada("respaldo", Platform.Psn, progreso: new(5, 10), dlc: new(2, 4), actividad: Fecha) with { DlcGroups = 2 };
+        var grupos = new Dictionary<GameKey, IReadOnlyList<GameGroupProgress>>
+        {
+            [mafia.Game.Key] =
+            [
+                new(mafia.Game.Key, "001", "Modo Libre", false, new(5, 8)),
+                new(mafia.Game.Key, "base", "Base", true, new(50, 50)),
+                new(mafia.Game.Key, "002", "Hombre de honor", false, new(4, 5)),
+            ],
+            [untilDawn.Game.Key] =
+            [
+                new(untilDawn.Game.Key, "base", "Base", true, new(1, 29)),
+            ],
+        };
+
+        var ui = BuildProfileUi(Cuenta(Platform.Psn), [mafia, untilDawn, sinLogros, respaldoDlc], Zona, groupsByGame: grupos);
+
+        var filaMafia = ui.Recent[0];
+        Assert.Equal("59/63", filaMafia.Progress);
+        Assert.Equal(59 * 100.0 / 63, filaMafia.Percent);
+        Assert.True(filaMafia.BaseCompleted);
+        Assert.True(filaMafia.HasSubsets);
+        Assert.True(filaMafia.HasBreakdown);
+        Assert.Equal(["Juego base", "Modo Libre", "Hombre de honor"], filaMafia.Subsets.Select(s => s.Title));
+        Assert.True(filaMafia.Subsets[0].IsBase);
+        Assert.True(filaMafia.Subsets[0].IsCompleted);
+        Assert.Equal("100%", filaMafia.Subsets[0].PercentText);
+        Assert.Equal("63%", filaMafia.Subsets[1].PercentText);
+        Assert.Equal("80%", filaMafia.Subsets[2].PercentText);
+
+        var filaUntilDawn = ui.Recent[1];
+        Assert.False(filaUntilDawn.BaseCompleted);
+        Assert.False(filaUntilDawn.HasSubsets);
+        Assert.True(filaUntilDawn.HasBreakdown);
+        var baseUntilDawn = Assert.Single(filaUntilDawn.Subsets);
+        Assert.True(baseUntilDawn.IsBase);
+        Assert.Equal("3%", baseUntilDawn.PercentText);
+
+        var filaSinLogros = ui.Recent[2];
+        Assert.False(filaSinLogros.BaseCompleted);
+        Assert.False(filaSinLogros.HasBreakdown);
+        Assert.Empty(filaSinLogros.Subsets);
+
+        var filaRespaldo = ui.Recent[3];
+        Assert.False(filaRespaldo.BaseCompleted);
+        Assert.True(filaRespaldo.HasSubsets);
+        Assert.Equal(["Juego base", "2 subsets"], filaRespaldo.Subsets.Select(s => s.Title));
+
+        Assert.True(SameActivityRow(filaMafia, filaMafia with { Subsets = [.. filaMafia.Subsets] }));
+        Assert.False(SameActivityRow(filaMafia, filaMafia with { BaseCompleted = false }));
+    }
+
+    [Fact]
+    public void SteamXboxAndRaIncludeBaseBreakdownAndCompletionFlag()
+    {
+        var steamHecho = Entrada("portal", Platform.Steam, progreso: new(15, 15), actividad: Fecha + 10);
+        var steamPendiente = Entrada("hl2", Platform.Steam, progreso: new(5, 10), actividad: Fecha);
+        var steamUi = BuildProfileUi(Cuenta(Platform.Steam), [steamHecho, steamPendiente], Zona);
+        Assert.True(steamUi.Recent[0].HasBreakdown);
+        Assert.True(steamUi.Recent[0].BaseCompleted);
+        Assert.Equal("Juego base", Assert.Single(steamUi.Recent[0].Subsets).Title);
+        Assert.True(steamUi.Recent[1].HasBreakdown);
+        Assert.False(steamUi.Recent[1].BaseCompleted);
+
+        var xboxHecho = Entrada("halo", Platform.Xbox, progreso: new(50, 50), actividad: Fecha);
+        var xboxUi = BuildProfileUi(Cuenta(Platform.Xbox), [xboxHecho], Zona);
+        Assert.True(xboxUi.Recent[0].HasBreakdown);
+        Assert.True(xboxUi.Recent[0].BaseCompleted);
+
+        var raMaster = Entrada("sonic", Platform.RetroAchievements, progreso: new(30, 30),
+            premio: new(RaAwardKind.Mastered, Fecha), actividad: Fecha);
+        var raUi = BuildProfileUi(Cuenta(Platform.RetroAchievements), [raMaster], Zona);
+        Assert.True(raUi.Recent[0].HasBreakdown);
+        Assert.True(raUi.Recent[0].BaseCompleted);
+    }
+
+    [Fact]
+    public void RecentAllAndTakeRecentSupportCustomLimitsAndAll()
+    {
+        GameListEntry[] juegos =
+        [
+            .. Enumerable.Range(1, 25).Select(i => Entrada($"g{i}", Platform.Xbox, progreso: new(i, 30), actividad: 1_000_000L * i)),
+            Entrada("sin-actividad", Platform.Xbox),
+        ];
+        var ui = BuildProfileUi(Cuenta(Platform.Xbox), juegos, Zona);
+        Assert.Equal(8, ui.Recent.Count);
+        Assert.Equal(25, ui.RecentAll.Count);
+        Assert.Equal("g25", ui.RecentAll[0].Title);
+        Assert.Equal("g1", ui.RecentAll[^1].Title);
+
+        var diez = TakeRecent(ui.RecentAll, 10);
+        Assert.Equal(10, diez.Count);
+        Assert.Equal("g25", diez[0].Title);
+        Assert.Equal("g16", diez[^1].Title);
+
+        var veinte = TakeRecent(ui.RecentAll, 20);
+        Assert.Equal(20, veinte.Count);
+
+        var cincuenta = TakeRecent(ui.RecentAll, 50);
+        Assert.Equal(25, cincuenta.Count);
+
+        var todos = TakeRecent(ui.RecentAll, null);
+        Assert.Equal(25, todos.Count);
+
+        Assert.Empty(TakeRecent([], 10));
+    }
+
+    [Fact]
+    public void ConsoleBadgesParseMultiPlatformEntriesAndMapIcons()
+    {
+        var xbox = ConsoleBadges(Platform.Xbox, "PC, Xbox One, Xbox Series X|S");
+        Assert.Equal<ProfileConsoleBadgeUi>(
+        [
+            new("PC", "pc"),
+            new("Xbox One", "xboxone"),
+            new("Xbox Series X|S", "xboxseries"),
+        ], xbox);
+
+        var psn = ConsoleBadges(Platform.Psn, "PS5,PSPC,PSVITA");
+        Assert.Equal<ProfileConsoleBadgeUi>(
+        [
+            new("PS5", "ps5"),
+            new("PC", "pc"),
+            new("PS Vita", "psvita"),
+        ], psn);
+
+        var ra = ConsoleBadges(Platform.RetroAchievements, "SNES/Super Famicom");
+        Assert.Equal(new ProfileConsoleBadgeUi("SNES/Super Famicom", "snes"), Assert.Single(ra));
+
+        var steam = ConsoleBadges(Platform.Steam, null);
+        Assert.Equal(new ProfileConsoleBadgeUi("PC", "pc"), Assert.Single(steam));
+    }
+
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,
         Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null,
         string? subplataforma = null, int? minutos = null, long? últimaSesión = null, int raros = 0, double? rarezaMedia = null) =>

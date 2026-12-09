@@ -259,6 +259,8 @@ public class GameDetailLogicTests
         var cabecera = Detalle(datos).Header;
         Assert.Equal("Completado en 2 semanas, 6 días", cabecera.CompletionText);
         Assert.Equal("Platino en 1 semana, 3 días", cabecera.SecondaryCompletionText);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 6 días"), cabecera.CompletionDuration);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.Platinum, "Platino", "1 semana, 3 días"), cabecera.SecondaryCompletionDuration);
         Assert.Equal(new DetailMilestone("Completado", "21/8/2026"), cabecera.Milestone);
         Assert.Equal("Primer trofeo 1/8/2026 · Completado 21/8/2026", cabecera.DatesText);
     }
@@ -271,6 +273,8 @@ public class GameDetailLogicTests
 
         Assert.Equal("Platino obtenido", cabecera.CompletionText);
         Assert.Null(cabecera.SecondaryCompletionText);
+        Assert.Null(cabecera.CompletionDuration);
+        Assert.Null(cabecera.SecondaryCompletionDuration);
     }
 
     [Theory]
@@ -335,6 +339,8 @@ public class GameDetailLogicTests
 
         var cabecera = Detalle(datos).Header;
         Assert.Equal("Completado en 2 semanas, 2 días", cabecera.CompletionText);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 2 días"), cabecera.CompletionDuration);
+        Assert.Null(cabecera.SecondaryCompletionDuration);
         Assert.Equal(new DetailMilestone("Completado", "17/8/2026"), cabecera.Milestone);
         Assert.Equal("Primer logro 1/8/2026 · Completado 17/8/2026", cabecera.DatesText);
     }

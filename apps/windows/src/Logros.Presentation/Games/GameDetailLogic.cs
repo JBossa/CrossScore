@@ -66,6 +66,8 @@ public sealed record GameMetricsSummary
 
 public sealed record DetailMilestone(string Label, string DateText);
 
+public sealed record DetailCompletionDuration(CompletionKind Kind, string Label, string DurationText);
+
 public sealed record DetailHeader(
     string Title,
     Platform Platform,
@@ -88,7 +90,10 @@ public sealed record DetailHeader(
     string? LastPlayedText = null,
     string? PlaytimeText = null,
     string? SubPlatform = null,
-    string? SecondaryCompletionText = null);
+    string? SecondaryCompletionText = null,
+    DetailCompletionDuration? CompletionDuration = null,
+    DetailCompletionDuration? SecondaryCompletionDuration = null,
+    string? AccountName = null);
 
 public sealed record ChartPoint(long AtMs, int Cumulative);
 
@@ -311,10 +316,17 @@ public static class GameDetailLogic
             LastPlayedText: últimaPartida,
             PlaytimeText: Format.PlaytimeDurationText(juego.PlaytimeMinutes),
             SubPlatform: juego.SubPlatform,
-            SecondaryCompletionText: completados.Secondary);
+            SecondaryCompletionText: completados.Secondary,
+            CompletionDuration: Duración(completados.PrimaryCompletion),
+            SecondaryCompletionDuration: Duración(completados.SecondaryCompletion),
+            AccountName: datos.AccountName);
 
         DetailMilestone Hito(CompletionKind tipo, long? fecha) =>
             new(Format.CompletionLabel(tipo), Format.FormatDate(fecha ?? Instants.UnknownUnlockTimeMs, zona));
+
+        static DetailCompletionDuration? Duración(Completion? completado) => completado is null
+            ? null
+            : new(completado.Kind, Format.CompletionLabel(completado.Kind), Format.CompletionDurationText(completado));
     }
 
     private static GameMetricsSummary CrearMétricas(Achievement[] logros, Func<Achievement, bool> ganado,
