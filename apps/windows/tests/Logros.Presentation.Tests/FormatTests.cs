@@ -12,6 +12,7 @@ public class FormatTests
 {
     private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
     private static readonly long PrimerDesbloqueo = Instante("2026-07-26T10:00:00Z");
+    private const long Día = 86_400_000;
 
     [Fact]
     public void UnlockTimeFormats()
@@ -78,7 +79,7 @@ public class FormatTests
         var último = Instante("2026-07-27T12:00:00Z");
         var completado = Assert.IsType<Completion>(Completion(new Progress(10, 10), null, null, PrimerDesbloqueo, último));
         Assert.Equal(CompletionKind.Full, completado.Kind);
-        Assert.Equal("100% en 1 día, 2 horas", CompletionText(completado));
+        Assert.Equal("100% base en 1 día, 2 horas", CompletionText(completado));
         Assert.Null(Completion(new Progress(9, 10), null, null, PrimerDesbloqueo, último));
         Assert.Null(Completion(new Progress(0, 0), null, null, PrimerDesbloqueo, último));
     }
@@ -114,6 +115,112 @@ public class FormatTests
     {
         Assert.Null(Completion(new Progress(10, 10), Instante("2026-07-01T12:00:00Z"), null, PrimerDesbloqueo, null));
     }
+
+    [Fact]
+    public void Reanimal_PlatinoYDlcCompletos_MuestraCompletado()
+    {
+        var platino = PrimerDesbloqueo + 10 * Día;
+        var último = PrimerDesbloqueo + 20 * Día;
+        var textos = Completions(Platform.Psn, new(10, 10), new(2, 2), platino, null, PrimerDesbloqueo, platino, último);
+
+        Assert.Equal("Completado en 2 semanas, 6 días", textos.Row);
+        Assert.Equal(textos.Row, textos.Primary);
+        Assert.Equal("Platino en 1 semana, 3 días", textos.Secondary);
+    }
+
+    [Fact]
+    public void Sekiro_PlatinoSinDlc_MuestraPlatino()
+    {
+        var platino = PrimerDesbloqueo + 10 * Día;
+        var textos = Completions(Platform.Psn, new(10, 10), new(0, 0), platino, null, PrimerDesbloqueo, platino, platino);
+
+        Assert.Equal("Platino en 1 semana, 3 días", textos.Row);
+        Assert.Equal(textos.Row, textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void LittleMisfortune_SinPlatinoCompleto_MuestraCompletado()
+    {
+        var último = PrimerDesbloqueo + 10 * Día;
+        var textos = Completions(Platform.Steam, new(15, 15), new(0, 0), null, null, PrimerDesbloqueo, último, último);
+
+        Assert.Equal("Completado en 1 semana, 3 días", textos.Row);
+        Assert.Equal(textos.Row, textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void BaseCompletaDlcPendiente_SinPlatino_SoloFicha()
+    {
+        var últimaBase = PrimerDesbloqueo + 10 * Día;
+        var último = PrimerDesbloqueo + 20 * Día;
+        var textos = Completions(Platform.Xbox, new(10, 10), new(1, 2), null, null, PrimerDesbloqueo, últimaBase, último);
+
+        Assert.Null(textos.Row);
+        Assert.Equal("100% base en 1 semana, 3 días", textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void PlatinoConDlcPendiente_MuestraPlatino()
+    {
+        var platino = PrimerDesbloqueo + 10 * Día;
+        var último = PrimerDesbloqueo + 20 * Día;
+        var textos = Completions(Platform.Psn, new(10, 10), new(1, 2), platino, null, PrimerDesbloqueo, platino, último);
+
+        Assert.Equal("Platino en 1 semana, 3 días", textos.Row);
+        Assert.Equal(textos.Row, textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void Ra_NoUsaCompletadoTotal()
+    {
+        var premio = new RaGameAward(RaAwardKind.Mastered, PrimerDesbloqueo + 10 * Día);
+        var último = PrimerDesbloqueo + 20 * Día;
+        var textos = Completions(Platform.RetroAchievements, new(10, 10), new(2, 2), null, premio,
+            PrimerDesbloqueo, premio.AtMs, último);
+
+        Assert.Equal("Masterizado en 1 semana, 3 días", textos.Row);
+        Assert.Equal(textos.Row, textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void FechasDesconocidas_SinTexto()
+    {
+        var último = PrimerDesbloqueo + 10 * Día;
+        var textos = Completions(Platform.Psn, new(10, 10), new(2, 2), último, null, null, último, último);
+
+        Assert.Null(textos.Row);
+        Assert.Null(textos.Primary);
+        Assert.Null(textos.Secondary);
+    }
+
+    [Fact]
+    public void CompletadoTotalRequiereBaseCompletaYFechasVálidas()
+    {
+        var primero = PrimerDesbloqueo;
+        var último = primero + Día;
+        Assert.Null(FullCompletion(Platform.Steam, new(0, 0), new(2, 2), null, primero, último));
+        Assert.Null(FullCompletion(Platform.Steam, new(9, 10), new(2, 2), null, primero, último));
+        Assert.Null(FullCompletion(Platform.Steam, new(10, 10), new(2, 2), null, primero, null));
+        Assert.Null(FullCompletion(Platform.Steam, new(10, 10), new(2, 2), null, último, primero));
+        Assert.Equal(new Completion(CompletionKind.All, primero, primero),
+            FullCompletion(Platform.Steam, new(1, 1), new(0, 0), null, primero, primero));
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(1, "1 min jugados")]
+    [InlineData(2, "2 min jugados")]
+    [InlineData(59, "59 min jugados")]
+    [InlineData(60, "1,0 h jugadas")]
+    [InlineData(2538, "42,3 h jugadas")]
+    public void PlaytimeText(int? minutos, string? esperado) => Assert.Equal(esperado, Format.PlaytimeText(minutos));
 
     [Fact]
     public void Formats_do_not_depend_on_current_culture()

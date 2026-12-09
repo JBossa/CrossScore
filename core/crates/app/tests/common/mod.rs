@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use logros_app::{ConnectorFactory, PsnAuthPort, SecretStore, SecretStoreError, XboxAuthPort};
-use logros_connector_psn::{PsnTokenStore, PsnTokens};
+use logros_connector_psn::{PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_xbox::{XboxDeviceCode, XboxTokenStore, XboxTokens};
 use logros_model::{
     Account, ArtSource, ConnectorError, Game, GameArt, GameDetail, GameKey, GameSummary, Platform,
@@ -464,7 +464,11 @@ impl ConnectorFactory for FakeConnectorFactory {
         Arc::clone(&self.steam_connector) as Arc<dyn PlatformConnector>
     }
 
-    fn psn(&self, tokens: Arc<dyn PsnTokenStore>) -> Arc<dyn PlatformConnector> {
+    fn psn(
+        &self,
+        tokens: Arc<dyn PsnTokenStore>,
+        _titles: Arc<dyn PsnTitleMapStore>,
+    ) -> Arc<dyn PlatformConnector> {
         let refreshed = {
             let mut state = self.state.lock().unwrap();
             state.calls.push(BuiltCall::Psn);

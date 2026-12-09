@@ -117,6 +117,44 @@ class GameListLogicTest {
     }
 
     @Test
+    fun filaConPlatinoYDlcCompletosMuestraCompletadoTotal() {
+        val día = 86_400_000L
+        val entrada = entry("Reanimal", Progress(4, 4), Progress(2, 2), dlcGroups = 1, platform = Platform.PSN).copy(
+            firstUnlockAt = Instant.fromEpochMilliseconds(día),
+            platinumAt = Instant.fromEpochMilliseconds(11 * día),
+            lastBaseUnlockAt = Instant.fromEpochMilliseconds(11 * día),
+            lastUnlockAt = Instant.fromEpochMilliseconds(21 * día),
+        )
+
+        assertEquals("Completado en 2 semanas, 6 días", toRowUi(entrada).completionText)
+    }
+
+    @Test
+    fun filaDeRetroAchievementsSinPremioNoMuestraCompletadoTotal() {
+        val día = 86_400_000L
+        val entrada = entry("Sonic", Progress(2, 2), platform = Platform.RETROACHIEVEMENTS).copy(
+            firstUnlockAt = Instant.fromEpochMilliseconds(día),
+            lastBaseUnlockAt = Instant.fromEpochMilliseconds(2 * día),
+            lastUnlockAt = Instant.fromEpochMilliseconds(2 * día),
+        )
+
+        assertNull(toRowUi(entrada).completionText)
+    }
+
+    @Test
+    fun filaMuestraSoloTiempoDeJuegoPositivo() {
+        val entrada = entry("Reanimal")
+        for ((minutos, esperado) in listOf(
+            null to null, -1 to null, 0 to null,
+            1 to "1 min jugados", 2 to "2 min jugados", 59 to "59 min jugados",
+            60 to "1,0 h jugadas", 2538 to "42,3 h jugadas",
+        )) {
+            val fila = toRowUi(entrada.copy(game = entrada.game.copy(playtimeMinutes = minutos)))
+            assertEquals(esperado, fila.playtimeText)
+        }
+    }
+
+    @Test
     fun rowDlcText() {
         assertNull(toRowUi(entry("x")).dlcText)
         assertEquals("1 DLC · 1/2", toRowUi(entry("x", dlc = Progress(1, 2), dlcGroups = 1)).dlcText)

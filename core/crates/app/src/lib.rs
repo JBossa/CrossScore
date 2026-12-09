@@ -16,7 +16,7 @@ pub use logros_connector_psn::{
     psn_code_from_redirect,
 };
 pub use secrets::{
-    MemorySecretStore, SecretPsnTokens, SecretStore, SecretStoreError, SecretXboxTokens,
-    secret_keys,
+    MemorySecretStore, SecretPsnTitleMap, SecretPsnTokens, SecretStore, SecretStoreError,
+    SecretXboxTokens, secret_keys,
 };
 pub use sources::SecretSyncSources;

@@ -55,6 +55,10 @@ public sealed class ProfileViewModel : ObservableObject, IDisposable
             return new(null, []);
 
         var juegos = core.GameList().Where(entrada => entrada.Game.Key.Platform == _plataforma).ToArray();
+        var grupos = core.GameGroupProgress()
+            .Where(grupo => grupo.Game.Platform == _plataforma)
+            .GroupBy(grupo => grupo.Game)
+            .ToDictionary(grupo => grupo.Key, grupo => (IReadOnlyList<GameGroupProgress>)grupo.ToArray());
         var arte = core.FoundArt().ToDictionary(entrada => entrada.Key, entrada => entrada.Art);
         var métricas = LogrosFfiMethods.BuildStatsReport(_plataforma,
             juegos.Select(juego => StatsInputs.ToStatGameInput(juego, arte.GetValueOrDefault(juego.Game.Key))).ToArray(),
@@ -63,7 +67,7 @@ public sealed class ProfileViewModel : ObservableObject, IDisposable
         var esSteam = _plataforma == Platform.Steam;
         var ids = esSteam ? core.UserPreferences().SteamShowcaseGameIds : [];
         var candidatos = esSteam ? ProfileLogic.EligibleSteamShowcaseGames(juegos) : [];
-        return new(ProfileLogic.BuildProfileUi(cuenta, juegos, _zona, arte, ids, métricas), candidatos);
+        return new(ProfileLogic.BuildProfileUi(cuenta, juegos, _zona, arte, ids, métricas, grupos), candidatos);
     }
 
     private void Aplicar(DatosDePerfil datos)

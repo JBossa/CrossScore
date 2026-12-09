@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use logros_app::{
     ConnectorFactory, HttpConnectorFactory, MemorySecretStore, PsnAuthPort, XboxAuthPort,
 };
-use logros_connector_psn::{PsnTokenStore, PsnTokens};
+use logros_connector_psn::{PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_xbox::{XboxDeviceCode, XboxTokenStore, XboxTokens};
 use logros_ffi::{
     CoreConfig, CoreListener, DataTopic, LogrosCore, SecretStore, SecretStoreError, SyncState,
@@ -585,7 +585,11 @@ impl ConnectorFactory for FakeConnectorFactory {
         Arc::clone(&self.steam) as Arc<dyn PlatformConnector>
     }
 
-    fn psn(&self, _tokens: Arc<dyn PsnTokenStore>) -> Arc<dyn PlatformConnector> {
+    fn psn(
+        &self,
+        _tokens: Arc<dyn PsnTokenStore>,
+        _titles: Arc<dyn PsnTitleMapStore>,
+    ) -> Arc<dyn PlatformConnector> {
         Arc::clone(&self.psn) as Arc<dyn PlatformConnector>
     }
 

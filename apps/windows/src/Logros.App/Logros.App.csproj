@@ -26,6 +26,7 @@
   <ItemGroup>
     <Content Include="Assets\logros.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Plataformas\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Consolas\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Logros.Core\Logros.Core.csproj" />

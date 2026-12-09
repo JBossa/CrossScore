@@ -67,6 +67,20 @@ class DetailPartsTest {
     }
 
     @Test
+    fun cabeceraMuestraCompletadoPlatinoYTiempoDeJuego() = runComposeUiTest {
+        val juegoCompleto = header.copy(
+            completionText = "Completado en 2 semanas, 6 días",
+            secondaryCompletionText = "Platino en 1 semana, 3 días",
+            playtimeText = "42,3 h",
+        )
+        setContent { LogrosTheme { DetailHero(juegoCompleto, Modifier.size(750.dp, 156.dp)) } }
+
+        onNodeWithText("Completado en 2 semanas, 6 días").assertIsDisplayed()
+        onNodeWithText("Platino en 1 semana, 3 días").assertIsDisplayed()
+        onNodeWithText("42,3 h de juego").assertIsDisplayed()
+    }
+
+    @Test
     fun tabsShowProgressSelectionAndActivate() = runComposeUiTest {
         var chosen = -1
         val tabs = listOf(DetailTab("base", "Juego base", Progress(3, 5)), DetailTab("dlc", "Epílogo", Progress(0, 2)))

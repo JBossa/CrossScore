@@ -7,9 +7,16 @@ using static System.FormattableString;
 
 namespace Logros.Presentation.Common;
 
-public enum CompletionKind { Platinum, Full, RaCompleted, RaMastered }
+public enum CompletionKind { Platinum, Full, RaCompleted, RaMastered, All }
 
 public sealed record Completion(CompletionKind Kind, long FirstAtMs, long DoneAtMs);
+
+public sealed record CompletionTexts(
+    string? Row,
+    string? Primary,
+    string? Secondary,
+    Completion? PrimaryCompletion,
+    Completion? SecondaryCompletion = null);
 
 public static class Format
 {
@@ -52,6 +59,18 @@ public static class Format
         var décimas = long.CreateSaturating(Math.Max(value, 0) * 10 + 0.5);
         return Invariant($"{décimas / 10},{décimas % 10}");
     }
+
+    public static string? PlaytimeText(int? minutes) =>
+        PlaytimeDurationText(minutes) is { } duración
+            ? $"{duración} {(minutes is < 60 ? "jugados" : "jugadas")}"
+            : null;
+
+    internal static string? PlaytimeDurationText(int? minutes) => minutes switch
+    {
+        null or <= 0 => null,
+        < 60 => Invariant($"{minutes} min"),
+        _ => $"{FormatOneDecimal(minutes.Value / 60.0)} h",
+    };
 
     public static string FormatUnlockTime(long atMs, TimeZoneInfo zone)
     {
@@ -107,12 +126,44 @@ public static class Format
     }
 
     public static string CompletionText(Completion c) =>
-        $"{CompletionLabel(c.Kind)} en {LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs)}";
+        $"{CompletionLabel(c.Kind)} en {CompletionDurationText(c)}";
+
+    internal static string CompletionDurationText(Completion c) =>
+        LogrosFfiMethods.FormatDurationEs(c.DoneAtMs - c.FirstAtMs);
+
+    public static Completion? FullCompletion(Platform plataforma, Progress @base, Progress dlc, RaGameAward? raAward,
+        long? firstUnlockAtMs, long? lastUnlockAtMs)
+    {
+        if (plataforma == Platform.RetroAchievements || raAward is not null ||
+            @base.Total == 0 || @base.Earned != @base.Total || dlc.Earned != dlc.Total ||
+            firstUnlockAtMs is not long primero || lastUnlockAtMs is not long último || último < primero)
+            return null;
+
+        return new Completion(CompletionKind.All, primero, último);
+    }
+
+    public static CompletionTexts Completions(Platform plataforma, Progress @base, Progress dlc, long? platinumAtMs, RaGameAward? raAward,
+        long? firstUnlockAtMs, long? lastBaseUnlockAtMs, long? lastUnlockAtMs)
+    {
+        var completadoBase = Completion(@base, platinumAtMs, raAward, firstUnlockAtMs, lastBaseUnlockAtMs);
+        var completadoTotal = FullCompletion(plataforma, @base, dlc, raAward, firstUnlockAtMs, lastUnlockAtMs);
+        if (completadoTotal is { } total && (dlc.Total > 0 || completadoBase?.Kind != CompletionKind.Platinum))
+        {
+            var textoTotal = CompletionText(total);
+            var platino = completadoBase is { Kind: CompletionKind.Platinum } ? completadoBase : null;
+            var textoPlatino = platino is not null ? CompletionText(platino) : null;
+            return new CompletionTexts(textoTotal, textoTotal, textoPlatino, total, platino);
+        }
+
+        var textoBase = completadoBase is { } hitoBase ? CompletionText(hitoBase) : null;
+        return new CompletionTexts(completadoBase?.Kind == CompletionKind.Full ? null : textoBase, textoBase, null, completadoBase);
+    }
 
     internal static string CompletionLabel(CompletionKind tipo) => tipo switch
     {
         CompletionKind.Platinum => "Platino",
-        CompletionKind.Full => "100%",
+        CompletionKind.Full => "100% base",
+        CompletionKind.All => "Completado",
         CompletionKind.RaCompleted => Labels.AwardLabel(RaAwardKind.Completed),
         CompletionKind.RaMastered => Labels.AwardLabel(RaAwardKind.Mastered),
         _ => throw new ArgumentOutOfRangeException(nameof(tipo)),

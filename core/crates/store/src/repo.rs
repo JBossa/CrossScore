@@ -83,7 +83,8 @@ unlock_agg AS (
     SELECT
         platform,
         game_id,
-        MIN(CASE WHEN unlocked_at > 0 THEN unlocked_at END) AS first_unlock_at
+        MIN(CASE WHEN unlocked_at > 0 THEN unlocked_at END) AS first_unlock_at,
+        MAX(CASE WHEN unlocked_at > 0 THEN unlocked_at END) AS last_unlock_at
     FROM unlock
     GROUP BY platform, game_id
 )
@@ -107,6 +108,7 @@ SELECT
     aa.platinum_at,
     ua.first_unlock_at,
     aa.last_base_unlock_at,
+    ua.last_unlock_at,
     COALESCE(aa.rare_earned, 0) AS rare_earned,
     aa.mean_rarity
 FROM game g
@@ -639,8 +641,9 @@ impl Store {
                 platinum_at: r.get(26)?,
                 first_unlock_at: r.get(27)?,
                 last_base_unlock_at: r.get(28)?,
-                rare_earned: r.get(29)?,
-                mean_rarity: r.get(30)?,
+                last_unlock_at: r.get(29)?,
+                rare_earned: r.get(30)?,
+                mean_rarity: r.get(31)?,
             })
         })?;
 
@@ -708,6 +711,7 @@ impl Store {
                 platinum_at: opt_from_ms(r.platinum_at)?,
                 first_unlock_at: opt_from_ms(r.first_unlock_at)?,
                 last_base_unlock_at: opt_from_ms(r.last_base_unlock_at)?,
+                last_unlock_at: opt_from_ms(r.last_unlock_at)?,
                 ra_award: parse_ra_award(r.award_kind, r.award_at)?,
                 last_activity_at: opt_from_ms(r.last_activity_at)?,
                 rare_earned: to_i32("rare_earned", r.rare_earned)?,
@@ -1532,6 +1536,7 @@ struct RawGameListRow {
     platinum_at: Option<i64>,
     first_unlock_at: Option<i64>,
     last_base_unlock_at: Option<i64>,
+    last_unlock_at: Option<i64>,
     rare_earned: i64,
     mean_rarity: Option<f64>,
 }

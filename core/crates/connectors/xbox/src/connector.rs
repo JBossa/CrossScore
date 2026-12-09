@@ -10,10 +10,12 @@ use logros_model::{
 };
 
 use crate::XboxTokenStore;
-use crate::api::XboxApi;
+use crate::api::{XboxApi, error_kind};
 use crate::mapper::{
     TitleInfo, build_360_detail, build_modern_detail, build_xbox_account, map_xbox_game,
 };
+
+const MINUTES_BATCH: usize = 100;
 
 /// Conector de Xbox con cliente HTTP, almacén de tokens y reloj inyectados.
 pub struct XboxConnector {
@@ -59,7 +61,32 @@ impl PlatformConnector for XboxConnector {
             known.insert(summary.game.key.external_id.clone(), info);
             games.push(summary);
         }
+        let title_ids: Vec<_> = known
+            .iter()
+            .filter(|(_, info)| !info.is_360)
+            .map(|(id, _)| id.clone())
+            .collect();
         *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
+
+        let mut playtime = HashMap::new();
+        for batch in title_ids.chunks(MINUTES_BATCH) {
+            match self.api.minutes_played(batch).await {
+                Ok(minutes) => playtime.extend(
+                    batch
+                        .iter()
+                        .filter_map(|id| minutes.get(id).map(|&value| (id.as_str(), value))),
+                ),
+                Err(error) => tracing::warn!(
+                    target: "logros_connector_xbox",
+                    "descarga de horas jugadas fallida {}",
+                    error_kind(&error)
+                ),
+            }
+        }
+        for summary in &mut games {
+            summary.game.playtime_minutes =
+                playtime.get(summary.game.key.external_id.as_str()).copied();
+        }
         Ok(games)
     }
 

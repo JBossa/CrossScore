@@ -2,19 +2,39 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use common::{BuiltCall, FailingSecretStore, FakeConnectorFactory};
 use logros_app::{
-    ConnectorFactory, HttpConnectorFactory, MemorySecretStore, SecretPsnTokens, SecretStore,
-    SecretSyncSources, SecretXboxTokens, secret_keys,
+    ConnectorFactory, HttpConnectorFactory, MemorySecretStore, SecretPsnTitleMap, SecretPsnTokens,
+    SecretStore, SecretSyncSources, SecretXboxTokens, secret_keys,
 };
-use logros_connector_psn::{PSN_SESSION_EXPIRED_MESSAGE, PsnTokenStore, PsnTokens};
+use logros_connector_psn::{
+    PSN_SESSION_EXPIRED_MESSAGE, PsnTitleMapStore, PsnTokenStore, PsnTokens,
+};
 use logros_connector_xbox::{XboxTokenStore, XboxTokens};
 use logros_http::testing::{ManualClock, MockReply, MockTransport};
 use logros_http::{ApiClient, TransportError};
 use logros_model::{ConnectorError, Platform};
 use logros_sync::SyncSources;
+
+#[tokio::test]
+async fn secret_psn_title_map_round_trips() {
+    let secrets = Arc::new(MemorySecretStore::new());
+    let store = SecretPsnTitleMap(secrets.clone());
+    assert!(store.load().await.is_empty());
+    let map = HashMap::from([
+        ("PPSA01234_00".into(), vec!["NPWR22810_00".into()]),
+        ("CUSA07777_00".into(), vec![]),
+    ]);
+    store.save(map.clone()).await;
+    assert_eq!(SecretPsnTitleMap(secrets.clone()).load().await, map);
+    secrets
+        .put(secret_keys::PSN_TITLE_MAP, "json corrupto")
+        .unwrap();
+    assert!(store.load().await.is_empty());
+}
 
 fn with_ra(secrets: &MemorySecretStore) {
     secrets.put(secret_keys::RA_USERNAME, "user").unwrap();

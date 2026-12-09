@@ -1,0 +1,49 @@
+{
+  "titles": [
+    {
+      "titleId": "PPSA01234_00",
+      "name": "Astro Bot",
+      "localizedName": "Astro Bot",
+      "category": "ps5_native_game",
+      "service": "none_purchased",
+      "playCount": 3,
+      "firstPlayedDateTime": "2024-01-10T19:40:19Z",
+      "lastPlayedDateTime": "2026-11-03T19:28:27.12Z",
+      "playDuration": "PT10H30M"
+    },
+    {
+      "titleId": "CUSA05555_00",
+      "name": "Astro Bot (PS4)",
+      "localizedName": "Astro Bot (PS4)",
+      "category": "ps4_game",
+      "service": "none_purchased",
+      "playCount": 3,
+      "firstPlayedDateTime": "2024-01-10T19:40:19Z",
+      "lastPlayedDateTime": "2026-11-03T19:28:27.12Z",
+      "playDuration": "PT1H15M12S"
+    },
+    {
+      "titleId": "CUSA02320_00",
+      "name": "Uncharted: The Nathan Drake Collection",
+      "localizedName": "Uncharted: The Nathan Drake Collection",
+      "category": "ps4_game",
+      "service": "none_purchased",
+      "playCount": 3,
+      "firstPlayedDateTime": "2024-01-10T19:40:19Z",
+      "lastPlayedDateTime": "2026-11-03T19:28:27.12Z",
+      "playDuration": "PT63H41M8S"
+    },
+    {
+      "titleId": "CUSA07777_00",
+      "name": "Aplicación de vídeo",
+      "localizedName": "Aplicación de vídeo",
+      "category": "unknown",
+      "service": "none_purchased",
+      "playCount": 3,
+      "firstPlayedDateTime": "2024-01-10T19:40:19Z",
+      "lastPlayedDateTime": "2026-11-03T19:28:27.12Z",
+      "playDuration": "PT2H"
+    }
+  ],
+  "totalItemCount": 4
+}

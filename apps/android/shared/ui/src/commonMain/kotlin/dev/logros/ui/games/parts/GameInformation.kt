@@ -56,6 +56,8 @@ internal fun GameInformation(
         if (original != null && info.translateSummary) summary = translate(original)
     }
     BottomSheet(visible = true, onDismiss = onDismiss, title = "Información del juego") {
+        header.completionText?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
+        header.secondaryCompletionText?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
         if (header.playtimeText != null || header.lastPlayedText != null || info.releaseDate != null ||
             header.hardcore?.let { it.total > 0 } == true
         ) {

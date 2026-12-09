@@ -155,14 +155,13 @@ private fun steamActivity(e: GameListEntry, zone: TimeZone, art: GameArt?): Acti
 private fun genericActivity(e: GameListEntry, art: GameArt?): ActivityRowUi {
     val row = toRowUi(e, art)
     val progress = e.totalProgress()
-    val showsBaseCompletion = e.dlc.total > 0 && e.platinumAt == null && e.raAward == null && e.baseComplete()
     return ActivityRowUi(
         key = e.game.key,
         title = e.game.title,
         coverUrl = e.game.coverUrl,
         detail = e.game.subPlatform ?: platformLabel(e.game.key.platform),
         progress = if (progress.total > 0) "${progress.earned}/${progress.total}" else DASH,
-        extra = row.completionText.takeUnless { showsBaseCompletion },
+        extra = row.completionText,
         coverArtUrl = row.coverArtUrl,
         percent = progress.percent,
     )

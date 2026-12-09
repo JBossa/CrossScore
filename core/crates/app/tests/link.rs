@@ -343,6 +343,7 @@ async fn unlink_removes_secrets_and_data() {
     secrets.put(secret_keys::RA_USERNAME, "u").unwrap();
     secrets.put(secret_keys::RA_API_KEY, "k").unwrap();
     secrets.put(secret_keys::PSN_TOKENS, "{}").unwrap();
+    secrets.put(secret_keys::PSN_TITLE_MAP, "{}").unwrap();
     secrets.put(secret_keys::XBOX_TOKENS, "{}").unwrap();
 
     assert_eq!(LinkResult::Ok, linker.unlink(ra).await);
@@ -354,6 +355,7 @@ async fn unlink_removes_secrets_and_data() {
     // Verifica también la limpieza de claves de PSN y Xbox.
     assert_eq!(LinkResult::Ok, linker.unlink(Platform::Psn).await);
     assert_eq!(None, secrets.get(secret_keys::PSN_TOKENS).unwrap());
+    assert_eq!(None, secrets.get(secret_keys::PSN_TITLE_MAP).unwrap());
     assert_eq!(LinkResult::Ok, linker.unlink(Platform::Xbox).await);
     assert_eq!(None, secrets.get(secret_keys::XBOX_TOKENS).unwrap());
 }

@@ -10,6 +10,7 @@ using Logros.Presentation.Common;
 using Logros.Presentation.Games;
 using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Navigation;
+using Logros.Presentation.Profile;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -30,6 +31,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
     private readonly ObservableCollection<AchievementRowUi> _pendientes = [];
     private bool _actualizandoPestañas;
     private double _ancho;
+    private (string Icono, string Etiqueta, string Valor, bool EsPlatino)[] _tiempos = [];
     private (string Icono, string Etiqueta, string? Valor)[] _hitos = [];
 
     public GameDetailPage()
@@ -39,7 +41,6 @@ public sealed partial class GameDetailPage : Page, IDisposable
         DesbloqueosRecientes.ItemsSource = _recientes;
         AvancePendientes.ItemsSource = _pendientes;
         Distribuir(0);
-        Logros.SizeChanged += (_, args) => Distribuir(args.NewSize.Width);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -102,7 +103,10 @@ public sealed partial class GameDetailPage : Page, IDisposable
                 indicador.Color = PlatformTint.BrushFor(cabecera.Platform, ActualTheme).Color;
         }
         Título.Text = cabecera.Title;
-        Plataforma.Text = Unir(Labels.PlatformLabel(cabecera.Platform), cabecera.Subtitle);
+        var tieneConsolas = ProfileLogic.ConsoleBadges(cabecera.Platform, cabecera.SubPlatform).Count > 0;
+        Plataforma.Text = tieneConsolas
+            ? Unir(Labels.PlatformLabel(cabecera.Platform), cabecera.AccountName)
+            : Unir(Labels.PlatformLabel(cabecera.Platform), cabecera.Subtitle);
         var sonTrofeos = cabecera.Platform == Platform.Psn;
         TítuloDeLogros.Text = sonTrofeos ? "Trofeos" : "Logros";
         TítuloPendientes.Text = sonTrofeos ? "Trofeos pendientes" : "Logros pendientes";
@@ -115,6 +119,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
         Porcentaje.Percent = cabecera.Percent ?? double.NaN;
         Porcentaje.Visibility = Mostrar(cabecera.Percent.HasValue);
         MostrarTexto(Completado, cabecera.CompletionText);
+        MostrarTexto(CompletadoSecundario, cabecera.SecondaryCompletionText);
         MostrarTexto(DatosDePartida, Unir(
             cabecera.PlaytimeText is { } tiempo ? $"{tiempo} de juego" : null,
             cabecera.LastPlayedText is { } fecha ? $"Última partida {fecha}" : null));
@@ -124,14 +129,19 @@ public sealed partial class GameDetailPage : Page, IDisposable
             nativo?.CoverUrl, igdb?.CoverUrl));
         ActualizarBanner();
         ActualizarCatálogo(cabecera, nativo, igdb);
+        ActualizarTiempos(estado);
 
         ActualizarPestañas(estado);
-        Orden.Visibility = Mostrar(estado.Tabs.Count > 0);
+        BarraDeFiltros.Visibility = Mostrar(estado.Tabs.Count > 0);
         Orden.SelectedIndex = (int)estado.Sort;
         OcultarGanados.Visibility = Mostrar(estado.CanFilterPending);
         OcultarGanados.IsChecked = estado.HideEarned;
-        Ocultos.Visibility = Mostrar(estado.HasDetail && estado.UnearnedHiddenKeys.Count > 0);
-        Ocultos.Content = estado.AllHiddenRevealed ? "Ocultar spoilers" : "Revelar ocultos";
+        var mostrarOcultos = estado.HasDetail && estado.UnearnedHiddenKeys.Count > 0;
+        Ocultos.Visibility = Mostrar(mostrarOcultos);
+        Ocultos.IsChecked = estado.AllHiddenRevealed;
+        IconoOcultos.Glyph = estado.AllHiddenRevealed ? "\uED1A" : "\uE7B3";
+        TextoOcultos.Text = estado.AllHiddenRevealed ? "Ocultar spoilers" : "Revelar ocultos";
+        GrupoFiltros.Visibility = Mostrar(estado.CanFilterPending || mostrarOcultos);
         ObservableRows.Reconcile(_filas, estado.Rows, fila => fila.Key);
         Vacío.Visibility = Mostrar(estado.Rows.Count == 0);
         Vacío.Text = !estado.HasDetail ? "Aún no hay logros sincronizados para este juego."
@@ -141,14 +151,19 @@ public sealed partial class GameDetailPage : Page, IDisposable
         Distribuir(_ancho);
     }
 
+    private void AlCambiarAncho(object sender, SizeChangedEventArgs args) => Distribuir(args.NewSize.Width);
+
     private void Distribuir(double ancho)
     {
         _ancho = ancho;
         var conPendientes = _pendientes.Count > 0;
         var ancha = ancho >= 780 && conPendientes && _modelo?.State is { Chart.Count: > 0 };
         ColumnaDeLogros.Visibility = Mostrar(conPendientes);
-        Grid.SetColumn(Ocultos, ancho >= 530 ? 2 : 0);
-        Grid.SetRow(Ocultos, ancho >= 530 ? 0 : 1);
+        var filtrosEnUnaFila = ancho >= 560;
+        Grid.SetColumn(GrupoFiltros, filtrosEnUnaFila ? 1 : 0);
+        Grid.SetRow(GrupoFiltros, filtrosEnUnaFila ? 0 : 1);
+        GrupoFiltros.HorizontalAlignment = filtrosEnUnaFila ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        GridFiltros.RowSpacing = !filtrosEnUnaFila && GrupoFiltros.Visibility == Visibility.Visible ? 8 : 0;
         Grid.SetColumn(ColumnaDeLogros, ancha ? 1 : 0);
         Grid.SetRow(ColumnaDeLogros, ancha ? 0 : 1);
         TarjetasDeMétricas.ColumnDefinitions[0].Width = new GridLength(ancha ? 2 : 1, GridUnitType.Star);
@@ -163,8 +178,10 @@ public sealed partial class GameDetailPage : Page, IDisposable
         Porcentaje.Width = Porcentaje.Height = ancho >= 600 ? 56 : 42;
         ActualizarVisibilidadDelArte();
         DistribuirSubsets(ancho);
-        DistribuirHitos(ancho);
+        DistribuirCuadrículaMétricas(DatosTiempos, ancho);
+        DistribuirCuadrículaMétricas(DatosMétricas, ancho);
         DistribuirVistaGeneral();
+        ActualizarEspacioPestañas();
     }
 
     private void AlMedirCabecera(object sender, SizeChangedEventArgs args) =>
@@ -200,29 +217,38 @@ public sealed partial class GameDetailPage : Page, IDisposable
         }
     }
 
-    private void DistribuirHitos(double ancho)
+    private static void DistribuirCuadrículaMétricas(Grid cuadrícula, double ancho)
     {
-        var columnas = Math.Clamp((int)((ancho - 32) / 215), 1, Math.Max(1, DatosMétricas.Children.Count));
-        if (DatosMétricas.ColumnDefinitions.Count != columnas)
+        var columnas = Math.Clamp((int)((ancho - 32) / 215), 1, Math.Max(1, cuadrícula.Children.Count));
+        if (cuadrícula.ColumnDefinitions.Count != columnas)
         {
-            DatosMétricas.ColumnDefinitions.Clear();
+            cuadrícula.ColumnDefinitions.Clear();
             for (var i = 0; i < columnas; i++)
-                DatosMétricas.ColumnDefinitions.Add(new ColumnDefinition());
+                cuadrícula.ColumnDefinitions.Add(new ColumnDefinition());
         }
 
-        var filas = (DatosMétricas.Children.Count + columnas - 1) / columnas;
-        if (DatosMétricas.RowDefinitions.Count != filas)
+        var filas = (cuadrícula.Children.Count + columnas - 1) / columnas;
+        if (cuadrícula.RowDefinitions.Count != filas)
         {
-            DatosMétricas.RowDefinitions.Clear();
+            cuadrícula.RowDefinitions.Clear();
             for (var i = 0; i < filas; i++)
-                DatosMétricas.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                cuadrícula.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         }
-        for (var i = 0; i < DatosMétricas.Children.Count; i++)
+        for (var i = 0; i < cuadrícula.Children.Count; i++)
         {
-            var hito = (FrameworkElement)DatosMétricas.Children[i];
-            Grid.SetColumn(hito, i % columnas);
-            Grid.SetRow(hito, i / columnas);
+            var elemento = (FrameworkElement)cuadrícula.Children[i];
+            Grid.SetColumn(elemento, i % columnas);
+            Grid.SetRow(elemento, i / columnas);
         }
+    }
+
+    private void AlMedirPestañas(object sender, SizeChangedEventArgs args) => ActualizarEspacioPestañas();
+
+    private void ActualizarEspacioPestañas()
+    {
+        var espacio = DesplazamientoPestañas.ScrollableWidth > 1 ? 18 : 2;
+        if (Pestañas.Margin.Bottom != espacio)
+            Pestañas.Margin = new Thickness(0, 0, 0, espacio);
     }
     private void ActualizarVisibilidadDelArte()
     {
@@ -254,6 +280,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
             DesplazamientoPestañas.Visibility = Mostrar(estado.Tabs.Count > 0);
             Pestañas.SelectedItem = estado.Tabs.Count > 0 ? Pestañas.Items[estado.SelectedTab] : null;
             ActualizarProgresoSubsetActivo(estado);
+            DispatcherQueue.TryEnqueue(ActualizarEspacioPestañas);
         }
         finally
         {
@@ -386,6 +413,40 @@ public sealed partial class GameDetailPage : Page, IDisposable
         };
     }
 
+    private void ActualizarTiempos(DetailUi estado)
+    {
+        var cabecera = estado.Header;
+        var métricas = estado.Metrics;
+        var lista = new List<(string Icono, string Etiqueta, string Valor, bool EsPlatino)>();
+        if (cabecera.PlaytimeText is { } tiempo)
+            lista.Add(("\uE823", "Tiempo jugado", tiempo, false));
+        if (cabecera.CompletionDuration is { } completado)
+            lista.Add(("\uE73E", completado.Label, completado.DurationText, completado.Kind == CompletionKind.Platinum));
+        if (cabecera.SecondaryCompletionDuration is { } secundario)
+            lista.Add(("\uE73E", secundario.Label, secundario.DurationText, secundario.Kind == CompletionKind.Platinum));
+        if (métricas.ActiveSpanText is { } periodo &&
+            cabecera.CompletionDuration?.Kind != CompletionKind.All &&
+            cabecera.CompletionDuration?.DurationText != periodo)
+            lista.Add(("\uE787", "Periodo activo", periodo, false));
+        if (métricas.PaceText is { } ritmo)
+            lista.Add(("\uE916", "Ritmo medio", ritmo, false));
+        if (cabecera.LastPlayedText is { } últimaPartida)
+            lista.Add(("\uE7FC", "Última partida", últimaPartida, false));
+
+        var tiempos = lista.ToArray();
+        if (!_tiempos.SequenceEqual(tiempos))
+        {
+            _tiempos = tiempos;
+            DatosTiempos.Children.Clear();
+            foreach (var (icono, etiqueta, valor, esPlatino) in tiempos)
+            {
+                DatosTiempos.Children.Add(new MetricTile(icono, etiqueta, valor, cabecera.Platform,
+                    esPlatino && cabecera.Platform == Platform.Psn ? PlatformAssets.Trophy(Tier.Platinum) : null));
+            }
+        }
+        TarjetaTiempos.Visibility = Mostrar(DatosTiempos.Children.Count > 0);
+    }
+
     private void ActualizarMétricas(DetailUi estado)
     {
         var datos = estado.Metrics;
@@ -401,12 +462,16 @@ public sealed partial class GameDetailPage : Page, IDisposable
         ResumenPendientes.Text = faltan == 0 ? "Todos desbloqueados"
             : $"{Format.FormatThousands(faltan)} de {Format.FormatThousands(datos.TotalAchievements)} por desbloquear";
 
+        var últimoDesbloqueo = datos.LastUnlockText is { } fechaÚltimo &&
+            fechaÚltimo != cabecera.FirstUnlockText &&
+            fechaÚltimo != cabecera.Milestone?.DateText
+            ? fechaÚltimo
+            : null;
         (string Icono, string Etiqueta, string? Valor)[] hitos =
         [
             ("\uE768", cabecera.Platform == Platform.Psn ? "Primer trofeo" : "Primer logro", cabecera.FirstUnlockText),
             ("\uE73E", cabecera.Milestone?.Label ?? "", cabecera.Milestone?.DateText),
-            ("\uE916", "Ritmo medio", datos.PaceText),
-            ("\uE787", "Periodo activo", datos.ActiveSpanText),
+            ("\uE787", "Último desbloqueo", últimoDesbloqueo),
             ("\uE735", "Logro más raro obtenido",
                 estado.RarestEarned is { } raro ? Unir(raro.Name, raro.RarityText) : null),
         ];

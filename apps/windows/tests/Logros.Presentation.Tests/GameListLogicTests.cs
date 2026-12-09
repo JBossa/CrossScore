@@ -163,6 +163,52 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void FilaConPlatinoYDlcCompletosMuestraCompletadoTotal()
+    {
+        const long día = 86_400_000;
+        var entrada = Entrada("Reanimal", new(4, 4), new(2, 2), gruposDlc: 1, plataforma: Platform.Psn) with
+        {
+            FirstUnlockAtMs = día,
+            PlatinumAtMs = 11 * día,
+            LastBaseUnlockAtMs = 11 * día,
+            LastUnlockAtMs = 21 * día,
+        };
+
+        Assert.Equal("Completado en 2 semanas, 6 días", ToRowUi(entrada).CompletionText);
+    }
+
+    [Fact]
+    public void FilaDeRetroAchievementsSinPremioNoMuestraCompletadoTotal()
+    {
+        const long día = 86_400_000;
+        var entrada = Entrada("Sonic", new(2, 2), plataforma: Platform.RetroAchievements) with
+        {
+            FirstUnlockAtMs = día,
+            LastBaseUnlockAtMs = 2 * día,
+            LastUnlockAtMs = 2 * día,
+        };
+
+        Assert.Null(ToRowUi(entrada).CompletionText);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(1, "1 min jugados")]
+    [InlineData(2, "2 min jugados")]
+    [InlineData(59, "59 min jugados")]
+    [InlineData(60, "1,0 h jugadas")]
+    [InlineData(2538, "42,3 h jugadas")]
+    public void FilaMuestraSoloTiempoDeJuegoPositivo(int? minutos, string? esperado)
+    {
+        var entrada = Entrada("Reanimal");
+        var fila = ToRowUi(entrada with { Game = entrada.Game with { PlaytimeMinutes = minutos } });
+
+        Assert.Equal(esperado, fila.PlaytimeText);
+    }
+
+    [Fact]
     public void RowDlcText()
     {
         Assert.Null(ToRowUi(Entrada("x")).DlcText);
@@ -232,7 +278,7 @@ public class GameListLogicTests
         int gruposDlc = 0, Platform plataforma = Platform.Steam, RaGameAward? premio = null) =>
         new(new Game(new GameKey(plataforma, título), título, null, null, null, null, null),
             true, progreso ?? new Progress(0, 10), dlc ?? new Progress(0, 0), gruposDlc, [], null,
-            null, null, null, premio, null, 0, null);
+            null, null, null, null, premio, null, 0, null);
 
     private static IEnumerable<string> Títulos(IEnumerable<GameListEntry> entradas) =>
         entradas.Select(entrada => entrada.Game.Title);

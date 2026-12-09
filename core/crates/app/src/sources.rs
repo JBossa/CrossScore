@@ -4,7 +4,10 @@ use async_trait::async_trait;
 use logros_model::{ArtSource, ConnectorError, PlatformConnector};
 use logros_sync::SyncSources;
 
-use crate::{ConnectorFactory, SecretPsnTokens, SecretStore, SecretXboxTokens, secret_keys};
+use crate::{
+    ConnectorFactory, SecretPsnTitleMap, SecretPsnTokens, SecretStore, SecretXboxTokens,
+    secret_keys,
+};
 
 const SECRET_STORE_ERROR_DETAIL: &str = "SecretStoreError";
 
@@ -45,7 +48,8 @@ impl SyncSources for SecretSyncSources {
         // PsnApi devuelve Unauthorized(sesión vencida) y la interfaz pide volver a vincular.
         if self.non_blank_secret(secret_keys::PSN_TOKENS)?.is_some() {
             let tokens = Arc::new(SecretPsnTokens(Arc::clone(&self.secrets)));
-            result.push(self.factory.psn(tokens));
+            let titles = Arc::new(SecretPsnTitleMap(Arc::clone(&self.secrets)));
+            result.push(self.factory.psn(tokens, titles));
         }
 
         // Xbox, igual que PSN: siempre que haya un secreto de tokens no vacío, aunque sea ilegible.

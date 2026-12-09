@@ -1,0 +1,39 @@
+{
+  "titles": [
+    {
+      "npTitleId": "PPSA01234_00",
+      "trophyTitles": [
+        {
+          "npServiceName": "trophy2",
+          "npCommunicationId": "NPWR22810_00",
+          "trophyTitleName": "Astro Bot"
+        }
+      ]
+    },
+    {
+      "npTitleId": "CUSA05555_00",
+      "trophyTitles": [
+        {
+          "npServiceName": "trophy2",
+          "npCommunicationId": "NPWR22810_00",
+          "trophyTitleName": "Astro Bot"
+        }
+      ]
+    },
+    {
+      "npTitleId": "CUSA02320_00",
+      "trophyTitles": [
+        {
+          "npServiceName": "trophy2",
+          "npCommunicationId": "NPWR09799_00",
+          "trophyTitleName": "Uncharted 2: Among Thieves Remastered"
+        },
+        {
+          "npServiceName": "trophy2",
+          "npCommunicationId": "NPWR10000_00",
+          "trophyTitleName": "Bloodborne"
+        }
+      ]
+    }
+  ]
+}

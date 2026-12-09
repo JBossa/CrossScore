@@ -88,7 +88,7 @@ public class StatsInputsTests
         var dlc = new Progress(1, 2);
         var premio = new RaGameAward(RaAwardKind.Mastered, 20_000);
         var entrada = new GameListEntry(juego, true, progreso, dlc, 1, [], null,
-            20_000, 10_000, 20_000, premio, 20_000, 1, 2.5);
+            20_000, 10_000, 20_000, 20_000, premio, 20_000, 1, 2.5);
         var esperado = new StatGameInput(juego.Key, "Astro Bot", "PS5", progreso, dlc, 20_000, 10_000, 20_000, premio, "miniatura");
         var arte = new GameArt(1, "hero", "logo", "retrato", "miniatura");
 

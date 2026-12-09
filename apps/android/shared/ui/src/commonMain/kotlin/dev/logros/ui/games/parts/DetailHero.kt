@@ -133,6 +133,7 @@ fun DetailHero(
                         HeroTierCounts(header.earnedByTier)
                         header.rank?.let { Pill(it.name) }
                         header.completionText?.let { Pill(it) }
+                        header.secondaryCompletionText?.let { Pill(it) }
                     }
                 }
             }

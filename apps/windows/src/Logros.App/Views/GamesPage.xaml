@@ -13,28 +13,59 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </Page.Resources>
-    <Grid MaxWidth="1400" Padding="24,20,24,16" RowSpacing="12">
+    <Grid MaxWidth="1400" Padding="0,20,0,0" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="12">
+        <StackPanel Spacing="12" Margin="24,0,28,0">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <TextBlock x:Name="Título" Text="Juegos" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
                            AutomationProperties.HeadingLevel="Level1" />
                 <TextBlock x:Name="Cantidad" Grid.Column="1" Style="{StaticResource Secundario}" VerticalAlignment="Bottom"
                            Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite" />
             </Grid>
-            <Grid x:Name="ControlesDeLista" ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                <ComboBox x:Name="Plataformas" Header="Plataforma" SelectionChanged="AlCambiarPlataforma"
-                          HorizontalAlignment="Stretch" />
-                <ComboBox x:Name="Filtros" Grid.Column="1" Header="Estado" SelectionChanged="AlCambiarFiltro"
-                          HorizontalAlignment="Stretch" />
-                <ComboBox x:Name="Orden" Grid.Column="2" Header="Orden" SelectionChanged="AlCambiarOrden"
-                          HorizontalAlignment="Stretch" />
-            </Grid>
+            <Border Padding="12,10" CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <Grid x:Name="ControlesDeLista" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                    <StackPanel x:Name="GrupoPlataformas" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE7FC;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Text="Plataforma" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="Plataformas" CornerRadius="6" SelectionChanged="AlCambiarPlataforma"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Plataforma" />
+                    </StackPanel>
+                    <StackPanel x:Name="GrupoFiltros" Grid.Column="1" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE71C;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Text="Estado" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="Filtros" CornerRadius="6" SelectionChanged="AlCambiarFiltro"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Estado" />
+                    </StackPanel>
+                    <StackPanel x:Name="GrupoOrden" Grid.Column="2" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8CB;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Text="Ordenar por" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="Orden" CornerRadius="6" SelectionChanged="AlCambiarOrden"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Ordenar por" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </StackPanel>
-        <ListView x:Name="Lista" Grid.Row="1" IsItemClickEnabled="True" ItemClick="AlAbrirJuego"
+        <ListView x:Name="Lista" Grid.Row="1" Padding="24,0,28,16" IsItemClickEnabled="True" ItemClick="AlAbrirJuego"
                   ContainerContentChanging="AlPrepararFila" SelectionMode="Single" AutomationProperties.Name="Juegos">
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -44,7 +75,7 @@
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Margin" Value="0,0,6,4" />
+                    <Setter Property="Margin" Value="0,0,0,4" />
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
@@ -61,9 +92,9 @@
                                        Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock Text="{x:Bind PlatformCaption}" Style="{StaticResource Secundario}"
                                        tema:PlatformTint.Platform="{x:Bind Platform}" />
-                            <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, DlcText)}"
+                            <TextBlock Text="{x:Bind vistas:GamesPage.EtiquetasAdicionales(PointsText, CompletionText, PlaytimeText, DlcText)}"
                                        Style="{StaticResource Secundario}"
-                                       Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, DlcText)}" />
+                                       Visibility="{x:Bind vistas:GamesPage.MostrarEtiquetas(PointsText, CompletionText, PlaytimeText, DlcText)}" />
                             <controles:SubsetProgressBar Segments="{x:Bind ProgressBar}" Platform="{x:Bind Platform}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4" MinWidth="60">

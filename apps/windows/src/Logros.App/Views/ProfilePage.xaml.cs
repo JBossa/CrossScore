@@ -23,6 +23,7 @@ public sealed partial class ProfilePage : Page, IDisposable
     private ProfileUi? _estado;
     private readonly ObservableCollection<ProfileActivityRowUi> _actividad = [];
     private int _columnas;
+    private int? _límiteRecientes = 10;
 
     public ProfilePage()
     {
@@ -118,8 +119,32 @@ public sealed partial class ProfilePage : Page, IDisposable
             Distribuir(Trofeos, ColumnasIndicadores);
         }
 
-        ObservableRows.Reconcile(_actividad, estado.Recent, fila => fila.Key);
-        ActividadVacía.Visibility = Mostrar(estado.Recent.Count == 0);
+        ActualizarActividad();
+    }
+
+    private void ActualizarActividad()
+    {
+        if (_estado is not { } estado)
+            return;
+
+        var totalRecientes = estado.RecentAll.Count;
+        SelectorTamaño.Visibility = Mostrar(totalRecientes > 0);
+        var visibles = ProfileLogic.TakeRecent(estado.RecentAll, _límiteRecientes);
+        ObservableRows.Reconcile(_actividad, visibles, fila => fila.Key, ProfileLogic.SameActivityRow);
+        ActividadVacía.Visibility = Mostrar(totalRecientes == 0);
+    }
+
+    private void AlCambiarTamañoPágina(object sender, SelectionChangedEventArgs args)
+    {
+        if (TamañoPágina?.SelectedItem is not ComboBoxItem { Tag: string valor } || !int.TryParse(valor, out var tamaño))
+            return;
+
+        var nuevo = tamaño > 0 ? tamaño : (int?)null;
+        if (_límiteRecientes == nuevo)
+            return;
+
+        _límiteRecientes = nuevo;
+        ActualizarActividad();
     }
 
     private int ColumnasIndicadores => ContenidoPerfil.ActualWidth >= 640 ? 4 : 2;
@@ -127,10 +152,11 @@ public sealed partial class ProfilePage : Page, IDisposable
     private void AlCambiarAnchoDelPerfil(object sender, SizeChangedEventArgs args)
     {
         DistribuirIndicadores();
-        var enFila = args.NewSize.Width >= 480;
-        Grid.SetColumn(Biblioteca, enFila ? 1 : 0);
-        Grid.SetRow(Biblioteca, enFila ? 0 : 1);
-        Biblioteca.Margin = enFila ? new Thickness() : new Thickness(0, 6, 0, 0);
+        var enFila = args.NewSize.Width >= 560;
+        Grid.SetColumn(ControlesActividad, enFila ? 1 : 0);
+        Grid.SetRow(ControlesActividad, enFila ? 0 : 1);
+        ControlesActividad.HorizontalAlignment = enFila ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        ControlesActividad.Margin = enFila ? new Thickness() : new Thickness(0, 6, 0, 0);
     }
 
     private static string SímboloIndicador(string etiqueta) => etiqueta switch

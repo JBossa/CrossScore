@@ -78,6 +78,44 @@ public sealed class ProfileViewModelTests
         Assert.Equal(["20"], await host.ReadAsync(core => core.UserPreferences().SteamShowcaseGameIds));
     }
 
+    [Fact]
+    public async Task Psn_recent_activity_loads_subset_progress_and_pending_platinum_from_store()
+    {
+        using var host = TestCores.OpenTemp();
+        var juegoConSubsets = Juego(Platform.Psn, "1", "Mafia");
+        var basePlatino = Logro(juegoConSubsets, "plat", tipo: Tier.Platinum, orden: 0);
+        var baseOro = Logro(juegoConSubsets, "oro", tipo: Tier.Gold, orden: 1);
+        var dlc1 = Logro(juegoConSubsets, "dlc1", tipo: Tier.Bronze, orden: 2, grupo: "001");
+        var dlc2 = Logro(juegoConSubsets, "dlc2", tipo: Tier.Bronze, orden: 3, grupo: "001");
+        var detalleConSubsets = Detalle(
+            juegoConSubsets,
+            Fecha + 1000,
+            [basePlatino, baseOro, dlc1, dlc2],
+            [new(baseOro.Key, Fecha + 1000, null), new(dlc1.Key, Fecha + 500, null)],
+            grupos:
+            [
+                Base(juegoConSubsets),
+                new AchievementGroup(juegoConSubsets.Key, "001", "Modo Libre", false),
+            ]);
+
+        await host.WriteAsync(core =>
+        {
+            core.UpsertAccount(Cuenta(Platform.Psn, "PSN"));
+            core.SaveGameSummary(juegoConSubsets, null, Fecha + 1000, new(2, 4));
+            core.SaveGameDetail(detalleConSubsets);
+        });
+
+        using var vm = Crear(host, Platform.Psn);
+        var perfil = Assert.IsType<ProfileUi.Psn>(await vm.LeerCuando(nameof(vm.State), () => vm.State, s => s is not null));
+        var fila = Assert.Single(perfil.Recent);
+        Assert.Equal("2/4", fila.Progress);
+        Assert.Equal(50.0, fila.Percent);
+        Assert.False(fila.BaseCompleted);
+        Assert.True(fila.HasSubsets);
+        Assert.Equal(["Juego base", "Modo Libre"], fila.Subsets.Select(s => s.Title));
+        Assert.Equal([50.0, 50.0], fila.Subsets.Select(s => s.Percent!.Value));
+    }
+
     private static ProfileViewModel Crear(CoreHost host, Platform plataforma) =>
         new(host, new ImmediateDispatcher(), TimeProvider.System, plataforma, TimeZoneInfo.Utc);
 

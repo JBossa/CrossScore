@@ -2,9 +2,11 @@ using System.Globalization;
 using System.Text.Json;
 using Logros.App.Controls;
 using Logros.App.Navigation;
+using Logros.App.Theming;
 using Logros.Core.Ffi;
 using Logros.Presentation.Games;
 using Logros.Presentation.Navigation;
+using Logros.Presentation.Profile;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -21,6 +23,7 @@ public sealed partial class GameDetailPage
     private PageVisit? _visita;
     private bool _consultóIgdb;
     private string[] _capturas = [];
+    private ProfileConsoleBadgeUi[] _consolas = [];
     private GameMetadata? _fuenteResumen;
 
     private void ActualizarCatálogo(DetailHeader cabecera, GameMetadata? nativo, GameMetadata? igdb)
@@ -45,6 +48,7 @@ public sealed partial class GameDetailPage
         MostrarTexto(GénerosEditoriales, CampoEditorial("Géneros", géneros));
         MostrarTexto(DesarrolloEditorial, CampoEditorial("Desarrollo", estudios));
         MostrarTexto(PublicaciónEditorial, CampoEditorial("Publicación", editores));
+        ActualizarConsolas(cabecera);
         var conectado = _visita?.Services.Igdb.IsConfigured == true;
         VincularIgdb.Visibility = Mostrar(conectado);
         BannerDeOtroJuego.Visibility = Mostrar(conectado);
@@ -84,22 +88,82 @@ public sealed partial class GameDetailPage
         catch (Exception error) when (error is HttpRequestException or JsonException or IOException or CoreException or OperationCanceledException) { }
     }
 
+    private void ActualizarConsolas(DetailHeader cabecera)
+    {
+        var consolas = ProfileLogic.ConsoleBadges(cabecera.Platform, cabecera.SubPlatform).ToArray();
+        if (!_consolas.SequenceEqual(consolas))
+        {
+            _consolas = consolas;
+            ConsolasDelJuego.Children.Clear();
+            foreach (var consola in consolas)
+            {
+                var contenido = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 7,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                if (PlatformAssets.ConsoleIcon(consola.IconKey) is { } imagen)
+                {
+                    var icono = new Image
+                    {
+                        Source = imagen,
+                        Width = 18,
+                        Height = 18,
+                        Stretch = Stretch.Uniform,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    AutomationProperties.SetAccessibilityView(icono, AccessibilityView.Raw);
+                    contenido.Children.Add(icono);
+                }
+                else
+                {
+                    var icono = new FontIcon
+                    {
+                        Glyph = "\uE7FC",
+                        FontSize = 14,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    AutomationProperties.SetAccessibilityView(icono, AccessibilityView.Raw);
+                    contenido.Children.Add(icono);
+                }
+
+                contenido.Children.Add(new TextBlock
+                {
+                    Text = consola.Label,
+                    Style = (Style)Resources["EtiquetaChipConsola"],
+                });
+
+                var chip = new Border
+                {
+                    Style = (Style)Resources["ChipConsola"],
+                    Child = contenido,
+                };
+                ToolTipService.SetToolTip(chip, consola.Label);
+                ConsolasDelJuego.Children.Add(chip);
+            }
+        }
+        TarjetaConsolas.Visibility = Mostrar(ConsolasDelJuego.Children.Count > 0);
+    }
+
     private void DistribuirVistaGeneral()
     {
         var presentación = Galería.Visibility == Visibility.Visible || DescripciónEditorial.Visibility == Visibility.Visible;
         var datos = LanzamientoEditorial.Visibility == Visibility.Visible ||
             GénerosEditoriales.Visibility == Visibility.Visible || DesarrolloEditorial.Visibility == Visibility.Visible ||
             PublicaciónEditorial.Visibility == Visibility.Visible || EstadoEditorial.Visibility == Visibility.Visible;
-        var enColumnas = _ancho >= 790 && presentación && datos;
+        var lateral = datos || TarjetaConsolas.Visibility == Visibility.Visible;
+        var enColumnas = _ancho >= 790 && presentación && lateral;
         PresentaciónPrincipal.Visibility = Mostrar(presentación);
         FichaEditorial.Visibility = Mostrar(datos);
-        VistaGeneral.Visibility = Mostrar(presentación || datos);
-        Grid.SetColumn(FichaEditorial, enColumnas ? 1 : 0);
-        Grid.SetRow(FichaEditorial, presentación && !enColumnas ? 1 : 0);
+        ColumnaEditorial.Visibility = Mostrar(lateral);
+        VistaGeneral.Visibility = Mostrar(presentación || lateral);
+        Grid.SetColumn(ColumnaEditorial, enColumnas ? 1 : 0);
+        Grid.SetRow(ColumnaEditorial, presentación && !enColumnas ? 1 : 0);
         VistaGeneral.ColumnDefinitions[0].Width = new GridLength(enColumnas ? 2 : 1, GridUnitType.Star);
         VistaGeneral.ColumnDefinitions[1].Width = enColumnas ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         VistaGeneral.ColumnSpacing = enColumnas ? 16 : 0;
-        VistaGeneral.RowSpacing = !enColumnas && presentación && datos ? 12 : 0;
+        VistaGeneral.RowSpacing = !enColumnas && presentación && lateral ? 12 : 0;
     }
 
     private void MostrarEstadoEditorial(string? estado)

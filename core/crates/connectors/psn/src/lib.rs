@@ -19,6 +19,8 @@ mod api;
 mod auth;
 mod connector;
 mod mapper;
+mod playtime;
+mod title_map;
 mod tokens;
 
 pub use api::{PSN_PRIVATE_MESSAGE, PSN_SESSION_SAVE_MESSAGE};
@@ -28,4 +30,6 @@ pub use auth::{
     PSN_WEB_LOGIN, PsnAuth, clean_npsso, psn_authorize_url, psn_code_from_redirect,
 };
 pub use connector::PsnConnector;
+pub use playtime::parse_play_duration;
+pub use title_map::{MemoryPsnTitleMapStore, PsnTitleMapStore};
 pub use tokens::{MemoryPsnTokenStore, PsnTokenStore, PsnTokens};

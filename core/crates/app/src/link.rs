@@ -1,7 +1,9 @@
 use std::fmt::{self, Write as _};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use logros_connector_psn::{MemoryPsnTokenStore, PsnTokenStore, PsnTokens, clean_npsso};
+use logros_connector_psn::{
+    MemoryPsnTitleMapStore, MemoryPsnTokenStore, PsnTokenStore, PsnTokens, clean_npsso,
+};
 use logros_connector_xbox::{MemoryXboxTokenStore, XboxDeviceCode, XboxTokenStore};
 use logros_model::{Account, ConnectorError, Platform};
 use logros_store::Store;
@@ -111,7 +113,7 @@ fn platform_secret_keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::RetroAchievements => &[secret_keys::RA_USERNAME, secret_keys::RA_API_KEY],
         Platform::Steam => &[secret_keys::STEAM_ID, secret_keys::STEAM_API_KEY],
-        Platform::Psn => &[secret_keys::PSN_TOKENS],
+        Platform::Psn => &[secret_keys::PSN_TOKENS, secret_keys::PSN_TITLE_MAP],
         Platform::Xbox => &[secret_keys::XBOX_TOKENS],
     }
 }
@@ -251,9 +253,10 @@ impl AccountLinker {
 
     async fn complete_psn_with_tokens(&self, tokens: PsnTokens) -> LinkResult {
         let token_store = Arc::new(MemoryPsnTokenStore::new(Some(tokens)));
-        let connector = self
-            .factory
-            .psn(Arc::clone(&token_store) as Arc<dyn PsnTokenStore>);
+        let connector = self.factory.psn(
+            Arc::clone(&token_store) as Arc<dyn PsnTokenStore>,
+            Arc::new(MemoryPsnTitleMapStore::default()),
+        );
         let profile = match connector.fetch_profile().await {
             Ok(profile) => profile,
             Err(err) => {

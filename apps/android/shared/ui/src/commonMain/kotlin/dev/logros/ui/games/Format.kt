@@ -8,6 +8,7 @@ import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
+import dev.logros.ui.sync.awardLabel
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
@@ -49,6 +50,18 @@ fun formatOneDecimal(value: Double): String {
     return "${tenths / 10},${tenths % 10}"
 }
 
+fun playtimeText(minutes: Int?): String? =
+    playtimeDurationText(minutes)?.let { duración ->
+        val sufijo = if (minutes != null && minutes < 60) "jugados" else "jugadas"
+        "$duración $sufijo"
+    }
+
+internal fun playtimeDurationText(minutes: Int?): String? = when {
+    minutes == null || minutes <= 0 -> null
+    minutes < 60 -> "$minutes min"
+    else -> "${formatOneDecimal(minutes / 60.0)} h"
+}
+
 /** "17/8/2026 · 12:38 p. m."; fecha desconocida si [at] es [UNKNOWN_UNLOCK_TIME]. */
 fun formatUnlockTime(at: Instant, zone: TimeZone): String {
     if (at == UNKNOWN_UNLOCK_TIME) return UNKNOWN_DATE_TEXT
@@ -87,9 +100,11 @@ fun pointsLabel(p: Platform, points: Progress): String? = when (p) {
     else -> null
 }
 
-enum class CompletionKind { PLATINUM, FULL, RA_COMPLETED, RA_MASTERED }
+enum class CompletionKind { PLATINUM, FULL, RA_COMPLETED, RA_MASTERED, ALL }
 
 data class Completion(val kind: CompletionKind, val firstAt: Instant, val doneAt: Instant)
+
+data class CompletionTexts(val row: String?, val primary: String?, val secondary: String?, val primaryCompletion: Completion?)
 
 fun completion(
     base: Progress,
@@ -116,12 +131,51 @@ fun completion(
     return Completion(kind, firstUnlockAt, doneAt)
 }
 
-fun completionText(c: Completion): String {
-    val label = when (c.kind) {
-        CompletionKind.PLATINUM -> "Platino"
-        CompletionKind.FULL -> "100%"
-        CompletionKind.RA_COMPLETED -> "Completado"
-        CompletionKind.RA_MASTERED -> "Masterizado"
+fun completionText(c: Completion): String =
+    "${completionLabel(c.kind)} en ${formatDurationEs(c.doneAt - c.firstAt)}"
+
+fun fullCompletion(
+    platform: Platform,
+    base: Progress,
+    dlc: Progress,
+    raAward: RaGameAward?,
+    firstUnlockAt: Instant?,
+    lastUnlockAt: Instant?,
+): Completion? {
+    if (platform == Platform.RETROACHIEVEMENTS || raAward != null ||
+        base.total == 0 || base.earned != base.total || dlc.earned != dlc.total ||
+        firstUnlockAt == null || lastUnlockAt == null || lastUnlockAt < firstUnlockAt
+    ) return null
+
+    return Completion(CompletionKind.ALL, firstUnlockAt, lastUnlockAt)
+}
+
+fun completions(
+    platform: Platform,
+    base: Progress,
+    dlc: Progress,
+    platinumAt: Instant?,
+    raAward: RaGameAward?,
+    firstUnlockAt: Instant?,
+    lastBaseUnlockAt: Instant?,
+    lastUnlockAt: Instant?,
+): CompletionTexts {
+    val completadoBase = completion(base, platinumAt, raAward, firstUnlockAt, lastBaseUnlockAt)
+    val completadoTotal = fullCompletion(platform, base, dlc, raAward, firstUnlockAt, lastUnlockAt)
+    if (completadoTotal != null && (dlc.total > 0 || completadoBase?.kind != CompletionKind.PLATINUM)) {
+        val textoTotal = completionText(completadoTotal)
+        val textoPlatino = completadoBase?.takeIf { it.kind == CompletionKind.PLATINUM }?.let(::completionText)
+        return CompletionTexts(textoTotal, textoTotal, textoPlatino, completadoTotal)
     }
-    return "$label en ${formatDurationEs(c.doneAt - c.firstAt)}"
+
+    val textoBase = completadoBase?.let(::completionText)
+    return CompletionTexts(textoBase.takeUnless { completadoBase?.kind == CompletionKind.FULL }, textoBase, null, completadoBase)
+}
+
+internal fun completionLabel(kind: CompletionKind): String = when (kind) {
+    CompletionKind.PLATINUM -> "Platino"
+    CompletionKind.FULL -> "100% base"
+    CompletionKind.RA_COMPLETED -> awardLabel(RaAwardKind.COMPLETED)
+    CompletionKind.RA_MASTERED -> awardLabel(RaAwardKind.MASTERED)
+    CompletionKind.ALL -> "Completado"
 }

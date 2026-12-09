@@ -1,14 +1,16 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
 
 use logros_http::json::{
     JsonObject, decode_lenient_or_unexpected, deserialize_lenient_bool, deserialize_lenient_string,
-    deserialize_objects, deserialize_optional_object, lenient_f64,
+    deserialize_objects, deserialize_optional_object, deserialize_tolerant_objects, lenient_f64,
+    lenient_i64,
 };
 use logros_http::{ApiClient, ApiResponse, Clock, HttpRequest};
 use logros_model::ConnectorError;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde_json::json;
 use serde_json::value::RawValue;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
@@ -18,6 +20,7 @@ use crate::{XBOX_SERVICE, XboxAuth, XboxTokenStore, XboxTokens};
 const XBOX_PROFILE_BASE: &str = "https://profile.xboxlive.com";
 const XBOX_TITLEHUB_BASE: &str = "https://titlehub.xboxlive.com";
 const XBOX_ACHIEVEMENTS_BASE: &str = "https://achievements.xboxlive.com";
+const XBOX_USERSTATS_BASE: &str = "https://userstats.xboxlive.com";
 pub const XBOX_SESSION_SAVE_MESSAGE: &str =
     "No se pudo guardar la sesión de Xbox. Vuelve a vincular Xbox.";
 pub const XBOX_PRIVATE_MESSAGE: &str =
@@ -56,6 +59,30 @@ struct TitleHistory {
         deserialize_with = "deserialize_optional_object"
     )]
     _paging_info: Option<Paging>,
+}
+
+#[derive(Deserialize)]
+struct UserStats {
+    #[serde(
+        default,
+        rename = "statlistscollection",
+        deserialize_with = "deserialize_tolerant_objects"
+    )]
+    stat_lists: Vec<StatList>,
+}
+
+#[derive(Deserialize)]
+struct StatList {
+    #[serde(default, deserialize_with = "deserialize_tolerant_objects")]
+    stats: Vec<UserStat>,
+}
+
+#[derive(Deserialize)]
+struct UserStat {
+    #[serde(rename = "titleid")]
+    title_id: Option<Text>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    value: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -259,6 +286,35 @@ impl XboxApi {
         Ok(decode_response::<TitleHistory>(&response)?.titles)
     }
 
+    pub async fn minutes_played(
+        &self,
+        title_ids: &[String],
+    ) -> Result<HashMap<String, i32>, ConnectorError> {
+        let stats: Vec<_> = title_ids
+            .iter()
+            .map(|id| json!({ "name": "MinutesPlayed", "titleId": id }))
+            .collect();
+        let (response, _) = self
+            .request("2", |xuid| {
+                HttpRequest::post_json(
+                    &format!("{XBOX_USERSTATS_BASE}/batch"),
+                    json!({ "arrangebyfield": "xuid", "xuids": [xuid], "groups": [], "stats": stats })
+                        .to_string(),
+                )
+            })
+            .await?;
+        Ok(decode_response::<UserStats>(&response)?
+            .stat_lists
+            .into_iter()
+            .flat_map(|list| list.stats)
+            .filter_map(|stat| {
+                let Text(id) = stat.title_id?;
+                let minutes = i32::try_from(stat.value?).ok()?;
+                (minutes >= 0).then_some((id, minutes))
+            })
+            .collect())
+    }
+
     pub async fn modern_achievements(
         &self,
         title_id: &str,
@@ -431,7 +487,7 @@ impl XboxApi {
     }
 }
 
-fn error_kind(err: &ConnectorError) -> &'static str {
+pub(super) fn error_kind(err: &ConnectorError) -> &'static str {
     match err {
         ConnectorError::Unauthorized(_) => "Unauthorized",
         ConnectorError::RateLimited { .. } => "RateLimited",

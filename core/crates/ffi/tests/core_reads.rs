@@ -96,13 +96,19 @@ fn writes_through_facade_are_read_back() {
     assert_eq!(ra_games[0].ra_award, Some(ra_award));
     assert_eq!(ra_games[0].last_activity_at_ms, Some(1_700_001_500_000));
 
-    // 3. Detalle completo de juego (PSN con grupo base, logros y desbloqueos)
+    // 3. Detalle completo de juego (PSN con grupos base y DLC, logros y desbloqueos)
     let psn_game = sample_game(Platform::Psn, "NPWR100", "Astro Bot");
     let group_base = AchievementGroup {
         game: psn_game.key.clone(),
         group_id: "base".to_owned(),
         name: "Juego base".to_owned(),
         is_base: true,
+    };
+    let grupo_dlc = AchievementGroup {
+        game: psn_game.key.clone(),
+        group_id: "001".to_owned(),
+        name: "Expansión".to_owned(),
+        is_base: false,
     };
     let ach_plat = Achievement {
         key: AchievementKey {
@@ -134,6 +140,21 @@ fn writes_through_facade_are_read_back() {
         hidden: true,
         display_order: 1,
     };
+    let logro_dlc = Achievement {
+        key: AchievementKey {
+            game: psn_game.key.clone(),
+            external_id: "2".to_owned(),
+        },
+        group_id: grupo_dlc.group_id.clone(),
+        name: "Explorador".to_owned(),
+        description: "Completa la expansión".to_owned(),
+        icon_url: None,
+        tier: Some(Tier::Bronze),
+        points: None,
+        global_rarity_percent: None,
+        hidden: false,
+        display_order: 2,
+    };
     let unlock_gold = Unlock {
         achievement: ach_gold.key.clone(),
         unlocked_at_ms: 1_700_002_000_000,
@@ -144,13 +165,22 @@ fn writes_through_facade_are_read_back() {
         unlocked_at_ms: 1_700_003_000_000,
         hardcore_at_ms: None,
     };
+    let desbloqueo_dlc = Unlock {
+        achievement: logro_dlc.key.clone(),
+        unlocked_at_ms: 1_700_003_500_000,
+        hardcore_at_ms: None,
+    };
     core.save_game_detail(GameDetailInput {
         game: psn_game.clone(),
-        groups: vec![group_base.clone()],
-        achievements: vec![ach_plat.clone(), ach_gold.clone()],
-        unlocks: vec![unlock_gold.clone(), unlock_plat.clone()],
+        groups: vec![group_base.clone(), grupo_dlc.clone()],
+        achievements: vec![ach_plat.clone(), ach_gold.clone(), logro_dlc.clone()],
+        unlocks: vec![
+            unlock_gold.clone(),
+            unlock_plat.clone(),
+            desbloqueo_dlc.clone(),
+        ],
         synced_at_ms: 1_700_004_000_000,
-        activity_at_ms: Some(1_700_003_000_000),
+        activity_at_ms: Some(1_700_003_500_000),
         summary_counts: Some(Progress {
             earned: 2,
             total: 2,
@@ -163,11 +193,12 @@ fn writes_through_facade_are_read_back() {
     assert_eq!(detail.game, psn_game);
     assert_eq!(detail.account_name.as_deref(), Some("jugador"));
     assert!(detail.has_detail);
-    assert_eq!(detail.groups, vec![group_base]);
-    assert_eq!(detail.achievements, vec![ach_plat, ach_gold]);
-    assert_eq!(detail.unlocks.len(), 2);
+    assert_eq!(detail.groups, vec![group_base, grupo_dlc]);
+    assert_eq!(detail.achievements, vec![ach_plat, ach_gold, logro_dlc]);
+    assert_eq!(detail.unlocks.len(), 3);
     assert!(detail.unlocks.contains(&unlock_gold));
     assert!(detail.unlocks.contains(&unlock_plat));
+    assert!(detail.unlocks.contains(&desbloqueo_dlc));
     // `summary` refleja lo guardado por `save_game_summary` (no `save_game_detail`).
     assert_eq!(detail.summary, None);
 
@@ -183,17 +214,37 @@ fn writes_through_facade_are_read_back() {
 
     let list = core.game_list().unwrap();
     assert_eq!(list.len(), 2);
+    let fila_psn = list
+        .iter()
+        .find(|fila| fila.game.key == psn_game.key)
+        .unwrap();
+    assert_eq!(
+        fila_psn.last_base_unlock_at_ms,
+        Some(unlock_plat.unlocked_at_ms)
+    );
+    assert_eq!(
+        fila_psn.last_unlock_at_ms,
+        Some(desbloqueo_dlc.unlocked_at_ms)
+    );
+    let fila_ra = list
+        .iter()
+        .find(|fila| fila.game.key == ra_game.key)
+        .unwrap();
+    assert_eq!(fila_ra.last_unlock_at_ms, None);
 
     let recent = core.recent_unlocks(5).unwrap();
-    assert_eq!(recent.len(), 2);
-    assert_eq!(recent[0].name, "Platino");
-    assert_eq!(recent[0].at_ms, 1_700_003_000_000);
+    assert_eq!(recent.len(), 3);
+    assert_eq!(recent[0].name, "Explorador");
+    assert_eq!(recent[0].at_ms, desbloqueo_dlc.unlocked_at_ms);
 
     let times = core.unlock_times_since(1_700_001_999_999).unwrap();
-    assert_eq!(times, vec![1_700_002_000_000, 1_700_003_000_000]);
+    assert_eq!(
+        times,
+        vec![1_700_002_000_000, 1_700_003_000_000, 1_700_003_500_000]
+    );
 
     let unlock_stats = core.unlock_stats(Some(Platform::Psn)).unwrap();
-    assert_eq!(unlock_stats.len(), 2);
+    assert_eq!(unlock_stats.len(), 3);
 
     // 4. Estado y error de sincronización
     core.set_sync_state(Platform::Psn, 1_700_005_000_000)
@@ -238,8 +289,8 @@ fn writes_through_facade_are_read_back() {
     assert_eq!(stats.games_total, 2);
     assert_eq!(stats.games_with_detail, 1);
     assert_eq!(stats.games_with_art, 1);
-    assert_eq!(stats.achievements_total, 2);
-    assert_eq!(stats.unlocks_total, 2);
+    assert_eq!(stats.achievements_total, 3);
+    assert_eq!(stats.unlocks_total, 3);
     assert_eq!(stats.unlocks_undated, 0);
 
     core.save_art_not_found(psn_game.key.clone(), 1_700_008_000_000)

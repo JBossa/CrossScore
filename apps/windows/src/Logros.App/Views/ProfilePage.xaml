@@ -4,9 +4,7 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls"
-      xmlns:perfil="using:Logros.Presentation.Profile"
-      xmlns:tema="using:Logros.App.Theming"
-      xmlns:local="using:Logros.App.Views">
+      xmlns:perfil="using:Logros.Presentation.Profile">
     <Page.Resources>
         <Style x:Key="Tarjeta" TargetType="Border">
             <Setter Property="Padding" Value="16" />
@@ -22,7 +20,7 @@
     </Page.Resources>
     <ScrollViewer MaxWidth="1400" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel x:Name="ContenidoPerfil" Padding="24,20,24,32" Spacing="16" SizeChanged="AlCambiarAnchoDelPerfil"
+        <StackPanel x:Name="ContenidoPerfil" Padding="24,20,28,32" Spacing="16" SizeChanged="AlCambiarAnchoDelPerfil"
                     Visibility="Collapsed">
             <Border Style="{StaticResource Tarjeta}" Padding="0">
                 <Grid ColumnSpacing="0" MinHeight="124">
@@ -66,13 +64,32 @@
                     <Grid x:Name="CabeceraActividad" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                         <TextBlock Text="Actividad reciente" Style="{StaticResource SubtitleTextBlockStyle}"
                                    TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
-                        <Button x:Name="Biblioteca" Grid.Column="1" Click="AlAbrirBiblioteca"
-                                AutomationProperties.Name="Ver todos los juegos">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <SymbolIcon Symbol="Library" />
-                                <TextBlock Text="Ver todos los juegos" VerticalAlignment="Center" />
+                        <StackPanel x:Name="ControlesActividad" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                    VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <StackPanel x:Name="SelectorTamaño" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Mostrar" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <ComboBox x:Name="TamañoPágina" MinWidth="82" Height="32" CornerRadius="6"
+                                          SelectedIndex="0" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Resultados por página"
+                                          SelectionChanged="AlCambiarTamañoPágina">
+                                    <ComboBoxItem Content="10" Tag="10" />
+                                    <ComboBoxItem Content="20" Tag="20" />
+                                    <ComboBoxItem Content="50" Tag="50" />
+                                    <ComboBoxItem Content="100" Tag="100" />
+                                    <ComboBoxItem Content="Todos" Tag="0" />
+                                </ComboBox>
                             </StackPanel>
-                        </Button>
+                            <Button x:Name="Biblioteca" Height="32" CornerRadius="6" Click="AlAbrirBiblioteca"
+                                    AutomationProperties.Name="Ver todos los juegos">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Library" />
+                                    <TextBlock Text="Ver todos los juegos" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                     <TextBlock x:Name="ActividadVacía" Style="{StaticResource Secundario}"
                                Text="Aún no hay actividad reciente en esta plataforma." />
@@ -81,23 +98,8 @@
                             <DataTemplate x:DataType="perfil:ProfileActivityRowUi">
                                 <Button Tag="{x:Bind Key}" Click="AlAbrirJuego" Margin="0,0,0,6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        AutomationProperties.Name="{x:Bind Title}">
-                                    <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
-                                        <controles:CoverImage Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}"
-                                                              Width="44" Height="64" ImageStretch="Uniform" />
-                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                            <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
-                                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource Secundario}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                            <controles:ProgressRing Width="44" Height="44" HorizontalAlignment="Right"
-                                                                   tema:PlatformTint.Platform="{x:Bind Key.Platform}"
-                                                                   Percent="{x:Bind local:ProfilePage.Porcentaje(Percent)}" />
-                                            <TextBlock Text="{x:Bind Progress}" TextAlignment="Right" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind Extra}" Style="{StaticResource Secundario}" TextAlignment="Right" />
-                                        </StackPanel>
-                                    </Grid>
+                                        Padding="12,10" AutomationProperties.Name="{x:Bind Title}">
+                                    <controles:ProfileActivityRow Row="{x:Bind}" />
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

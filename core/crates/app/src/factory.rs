@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use logros_connector_psn::{PsnAuth, PsnConnector, PsnTokenStore, PsnTokens};
+use logros_connector_psn::{PsnAuth, PsnConnector, PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_ra::RetroAchievementsConnector;
 use logros_connector_steam::SteamConnector;
 use logros_connector_steamgriddb::{SteamGridDbApi, SteamGridDbArtSource};
@@ -55,7 +55,11 @@ impl XboxAuthPort for XboxAuth {
 pub trait ConnectorFactory: Send + Sync {
     fn retroachievements(&self, username: &str, api_key: &str) -> Arc<dyn PlatformConnector>;
     fn steam(&self, steam_id: &str, api_key: &str) -> Arc<dyn PlatformConnector>;
-    fn psn(&self, tokens: Arc<dyn PsnTokenStore>) -> Arc<dyn PlatformConnector>;
+    fn psn(
+        &self,
+        tokens: Arc<dyn PsnTokenStore>,
+        titles: Arc<dyn PsnTitleMapStore>,
+    ) -> Arc<dyn PlatformConnector>;
     fn xbox(&self, tokens: Arc<dyn XboxTokenStore>) -> Arc<dyn PlatformConnector>;
     fn steamgriddb(&self, api_key: &str) -> Arc<dyn ArtSource>;
     async fn resolve_steam_id(&self, api_key: &str, input: &str) -> Result<String, ConnectorError>;
@@ -104,10 +108,15 @@ impl ConnectorFactory for HttpConnectorFactory {
         Arc::new(SteamConnector::new(self.client.clone(), steam_id, api_key))
     }
 
-    fn psn(&self, tokens: Arc<dyn PsnTokenStore>) -> Arc<dyn PlatformConnector> {
+    fn psn(
+        &self,
+        tokens: Arc<dyn PsnTokenStore>,
+        titles: Arc<dyn PsnTitleMapStore>,
+    ) -> Arc<dyn PlatformConnector> {
         Arc::new(PsnConnector::new(
             self.client.clone(),
             tokens,
+            titles,
             Arc::clone(&self.clock),
         ))
     }

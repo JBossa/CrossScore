@@ -244,6 +244,57 @@ public class GameDetailLogicTests
     }
 
     [Fact]
+    public void CabeceraConDlcCompletoUsaLaÚltimaFechaConocidaDeCualquierGrupo()
+    {
+        var fechaInicial = Instante("2026-08-01T10:00:00Z");
+        var fechaPlatino = Instante("2026-08-11T10:00:00Z");
+        var fechaFinal = Instante("2026-08-21T10:00:00Z");
+        var datos = DatosPsn(desbloqueos:
+        [
+            Desbloqueo(Oro, fechaInicial), Desbloqueo(Plata, fechaInicial),
+            Desbloqueo(Platino, fechaPlatino), Desbloqueo(Bronce, fechaPlatino),
+            Desbloqueo(Dlc1, fechaFinal), Desbloqueo(Dlc2, Instants.UnknownUnlockTimeMs),
+        ]);
+
+        var cabecera = Detalle(datos).Header;
+        Assert.Equal("Completado en 2 semanas, 6 días", cabecera.CompletionText);
+        Assert.Equal("Platino en 1 semana, 3 días", cabecera.SecondaryCompletionText);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 6 días"), cabecera.CompletionDuration);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.Platinum, "Platino", "1 semana, 3 días"), cabecera.SecondaryCompletionDuration);
+        Assert.Equal(new DetailMilestone("Completado", "21/8/2026"), cabecera.Milestone);
+        Assert.Equal("Primer trofeo 1/8/2026 · Completado 21/8/2026", cabecera.DatesText);
+    }
+
+    [Fact]
+    public void CabeceraConPlatinoSinFechaConservaElTextoDeRespaldo()
+    {
+        var datos = DatosPsn(desbloqueos: [Desbloqueo(Platino, Instants.UnknownUnlockTimeMs)]);
+        var cabecera = Detalle(datos).Header;
+
+        Assert.Equal("Platino obtenido", cabecera.CompletionText);
+        Assert.Null(cabecera.SecondaryCompletionText);
+        Assert.Null(cabecera.CompletionDuration);
+        Assert.Null(cabecera.SecondaryCompletionDuration);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(1, "1 min")]
+    [InlineData(2, "2 min")]
+    [InlineData(59, "59 min")]
+    [InlineData(60, "1,0 h")]
+    [InlineData(2538, "42,3 h")]
+    public void CabeceraMuestraSoloTiempoDeJuegoPositivo(int? minutos, string? esperado)
+    {
+        var datos = DatosPsn();
+        var cabecera = Detalle(datos with { Game = datos.Game with { PlaytimeMinutes = minutos } }).Header;
+
+        Assert.Equal(esperado, cabecera.PlaytimeText);
+    }
+
+    [Fact]
     public void HeaderWithFirstUnlockButNoCompletion()
     {
         var cabecera = Detalle(DatosPsn(desbloqueos: [Desbloqueo(Dlc1, FechaDlc)])).Header;
@@ -268,7 +319,30 @@ public class GameDetailLogicTests
         Assert.Equal("10 pts", filaA.PointsText);
         Assert.Equal("15/15 pts", detalle.Header.PointsText);
         Assert.Equal("", detalle.Header.Subtitle);
-        Assert.Equal("Primer logro 1/8/2026 · 100% 17/8/2026", detalle.Header.DatesText);
+        Assert.Equal("Primer logro 1/8/2026 · 100% base 17/8/2026", detalle.Header.DatesText);
+        Assert.Equal("100% base", detalle.Header.Milestone?.Label);
+        Assert.Equal("100% base en 2 semanas, 2 días", detalle.Header.CompletionText);
+        Assert.Null(detalle.Header.SecondaryCompletionText);
+    }
+
+    [Theory]
+    [InlineData(Platform.Steam)]
+    [InlineData(Platform.Xbox)]
+    public void CabeceraSinDlcNiPlatinoMuestraHitoCompletado(Platform plataforma)
+    {
+        var juego = new GameKey(plataforma, "1");
+        var a = Logro(juego, "a", "base", 0, null, null);
+        var b = Logro(juego, "b", "base", 1, null, null);
+        var datos = new GameDetailData(new Game(juego, "Juego completo", null, null, null, null, null),
+            null, null, true, [new AchievementGroup(juego, "base", "Base", true)], [a, b],
+            [Desbloqueo(a, FechaOro), Desbloqueo(b, FechaPlatino)], null);
+
+        var cabecera = Detalle(datos).Header;
+        Assert.Equal("Completado en 2 semanas, 2 días", cabecera.CompletionText);
+        Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 2 días"), cabecera.CompletionDuration);
+        Assert.Null(cabecera.SecondaryCompletionDuration);
+        Assert.Equal(new DetailMilestone("Completado", "17/8/2026"), cabecera.Milestone);
+        Assert.Equal("Primer logro 1/8/2026 · Completado 17/8/2026", cabecera.DatesText);
     }
 
     [Fact]

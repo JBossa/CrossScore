@@ -49,6 +49,7 @@ data class GameRowUi(
     val platformCaption: String,
     val progressSegments: List<GameProgressSegment> = emptyList(),
     val igdbCoverUrl: String? = null,
+    val playtimeText: String? = null,
 )
 
 private fun GameListEntry.isDone(): Boolean =
@@ -91,7 +92,8 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         e.dlcGroups == 1 -> "subset"
         else -> "subsets"
     }
-    val comp = completion(e.base, e.platinumAt, e.raAward, e.firstUnlockAt, e.lastBaseUnlockAt)
+    val completados = completions(e.game.key.platform, e.base, e.dlc, e.platinumAt, e.raAward,
+        e.firstUnlockAt, e.lastBaseUnlockAt, e.lastUnlockAt)
     val segments = e.groupProgress.filter { it.progress.total > 0 }.map {
         GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress)
     }.ifEmpty {
@@ -112,10 +114,11 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         earnedByTier = e.earnedByTier,
         pointsText = e.points?.let { pointsLabel(e.game.key.platform, it) },
         rank = percent?.let(::rank),
-        completionText = comp?.takeUnless { it.kind == CompletionKind.FULL && e.dlc.total > 0 }?.let(::completionText),
+        completionText = completados.row,
         dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel · ${e.dlc.earned}/${e.dlc.total}" else null,
         platformCaption = platformLabel(e.game.key.platform) + (percent?.let { " · ${percentLabel(it)}" } ?: ""),
         progressSegments = segments,
         igdbCoverUrl = igdbCoverUrl,
+        playtimeText = playtimeText(e.game.playtimeMinutes),
     )
 }

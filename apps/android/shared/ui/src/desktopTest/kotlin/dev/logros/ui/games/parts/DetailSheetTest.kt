@@ -59,8 +59,10 @@ class DetailSheetTest {
         platform: Platform = Platform.PSN,
         times: List<Instant> = listOf(first, last),
         award: RaGameAward? = null,
+        hayPendiente: Boolean = false,
     ) = GameKey(platform, "juego").let { game ->
-        val achievements = times.indices.map { i ->
+        val total = times.size + if (hayPendiente) 1 else 0
+        val achievements = (0 until total).map { i ->
             val tier = if (platform == Platform.PSN && i == 1) Tier.PLATINUM else null
             Achievement(AchievementKey(game, "a$i"), "base", "Logro $i", "", null, tier, null, null, false, i)
         }
@@ -137,7 +139,7 @@ class DetailSheetTest {
 
     @Test
     fun unknownPlatinumDateIsNeverTakenFromOtherUnlocks() = runComposeUiTest {
-        val ui = detail(times = listOf(first, UNKNOWN_UNLOCK_TIME))
+        val ui = detail(times = listOf(first, UNKNOWN_UNLOCK_TIME), hayPendiente = true)
         setContent { LogrosTheme(dark = true) { DetailsSheet(ui.header, ui.chart, {}, true) } }
         onNodeWithText("Platino").assertIsDisplayed()
         onNodeWithText("Fecha desconocida").assertIsDisplayed()
