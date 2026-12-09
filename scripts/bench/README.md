@@ -26,7 +26,7 @@ Todas las operaciones usan una copia aislada y consistente de la base de datos (
 
 ### 2. Capa app Windows (opcional, omitible con `-SkipApps`)
 
-Compara `dist/windows/publish/Logros.exe` (o el ejecutable que genera `dotnet publish -c Release` en una carpeta temporal si no existe) con el distribuible `logros.exe` de `desktopApp` de Kotlin (`./gradlew :desktopApp:createDistributable`).
+Compara `dist/windows/publish/CrossScore.exe` (o el ejecutable que genera `dotnet publish -c Release` en una carpeta temporal si no existe) con el distribuible `logros.exe` de `desktopApp` de Kotlin (`./gradlew :desktopApp:createDistributable`).
 
 - Antes de empaquetar `desktopApp`, configura todos los módulos del JDK en el `build.gradle.kts` del worktree temporal para incluir `java.net.http`.
 - Antes de medir cada app regenera `%TEMP%\logros-bench\data\logros\logros.db` (con `sync.interval = MANUAL`, sin `secrets.bin`) para que ninguna herede archivos WAL, cachés o registros de la otra.
@@ -38,7 +38,7 @@ Compara `dist/windows/publish/Logros.exe` (o el ejecutable que genera `dotnet pu
 
 Por defecto, el arnés solo selecciona emuladores en estado `device`. Verifica que el serial empiece por `emulator-` y que `ro.kernel.qemu` o `ro.boot.qemu` valga `1`. Si no encuentra un emulador que cumpla esas condiciones, omite Android con un aviso.
 
-Usa `-AndroidSerial <serial>` para elegir un destino concreto. Para usar un dispositivo físico también debes pasar `-AllowPhysicalDevice`. El arnés avisa antes de desinstalar Logros y borrar su base de datos, sus cuentas y los demás datos locales de la app. Todas las operaciones sobre el dispositivo se dirigen al serial seleccionado.
+Usa `-AndroidSerial <serial>` para elegir un destino concreto. Para usar un dispositivo físico también debes pasar `-AllowPhysicalDevice`. El arnés avisa antes de desinstalar CrossScore y borrar su base de datos, sus cuentas y los demás datos locales de la app. Todas las operaciones sobre el dispositivo se dirigen al serial seleccionado.
 
 Con un destino válido:
 

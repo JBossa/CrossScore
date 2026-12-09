@@ -9,8 +9,8 @@ use url::Url;
 
 use crate::{HttpRequest, HttpTransport, RawResponse, TransportError};
 
-/// Agente de usuario predeterminado del transporte HTTP de Logros.
-pub const USER_AGENT: &str = concat!("Logros/", env!("CARGO_PKG_VERSION"));
+/// Agente de usuario predeterminado del transporte HTTP de CrossScore.
+pub const USER_AGENT: &str = concat!("CrossScore/", env!("CARGO_PKG_VERSION"));
 const MAX_REDIRECT_HOPS: usize = 10;
 
 pub struct ReqwestTransport {

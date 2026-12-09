@@ -4,14 +4,14 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Logros.App</RootNamespace>
-    <AssemblyName>Logros</AssemblyName>
+    <AssemblyName>CrossScore</AssemblyName>
     <AssemblyTitle>CrossScore</AssemblyTitle>
     <Product>CrossScore</Product>
-    <ApplicationIcon>Assets\logros.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\crossscore.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
-    <!-- Activa la inclusión de Logros.pri con los recursos XAML compilados al ejecutar dotnet publish. -->
+    <!-- Activa la inclusión de CrossScore.pri con los recursos XAML compilados al ejecutar dotnet publish. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- La app se ejecuta sin paquete MSIX y se distribuye con el instalador de Velopack. -->
@@ -24,7 +24,7 @@
     <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Assets\logros.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\crossscore.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Plataformas\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Consolas\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

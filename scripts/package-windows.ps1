@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Empaqueta la app de Windows (WinUI 3) con Velopack y genera Setup.exe en dist/windows/releases/.
+    Empaqueta la app de Windows (WinUI 3) con Velopack y genera el instalador y el portable en dist/windows/releases/.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 .EXAMPLE
@@ -18,10 +18,11 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $cargoToml = Join-Path $repoRoot 'core\Cargo.toml'
 $appProject = Join-Path $repoRoot 'apps\windows\src\Logros.App'
-$iconPath = Join-Path $repoRoot 'apps\windows\src\Logros.App\Assets\logros.ico'
+$iconPath = Join-Path $repoRoot 'apps\windows\src\Logros.App\Assets\crossscore.ico'
 $publishDir = Join-Path $repoRoot 'dist\windows\publish'
 $releasesDir = Join-Path $repoRoot 'dist\windows\releases'
-$setupExe = Join-Path $releasesDir 'Logros-win-Setup.exe'
+$setupExe = Join-Path $releasesDir 'CrossScore-win-Setup.exe'
+$portableZip = Join-Path $releasesDir 'CrossScore-win-Portable.zip'
 
 function Get-WorkspaceVersion {
     param([string]$Path)
@@ -81,10 +82,10 @@ if ($LASTEXITCODE -ne 0) {
 
 $vpkArgs = @(
     'pack',
-    '--packId', 'Logros',
+    '--packId', 'CrossScore',
     '--packVersion', $Version,
     '--packDir', $publishDir,
-    '--mainExe', 'Logros.exe',
+    '--mainExe', 'CrossScore.exe',
     '--packTitle', 'CrossScore',
     '--runtime', 'win-x64',
     '--icon', $iconPath,
@@ -104,6 +105,11 @@ if ($LASTEXITCODE -ne 0) {
 if (-not (Test-Path -LiteralPath $setupExe)) {
     throw "No se genero el instalador esperado en $setupExe."
 }
+if (-not (Test-Path -LiteralPath $portableZip)) {
+    throw "No se genero el paquete portable esperado en $portableZip."
+}
 
-$info = Get-Item -LiteralPath $setupExe
-Write-Host ("OK: instalador generado en {0} ({1:N1} MB)" -f $info.FullName, ($info.Length / 1MB))
+$infoSetup = Get-Item -LiteralPath $setupExe
+$infoPortable = Get-Item -LiteralPath $portableZip
+Write-Host ("OK: instalador generado en {0} ({1:N1} MB)" -f $infoSetup.FullName, ($infoSetup.Length / 1MB))
+Write-Host ("OK: portable generado en {0} ({1:N1} MB)" -f $infoPortable.FullName, ($infoPortable.Length / 1MB))

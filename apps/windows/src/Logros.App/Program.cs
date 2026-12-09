@@ -12,7 +12,7 @@ namespace Logros.App;
 
 public static class Program
 {
-    private const string ClaveInstancia = "logros-main";
+    private const string ClaveInstancia = "crossscore-main";
 
     [STAThread]
     public static int Main(string[] args)

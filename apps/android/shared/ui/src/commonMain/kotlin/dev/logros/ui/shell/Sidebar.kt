@@ -1,5 +1,6 @@
 package dev.logros.ui.shell
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,9 +57,12 @@ import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.nav.Section
+import dev.logros.ui.resources.Res
+import dev.logros.ui.resources.crossscore_logo
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.frameOf
 import dev.logros.ui.theme.onFrameOf
+import org.jetbrains.compose.resources.painterResource
 
 /** Una cuenta vinculada en la barra lateral. */
 data class SidebarProfile(val platform: Platform, val username: String, val avatarUrl: String?)
@@ -214,11 +218,10 @@ private fun Logo(expanded: Boolean) {
         horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            LogrosIcons.Games,
+        Image(
+            painterResource(Res.drawable.crossscore_logo),
             contentDescription = if (expanded) null else productName,
-            tint = p.accentLine,
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)),
         )
         if (expanded) Text(productName, style = Logros.type.title, color = p.text)
     }

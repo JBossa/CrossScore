@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
         }
         var área = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Resize(new SizeInt32(Math.Min(Ancho, área.Width), Math.Min(Alto, área.Height)));
-        var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "logros.ico");
+        var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "crossscore.ico");
         if (File.Exists(rutaIcono))
             AppWindow.SetIcon(rutaIcono);
     }

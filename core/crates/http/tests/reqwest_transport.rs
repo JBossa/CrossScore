@@ -167,7 +167,7 @@ async fn sends_user_agent_with_either_redirect_setting() {
             .map(|(_, value)| value.trim());
         assert_eq!(
             user_agent,
-            Some(concat!("Logros/", env!("CARGO_PKG_VERSION")))
+            Some(concat!("CrossScore/", env!("CARGO_PKG_VERSION")))
         );
     }
 }

@@ -77,6 +77,9 @@ public sealed partial class DesktopWidgetWindow : Window
         _principal = principal;
         Title = $"CrossScore · {DesktopWidgetKinds.Title(kind)}";
         TítuloWidget.Text = DesktopWidgetKinds.ShortTitle(kind);
+        var rutaIcono = Path.Combine(AppContext.BaseDirectory, "Assets", "crossscore.ico");
+        if (File.Exists(rutaIcono))
+            AppWindow.SetIcon(rutaIcono);
 
         _tema = new ThemeApplier(Raíz, servicios.Appearance, AppWindow.TitleBar);
         _presentador = OverlappedPresenter.Create();

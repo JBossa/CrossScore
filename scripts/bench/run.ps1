@@ -842,14 +842,14 @@ tasks.register<JavaExec>("runBench") {
     # 4. Capa app (Windows)
     if (-not $SkipApps) {
         Write-Host "==> Preparando capa app Windows (AppRuns=$AppRuns)..."
-        $winuiExe = Join-Path $repoRoot "dist\windows\publish\Logros.exe"
+        $winuiExe = Join-Path $repoRoot "dist\windows\publish\CrossScore.exe"
         if (-not (Test-Path -LiteralPath $winuiExe)) {
             $winuiPublishDir = Join-Path $benchTempRoot "winui-publish"
             Write-Host "==> Publicando WinUI Release en $winuiPublishDir..."
             $appCsproj = Join-Path $repoRoot "apps\windows\src\Logros.App\Logros.App.csproj"
             & dotnet publish $appCsproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -o $winuiPublishDir
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish Release fallo" }
-            $winuiExe = Join-Path $winuiPublishDir "Logros.exe"
+            $winuiExe = Join-Path $winuiPublishDir "CrossScore.exe"
         }
 
         Write-Host "==> Construyendo distribuible Compose desktopApp en el worktree de Kotlin..."

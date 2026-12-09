@@ -10,7 +10,8 @@ namespace Logros.App.Views.Link;
 
 public sealed partial class PsnWebLoginControl : UserControl, IDisposable
 {
-    private const string PrefijoPerfil = "logros-psn-";
+    private const string PrefijoPerfil = "crossscore-psn-";
+    private const string PrefijoPerfilLegado = "logros-psn-";
     private readonly string _perfilTemporal = Path.Combine(Path.GetTempPath(), $"{PrefijoPerfil}{Guid.NewGuid():N}");
     private readonly string _redirección = LogrosFfiMethods.PsnRedirectUri();
     private bool _inicializando;
@@ -33,7 +34,9 @@ public sealed partial class PsnWebLoginControl : UserControl, IDisposable
         try
         {
             var temporal = Path.GetFullPath(Path.GetTempPath());
-            var carpetas = Directory.GetDirectories(temporal, $"{PrefijoPerfil}*");
+            var carpetas = Directory.GetDirectories(temporal, $"{PrefijoPerfil}*")
+                .Concat(Directory.GetDirectories(temporal, $"{PrefijoPerfilLegado}*"))
+                .ToArray();
             if (carpetas.Length == 0)
                 return;
 

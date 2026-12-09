@@ -1,10 +1,20 @@
-# CrossScore
+<p align="center">
+  <img src="docs/assets/crossscore-logo.png" alt="Logo de CrossScore" width="128" />
+</p>
+
+<h1 align="center">CrossScore</h1>
+
+<p align="center">
+  Tu biblioteca, logros y trofeos de <strong>Steam, PlayStation Network, Xbox y RetroAchievements</strong> en un solo lugar.
+</p>
+
+---
 
 CrossScore reúne tu biblioteca, logros y trofeos de **Steam, PlayStation Network, Xbox y RetroAchievements**. Puedes consultar cuánto te falta para completar un juego, revisar tus últimos desbloqueos y seguir tu progreso con estadísticas por plataforma.
 
 Hay dos apps, **Windows** (WinUI 3) y **Android** (Jetpack Compose). Comparten un núcleo en Rust y guardan el historial en SQLite en cada dispositivo. Una vez sincronizados los datos, puedes consultarlos sin conexión. Cada app se conecta a los servicios que vincules desde Ajustes. CrossScore funciona sin servidor propio.
 
-El proyecto está en desarrollo. Para probarlo hoy, compila la plataforma que quieras usar siguiendo esta guía.
+Puedes descargar la versión de Windows (instalador o portable) desde [GitHub Releases](https://github.com/JBossa/CrossScore/releases) o compilar desde el código siguiendo esta guía.
 
 ## Primer arranque
 
@@ -39,7 +49,7 @@ Para probar una instalación local, genera el instalador y abre el `.exe` result
 powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 ```
 
-Velopack genera `dist/windows/releases/Logros-win-Setup.exe` con el identificador histórico de la instalación. En el menú Inicio la app aparece como **CrossScore**. Si ya empaquetaste la misma versión y Velopack la rechaza, guarda la carpeta `dist/windows/releases` con otro nombre y vuelve a ejecutar el script.
+Velopack genera el instalador `dist/windows/releases/CrossScore-win-Setup.exe` y la versión portable `dist/windows/releases/CrossScore-win-Portable.zip`. Si ya empaquetaste la misma versión y Velopack la rechaza, guarda la carpeta `dist/windows/releases` con otro nombre y vuelve a ejecutar el script.
 
 ### Android
 
