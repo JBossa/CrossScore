@@ -73,7 +73,8 @@ class CompanionScreenTest {
             ),
         )
         val content = CompanionContent(
-            overview = overview, libraryGame = selected, catalogPlatforms = listOf("PS5", "PC", "Xbox Series X|S"),
+            overview = overview, libraryGame = selected,
+            catalogPlatforms = listOf("PS5", "PC", "Xbox Series X|S", "Nintendo Switch", "PS4", "Xbox One"),
             libraryEditions = listOf(
                 GameLibraryEdition(game, "PS5", "4 h jugadas"),
                 GameLibraryEdition(GameKey(Platform.STEAM, "edition"), "PC", "2 h jugadas"),
@@ -83,8 +84,45 @@ class CompanionScreenTest {
         onNodeWithText("Selección").assertIsSelected()
         onNodeWithText("Expansión").assertIsDisplayed()
         onNodeWithText("Xbox Series X|S").assertIsDisplayed()
-        onNodeWithText("4 h jugadas").assertIsDisplayed()
+        val time = onNodeWithText("4 h jugadas").assertIsDisplayed()
+        val timeBounds = time.getUnclippedBoundsInRoot()
         onNodeWithText("2 h jugadas").assertIsDisplayed()
+        val platforms = onNodeWithText("Plataformas").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(timeBounds.bottom < platforms.top)
+        onNodeWithText("Nintendo Switch").assertDoesNotExist()
+        onNodeWithText("Ver 3 más").performClick()
+        onNodeWithText("Nintendo Switch").assertIsDisplayed()
+        assertEquals(timeBounds, time.getUnclippedBoundsInRoot())
+        onNodeWithText("Ver menos").performClick()
+        onNodeWithText("Nintendo Switch").assertDoesNotExist()
+    }
+
+    @Test
+    fun librarySelectionWithoutGroupsAlignsPlaytimeWithProgressAndPrioritizesOwnedPlatforms() = runComposeUiTest {
+        val selected = GameRowUi(
+            key = game, title = "Red Dead Redemption 2", coverUrl = null, coverArtUrl = null, platform = Platform.PSN,
+            subPlatform = "PS4", percent = 0.0, progressText = "0/52", earnedByTier = emptyMap(),
+            pointsText = null, rank = null, completionText = null, dlcText = null, platformCaption = "PSN",
+            playtimeText = "25 min jugados",
+        )
+        val content = CompanionContent(
+            overview = overview, libraryGame = selected,
+            catalogPlatforms = listOf("Google Stadia", "PC (Microsoft Windows)", "PlayStation 4", "Xbox One", "Xbox Series X|S"),
+            libraryEditions = listOf(GameLibraryEdition(game, "PS4", "25 min jugados")),
+        )
+        setContent { Box(Modifier.size(538.dp, 444.dp)) { CompanionScreen(content) } }
+        val time = onNodeWithText("25 min jugados").assertIsDisplayed()
+        val timeBounds = time.getUnclippedBoundsInRoot()
+        val progressBounds = onNodeWithText("Progreso").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val platformsBounds = onNodeWithText("Plataformas").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(timeBounds.right < progressBounds.left)
+        assertTrue(timeBounds.bottom < platformsBounds.top)
+        assertTrue(progressBounds.bottom < platformsBounds.top)
+        onNodeWithText("PlayStation 4").assertIsDisplayed()
+        onNodeWithText("Xbox One").assertDoesNotExist()
+        onNodeWithText("Ver 2 más").performClick()
+        onNodeWithText("Xbox One").assertIsDisplayed()
+        assertEquals(timeBounds, time.getUnclippedBoundsInRoot())
     }
 
     @Test

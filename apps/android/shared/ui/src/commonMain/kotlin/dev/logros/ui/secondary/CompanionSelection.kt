@@ -5,24 +5,38 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
@@ -47,10 +61,15 @@ import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.LocalPalette
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.LogrosPalette
+import dev.logros.ui.theme.LogrosType
 import dev.logros.ui.theme.PanelShape
+import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.lineOf
 import dev.logros.ui.theme.paletteFor
+
+private const val PlatformPreviewCount = 3
 
 @Composable
 internal fun CompanionSelection(content: CompanionContent, wide: Boolean) {
@@ -96,26 +115,41 @@ private fun LibrarySelection(game: GameRowUi, content: CompanionContent, wide: B
                     CompanionPlatform(game.platform)
                     Text(game.title, style = Logros.type.display, color = stage.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                if (wide) {
+                val hasGroups = game.hasProgressGroups()
+                if (wide && hasGroups) {
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1.1f)) { GameProgress(game) }
-                        Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            GamePlatformsAndTime(editions, content.catalogPlatforms)
+                        Column(Modifier.weight(0.95f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            GamePlaytime(editions)
+                            GamePlatforms(editions, content.catalogPlatforms)
                         }
+                        GameProgress(game, Modifier.weight(1.05f))
                     }
+                } else if (wide) {
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        GamePlaytime(editions, Modifier.weight(1f).fillMaxHeight())
+                        GameProgress(game, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    GamePlatforms(editions, content.catalogPlatforms)
                 } else {
+                    GamePlaytime(editions)
                     GameProgress(game)
-                    GamePlatformsAndTime(editions, content.catalogPlatforms)
+                    GamePlatforms(editions, content.catalogPlatforms)
                 }
             }
         }
     }
 }
 
+private fun GameRowUi.hasProgressGroups(): Boolean =
+    progressSegments.size > 1 || progressSegments.any { !it.isBase }
+
 @Composable
-private fun GameProgress(game: GameRowUi) {
+private fun GameProgress(game: GameRowUi, modifier: Modifier = Modifier) {
     val p = Logros.palette
-    LibraryInfoPanel {
+    LibraryInfoPanel(modifier) {
         CompanionPanelTitle("Progreso")
         Row(
             Modifier.fillMaxWidth(),
@@ -125,7 +159,7 @@ private fun GameProgress(game: GameRowUi) {
             Text(percentLabel(game.percent), style = Logros.type.number, color = p.accentLine)
             CompanionMessage(game.progressText)
         }
-        if (game.progressSegments.size > 1 || game.progressSegments.any { !it.isBase }) {
+        if (game.hasProgressGroups()) {
             HorizontalDivider(color = p.border)
             game.progressSegments.forEach { subset ->
                 Row(
@@ -147,54 +181,118 @@ private fun GameProgress(game: GameRowUi) {
                 }
             }
         } else {
-            GameProgressBar(game.progressSegments, game.platform)
+            GameProgressBar(game.progressSegments, game.platform, Modifier.padding(top = 4.dp))
         }
         game.completionText?.let { CompanionMessage(it) }
     }
 }
 
 @Composable
-private fun GamePlatformsAndTime(editions: List<GameLibraryEdition>, catalogPlatforms: List<String>) {
+private fun GamePlatforms(editions: List<GameLibraryEdition>, catalogPlatforms: List<String>) {
     val p = Logros.palette
     val consoles = editions.flatMap { edition ->
         consoleBadges(edition.key.platform, edition.console).ifEmpty {
             listOf(ConsoleBadge(platformLabel(edition.key.platform), null))
         }
     }
+    val ownedKeys = consoles.mapTo(mutableSetOf()) { it.icon ?: it.label.lowercase() }
     val releasePlatforms = catalogPlatforms.flatMap { consoleBadges(editions.first().key.platform, it) }
-    LibraryInfoPanel {
-        CompanionPanelTitle("Plataformas")
-        ConsoleBadges(releasePlatforms.ifEmpty { consoles }.distinctBy { it.icon ?: it.label.lowercase() })
-        if (releasePlatforms.isEmpty()) {
-            Text("En tu biblioteca", style = Logros.type.label, color = p.textMuted)
+    val platforms = releasePlatforms.ifEmpty { consoles }
+        .distinctBy { it.icon ?: it.label.lowercase() }
+        .let { all ->
+            if (releasePlatforms.isEmpty()) all
+            else all.partition { (it.icon ?: it.label.lowercase()) in ownedKeys }.let { (owned, rest) -> owned + rest }
         }
-    }
+    val remaining = platforms.size - PlatformPreviewCount
+    var expanded by rememberSaveable { mutableStateOf(false) }
     LibraryInfoPanel {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompanionPanelTitle("Plataformas", Modifier.weight(1f))
+            if (remaining > 0) {
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                    Surface(
+                        onClick = { expanded = !expanded },
+                        shape = PillShape,
+                        color = p.accentSoft,
+                        contentColor = p.accentLine,
+                    ) {
+                        Text(
+                            if (expanded) "Ver menos" else "Ver $remaining más",
+                            style = Logros.type.label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        ConsoleBadges(if (expanded) platforms else platforms.take(PlatformPreviewCount))
+        if (releasePlatforms.isEmpty()) Text("En tu biblioteca", style = Logros.type.label, color = p.textMuted)
+    }
+}
+
+@Composable
+private fun GamePlaytime(editions: List<GameLibraryEdition>, modifier: Modifier = Modifier) {
+    val p = Logros.palette
+    val type = Logros.type
+    val measured = editions.filter { it.playtimeText != null }
+    val first = measured.firstOrNull()
+    val repeatedPlatform = measured.groupingBy { it.key.platform }.eachCount().values.any { it > 1 }
+    LibraryInfoPanel(modifier) {
         CompanionPanelTitle("Tiempo de juego")
-        val measured = editions.filter { it.playtimeText != null }
-        if (measured.isEmpty()) {
+        if (first == null) {
             CompanionMessage("Sin tiempo de juego registrado.")
         } else {
-            measured.forEach { edition ->
+            Text(playtimeHeadline(first.playtimeText.orEmpty(), p, type), style = type.number)
+            CompanionPlatform(
+                first.key.platform,
+                if (repeatedPlatform) first.console?.takeIf(String::isNotBlank) else null,
+            )
+            if (measured.size > 1) HorizontalDivider(color = p.border)
+            measured.drop(1).forEach { edition ->
+                val label = if (repeatedPlatform) {
+                    edition.console?.takeIf(String::isNotBlank) ?: platformLabel(edition.key.platform)
+                } else platformLabel(edition.key.platform)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlatformTag(edition.key.platform, size = 16.dp)
-                    Text(platformLabel(edition.key.platform), Modifier.weight(1f), style = Logros.type.label, color = p.textMuted)
-                    Text(edition.playtimeText.orEmpty(), style = Logros.type.label, color = p.text)
+                    Text(label, Modifier.weight(1f), style = type.label, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(edition.playtimeText.orEmpty(), style = type.label, color = p.text)
                 }
             }
         }
     }
 }
 
+private fun playtimeHeadline(text: String, p: LogrosPalette, type: LogrosType): AnnotatedString {
+    val suffix = listOf(" jugados", " jugadas").firstOrNull { text.endsWith(it) }
+    return buildAnnotatedString {
+        if (suffix == null) {
+            withStyle(SpanStyle(color = p.accentLine, fontSize = type.number.fontSize, fontWeight = type.number.fontWeight)) {
+                append(text)
+            }
+        } else {
+            withStyle(SpanStyle(color = p.accentLine, fontSize = type.number.fontSize, fontWeight = type.number.fontWeight)) {
+                append(text.removeSuffix(suffix))
+            }
+            withStyle(SpanStyle(color = p.textMuted, fontSize = type.body.fontSize, fontWeight = FontWeight.Normal)) {
+                append(suffix)
+            }
+        }
+    }
+}
+
 @Composable
-private fun LibraryInfoPanel(content: @Composable () -> Unit) {
+private fun LibraryInfoPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = Logros.palette
     Surface(
-        Modifier.fillMaxWidth(), shape = TileShape, color = p.surface.copy(alpha = 0.84f),
+        modifier.fillMaxWidth(), shape = TileShape, color = p.surface.copy(alpha = 0.84f),
         border = BorderStroke(1.dp, p.border.copy(alpha = 0.8f)), contentColor = p.text,
     ) {
         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { content() }
@@ -288,9 +386,10 @@ private fun AchievementFacts(row: AchievementRowUi) {
 }
 
 @Composable
-private fun CompanionPlatform(platform: Platform) {
+private fun CompanionPlatform(platform: Platform, detail: String? = null) {
+    val label = detail?.takeIf(String::isNotBlank)?.let { "${platformLabel(platform)} · $it" } ?: platformLabel(platform)
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         PlatformTag(platform, size = 17.dp)
-        Text(platformLabel(platform), style = Logros.type.label, color = Logros.palette.textMuted)
+        Text(label, style = Logros.type.label, color = Logros.palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
