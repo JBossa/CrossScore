@@ -2,6 +2,7 @@ package dev.logros.ui.home.parts
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -25,8 +26,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -83,8 +84,10 @@ private val CompactHeight = 260.dp
 /** Parte del ancho, pegada a la derecha, que ocupa el arte; la izquierda queda para el texto. */
 private const val ArtWidth = 0.74f
 
-private val LogoMaxWidth = 320.dp
-private val LogoMaxHeight = 110.dp
+private val LogoMaxWidth = 280.dp
+private val LogoMaxHeight = 92.dp
+private val CompactLogoMaxWidth = 220.dp
+private val CompactLogoMaxHeight = 44.dp
 private val StackedDotsWidth = 412.dp
 
 /**
@@ -289,7 +292,7 @@ private fun HeroContent(
     }
 }
 
-/** El logo de SteamGridDB (hasta 320×110 dp, sin deformar); si no hay o no carga, el título. */
+/** El logo de SteamGridDB conserva sus proporciones; si no hay o no carga, se muestra el título. */
 @Composable
 private fun LogoOrTitle(item: FeaturedUi, compact: Boolean) {
     val url = item.logoUrl
@@ -298,7 +301,9 @@ private fun LogoOrTitle(item: FeaturedUi, compact: Boolean) {
         AsyncImage(
             model = url,
             contentDescription = item.title,
-            modifier = Modifier.widthIn(max = LogoMaxWidth).heightIn(max = if (compact) 64.dp else LogoMaxHeight),
+            modifier = Modifier
+                .widthIn(max = if (compact) CompactLogoMaxWidth else LogoMaxWidth)
+                .heightIn(max = if (compact) CompactLogoMaxHeight else LogoMaxHeight),
             alignment = Alignment.CenterStart,
             contentScale = ContentScale.Fit,
             onError = { failed = true },
@@ -341,14 +346,19 @@ private fun Progress(item: FeaturedUi) {
 
 @Composable
 private fun OpenButton(onOpen: () -> Unit, openModifier: Modifier) {
-    TextButton(
+    val p = Logros.palette
+    OutlinedButton(
         onClick = onOpen,
         modifier = openModifier.focusGlow(PillShape, grow = false),
         shape = PillShape,
-        colors = ButtonDefaults.textButtonColors(contentColor = Logros.palette.text.copy(alpha = 0.86f)),
-        contentPadding = PaddingValues(horizontal = 6.dp),
+        border = BorderStroke(1.dp, p.text.copy(alpha = 0.26f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = p.text,
+            containerColor = p.background.copy(alpha = 0.72f),
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(FEATURED_OPEN_TEXT, style = Logros.type.label)
+        Text(FEATURED_OPEN_TEXT, style = Logros.type.label.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
