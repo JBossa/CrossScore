@@ -38,17 +38,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.logros.core.metrics.formatDurationEs
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.Tier
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.components.ProgressRing
 import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.games.AchievementRowUi
+import dev.logros.ui.games.CompletionKind
 import dev.logros.ui.games.DetailHeader
 import dev.logros.ui.games.DetailUi
 import dev.logros.ui.games.GameLibraryEdition
 import dev.logros.ui.games.GameRowUi
+import dev.logros.ui.games.GameTimeBreakdown
+import dev.logros.ui.games.activeSpanForDisplay
+import dev.logros.ui.games.completionLabel
 import dev.logros.ui.games.parts.AchievementBadge
 import dev.logros.ui.games.parts.ArtworkSource
 import dev.logros.ui.games.parts.ConsoleBadge
@@ -116,26 +123,37 @@ private fun LibrarySelection(game: GameRowUi, content: CompanionContent, wide: B
                     Text(game.title, style = Logros.type.display, color = stage.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 val hasGroups = game.hasProgressGroups()
-                if (wide && hasGroups) {
+                val timeRows = timeBreakdownRows(game.platform, content.libraryTime)
+                val showCompletionInProgress = content.libraryTime.primaryCompletion == null
+                val platformsUnderProgress = timeRows.isNotEmpty() && (!hasGroups || (game.progressSegments.size <= 2 && timeRows.size >= 3))
+                if (wide && platformsUnderProgress) {
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                        GamePlaytime(editions, timeRows, Modifier.weight(1.05f))
                         Column(Modifier.weight(0.95f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            GamePlaytime(editions)
+                            GameProgress(game, showCompletionInProgress)
                             GamePlatforms(editions, content.catalogPlatforms)
                         }
-                        GameProgress(game, Modifier.weight(1.05f))
+                    }
+                } else if (wide && hasGroups) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(0.98f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            GamePlaytime(editions, timeRows)
+                            GamePlatforms(editions, content.catalogPlatforms)
+                        }
+                        GameProgress(game, showCompletionInProgress, Modifier.weight(1.02f))
                     }
                 } else if (wide) {
                     Row(
                         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        GamePlaytime(editions, Modifier.weight(1f).fillMaxHeight())
-                        GameProgress(game, Modifier.weight(1f).fillMaxHeight())
+                        GamePlaytime(editions, timeRows, Modifier.weight(1f).fillMaxHeight())
+                        GameProgress(game, showCompletionInProgress, Modifier.weight(1f).fillMaxHeight())
                     }
                     GamePlatforms(editions, content.catalogPlatforms)
                 } else {
-                    GamePlaytime(editions)
-                    GameProgress(game)
+                    GamePlaytime(editions, timeRows)
+                    GameProgress(game, showCompletionInProgress)
                     GamePlatforms(editions, content.catalogPlatforms)
                 }
             }
@@ -147,7 +165,7 @@ private fun GameRowUi.hasProgressGroups(): Boolean =
     progressSegments.size > 1 || progressSegments.any { !it.isBase }
 
 @Composable
-private fun GameProgress(game: GameRowUi, modifier: Modifier = Modifier) {
+private fun GameProgress(game: GameRowUi, showCompletionText: Boolean, modifier: Modifier = Modifier) {
     val p = Logros.palette
     LibraryInfoPanel(modifier) {
         CompanionPanelTitle("Progreso")
@@ -183,7 +201,7 @@ private fun GameProgress(game: GameRowUi, modifier: Modifier = Modifier) {
         } else {
             GameProgressBar(game.progressSegments, game.platform, Modifier.padding(top = 4.dp))
         }
-        game.completionText?.let { CompanionMessage(it) }
+        if (showCompletionText) game.completionText?.let { CompanionMessage(it) }
     }
 }
 
@@ -234,8 +252,73 @@ private fun GamePlatforms(editions: List<GameLibraryEdition>, catalogPlatforms: 
     }
 }
 
+private data class TimeMetricRow(
+    val label: String,
+    val value: String,
+    val platinum: Boolean = false,
+    val emphasize: Boolean = false,
+)
+
+private fun timeBreakdownRows(platform: Platform, time: GameTimeBreakdown): List<TimeMetricRow> = buildList {
+    listOfNotNull(time.primaryCompletion, time.secondaryCompletion).forEach { completion ->
+        val platinum = completion.kind == CompletionKind.PLATINUM
+        add(
+            TimeMetricRow(
+                label = completionLabel(completion.kind),
+                value = formatDurationEs(completion.doneAt - completion.firstAt),
+                platinum = platinum,
+                emphasize = true,
+            ),
+        )
+    }
+    activeSpanForDisplay(time.activeSpanText, time.primaryCompletion)?.let {
+        add(TimeMetricRow("Periodo activo", it))
+    }
+    time.paceText?.let { add(TimeMetricRow("Ritmo medio", it)) }
+    time.lastPlayedText?.let { add(TimeMetricRow("Última partida", it)) }
+    time.firstUnlockText?.let {
+        add(TimeMetricRow(if (platform == Platform.PSN) "Primer trofeo" else "Primer logro", it))
+    }
+    val lastUnlock = time.lastUnlockText?.takeIf { it != time.firstUnlockText && it != time.lastPlayedText }
+    if (lastUnlock != null) {
+        val label = if (time.primaryCompletion?.kind == CompletionKind.ALL) "Completado el" else "Último desbloqueo"
+        add(TimeMetricRow(label, lastUnlock))
+    }
+}
+
 @Composable
-private fun GamePlaytime(editions: List<GameLibraryEdition>, modifier: Modifier = Modifier) {
+private fun TimeBreakdownList(rows: List<TimeMetricRow>, highlightEmphasized: Boolean = false) {
+    val p = Logros.palette
+    val type = Logros.type
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        rows.forEach { row ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (row.platinum) TrophyTierIcon(Tier.PLATINUM, size = 14.dp)
+                Text(
+                    row.label, Modifier.weight(1f),
+                    style = type.label, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    row.value,
+                    style = if (row.emphasize) type.label.copy(fontWeight = FontWeight.SemiBold) else type.label,
+                    color = if (highlightEmphasized && row.emphasize) p.accentLine else p.text,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GamePlaytime(
+    editions: List<GameLibraryEdition>,
+    timeRows: List<TimeMetricRow>,
+    modifier: Modifier = Modifier,
+) {
     val p = Logros.palette
     val type = Logros.type
     val measured = editions.filter { it.playtimeText != null }
@@ -243,28 +326,34 @@ private fun GamePlaytime(editions: List<GameLibraryEdition>, modifier: Modifier 
     val repeatedPlatform = measured.groupingBy { it.key.platform }.eachCount().values.any { it > 1 }
     LibraryInfoPanel(modifier) {
         CompanionPanelTitle("Tiempo de juego")
-        if (first == null) {
-            CompanionMessage("Sin tiempo de juego registrado.")
+        if (first == null && timeRows.isEmpty()) {
+            CompanionMessage("Sin datos de tiempo registrados.")
         } else {
-            Text(playtimeHeadline(first.playtimeText.orEmpty(), p, type), style = type.number)
-            CompanionPlatform(
-                first.key.platform,
-                if (repeatedPlatform) first.console?.takeIf(String::isNotBlank) else null,
-            )
-            if (measured.size > 1) HorizontalDivider(color = p.border)
-            measured.drop(1).forEach { edition ->
-                val label = if (repeatedPlatform) {
-                    edition.console?.takeIf(String::isNotBlank) ?: platformLabel(edition.key.platform)
-                } else platformLabel(edition.key.platform)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlatformTag(edition.key.platform, size = 16.dp)
-                    Text(label, Modifier.weight(1f), style = type.label, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(edition.playtimeText.orEmpty(), style = type.label, color = p.text)
+            if (first != null) {
+                Text(playtimeHeadline(first.playtimeText.orEmpty(), p, type), style = type.number)
+                CompanionPlatform(
+                    first.key.platform,
+                    if (repeatedPlatform) first.console?.takeIf(String::isNotBlank) else null,
+                )
+                if (measured.size > 1 && timeRows.isEmpty()) HorizontalDivider(color = p.border)
+                measured.drop(1).forEach { edition ->
+                    val label = if (repeatedPlatform) {
+                        edition.console?.takeIf(String::isNotBlank) ?: platformLabel(edition.key.platform)
+                    } else platformLabel(edition.key.platform)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlatformTag(edition.key.platform, size = 16.dp)
+                        Text(label, Modifier.weight(1f), style = type.label, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(edition.playtimeText.orEmpty(), style = type.label, color = p.text)
+                    }
                 }
+            }
+            if (timeRows.isNotEmpty()) {
+                if (first != null) HorizontalDivider(color = p.border)
+                TimeBreakdownList(timeRows, highlightEmphasized = first == null)
             }
         }
     }
@@ -319,7 +408,30 @@ private fun DetailProgress(detail: DetailUi) {
             )
         }
     }
+    val breakdown = detail.toTimeBreakdown()
+    val rows = buildList {
+        header.playtimeText?.let { add(TimeMetricRow("Tiempo jugado", it, emphasize = true)) }
+        addAll(timeBreakdownRows(header.platform, breakdown))
+    }
+    if (rows.isNotEmpty()) {
+        GlassPanel(Modifier.fillMaxWidth(), padding = 13.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Tiempo de juego", style = Logros.type.label, color = p.textMuted)
+                TimeBreakdownList(rows)
+            }
+        }
+    }
 }
+
+private fun DetailUi.toTimeBreakdown(): GameTimeBreakdown = GameTimeBreakdown(
+    primaryCompletion = header.completion,
+    secondaryCompletion = header.secondaryCompletion,
+    activeSpanText = activeSpanForDisplay(metrics.activeSpanText, header.completion),
+    paceText = metrics.paceText,
+    firstUnlockText = header.firstUnlockText,
+    lastUnlockText = metrics.lastUnlockText,
+    lastPlayedText = header.lastPlayedText,
+)
 
 @Composable
 private fun DetailBanner(header: DetailHeader) {

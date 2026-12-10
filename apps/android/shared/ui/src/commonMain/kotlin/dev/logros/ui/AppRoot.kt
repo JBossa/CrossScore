@@ -88,6 +88,8 @@ import dev.logros.ui.games.GameDetailScreen
 import dev.logros.ui.games.GameDetailViewModel
 import dev.logros.ui.games.GameListScreen
 import dev.logros.ui.games.GameListViewModel
+import dev.logros.ui.games.GameTimeBreakdown
+import dev.logros.ui.games.detailPaceText
 import dev.logros.ui.games.gameListHints
 import dev.logros.ui.games.linkedPlatformChips
 import dev.logros.ui.games.catalog.GameCatalogLoader
@@ -95,6 +97,7 @@ import dev.logros.ui.games.catalog.CompanionGameCatalog
 import dev.logros.ui.games.catalog.GameGuidesCatalog
 import dev.logros.ui.games.catalog.IgdbBacklogCatalog
 import dev.logros.ui.games.catalog.IgdbCatalog
+import dev.logros.ui.games.catalog.catalogAttempt
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PlatformBackHandler
@@ -451,6 +454,17 @@ fun AppContent(
             // Cada juego conserva solo sus ediciones mientras se mueve el foco en la biblioteca.
             key(game.key) { stream.collectAsState(emptyList()).value }
         } else emptyList()
+        val baseTime = if (game != null) {
+            val stream = remember(game.key) { gameListViewModel.companionTime(game.key) }
+            key(game.key) { stream.collectAsState(GameTimeBreakdown()).value }
+        } else GameTimeBreakdown()
+        var paceText by remember(game?.key) { mutableStateOf<String?>(null) }
+        LaunchedEffect(game?.key) {
+            if (game != null) {
+                delay(120)
+                paceText = catalogAttempt { repo.observeGameDetail(game.key).first() }.getOrNull()?.let(::detailPaceText)
+            }
+        }
         var catalog by remember(game?.key, catalogLoader) { mutableStateOf<CompanionGameCatalog?>(null) }
         LaunchedEffect(game?.key, catalogLoader) {
             if (game != null && catalogLoader != null) {
@@ -460,6 +474,7 @@ fun AppContent(
         }
         val companion = CompanionContent(
             appearance = look, overview = companionHome, libraryGame = game, libraryEditions = editions,
+            libraryTime = baseTime.copy(paceText = paceText),
             catalogPlatforms = catalog?.platforms.orEmpty(), chosenBanner = catalog?.chosenBanner, fallbackBanner = catalog?.fallbackBanner,
         )
         SideEffect { onCompanionContent(companion) }

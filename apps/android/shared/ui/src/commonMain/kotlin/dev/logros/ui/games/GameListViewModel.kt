@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -104,6 +105,13 @@ class GameListViewModel(
 
     internal fun companionEditions(key: GameKey): Flow<List<GameLibraryEdition>> =
         combine(entries, art) { rows, assets -> libraryEditions(key, rows, assets) }.distinctUntilChanged()
+
+    internal fun companionTime(
+        key: GameKey,
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+    ): Flow<GameTimeBreakdown> = entries.map { rows ->
+        rows.firstOrNull { it.game.key == key }?.let { libraryTimeBreakdown(it, zone) } ?: GameTimeBreakdown()
+    }.distinctUntilChanged()
 
     fun setPlatform(p: Platform?) = _query.update { it.copy(platform = p) }
     fun setFilter(f: GameFilter) = _query.update { it.copy(filter = f) }

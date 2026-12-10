@@ -3,6 +3,7 @@ package dev.logros.ui.games
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
+import dev.logros.core.metrics.formatDurationEs
 import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.rank
 import dev.logros.core.model.GameKey
@@ -14,6 +15,7 @@ import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.catalog.foldGameTitle
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
+import kotlinx.datetime.TimeZone
 
 enum class GameSort {
     RECENT, PERCENT, ALPHA;
@@ -67,6 +69,49 @@ data class GameRowUi(
 )
 
 data class GameLibraryEdition(val key: GameKey, val console: String?, val playtimeText: String?)
+
+data class GameTimeBreakdown(
+    val primaryCompletion: Completion? = null,
+    val secondaryCompletion: Completion? = null,
+    val activeSpanText: String? = null,
+    val paceText: String? = null,
+    val firstUnlockText: String? = null,
+    val lastUnlockText: String? = null,
+    val lastPlayedText: String? = null,
+) {
+    val hasDetails: Boolean
+        get() = primaryCompletion != null || secondaryCompletion != null ||
+            activeSpanText != null || paceText != null ||
+            firstUnlockText != null || lastUnlockText != null || lastPlayedText != null
+}
+
+internal fun libraryTimeBreakdown(
+    entry: GameListEntry,
+    zone: TimeZone,
+    paceText: String? = null,
+): GameTimeBreakdown {
+    val platform = entry.game.key.platform
+    val completados = completions(
+        platform, entry.base, entry.dlc, entry.platinumAt, entry.raAward,
+        entry.firstUnlockAt, entry.lastBaseUnlockAt, entry.lastUnlockAt,
+    )
+    val firstUnlockAt = entry.firstUnlockAt
+    val lastUnlockAt = entry.lastUnlockAt ?: entry.lastBaseUnlockAt
+    val rawActiveSpan = if (firstUnlockAt != null && lastUnlockAt != null && lastUnlockAt > firstUnlockAt) {
+        formatDurationEs(lastUnlockAt - firstUnlockAt)
+    } else null
+    return GameTimeBreakdown(
+        primaryCompletion = completados.primaryCompletion,
+        secondaryCompletion = completados.secondaryCompletion,
+        activeSpanText = activeSpanForDisplay(rawActiveSpan, completados.primaryCompletion),
+        paceText = paceText,
+        firstUnlockText = firstUnlockAt?.let { formatDate(it, zone) },
+        lastUnlockText = lastUnlockAt?.let { formatDate(it, zone) },
+        lastPlayedText = entry.game.lastPlayedAt
+            ?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
+            ?.let { formatDate(it, zone) },
+    )
+}
 
 internal fun libraryEditions(
     selected: GameKey,

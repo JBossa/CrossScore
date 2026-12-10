@@ -28,6 +28,7 @@ import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.CompletionKind
 import dev.logros.ui.games.DetailTab
 import dev.logros.ui.games.DetailUi
+import dev.logros.ui.games.activeSpanForDisplay
 import dev.logros.ui.games.completionLabel
 import dev.logros.ui.sync.awardLabel
 import dev.logros.ui.sync.percentLabel
@@ -108,11 +109,7 @@ internal fun DetailGroupBreakdown(detail: DetailUi, onGroup: (Int) -> Unit) {
 internal fun GameTimeSection(detail: DetailUi) {
     val header = detail.header
     val metrics = detail.metrics
-    val activeSpan = metrics.activeSpanText?.takeUnless {
-        header.completion?.let { completion ->
-            completion.kind == CompletionKind.ALL || formatDurationEs(completion.doneAt - completion.firstAt) == it
-        } == true
-    }
+    val activeSpan = activeSpanForDisplay(metrics.activeSpanText, header.completion)
     if (header.playtimeText == null && header.lastPlayedText == null && header.completion == null &&
         activeSpan == null && metrics.paceText == null
     ) return

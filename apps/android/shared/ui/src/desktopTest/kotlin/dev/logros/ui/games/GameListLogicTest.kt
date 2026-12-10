@@ -10,9 +10,11 @@ import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.GameGroupProgress
+import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 class GameListLogicTest {
@@ -194,5 +196,39 @@ class GameListLogicTest {
     @Test
     fun chipsOnlyLinked() {
         assertEquals(listOf(null, Platform.PSN, Platform.STEAM), linkedPlatformChips(listOf(Platform.STEAM, Platform.PSN)))
+    }
+
+    @Test
+    fun libraryTimeBreakdownIncludesCompletionPlatinumActiveSpanAndLastPlayed() {
+        val start = Instant.parse("2025-05-01T12:00:00Z")
+        val platAt = start + 6.days
+        val end = start + 14.days
+        val psnCompleted = GameListEntry(
+            game = Game(GameKey(Platform.PSN, "g1"), "Juego", null, null, null, end, 900),
+            hasDetail = true, base = Progress(30, 30), dlc = Progress(10, 10), dlcGroups = 1,
+            earnedByTier = emptyMap(), points = null, platinumAt = platAt,
+            firstUnlockAt = start, lastBaseUnlockAt = platAt, raAward = null, lastActivityAt = end,
+            lastUnlockAt = end,
+        )
+        val completed = libraryTimeBreakdown(psnCompleted, TimeZone.UTC, paceText = "2,9 / día")
+        assertEquals(CompletionKind.ALL, completed.primaryCompletion?.kind)
+        assertEquals(CompletionKind.PLATINUM, completed.secondaryCompletion?.kind)
+        assertNull(completed.activeSpanText)
+        assertEquals("2,9 / día", completed.paceText)
+        assertEquals("1/5/2025", completed.firstUnlockText)
+        assertEquals("15/5/2025", completed.lastUnlockText)
+        assertNull(completed.lastPlayedText)
+
+        val steamActive = GameListEntry(
+            game = Game(GameKey(Platform.STEAM, "g2"), "SteamGame", null, null, null, end, 120),
+            hasDetail = true, base = Progress(4, 10), dlc = Progress(0, 0), dlcGroups = 0,
+            earnedByTier = emptyMap(), points = null, platinumAt = null,
+            firstUnlockAt = start, lastBaseUnlockAt = platAt, raAward = null, lastActivityAt = end,
+            lastUnlockAt = platAt,
+        )
+        val active = libraryTimeBreakdown(steamActive, TimeZone.UTC)
+        assertNull(active.primaryCompletion)
+        assertEquals("6 días", active.activeSpanText)
+        assertEquals("15/5/2025", active.lastPlayedText)
     }
 }

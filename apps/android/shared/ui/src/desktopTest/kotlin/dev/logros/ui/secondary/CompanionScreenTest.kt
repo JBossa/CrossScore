@@ -15,9 +15,12 @@ import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.ui.games.Completion
+import dev.logros.ui.games.CompletionKind
 import dev.logros.ui.games.GameLibraryEdition
 import dev.logros.ui.games.GameProgressSegment
 import dev.logros.ui.games.GameRowUi
+import dev.logros.ui.games.GameTimeBreakdown
 import dev.logros.ui.home.ActivityRowUi
 import dev.logros.ui.home.HomeKpis
 import dev.logros.ui.home.HomeUi
@@ -25,6 +28,8 @@ import dev.logros.ui.home.PlatformSummaryUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class CompanionScreenTest {
@@ -123,6 +128,72 @@ class CompanionScreenTest {
         onNodeWithText("Ver 2 más").performClick()
         onNodeWithText("Xbox One").assertIsDisplayed()
         assertEquals(timeBounds, time.getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun librarySelectionBreaksDownCompletionPlatinumPaceAndDates() = runComposeUiTest {
+        val start = Instant.parse("2025-09-01T10:00:00Z")
+        val selected = GameRowUi(
+            key = game, title = "Bloodborne", coverUrl = null, coverArtUrl = null, platform = Platform.PSN,
+            subPlatform = "PS4", percent = 100.0, progressText = "40/40", earnedByTier = emptyMap(),
+            pointsText = null, rank = null, completionText = "Completado en 1 mes", dlcText = null, platformCaption = "PSN",
+            playtimeText = "54,8 h jugadas",
+        )
+        val breakdown = GameTimeBreakdown(
+            primaryCompletion = Completion(CompletionKind.ALL, start, start + 35.days),
+            secondaryCompletion = Completion(CompletionKind.PLATINUM, start, start + 5.days),
+            activeSpanText = null,
+            paceText = "1,1 / día",
+            firstUnlockText = "1/9/2025",
+            lastUnlockText = "6/10/2025",
+        )
+        val content = CompanionContent(
+            overview = overview, libraryGame = selected,
+            libraryEditions = listOf(GameLibraryEdition(game, "PS4", "54,8 h jugadas")),
+            libraryTime = breakdown,
+            catalogPlatforms = listOf("PlayStation 4"),
+        )
+        setContent { Box(Modifier.size(538.dp, 444.dp)) { CompanionScreen(content) } }
+        val timeBounds = onNodeWithText("54,8 h jugadas").assertIsDisplayed().getUnclippedBoundsInRoot()
+        onNodeWithText("Completado").assertIsDisplayed()
+        onNodeWithText("Platino").assertIsDisplayed()
+        onNodeWithText("5 días").assertIsDisplayed()
+        onNodeWithText("Ritmo medio").assertIsDisplayed()
+        onNodeWithText("1,1 / día").assertIsDisplayed()
+        onNodeWithText("Primer trofeo").assertIsDisplayed()
+        onNodeWithText("Completado el").assertIsDisplayed()
+        onNodeWithText("Completado en 1 mes").assertDoesNotExist()
+        val progressBounds = onNodeWithText("Progreso").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val platformsBounds = onNodeWithText("Plataformas").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(timeBounds.right < progressBounds.left)
+        assertTrue(progressBounds.bottom < platformsBounds.top)
+    }
+
+    @Test
+    fun librarySelectionShowsCompletionTimeEvenWithoutRecordedPlaytime() = runComposeUiTest {
+        val start = Instant.parse("2025-01-01T10:00:00Z")
+        val selected = GameRowUi(
+            key = game, title = "Uncharted: Golden Abyss", coverUrl = null, coverArtUrl = null, platform = Platform.PSN,
+            subPlatform = "PSVITA", percent = 100.0, progressText = "56/56", earnedByTier = emptyMap(),
+            pointsText = null, rank = null, completionText = null, dlcText = null, platformCaption = "PSN",
+        )
+        val content = CompanionContent(
+            overview = overview, libraryGame = selected,
+            libraryEditions = listOf(GameLibraryEdition(game, "PSVITA", null)),
+            libraryTime = GameTimeBreakdown(
+                primaryCompletion = Completion(CompletionKind.PLATINUM, start, start + 14.days),
+                activeSpanText = "2 semanas",
+                paceText = "4,0 / día",
+                firstUnlockText = "1/1/2025",
+            ),
+            catalogPlatforms = listOf("PlayStation Vita"),
+        )
+        setContent { Box(Modifier.size(538.dp, 444.dp)) { CompanionScreen(content) } }
+        onNodeWithText("Platino").assertIsDisplayed()
+        onNodeWithText("2 semanas").assertIsDisplayed()
+        onNodeWithText("Ritmo medio").assertIsDisplayed()
+        onNodeWithText("Periodo activo").assertDoesNotExist()
+        onNodeWithText("Sin datos de tiempo registrados.").assertDoesNotExist()
     }
 
     @Test

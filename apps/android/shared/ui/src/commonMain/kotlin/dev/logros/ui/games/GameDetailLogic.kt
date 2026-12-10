@@ -178,6 +178,17 @@ private fun achievementPointsText(platform: Platform, points: Int?): String? {
 
 private fun knownTime(u: Unlock?): Instant? = u?.unlockedAt?.takeIf { it != UNKNOWN_UNLOCK_TIME }
 
+internal fun detailPaceText(data: GameDetailData): String? {
+    val groupIds = data.groups.map { it.groupId }.toSet()
+    val knownTimes = data.achievements
+        .filter { it.groupId in groupIds }
+        .mapNotNull { knownTime(data.unlocks[it.key]) }
+        .sorted()
+    val first = knownTimes.firstOrNull() ?: return null
+    val last = knownTimes.lastOrNull() ?: return null
+    return paceText(knownTimes.size, (last - first).takeIf { last > first })
+}
+
 fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, gamepad: Boolean, art: GameArt? = null): DetailUi {
     val game = data.game
     val platform = game.key.platform
@@ -353,13 +364,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
     } else {
         null
     }
-    val paceText = if (datedCount >= 2 && activeSpan != null) {
-        val spanDays = (activeSpan.inWholeHours / 24.0).coerceAtLeast(1.0)
-        val perDay = datedCount / spanDays
-        if (perDay >= 1.0) "${formatOneDecimal(perDay)} / día" else "${formatOneDecimal(perDay * 7.0)} / sem."
-    } else {
-        null
-    }
+    val paceText = paceText(datedCount, activeSpan)
     val rarityBreakdown = Rarity.entries.mapNotNull { r ->
         val matching = achievements.filter { it.globalRarityPercent != null && rarity(it.globalRarityPercent!!) == r }
         if (matching.isEmpty()) null else RarityCount(r, matching.count(::isEarned), matching.size)

@@ -12,6 +12,7 @@ import dev.logros.ui.sync.awardLabel
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 private const val UNKNOWN_DATE_TEXT = "Fecha desconocida"
@@ -185,3 +186,17 @@ internal fun completionLabel(kind: CompletionKind): String = when (kind) {
     CompletionKind.RA_MASTERED -> awardLabel(RaAwardKind.MASTERED)
     CompletionKind.ALL -> "Completado"
 }
+
+internal fun paceText(datedCount: Int, activeSpan: Duration?): String? {
+    if (datedCount < 2 || activeSpan == null || activeSpan <= Duration.ZERO) return null
+    val spanDays = (activeSpan.inWholeHours / 24.0).coerceAtLeast(1.0)
+    val perDay = datedCount / spanDays
+    return if (perDay >= 1.0) "${formatOneDecimal(perDay)} / día" else "${formatOneDecimal(perDay * 7.0)} / sem."
+}
+
+internal fun activeSpanForDisplay(activeSpanText: String?, primaryCompletion: Completion?): String? =
+    activeSpanText?.takeUnless { span ->
+        primaryCompletion?.let { completion ->
+            completion.kind == CompletionKind.ALL || formatDurationEs(completion.doneAt - completion.firstAt) == span
+        } == true
+    }
