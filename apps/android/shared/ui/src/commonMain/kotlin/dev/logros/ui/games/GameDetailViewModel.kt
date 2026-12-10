@@ -73,7 +73,7 @@ class GameDetailViewModel internal constructor(
     internal val guides: StateFlow<GameGuides> = combine(autoGuides, customPsnProfilesUrl) { auto, custom ->
         val normalized = GameGuideRules.tryNormalizePsnProfilesUrl(custom)
         val psn = if (normalized != null) PsnProfilesGuideLink(normalized, isCustomDirectUrl = true) else auto.psnProfiles
-        GameGuides(auto.steam, psn)
+        auto.copy(psnProfiles = psn)
     }.stateIn(scope, SharingStarted.Eagerly, GameGuides.Empty)
 
     init {

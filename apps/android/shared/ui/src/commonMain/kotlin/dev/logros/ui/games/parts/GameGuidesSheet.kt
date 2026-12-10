@@ -29,6 +29,7 @@ import dev.logros.core.model.Platform
 import dev.logros.ui.design.BottomSheet
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.design.PowerPyxLogo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.catalog.GameGuideRules
 import dev.logros.ui.games.catalog.GameGuides
@@ -55,7 +56,7 @@ internal fun GameGuidesLinks(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         guides.psnProfiles?.let { psn ->
             GuideLinkRow(
-                platform = Platform.PSN,
+                leading = { PlatformTag(Platform.PSN, size = 22.dp) },
                 title = "PSNProfiles",
                 subtitle = psn.subtitle,
                 onClick = { onOpenUrl(psn.url) },
@@ -63,10 +64,18 @@ internal fun GameGuidesLinks(
         }
         guides.steam?.let { steam ->
             GuideLinkRow(
-                platform = Platform.STEAM,
+                leading = { PlatformTag(Platform.STEAM, size = 22.dp) },
                 title = "Guías de Steam",
                 subtitle = steam.subtitle,
                 onClick = { onOpenUrl(steam.url) },
+            )
+        }
+        guides.powerPyx?.let { powerPyx ->
+            GuideLinkRow(
+                leading = { PowerPyxLogo(Modifier.size(22.dp)) },
+                title = "PowerPyx",
+                subtitle = powerPyx.subtitle,
+                onClick = { onOpenUrl(powerPyx.url) },
             )
         }
     }
@@ -91,7 +100,7 @@ internal fun GameGuidesSheet(
         GameGuidesLinks(guides = guides, loading = loading, onOpenUrl = onOpenUrl)
         if (!loading && !guides.hasAny) {
             Text(
-                "No se encontraron guías automáticas en PSNProfiles ni en Steam para este juego.",
+                "No se encontraron guías automáticas en PSNProfiles, Steam ni PowerPyx para este juego.",
                 style = Logros.type.body,
                 color = Logros.palette.textMuted,
             )
@@ -173,7 +182,7 @@ internal fun PsnProfilesLinkSheet(
 
 @Composable
 private fun GuideLinkRow(
-    platform: Platform,
+    leading: @Composable () -> Unit,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -191,7 +200,7 @@ private fun GuideLinkRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlatformTag(platform, size = 22.dp)
+        leading()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = Logros.type.body, color = p.text)
             Text(subtitle, style = Logros.type.label, color = p.textMuted)

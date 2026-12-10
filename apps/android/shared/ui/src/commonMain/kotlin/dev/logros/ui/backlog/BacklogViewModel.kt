@@ -439,9 +439,12 @@ class BacklogViewModel(
             val enrichedSteam = details.steamAppId?.takeIf { it > 0u } ?: title.steamAppId
             val hadPsn = trackedKey?.platform == Platform.PSN ||
                 title.platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
+            val hadXbox = trackedKey?.platform == Platform.XBOX ||
+                title.platforms.any(GameGuideRules::isXboxAchievementPlatform)
             val detailsAddPsn = !hadPsn && details.platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
+            val detailsAddXbox = !hadXbox && details.platforms.any(GameGuideRules::isXboxAchievementPlatform)
             val detailsAddSteam = enrichedSteam != null && enrichedSteam != title.steamAppId
-            if (detailsAddSteam || detailsAddPsn) {
+            if (detailsAddSteam || detailsAddPsn || detailsAddXbox) {
                 val combinedPlatforms = (title.platforms + details.platforms).distinct()
                 val currentAuto = (_state.value.sheet as? BacklogSheet.Info)
                     ?.state
@@ -691,6 +694,7 @@ class BacklogViewModel(
             GameGuides(
                 steam = immediate.steam ?: previousGuides.steam,
                 psnProfiles = immediate.psnProfiles ?: previousGuides.psnProfiles?.takeUnless { it.isCustomDirectUrl },
+                powerPyx = immediate.powerPyx ?: previousGuides.powerPyx,
             )
         } else {
             immediate
@@ -710,7 +714,7 @@ class BacklogViewModel(
                     } else {
                         auto.psnProfiles
                     }
-                    Triple(GameGuides(auto.steam, psn), normalizedCustom, loading)
+                    Triple(auto.copy(psnProfiles = psn), normalizedCustom, loading)
                 }.collect { (effective, customUrl, loading) ->
                     updateActiveSheetGuides(title.id, effective, customUrl, loading)
                 }

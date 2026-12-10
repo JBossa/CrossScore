@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
 import dev.logros.ui.resources.Res
+import dev.logros.ui.resources.guide_powerpyx
 import dev.logros.ui.resources.platform_playstation
 import dev.logros.ui.resources.platform_retroachievements
 import dev.logros.ui.resources.platform_steam
@@ -41,6 +42,11 @@ internal fun PlatformLogo(platform: Platform, modifier: Modifier = Modifier) {
         Platform.RETROACHIEVEMENTS -> Res.drawable.platform_retroachievements
     }
     Image(painterResource(resource), contentDescription = null, modifier = modifier)
+}
+
+@Composable
+internal fun PowerPyxLogo(modifier: Modifier = Modifier) {
+    Image(painterResource(Res.drawable.guide_powerpyx), contentDescription = null, modifier = modifier)
 }
 
 /** Nombre legible de cada calidad de trofeo de PlayStation. */

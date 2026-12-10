@@ -96,7 +96,7 @@ public sealed partial class GameDetailPage
         var psn = personalizado is not null
             ? new PsnProfilesGuideLink(personalizado, IsCustomDirectUrl: true)
             : _guíasAuto.PsnProfiles;
-        var actuales = new GameGuides(_guíasAuto.Steam, psn);
+        var actuales = _guíasAuto with { PsnProfiles = psn };
 
         var mostrarTarjeta = actuales.HasAny || _cargandoGuías;
         var mostrarEstado = _cargandoGuías && !actuales.HasAny;
@@ -108,9 +108,11 @@ public sealed partial class GameDetailPage
             _guíasMostradas = actuales;
             BotonesGuías.Children.Clear();
             if (actuales.PsnProfiles is { } guíaPsn)
-                BotonesGuías.Children.Add(CrearBotónGuía(Platform.Psn, "PSNProfiles", guíaPsn.Subtitle, guíaPsn.Url));
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.Logo(Platform.Psn), "PSNProfiles", guíaPsn.Subtitle, guíaPsn.Url));
             if (actuales.Steam is { } guíaSteam)
-                BotonesGuías.Children.Add(CrearBotónGuía(Platform.Steam, "Guías de Steam", guíaSteam.Subtitle, guíaSteam.Url));
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.Logo(Platform.Steam), "Guías de Steam", guíaSteam.Subtitle, guíaSteam.Url));
+            if (actuales.PowerPyx is { } guíaPowerPyx)
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.PowerPyxLogo(), "PowerPyx", guíaPowerPyx.Subtitle, guíaPowerPyx.Url));
         }
 
         var cambióVisibilidad = TarjetaGuías.Visibility != Mostrar(mostrarTarjeta);
@@ -119,11 +121,11 @@ public sealed partial class GameDetailPage
             DistribuirVistaGeneral();
     }
 
-    private Button CrearBotónGuía(Platform plataforma, string título, string subtítulo, string url)
+    private Button CrearBotónGuía(Uri iconoUri, string título, string subtítulo, string url)
     {
         var icono = new Image
         {
-            Source = new BitmapImage(PlatformAssets.Logo(plataforma)),
+            Source = new BitmapImage(iconoUri),
             Width = 20,
             Height = 20,
             Stretch = Stretch.Uniform,
