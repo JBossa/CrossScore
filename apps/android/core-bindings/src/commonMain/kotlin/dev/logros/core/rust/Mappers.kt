@@ -196,11 +196,20 @@ internal fun Account.toFfi(): FfiAccount = FfiAccount(
     nativeStats = nativeStats,
 )
 
+private const val LEGACY_PSN_AVATAR_PREFIX = "http://psn-rsc.prod.dl.playstation.net/"
+
 internal fun FfiAccount.toDomain(): Account = Account(
     platform = platform.toDomain(),
     externalId = externalId,
     username = username,
-    avatarUrl = avatarUrl,
+    avatarUrl = avatarUrl?.let { url ->
+        // El CDN de PlayStation también sirve estos avatares por HTTPS, incluido el de cuentas ya guardadas.
+        if (platform == FfiPlatform.PSN && url.startsWith(LEGACY_PSN_AVATAR_PREFIX, ignoreCase = true)) {
+            "https:${url.substringAfter(':')}"
+        } else {
+            url
+        }
+    },
     nativeStats = nativeStats,
 )
 

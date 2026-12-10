@@ -100,6 +100,23 @@ class RustCoreTest {
     }
 
     @Test
+    fun observesSavedPlayStationAvatarOverHttps() = runBlocking {
+        openTestCore().use { core ->
+            val saved = Account(
+                platform = Platform.PSN,
+                externalId = "existing-psn-account",
+                username = "Jugador",
+                avatarUrl = "http://psn-rsc.prod.dl.playstation.net/avatar.png",
+                nativeStats = emptyMap(),
+            )
+            core.achievements.upsertAccount(saved)
+
+            val account = core.achievements.observeAccounts().first().single()
+            assertEquals(saved.copy(avatarUrl = "https://psn-rsc.prod.dl.playstation.net/avatar.png"), account)
+        }
+    }
+
+    @Test
     fun preferences_round_trip_through_core() = runBlocking {
         withTimeout(10.seconds) {
             openTestCore().use { core ->
