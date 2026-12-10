@@ -6,6 +6,10 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.settings.InMemorySettingsStore
+import dev.logros.ui.games.catalog.GameGuidesCatalog
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.StateFlow
@@ -270,5 +274,113 @@ class BacklogViewModelTest {
         val info = assertIs<BacklogSheet.Info>(vm.state.value.sheet).state
         assertEquals("Original summary", info.displaySummary)
         assertNull(info.translatedSummary)
+    }
+
+    @Test fun editorAndInfoResolveGuidesSupportCustomPsnLinkAndEnrichFromDetails() = runTest {
+        HttpClient(MockEngine { request ->
+            when (request.url.host) {
+                "store.steampowered.com" -> respond("""{"total":0,"items":[]}""")
+                "store.playstation.com" -> respond("""{"links":[]}""")
+                else -> error("Unexpected host: ${request.url}")
+            }
+        }).use { http ->
+            val settings = InMemorySettingsStore()
+            val guidesCatalog = GameGuidesCatalog(http, settings)
+            val details = BacklogGameDetails(
+                id = 25,
+                name = "Portal 2",
+                year = "2011",
+                platforms = listOf("PlayStation 3", "Steam"),
+                steamAppId = 620u,
+            )
+            val catalog = BacklogCatalog.from(
+                isConfigured = { true },
+                search = { emptyList() },
+                details = { details },
+            )
+            val vm = BacklogViewModel(
+                store = BacklogStore(settings),
+                scope = backgroundScope,
+                catalog = catalog,
+                guidesCatalog = guidesCatalog,
+            )
+            runCurrent()
+
+            val sparse = BacklogTitle(25, "Portal 2", year = "2011", platforms = emptyList(), steamAppId = null)
+            vm.openEditor(sparse)
+            val editorBefore = vm.state.await { state ->
+                val sheet = state.sheet as? BacklogSheet.Editor
+                sheet != null && !sheet.state.guidesLoading
+            }
+            val editorState = assertIs<BacklogSheet.Editor>(editorBefore.sheet).state
+            assertTrue(editorState.canManageGuides)
+            assertFalse(editorState.guides.hasAny)
+
+            vm.openPsnGuideLinkEditor()
+            assertTrue(vm.state.value.psnGuideLinkOpen)
+            vm.saveCustomPsnProfilesUrl("https://psnprofiles.com/guides/123-portal-2")
+            vm.closePsnGuideLinkEditor()
+
+            val withCustom = vm.state.await { state ->
+                val sheet = state.sheet as? BacklogSheet.Editor
+                sheet?.state?.guides?.psnProfiles?.isCustomDirectUrl == true
+            }
+            assertFalse(withCustom.psnGuideLinkOpen)
+            assertEquals(
+                "https://psnprofiles.com/guides/123-portal-2",
+                assertIs<BacklogSheet.Editor>(withCustom.sheet).state.guides.psnProfiles?.url,
+            )
+
+            // Switching to Info loads IGDB details, enriches Steam guide, and keeps the saved custom PSNProfiles URL.
+            vm.switchSheetToInfo()
+            val infoState = vm.state.await { state ->
+                val sheet = state.sheet as? BacklogSheet.Info
+                sheet != null && !sheet.state.loading && !sheet.state.guidesLoading && sheet.state.guides.steam != null
+            }
+            val info = assertIs<BacklogSheet.Info>(infoState.sheet).state
+            assertEquals(620u, info.guides.steam?.appId)
+            assertTrue(info.guides.psnProfiles?.isCustomDirectUrl == true)
+            assertEquals("https://psnprofiles.com/guides/123-portal-2", info.guides.psnProfiles.url)
+
+            // Clearing the custom URL falls back to automatic PSNProfiles search (known from PlayStation 3 details).
+            vm.saveCustomPsnProfilesUrl(null)
+            val reverted = vm.state.await { state ->
+                val sheet = state.sheet as? BacklogSheet.Info
+                sheet?.state?.customPsnProfilesUrl == null && sheet?.state?.guides?.psnProfiles?.isCustomDirectUrl == false
+            }
+            assertEquals(
+                "https://psnprofiles.com/search/guides?q=Portal%202",
+                assertIs<BacklogSheet.Info>(reverted.sheet).state.guides.psnProfiles?.url,
+            )
+        }
+    }
+
+    @Test fun infoStillResolvesGuidesWhenIgdbIsUnconfiguredOrEntryHasManualId() = runTest {
+        HttpClient(MockEngine { request ->
+            when (request.url.host) {
+                "store.steampowered.com" -> respond("""{"total":1,"items":[{"type":"app","id":1941540,"name":"Mafia: The Old Country"}]}""")
+                "store.playstation.com" -> respond("""{"links":[{"name":"Mafia: The Old Country","game_contentType":"Full Game","playable_platform":["PS5"]}]}""")
+                else -> error("Unexpected host: ${request.url}")
+            }
+        }).use { http ->
+            val settings = InMemorySettingsStore()
+            val guidesCatalog = GameGuidesCatalog(http, settings)
+            val vm = BacklogViewModel(
+                store = BacklogStore(settings),
+                scope = backgroundScope,
+                catalog = BacklogCatalog.Unconfigured,
+                guidesCatalog = guidesCatalog,
+            )
+            runCurrent()
+
+            vm.openInfo(BacklogTitle(-100L, "Mafia: The Old Country"))
+            val loaded = vm.state.await { state ->
+                val sheet = state.sheet as? BacklogSheet.Info
+                sheet != null && !sheet.state.guidesLoading && sheet.state.guides.steam != null
+            }
+            val info = assertIs<BacklogSheet.Info>(loaded.sheet).state
+            assertEquals(1941540u, info.guides.steam?.appId)
+            assertEquals("https://psnprofiles.com/search/guides?q=Mafia%3A%20The%20Old%20Country", info.guides.psnProfiles?.url)
+        }
     }
 }

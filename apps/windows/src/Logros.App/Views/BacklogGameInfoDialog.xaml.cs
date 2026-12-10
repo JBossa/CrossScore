@@ -15,16 +15,19 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
 {
     private readonly IgdbCatalog _igdb;
     private readonly GameDescriptionTranslator _translator;
+    private readonly GameGuidesCatalog _guides;
     private readonly BacklogTitle _title;
     private readonly CancellationTokenSource _closed = new();
     private string[] _imágenes = [];
     private int _índiceImagen;
 
-    internal BacklogGameInfoDialog(IgdbCatalog igdb, GameDescriptionTranslator translator, BacklogTitle title, bool inBacklog)
+    internal BacklogGameInfoDialog(IgdbCatalog igdb, GameDescriptionTranslator translator, GameGuidesCatalog guides,
+        BacklogTitle title, bool inBacklog)
     {
         InitializeComponent();
         _igdb = igdb;
         _translator = translator;
+        _guides = guides;
         _title = title;
 
         Nombre.Text = title.Name;
@@ -43,6 +46,8 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
         Contenido.Width = anchoContenido;
         ImagenPrincipal.Height = Math.Clamp(anchoContenido * 9 / 16 * 0.85, 180, 310);
         Desplazamiento.MaxHeight = Math.Max(180, XamlRoot.Size.Height - 170);
+
+        SecciónGuías.Cargar(_guides, _title, _closed.Token);
 
         if (!_igdb.IsConfigured)
         {
@@ -99,6 +104,7 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
             Consolas.Text = detalles.PlatformsText;
 
         ConfigurarEnlaces(detalles.IgdbPage ?? _title.IgdbPage, detalles.SteamPage ?? _title.SteamPage);
+        SecciónGuías.ActualizarConDetalles(detalles);
 
         _imágenes = detalles.Images;
         if (_imágenes.Length > 0)
@@ -173,6 +179,8 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
 
     private void AlPulsarTecla(object sender, KeyRoutedEventArgs args)
     {
+        if (SecciónGuías.IsEditingLink || args.OriginalSource is TextBox)
+            return;
         if (_imágenes.Length <= 1 || args.Key is not (VirtualKey.Left or VirtualKey.Right))
             return;
 
@@ -184,6 +192,7 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
 
     private void AlCerrar(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
+        SecciónGuías.Cancelar();
         _closed.Cancel();
         _closed.Dispose();
     }

@@ -234,7 +234,7 @@ fun AppContent(
     val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope, catalog = catalogLoader) }
     val uiScope = rememberCoroutineScope()
     val snackbarHost = remember { SnackbarHostState() }
-    val backlogViewModel = remember(backlogStore, repo, igdbCatalog, backlogSteamCatalog, catalogLoader) {
+    val backlogViewModel = remember(backlogStore, repo, igdbCatalog, backlogSteamCatalog, catalogLoader, guidesCatalog) {
         lazy {
             BacklogViewModel(
                 store = backlogStore,
@@ -246,6 +246,7 @@ fun AppContent(
                 },
                 gamesRepo = repo,
                 igdbIdOf = { game -> repo.findIgdbMetadata(game)?.igdbId },
+                guidesCatalog = guidesCatalog,
             )
         }
     }

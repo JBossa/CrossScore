@@ -342,16 +342,25 @@ public sealed class GameGuidesCatalog : IDisposable
 
     public static string CacheSetting(GameKey key) => $"windows.guides-cache.v2.{key.Platform}:{key.ExternalId}";
     public static string CustomPsnProfilesSetting(GameKey key) => $"windows.guides-psnp.v1.{key.Platform}:{key.ExternalId}";
+    public static string BacklogCacheSetting(long backlogId) => FormattableString.Invariant($"windows.guides-cache.v2.backlog:{backlogId}");
+    public static string BacklogCustomPsnProfilesSetting(long backlogId) => FormattableString.Invariant($"windows.guides-psnp.v1.backlog:{backlogId}");
 
     public static GameGuides BuildImmediate(GameKey key, string title, string? customPsnProfilesUrl)
     {
-        uint? steamId = key.Platform == Platform.Steam &&
-            uint.TryParse(key.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) &&
-            parsed > 0
-            ? parsed
-            : null;
+        var steamId = ExtractNativeSteamAppId(key);
         var psnExists = key.Platform == Platform.Psn;
         return BuildGuides(title, steamId, psnExists, customPsnProfilesUrl);
+    }
+
+    public static GameGuides BuildImmediateForBacklog(
+        BacklogTitle title,
+        string? customPsnProfilesUrl = null,
+        IReadOnlyList<string>? extraPlatforms = null,
+        uint? knownSteamAppId = null)
+    {
+        var steamId = ResolvePositiveSteamAppId(knownSteamAppId ?? title.SteamAppId);
+        var psnExists = HasPlayStationTrophyPlatform(title.Platforms, extraPlatforms);
+        return BuildGuides(title.Name, steamId, psnExists, customPsnProfilesUrl);
     }
 
     public async Task<GameGuides> GetGuidesAsync(GameKey key, string title, long? igdbId, string? customPsnProfilesUrl,
@@ -365,12 +374,74 @@ public sealed class GameGuidesCatalog : IDisposable
 
         async Task<CachedGuides> ResolveAndReleaseAsync()
         {
-            try { return await ResolveCoreAsync(key, title, igdbId).ConfigureAwait(false); }
+            try
+            {
+                return await ResolveCoreAsync(
+                    CacheSetting(key),
+                    title,
+                    igdbId,
+                    ExtractNativeSteamAppId(key),
+                    initialPsnExists: key.Platform == Platform.Psn,
+                    nonCommercial: GameGuideRules.IsNonCommercialRetroTitle(key.Platform, title)).ConfigureAwait(false);
+            }
             finally { _inflight.TryRemove(cacheKey, out _); }
         }
     }
 
-    public async Task SaveCustomPsnProfilesUrlAsync(GameKey key, string? url, CancellationToken cancellationToken)
+    public async Task<GameGuides> GetBacklogGuidesAsync(
+        BacklogTitle title,
+        string? customPsnProfilesUrl = null,
+        IReadOnlyList<string>? extraPlatforms = null,
+        uint? knownSteamAppId = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        long? igdbId = title.Id > 0 ? title.Id : null;
+        var initialSteamAppId = ResolvePositiveSteamAppId(knownSteamAppId ?? title.SteamAppId);
+        var initialPsnExists = HasPlayStationTrophyPlatform(title.Platforms, extraPlatforms);
+        var cacheKey = FormattableString.Invariant($"backlog:{title.Id}|{title.Name}|{igdbId}|{initialSteamAppId}|{initialPsnExists}");
+        var lookup = _inflight.GetOrAdd(cacheKey, _ => new(() => ResolveAndReleaseAsync()));
+        var resolved = await lookup.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return BuildGuides(title.Name, resolved.SteamAppId, resolved.PsnExists, customPsnProfilesUrl);
+
+        async Task<CachedGuides> ResolveAndReleaseAsync()
+        {
+            try
+            {
+                return await ResolveCoreAsync(
+                    BacklogCacheSetting(title.Id),
+                    title.Name,
+                    igdbId,
+                    initialSteamAppId,
+                    initialPsnExists,
+                    nonCommercial: false).ConfigureAwait(false);
+            }
+            finally { _inflight.TryRemove(cacheKey, out _); }
+        }
+    }
+
+    public async Task<string?> GetCustomPsnProfilesUrlForBacklogAsync(long backlogId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var saved = await _host.ReadAsync(core => core.Setting(BacklogCustomPsnProfilesSetting(backlogId)))
+            .ConfigureAwait(false);
+        return GameGuideRules.TryNormalizePsnProfilesUrl(saved);
+    }
+
+    public Task SaveCustomPsnProfilesUrlAsync(GameKey key, string? url, CancellationToken cancellationToken) =>
+        SaveCustomPsnProfilesUrlBySettingKeyAsync(CustomPsnProfilesSetting(key), url, cancellationToken);
+
+    public Task SaveCustomPsnProfilesUrlForBacklogAsync(long backlogId, string? url, CancellationToken cancellationToken) =>
+        SaveCustomPsnProfilesUrlBySettingKeyAsync(BacklogCustomPsnProfilesSetting(backlogId), url, cancellationToken);
+
+    public void Dispose()
+    {
+        _shutdown.Cancel();
+        _shutdown.Dispose();
+    }
+
+    private async Task SaveCustomPsnProfilesUrlBySettingKeyAsync(string settingKey, string? url,
+        CancellationToken cancellationToken)
     {
         string? normalized = null;
         if (!string.IsNullOrWhiteSpace(url))
@@ -385,7 +456,7 @@ public sealed class GameGuidesCatalog : IDisposable
             await _host.WriteAsync(core =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                core.PutSetting(CustomPsnProfilesSetting(key), normalized);
+                core.PutSetting(settingKey, normalized);
             }).ConfigureAwait(false);
         }
         finally
@@ -394,11 +465,18 @@ public sealed class GameGuidesCatalog : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        _shutdown.Cancel();
-        _shutdown.Dispose();
-    }
+    private static uint? ExtractNativeSteamAppId(GameKey key) =>
+        key.Platform == Platform.Steam &&
+        uint.TryParse(key.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) &&
+        parsed > 0
+            ? parsed
+            : null;
+
+    private static uint? ResolvePositiveSteamAppId(uint? appId) => appId is > 0 ? appId : null;
+
+    private static bool HasPlayStationTrophyPlatform(IReadOnlyList<string>? primary, IReadOnlyList<string>? extra) =>
+        (primary is not null && primary.Any(GameGuideRules.IsPlayStationTrophyPlatform)) ||
+        (extra is not null && extra.Any(GameGuideRules.IsPlayStationTrophyPlatform));
 
     private static GameGuides BuildGuides(string title, uint? steamAppId, bool psnExists,
         string? customPsnProfilesUrl)
@@ -415,28 +493,41 @@ public sealed class GameGuidesCatalog : IDisposable
         return new GameGuides(steam, psn);
     }
 
-    private async Task<CachedGuides> ResolveCoreAsync(GameKey key, string title, long? igdbId)
+    private async Task<CachedGuides> ResolveCoreAsync(
+        string settingKey,
+        string title,
+        long? igdbId,
+        uint? initialSteamAppId,
+        bool initialPsnExists,
+        bool nonCommercial)
     {
         var ct = _shutdown.Token;
         ct.ThrowIfCancellationRequested();
         var now = _time.GetUtcNow().ToUnixTimeSeconds();
-        var settingKey = CacheSetting(key);
         var savedRaw = await _host.ReadAsync(core => core.Setting(settingKey)).ConfigureAwait(false);
         if (TryDeserializeCache(savedRaw) is { } cached &&
             cached.Title == title &&
             cached.IgdbId == igdbId &&
             cached.ExpiresAt > now)
         {
-            return cached;
+            var mergedSteam = initialSteamAppId ?? cached.SteamAppId;
+            var mergedPsn = initialPsnExists || cached.PsnExists;
+            if (mergedSteam == cached.SteamAppId && mergedPsn == cached.PsnExists)
+                return cached;
+
+            var mergedTtl = mergedSteam is not null || mergedPsn ? FoundCacheTtl : MissingCacheTtl;
+            var enriched = cached with
+            {
+                SteamAppId = mergedSteam,
+                PsnExists = mergedPsn,
+                ExpiresAt = now + (long)mergedTtl.TotalSeconds,
+            };
+            await WriteCacheAsync(settingKey, enriched, ct).ConfigureAwait(false);
+            return enriched;
         }
 
-        uint? steamAppId = key.Platform == Platform.Steam &&
-            uint.TryParse(key.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var nativeSteamId) &&
-            nativeSteamId > 0
-            ? nativeSteamId
-            : null;
-        var psnExists = key.Platform == Platform.Psn;
-        var nonCommercial = GameGuideRules.IsNonCommercialRetroTitle(key.Platform, title);
+        var steamAppId = initialSteamAppId;
+        var psnExists = initialPsnExists;
         var hadTransientError = false;
 
         if (!nonCommercial && igdbId is > 0 && _igdb is { IsConfigured: true } && (steamAppId is null || !psnExists))
@@ -478,24 +569,30 @@ public sealed class GameGuidesCatalog : IDisposable
             ExpiresAt: now + (long)ttl.TotalSeconds);
 
         if (!hadTransientError && !ct.IsCancellationRequested)
-        {
-            await _writes.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                var payload = JsonSerializer.Serialize(result);
-                await _host.WriteAsync(core =>
-                {
-                    ct.ThrowIfCancellationRequested();
-                    core.PutSetting(settingKey, payload);
-                }).ConfigureAwait(false);
-            }
-            finally
-            {
-                _writes.Release();
-            }
-        }
+            await WriteCacheAsync(settingKey, result, ct).ConfigureAwait(false);
 
         return result;
+    }
+
+    private async Task WriteCacheAsync(string settingKey, CachedGuides value, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested)
+            return;
+
+        await _writes.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var payload = JsonSerializer.Serialize(value);
+            await _host.WriteAsync(core =>
+            {
+                ct.ThrowIfCancellationRequested();
+                core.PutSetting(settingKey, payload);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writes.Release();
+        }
     }
 
     private async Task<(uint? AppId, bool TransientError)> SearchSteamStoreAsync(string title, CancellationToken ct)

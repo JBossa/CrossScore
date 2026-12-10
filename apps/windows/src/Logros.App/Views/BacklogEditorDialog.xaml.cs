@@ -20,15 +20,18 @@ public sealed partial class BacklogEditorDialog : ContentDialog
 {
     private readonly BacklogStore _store;
     private readonly SteamAchievementCatalog _steam;
+    private readonly GameGuidesCatalog _guides;
     private readonly BacklogTitle _title;
     private readonly BacklogPlatformOption[] _options;
     private readonly CancellationTokenSource _closed = new();
 
-    internal BacklogEditorDialog(BacklogStore store, SteamAchievementCatalog steam, BacklogTitle title, BacklogEntry? entry)
+    internal BacklogEditorDialog(BacklogStore store, SteamAchievementCatalog steam, GameGuidesCatalog guides,
+        BacklogTitle title, BacklogEntry? entry)
     {
         InitializeComponent();
         _store = store;
         _steam = steam;
+        _guides = guides;
         _title = title;
         _options =
         [
@@ -61,6 +64,7 @@ public sealed partial class BacklogEditorDialog : ContentDialog
     {
         Desplazamiento.MaxHeight = Math.Max(130, XamlRoot.Size.Height - 170);
         var cancellation = _closed.Token;
+        SecciónGuías.Cargar(_guides, _title, cancellation);
         var biblioteca = ConsultarBibliotecaAsync();
         var steam = ConsultarSteamAsync(cancellation);
         var líneas = new List<string>();
@@ -140,6 +144,7 @@ public sealed partial class BacklogEditorDialog : ContentDialog
 
     private void AlCerrar(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
+        SecciónGuías.Cancelar();
         _closed.Cancel();
         _closed.Dispose();
     }

@@ -261,6 +261,147 @@ public sealed class GameGuidesTests
         await Esperas.Hasta(() => vm.CustomPsnProfilesGuideUrl is null);
     }
 
+    [Fact]
+    public void BacklogImmediateGuidesUseKnownSteamIdAndPlayStationTrophyPlatforms()
+    {
+        var portal = new BacklogTitle(25, "Portal 2", null, "2011", ["PC (Microsoft Windows)", "PlayStation 3"], 620, "portal-2");
+        var immediate = GameGuidesCatalog.BuildImmediateForBacklog(portal);
+
+        Assert.Equal(620u, immediate.Steam?.AppId);
+        Assert.Equal("Guías de la comunidad", immediate.Steam?.Subtitle);
+        Assert.NotNull(immediate.PsnProfiles);
+        Assert.False(immediate.PsnProfiles.IsCustomDirectUrl);
+        Assert.Equal("https://psnprofiles.com/search/guides?q=Portal%202", immediate.PsnProfiles.Url);
+
+        var retroOnly = new BacklogTitle(99, "Classic Game", null, "2001", ["PlayStation 2", "Nintendo Switch"], null, null);
+        Assert.False(GameGuidesCatalog.BuildImmediateForBacklog(retroOnly).HasAny);
+
+        var withCustom = GameGuidesCatalog.BuildImmediateForBacklog(
+            retroOnly,
+            customPsnProfilesUrl: "www.psnprofiles.com/guides/1234-classic-game");
+        Assert.Null(withCustom.Steam);
+        Assert.True(withCustom.PsnProfiles?.IsCustomDirectUrl);
+        Assert.Equal("https://psnprofiles.com/guides/1234-classic-game", withCustom.PsnProfiles?.Url);
+    }
+
+    [Fact]
+    public async Task BacklogGuidesResolveFromMetadataStoreFallbackCacheAndEnrichedDetails()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        var requests = 0;
+        using var http = new HttpClient(new StubHandler(request =>
+        {
+            Interlocked.Increment(ref requests);
+            var uri = request.RequestUri!;
+            if (uri.Host == "store.steampowered.com")
+                return Json("""{"total":1,"items":[{"type":"app","id":1941540,"name":"Mafia: The Old Country"}]}""");
+            if (uri.Host == "store.playstation.com")
+                return Json("""{"links":[{"name":"Mafia: The Old Country","game_contentType":"Full Game","playable_platform":["PS5"]}]}""");
+            throw new InvalidOperationException($"Unexpected URI: {uri}");
+        }));
+
+        using var catalog = new GameGuidesCatalog(host, http: http);
+
+        // Known Steam ID + PS trophy platform skip all network requests.
+        var known = new BacklogTitle(25, "Portal 2", null, "2011", ["PlayStation 3", "Steam"], 620, "portal-2");
+        var knownGuides = await catalog.GetBacklogGuidesAsync(known, cancellationToken: token);
+        Assert.Equal(620u, knownGuides.Steam?.AppId);
+        Assert.NotNull(knownGuides.PsnProfiles);
+        Assert.Equal(0, Volatile.Read(ref requests));
+
+        // Backlog title without Steam ID / PS platform falls back to public stores and caches result.
+        var minimal = new BacklogTitle(9001, "Mafia: The Old Country", null, "2025", ["Xbox Series X|S"], null, null);
+        var resolved = await catalog.GetBacklogGuidesAsync(minimal, cancellationToken: token);
+        Assert.Equal(1941540u, resolved.Steam?.AppId);
+        Assert.Equal("https://psnprofiles.com/search/guides?q=Mafia%3A%20The%20Old%20Country", resolved.PsnProfiles?.Url);
+        Assert.Equal(2, Volatile.Read(ref requests));
+
+        // Second lookup is served from SQLite cache.
+        var cached = await catalog.GetBacklogGuidesAsync(minimal, cancellationToken: token);
+        Assert.Equal(resolved, cached);
+        Assert.Equal(2, Volatile.Read(ref requests));
+
+        // Enriched IGDB details merge Steam ID and PS trophy platform into an existing empty cache without store calls.
+        var exclusiveRequests = 0;
+        using var emptyHttp = new HttpClient(new StubHandler(request =>
+        {
+            Interlocked.Increment(ref exclusiveRequests);
+            return request.RequestUri!.Host == "store.steampowered.com"
+                ? Json("""{"total":0,"items":[]}""")
+                : Json("""{"links":[]}""");
+        }));
+        using var emptyCatalog = new GameGuidesCatalog(host, http: emptyHttp);
+        var sparse = new BacklogTitle(7777, "Localized Backlog Title", null, "2024", [], null, null);
+        var initial = await emptyCatalog.GetBacklogGuidesAsync(sparse, cancellationToken: token);
+        Assert.False(initial.HasAny);
+        Assert.Equal(2, Volatile.Read(ref exclusiveRequests));
+
+        var enriched = await emptyCatalog.GetBacklogGuidesAsync(
+            sparse,
+            extraPlatforms: ["PlayStation 5"],
+            knownSteamAppId: 4242,
+            cancellationToken: token);
+        Assert.Equal(4242u, enriched.Steam?.AppId);
+        Assert.NotNull(enriched.PsnProfiles);
+        Assert.Equal(2, Volatile.Read(ref exclusiveRequests));
+    }
+
+    [Fact]
+    public async Task BacklogCustomPsnProfilesUrlPersistsNormalizesValidatesAndClears()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        using var catalog = new GameGuidesCatalog(host);
+
+        Assert.Null(await catalog.GetCustomPsnProfilesUrlForBacklogAsync(555, token));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            catalog.SaveCustomPsnProfilesUrlForBacklogAsync(555, "https://evil.example/guides/1", token));
+
+        await catalog.SaveCustomPsnProfilesUrlForBacklogAsync(
+            555,
+            "  www.psnprofiles.com/guides/35693-mafia-the-old-country ",
+            token);
+        Assert.Equal(
+            "https://psnprofiles.com/guides/35693-mafia-the-old-country",
+            await catalog.GetCustomPsnProfilesUrlForBacklogAsync(555, token));
+
+        await catalog.SaveCustomPsnProfilesUrlForBacklogAsync(555, null, token);
+        Assert.Null(await catalog.GetCustomPsnProfilesUrlForBacklogAsync(555, token));
+    }
+
+    [Fact]
+    public async Task BacklogIgdbSearchReusesCachedGuideHintsWithZeroStoreCalls()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        var igdbQueries = 0;
+        using var igdbHttp = new HttpClient(new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return Json("""{"access_token":"tok","expires_in":3600}""");
+            Interlocked.Increment(ref igdbQueries);
+            return Json("""[{"id":777,"name":"Dark Souls","platforms":[{"name":"PlayStation 3"}],"external_games":[{"external_game_source":1,"uid":"211420"}]}]""");
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), igdbHttp);
+        await igdb.ConnectAsync("client", "secret", token);
+
+        var searchResult = Assert.Single(await igdb.SearchBacklogAsync("Dark Souls", token));
+        Assert.Equal(1, Volatile.Read(ref igdbQueries));
+
+        using var guidesHttp = new HttpClient(new StubHandler(request =>
+            throw new InvalidOperationException($"No store call expected, got: {request.RequestUri}")));
+        using var catalog = new GameGuidesCatalog(host, igdb, guidesHttp);
+
+        // Even if the title copy lost its platform/Steam fields, IGDB guide hints cached during backlog search resolve both.
+        var stripped = searchResult with { Platforms = [], SteamAppId = null };
+        var guides = await catalog.GetBacklogGuidesAsync(stripped, cancellationToken: token);
+        Assert.Equal(211420u, guides.Steam?.AppId);
+        Assert.NotNull(guides.PsnProfiles);
+        Assert.Equal(1, Volatile.Read(ref igdbQueries));
+    }
+
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 

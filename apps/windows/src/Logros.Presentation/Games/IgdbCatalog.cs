@@ -222,6 +222,8 @@ public sealed class IgdbCatalog
         var games = await SearchGamesAsync(title, BacklogFields, cancellationToken).ConfigureAwait(false);
         return games.Select(game =>
         {
+            if (game.Id > 0)
+                _guideHints[game.Id] = ToGuideHints(game);
             var steamId = ExtractSteamId(game.ExternalGames);
             var platforms = Names(game.Platforms ?? []);
             if (steamId is not null && !platforms.Contains("Steam", StringComparer.OrdinalIgnoreCase))
