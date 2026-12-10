@@ -31,7 +31,7 @@ class ThemeTest {
         assertTrue(a!!.isDark)
         assertEquals(AccentColor.VERDE, a!!.accent)
         assertTrue(!b!!.isDark)
-        assertEquals(AccentColor.MORADO, b!!.accent)
+        assertEquals(AccentColor.CIAN, b!!.accent)
     }
 
     @Test

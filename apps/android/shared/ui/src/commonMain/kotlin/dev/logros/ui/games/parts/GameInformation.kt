@@ -53,6 +53,7 @@ internal fun GameInformation(
     onOpenGuideUrl: (String) -> Unit = {},
     onEditPsnGuide: () -> Unit = {},
     onScreenshot: (Int) -> Unit,
+    onGroup: (Int) -> Unit,
     onAchievement: (AchievementRowUi) -> Unit,
 ) {
     val info = detail.catalog
@@ -63,15 +64,19 @@ internal fun GameInformation(
         if (original != null && info.translateSummary) summary = translate(original)
     }
     BottomSheet(visible = true, onDismiss = onDismiss, title = "Información del juego") {
-        header.completionText?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
-        header.secondaryCompletionText?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
-        if (header.playtimeText != null || header.lastPlayedText != null || info.releaseDate != null ||
-            header.hardcore?.let { it.total > 0 } == true
-        ) {
+        if (header.completion == null) {
+            header.completionText?.let { Text(it, style = Logros.type.label, color = Logros.palette.textMuted) }
+        }
+        GameTimeSection(detail)
+        DetailGroupBreakdown(detail, onGroup)
+        val consoles = consoleBadges(header.platform, header.subPlatform)
+        if (consoles.isNotEmpty()) {
+            Text("Consolas", style = Logros.type.title, color = Logros.palette.text)
+            ConsoleBadges(consoles)
+        }
+        if (info.releaseDate != null || header.hardcore?.let { it.total > 0 } == true) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 info.releaseDate?.let { DataChip("Lanzamiento", formatCatalogDate(it)) }
-                header.playtimeText?.let { DataChip("Tiempo de juego", it) }
-                header.lastPlayedText?.let { DataChip("Última partida", it) }
                 header.hardcore?.takeIf { it.total > 0 }?.let { DataChip("Hardcore", "${it.earned}/${it.total}") }
             }
         }

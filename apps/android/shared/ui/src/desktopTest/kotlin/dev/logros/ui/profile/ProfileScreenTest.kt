@@ -249,7 +249,7 @@ class ProfileScreenTest {
                 focus.moveFocus(FocusDirection.Up)
                 waitForIdle()
                 onNodeWithTag(PROFILE_HEADER_TAG).assertIsFocused()
-                val line = paletteFor(dark = true, accent = AccentColor.MORADO).accentLine
+                val line = paletteFor(dark = true, accent = AccentColor.CIAN).accentLine
                 fun accentPixels(): Int {
                     val img = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
                     var accent = 0

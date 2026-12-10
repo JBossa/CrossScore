@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,8 +36,9 @@ import androidx.compose.ui.window.DialogProperties
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
+import dev.logros.ui.components.PadButton
+import dev.logros.ui.components.PadButtonStyle
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.PillShape
 
 private val SheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
@@ -84,11 +85,12 @@ fun BottomSheet(
             Column(
                 modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight * 0.70f)
                     .semantics { paneTitle = title }
                     .clip(SheetShape)
-                    .background(p.surfaceRaised, SheetShape)
+                    .background(p.surface, SheetShape)
                     .border(1.dp, p.border, SheetShape)
                     .pointerInput(Unit) { detectTapGestures { /* absorbe toques dentro de la hoja */ } }
                     .padding(horizontal = 24.dp, vertical = 18.dp),
@@ -100,13 +102,11 @@ fun BottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(title, style = Logros.type.title, color = p.text)
-                    Pill(
+                    PadButton(
                         "Cerrar",
-                        Modifier
-                            .focusRequester(closeFocus)
-                            .focusGlow(PillShape, grow = false)
-                            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onDismiss),
-                        emphasis = PillEmphasis.GLASS,
+                        onDismiss,
+                        Modifier.focusRequester(closeFocus),
+                        style = PadButtonStyle.TEXT,
                     )
                 }
                 Column(

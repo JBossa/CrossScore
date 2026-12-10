@@ -1,6 +1,5 @@
 ﻿package dev.logros.ui.games
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,19 +35,20 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.rememberFocusRestorer
-import dev.logros.ui.design.Pill
-import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.parts.AchievementGrid
 import dev.logros.ui.games.parts.AchievementPanel
+import dev.logros.ui.games.parts.ActiveGroupProgress
+import dev.logros.ui.games.parts.SortMenu
+import dev.logros.ui.games.parts.consoleBadges
 import dev.logros.ui.games.parts.BannerSheet
 import dev.logros.ui.games.parts.CatalogMatchSheet
 import dev.logros.ui.games.parts.DETAIL_GUIDES_BUTTON_TAG
+import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
 import dev.logros.ui.games.parts.DetailHero
 import dev.logros.ui.games.parts.DetailTabs
 import dev.logros.ui.games.parts.DetailsSheet
@@ -80,7 +82,7 @@ private val noBacklogAction: (String, Platform, Long?) -> Unit = { _, _, _ -> }
 
 fun achievementRowTag(key: AchievementKey): String = "achievement-row-${key.externalId}"
 
-private fun sortChipText(sort: AchievementSort) = "Orden: " + when (sort) {
+private fun achievementSortLabel(sort: AchievementSort): String = when (sort) {
     AchievementSort.DATE -> "Fecha"
     AchievementSort.RARITY -> "Rareza"
     AchievementSort.TYPE -> "Tipo"
@@ -93,6 +95,7 @@ fun GameDetailScreen(
     active: Boolean = true,
     onHints: (List<Hint>) -> Unit = {},
     onAddToBacklog: (String, Platform, Long?) -> Unit = noBacklogAction,
+    companionActive: Boolean = false,
 ) {
     val ui by vm.state.collectAsState()
     val model = ui ?: return
@@ -120,6 +123,8 @@ fun GameDetailScreen(
     val sheetOpen = modal != null
     val hasInfo = model.catalog.hasEditorialInfo || model.recentUnlocks.isNotEmpty() || model.pendingPreview.isNotEmpty() ||
         model.header.playtimeText != null || model.header.lastPlayedText != null || catalogAvailable ||
+        model.header.completion != null || model.metrics.activeSpanText != null || model.metrics.paceText != null ||
+        model.tabs.size > 1 || consoleBadges(model.header.platform, model.header.subPlatform).isNotEmpty() ||
         vm.canCustomizeBanner || guides.hasAny || vm.canManageGuides
     val openGuideUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
     LaunchedEffect(modal, model.catalog.screenshots.isEmpty()) {
@@ -200,23 +205,26 @@ fun GameDetailScreen(
             },
     ) {
         val compact = maxWidth < 760.dp
-        val heroHeight = (maxHeight * 0.32f).coerceAtMost(240.dp)
+        val heroHeight = (maxHeight * 0.26f).coerceIn(82.dp, 190.dp)
         val panelHeight = (maxHeight * 0.25f).coerceIn(68.dp, 104.dp)
         Column(Modifier.fillMaxSize()) {
-            DetailHero(model.header, Modifier.fillMaxWidth().height(heroHeight), model.catalog, model.bannerOverride)
+            DetailHero(model.header, Modifier.fillMaxWidth().height(heroHeight), model.catalog, model.bannerOverride, onBack)
             if (model.tabs.size > 1) {
                 DetailTabs(
                     model.tabs, model.selectedTab, { changeTab(vm.selectTab(it)) },
-                    Modifier.fillMaxWidth().padding(top = 7.dp), model.header.platform,
+                    Modifier.fillMaxWidth().padding(top = 3.dp),
                 )
+                model.tabs.getOrNull(model.selectedTab)?.let { ActiveGroupProgress(it, model.header.platform) }
             }
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 7.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (model.hasDetail) {
-                    ActionPill(sortChipText(model.sort), onClick = vm::cycleSort)
+                    SortMenu(AchievementSort.entries, model.sort, ::achievementSortLabel, vm::setSort) { open ->
+                        ActionPill("Orden: ${achievementSortLabel(model.sort)}", onClick = open)
+                    }
                     if (model.unearnedHiddenKeys.isNotEmpty()) {
                         ActionPill(
                             text = if (model.allHiddenRevealed) "Ocultar spoilers" else "Revelar ocultos",
@@ -229,6 +237,12 @@ fun GameDetailScreen(
                     ActionPill("Ocultar ganados", Modifier.focusRequester(hide).testTag("detail-hide-earned"), model.hideEarned) {
                         restorer.request(hide)
                         vm.toggleHideEarned()
+                    }
+                    if (companionActive && selected?.hidden == true && !selected.earned) {
+                        ActionPill(
+                            text = if (selected.masked) "Revelar logro" else "Ocultar logro",
+                            modifier = Modifier.testTag(DETAIL_REVEAL_BUTTON_TAG),
+                        ) { vm.toggleReveal(selected.key) }
                     }
                 }
                 ActionPill("Métricas", Modifier.testTag(DETAIL_METRICS_BUTTON_TAG)) { modal = DetailModal.METRICS }
@@ -261,13 +275,16 @@ fun GameDetailScreen(
                             vm.setFocused(row.key)
                         },
                         modifier = modifier,
+                        selectedKey = selected?.key,
                     )
                 }
                 val toggleSelectedReveal = {
                     selected?.takeIf { it.masked || (it.hidden && !it.earned) }?.let { vm.toggleReveal(it.key) }
                     Unit
                 }
-                if (compact) {
+                if (companionActive) {
+                    cells(Modifier.weight(1f).fillMaxWidth())
+                } else if (compact) {
                     cells(Modifier.weight(1f).fillMaxWidth())
                     if (selected != null) AchievementPanel(selected, Modifier.fillMaxWidth().height(panelHeight), compact = true, onReveal = toggleSelectedReveal)
                 } else {
@@ -309,6 +326,10 @@ fun GameDetailScreen(
                     onScreenshot = { index ->
                         screenshot = index
                         modal = DetailModal.SCREENSHOTS
+                    },
+                    onGroup = { index ->
+                        changeTab(vm.selectTab(index))
+                        modal = null
                     },
                     onAchievement = { row ->
                         val tab = model.tabs.indexOfFirst { it.groupId == row.groupId }
@@ -359,11 +380,20 @@ private fun EmptyDetail(message: String, modifier: Modifier) {
 
 @Composable
 private fun ActionPill(text: String, modifier: Modifier = Modifier, selected: Boolean? = null, onClick: () -> Unit) {
-    val action = if (selected == null) {
-        Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+    val focus = modifier.focusGlow(PillShape, grow = false)
+    if (selected == null) {
+        AssistChip(onClick = onClick, label = { Text(text) }, modifier = focus)
     } else {
-        Modifier.selectable(selected, interactionSource = null, indication = null, role = Role.Checkbox, onClick = onClick)
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = { Text(text) },
+            modifier = focus,
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = Logros.palette.surface,
+                selectedContainerColor = Logros.palette.accentSoft,
+            ),
+            border = null,
+        )
     }
-    Pill(text, modifier.focusGlow(PillShape, grow = false).then(action),
-        emphasis = if (selected == true) PillEmphasis.ACCENT else PillEmphasis.GLASS)
 }

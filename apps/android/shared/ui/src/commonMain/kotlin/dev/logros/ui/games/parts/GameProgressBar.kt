@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Platform
 import dev.logros.ui.games.GameProgressSegment
+import dev.logros.ui.sync.awardLabel
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.lineOf
@@ -25,7 +26,8 @@ internal fun GameProgressBar(segments: List<GameProgressSegment>, platform: Plat
     val tint = palette.lineOf(platform)
     val total = segments.sumOf { it.progress.total }
     val description = segments.joinToString("; ") {
-        "${it.name}, ${it.progress.earned}/${it.progress.total}, ${percentLabel(it.progress.percent)}"
+        val status = if (it.completed) ", ${it.completionAward?.let(::awardLabel) ?: "Completado"}" else ""
+        "${it.name}, ${it.progress.earned}/${it.progress.total}, ${percentLabel(it.progress.percent)}$status"
     }
     Canvas(
         modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
@@ -41,7 +43,11 @@ internal fun GameProgressBar(segments: List<GameProgressSegment>, platform: Plat
         segments.forEachIndexed { index, segment ->
             val width = available * (segment.progress.total.toFloat() / total)
             val fill = width * ((segment.progress.percent ?: 0.0).toFloat() / 100f).coerceIn(0f, 1f)
-            val color = if (segment.isBase || index % 2 == 0) tint else lerp(tint, palette.text, 0.28f)
+            val color = when {
+                segment.completed -> palette.success
+                segment.isBase || index % 2 == 0 -> tint
+                else -> lerp(tint, palette.text, 0.28f)
+            }
             drawRect(lerp(palette.track, color, 0.30f), Offset(start, 0f), Size(width, size.height))
             drawRect(color, Offset(start, 0f), Size(fill, size.height))
             start += width + gap

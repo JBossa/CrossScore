@@ -37,7 +37,7 @@ class ProfileViewModel(
     val state: StateFlow<ProfileUi?> =
         combine(
             repo.observeAccounts(),
-            repo.observeGameList(),
+            repo.observeGameList(includeGroupProgress = true),
             repo.observeUnlockStats(platform),
             artRepo?.observeArt() ?: flowOf(emptyMap<GameKey, GameArt>()),
             if (platform == Platform.STEAM) prefs?.steamShowcaseGameIds ?: flowOf(emptyList()) else flowOf(emptyList()),

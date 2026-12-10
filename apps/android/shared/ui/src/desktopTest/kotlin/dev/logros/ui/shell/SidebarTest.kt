@@ -75,11 +75,14 @@ class SidebarTest {
         assertEquals(1, calls.adds)
     }
 
-    /** Riel (la Thor): sin rótulos, pero cada elemento con su descripción y alcanzable con el foco. */
+    /** Riel (la Thor): destinos etiquetados y accesibles con el mando. */
     @Test fun railItemsHaveDescriptionsAndAreFocusable() = runDesktopComposeUiTest(960, 540) {
         shell()
         onNodeWithContentDescription("CrossScore").assertIsDisplayed()
-        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
+        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Ajustes").forEach {
+            onNodeWithText(it).assertIsDisplayed()
+        }
+        listOf("Perfiles", "Agregar perfil", "user-psn").forEach {
             onAllNodesWithText(it).assertCountEquals(0)
         }
         listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
@@ -142,7 +145,8 @@ class SidebarTest {
         }
         runDesktopComposeUiTest(SIDEBAR_EXPANDED_MIN_WIDTH_DP - 1, 600) {
             shell()
-            onAllNodesWithText("Inicio").assertCountEquals(0)
+            onNodeWithText("Inicio").assertIsDisplayed()
+            onAllNodesWithText("Perfiles").assertCountEquals(0)
             onNodeWithContentDescription("Inicio").assertIsDisplayed()
         }
     }

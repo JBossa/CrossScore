@@ -104,6 +104,7 @@ class GameListViewModel(
 
     fun setPlatform(p: Platform?) = _query.update { it.copy(platform = p) }
     fun setFilter(f: GameFilter) = _query.update { it.copy(filter = f) }
+    fun setSort(sort: GameSort) = _query.update { it.copy(sort = sort) }
     fun setSearch(search: String) = _query.update { it.copy(search = search) }
     fun cycleSort() = _query.update { it.copy(sort = it.sort.next()) }
 }

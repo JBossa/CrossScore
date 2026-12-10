@@ -165,6 +165,6 @@ private fun Avatar(item: PlatformSummaryUi) {
                 Text(item.username.trim().take(1).uppercase(), style = Logros.type.title, color = p.text)
             }
         }
-        PlatformTag(item.platform, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 2.dp), size = 20.dp)
+        PlatformTag(item.platform, Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 2.dp), size = 20.dp, onArtwork = true)
     }
 }

@@ -38,6 +38,10 @@ import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.focusGlow
+import dev.logros.ui.games.parts.CompletionBadge
+import dev.logros.ui.games.parts.ConsoleBadges
+import dev.logros.ui.games.parts.GameProgressBar
+import dev.logros.ui.games.parts.consoleBadges
 import dev.logros.ui.profile.ActivityRowUi
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.lineOf
@@ -100,6 +104,10 @@ private fun ActivityItem(
 ) {
     val p = Logros.palette
     val t = Logros.type
+    val platform = row.key.platform
+    val consoles = remember(platform, row.subPlatform) { consoleBadges(platform, row.subPlatform) }
+    val extraGroups = row.segments.filterNot { it.isBase }
+    val completedGroups = extraGroups.count { it.completed }
     Row(
         modifier
             .fillMaxWidth()
@@ -120,7 +128,7 @@ private fun ActivityItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (row.detail.isNotEmpty()) {
+            if (row.detail.isNotEmpty() && (platform == Platform.STEAM || consoles.isEmpty())) {
                 Text(
                     row.detail,
                     style = t.label.copy(fontWeight = FontWeight.Normal),
@@ -129,15 +137,18 @@ private fun ActivityItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            row.percent?.let { pct ->
-                Spacer(Modifier.height(2.dp))
-                ProgressBar(
-                    fraction = (pct / 100.0).toFloat(),
-                    modifier = Modifier.fillMaxWidth(0.75f),
-                    color = platformLine,
-                    height = 3.dp,
-                    trackColor = p.track,
-                )
+            if (consoles.isNotEmpty()) ConsoleBadges(consoles)
+            if (row.segments.isNotEmpty()) {
+                GameProgressBar(row.segments, platform, Modifier.fillMaxWidth().padding(top = 2.dp))
+            } else {
+                row.percent?.let { pct ->
+                    ProgressBar(
+                        fraction = (pct / 100.0).toFloat(),
+                        color = platformLine,
+                        height = 3.dp,
+                        trackColor = p.track,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -148,6 +159,14 @@ private fun ActivityItem(
                 color = p.text,
                 maxLines = 1,
             )
+            if (row.baseCompleted || completedGroups > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (row.baseCompleted) CompletionBadge(platform, "Juego base completado")
+                    if (completedGroups > 0 && (platform == Platform.STEAM || platform == Platform.RETROACHIEVEMENTS)) {
+                        CompletionBadge(platform, "$completedGroups de ${extraGroups.size} grupos completados", subset = true)
+                    }
+                }
+            }
             row.extra?.let {
                 Text(
                     it,

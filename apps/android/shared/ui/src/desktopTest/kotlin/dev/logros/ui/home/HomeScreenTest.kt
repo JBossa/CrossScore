@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -153,6 +156,7 @@ class HomeScreenTest {
         width: Dp,
         height: Dp,
         prepare: suspend (AchievementRepository) -> Unit = { seedDefault(it) },
+        companionActive: Boolean = false,
         block: ComposeUiTest.(FocusManager) -> Unit,
     ) = openTestCore().use { core ->
         val repo = core.achievements
@@ -165,7 +169,9 @@ class HomeScreenTest {
                 setContent {
                     LogrosTheme {
                         focus = LocalFocusManager.current
-                        Box(Modifier.size(width, height)) { HomeScreen(vm, null, {}, {}, {}, {}) }
+                        Box(Modifier.size(width, height)) {
+                            HomeScreen(vm, null, {}, {}, {}, {}, companionActive = companionActive)
+                        }
                     }
                 }
                 block(focus)
@@ -369,7 +375,7 @@ class HomeScreenTest {
         }) {
             waitForText("Actividad reciente")
             for (t in listOf(
-                "Hola, user-PSN", "Sigue jugando", "Completado medio", "Platinos / 100%", "Completados",
+                "Hola, user-PSN", "Ver logros", "Completado medio", "Platinos / 100%", "Completados",
                 "Logros totales", "Actividad (12 semanas)", "Jugado recientemente", "Resumen por plataforma",
                 "Próximo objetivo", "Primer paso",
             )) {
@@ -400,17 +406,32 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun touchCarouselWrapsAndCanEnableRotation() {
+    @Test fun carouselDotsSelectTheirGameDirectly() {
         withScreen {
             waitFeatured("Alfa")
-            onNodeWithContentDescription("Destacado anterior").performClick()
+            val first = onNodeWithContentDescription("Destacado 1 de 3")
+            val last = onNodeWithContentDescription("Destacado 3 de 3")
+            first.assertIsSelected()
+            last.performClick()
             waitFeatured("Gamma")
-            onNodeWithContentDescription("Destacado siguiente").performClick()
+            last.assertIsSelected()
+            first.performClick()
             waitFeatured("Alfa")
-            onNodeWithContentDescription("Reproducir destacados").performClick()
-            onNodeWithContentDescription("Pausar rotación").assertIsDisplayed()
-            onNodeWithContentDescription("Pausar rotación").performClick()
-            onNodeWithContentDescription("Reproducir destacados").assertIsDisplayed()
+            first.assertIsSelected()
+        }
+    }
+
+    @Test fun swipingTheHeroChangesPagesInBothDirectionsAndWraps() {
+        withScreen {
+            waitFeatured("Alfa")
+            val hero = onNodeWithTag(HOME_FEATURED_TAG)
+            hero.performTouchInput { swipeLeft() }
+            waitFeatured("Beta")
+            hero.performTouchInput { swipeRight() }
+            waitFeatured("Alfa")
+            hero.performTouchInput { swipeRight() }
+            waitFeatured("Gamma")
+            onNodeWithContentDescription("Destacado 3 de 3").assertIsSelected()
         }
     }
 
@@ -552,26 +573,34 @@ class HomeScreenTest {
         }
     }
 
-    /**
-     * En una pantalla baja, bajar a las portadas desplaza el destacado fuera de la vista con el halo de la portada
-     * entero a la vista; volver a subir a «Ver logros» enseña el destacado entero (saludo incluido), no solo el botón.
-     * Aquí el destacado y la tarjeta de progreso caben juntos: la tarjeta no es una parada y abajo van las portadas.
-     */
-    @Test fun shortScreenKeepsHaloInViewAndShowsWholeHeroGoingUp() = withSizedScreen(960.dp, 400.dp) { focus ->
+    @Test fun onThorTheHeroAndRecentCardsFitTogetherWithTheirFocusHalo() = withSizedScreen(
+        852.dp, 486.dp, prepare = { seedCrowded(it) }, companionActive = true,
+    ) { focus ->
         waitForTag(homeRecentTag(alfa))
         waitFocused(HOME_FEATURED_OPEN_TAG)
         val root = onNodeWithTag(HOME_ROOT_TAG).getUnclippedBoundsInRoot()
-        fun heroTop() = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot().top
+        fun headerAndCoverFit(): Boolean {
+            val hero = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot()
+            val cover = onNodeWithTag(homeRecentTag(alfa)).getUnclippedBoundsInRoot()
+            return hero.top >= root.top && cover.bottom + GlowHaloWidth <= root.bottom
+        }
+        assertTrue(headerAndCoverFit())
         runOnIdle { focus.moveFocus(FocusDirection.Down) }
         waitFocused(homeRecentTag(alfa))
-        waitUntil(timeoutMillis = 5_000) {
-            val cover = onNodeWithTag(homeRecentTag(alfa)).getUnclippedBoundsInRoot()
-            cover.bottom + GlowHaloWidth <= root.bottom && cover.top - GlowHaloWidth >= root.top
-        }
-        assertTrue(heroTop() < root.top, "las portadas tendrían que haber desplazado el destacado")
+        assertTrue(headerAndCoverFit())
         runOnIdle { focus.moveFocus(FocusDirection.Up) }
         waitFocused(HOME_FEATURED_OPEN_TAG)
-        waitUntil(timeoutMillis = 5_000) { heroTop() >= root.top }
-        onNodeWithText("Hola, user-PSN").assertIsDisplayed()
+        assertTrue(headerAndCoverFit())
+        val greeting = onNodeWithText("Hola, JBossa100PSN").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val hero = onNodeWithTag(HOME_FEATURED_TAG).getUnclippedBoundsInRoot()
+        assertTrue(greeting.bottom <= hero.top)
+    }
+
+    @Test fun compactSingleScreenReachesProgressAfterRecents() = withSizedScreen(960.dp, 400.dp) { focus ->
+        waitFocused(HOME_FEATURED_OPEN_TAG)
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(homeRecentTag(alfa))
+        runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        waitFocused(HOME_PROGRESS_TAG)
     }
 }

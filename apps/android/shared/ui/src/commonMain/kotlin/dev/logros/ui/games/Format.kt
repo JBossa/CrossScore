@@ -104,7 +104,13 @@ enum class CompletionKind { PLATINUM, FULL, RA_COMPLETED, RA_MASTERED, ALL }
 
 data class Completion(val kind: CompletionKind, val firstAt: Instant, val doneAt: Instant)
 
-data class CompletionTexts(val row: String?, val primary: String?, val secondary: String?, val primaryCompletion: Completion?)
+data class CompletionTexts(
+    val row: String?,
+    val primary: String?,
+    val secondary: String?,
+    val primaryCompletion: Completion?,
+    val secondaryCompletion: Completion? = null,
+)
 
 fun completion(
     base: Progress,
@@ -164,8 +170,8 @@ fun completions(
     val completadoTotal = fullCompletion(platform, base, dlc, raAward, firstUnlockAt, lastUnlockAt)
     if (completadoTotal != null && (dlc.total > 0 || completadoBase?.kind != CompletionKind.PLATINUM)) {
         val textoTotal = completionText(completadoTotal)
-        val textoPlatino = completadoBase?.takeIf { it.kind == CompletionKind.PLATINUM }?.let(::completionText)
-        return CompletionTexts(textoTotal, textoTotal, textoPlatino, completadoTotal)
+        val platino = completadoBase?.takeIf { it.kind == CompletionKind.PLATINUM }
+        return CompletionTexts(textoTotal, textoTotal, platino?.let(::completionText), completadoTotal, platino)
     }
 
     val textoBase = completadoBase?.let(::completionText)

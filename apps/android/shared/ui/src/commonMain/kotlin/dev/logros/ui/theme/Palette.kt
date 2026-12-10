@@ -16,7 +16,6 @@ data class LogrosPalette(
     val border: Color,
     /** Borde de controles (campos, botones con borde): ≥ 3:1 sobre fondo y superficie; [border] es solo decorativo. */
     val outline: Color,
-    val shadow: Color,
     val text: Color,
     val textMuted: Color,
     val accentFill: Color,
@@ -46,28 +45,26 @@ private fun inkOn(bg: Color): Color =
 
 fun paletteFor(dark: Boolean, accent: AccentColor): LogrosPalette {
     val line = if (dark) accent.bright else accent.fill
-    val muted = if (dark) Color(0xFFA39EB8) else Color(0xFF5B5670)
+    val muted = if (dark) Color(0xFFABB6BC) else Color(0xFF4F5D65)
     return LogrosPalette(
         isDark = dark,
         accent = accent,
-        background = if (dark) Color(0xFF0D0B14) else Color(0xFFF5F4FA),
-        backgroundGlow = accent.fill.copy(alpha = 0.18f),
-        surface = if (dark) Color(0xFF171425).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
-        surfaceRaised = if (dark) Color(0xFF1F1B31) else Color(0xFFFFFFFF),
-        border = line.copy(alpha = if (dark) 0.22f else 0.18f),
-        // Al 60 % el claro queda en 2,75:1 sobre la superficie; al 70 %, por encima de 3:1 en los dos modos.
-        outline = muted.copy(alpha = 0.7f),
-        shadow = if (dark) Color.Black.copy(alpha = 0.40f) else Color(0xFF1A1D2B).copy(alpha = 0.10f),
-        text = if (dark) Color(0xFFEEECF6) else Color(0xFF1C1930),
+        background = if (dark) Color(0xFF101517) else Color(0xFFF3F6F6),
+        backgroundGlow = accent.fill.copy(alpha = 0.10f),
+        surface = if (dark) Color(0xFF191F22) else Color.White,
+        surfaceRaised = if (dark) Color(0xFF242C30) else Color(0xFFE8EEF0),
+        border = if (dark) Color(0xFF344045) else Color(0xFFD9E1E3),
+        outline = if (dark) Color(0xFF78878E) else Color(0xFF737F84),
+        text = if (dark) Color(0xFFEAF0F2) else Color(0xFF18252B),
         textMuted = muted,
         accentFill = accent.fill,
         accentLine = line,
         onAccent = inkOn(accent.fill),
         accentSoft = accent.fill.copy(alpha = if (dark) 0.22f else 0.12f),
-        focusHalo = line.copy(alpha = 0.40f),
-        track = if (dark) Color(0xFF2A2640) else Color(0xFFE4E1EE),
+        focusHalo = line.copy(alpha = 0.14f),
+        track = if (dark) Color(0xFF2C373B) else Color(0xFFE1EAEC),
         danger = if (dark) Color(0xFFFF6369) else Color(0xFFD92D20),
-        success = if (dark) Color(0xFF34D399) else Color(0xFF12B76A),
+        success = if (dark) Color(0xFF72DDA8) else Color(0xFF127349),
         earnedRim = if (dark) Color(0xFFFFF1D6) else Color(0xFFFFF6E5),
         platinum = Color(0xFF9FD3FF),
         gold = Color(0xFFE8B84A),
@@ -107,4 +104,4 @@ fun LogrosPalette.onFrameOf(p: Platform): Color {
     return if (contrastRatio(InkDark, frame) > contrastRatio(Color.White, frame)) InkDark else Color.White
 }
 
-val LocalPalette = staticCompositionLocalOf { paletteFor(dark = true, accent = AccentColor.MORADO) }
+val LocalPalette = staticCompositionLocalOf { paletteFor(dark = true, accent = DefaultAccent) }

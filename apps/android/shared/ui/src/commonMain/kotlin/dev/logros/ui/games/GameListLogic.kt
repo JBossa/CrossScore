@@ -7,6 +7,8 @@ import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.rank
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.catalog.foldGameTitle
@@ -28,7 +30,18 @@ data class GameListQuery(
     val search: String = "",
 )
 
-data class GameProgressSegment(val name: String, val isBase: Boolean, val progress: Progress)
+data class GameProgressSegment(
+    val name: String,
+    val isBase: Boolean,
+    val progress: Progress,
+    val raAward: RaGameAward? = null,
+) {
+    val completionAward: RaAwardKind? get() = raAward?.kind?.takeIf {
+        it == RaAwardKind.MASTERED || it == RaAwardKind.COMPLETED
+    }
+    val completed: Boolean get() = completionAward != null ||
+        (progress.total > 0 && progress.earned >= progress.total)
+}
 
 data class GameRowUi(
     val key: GameKey,
@@ -86,24 +99,30 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
 fun linkedPlatformChips(linked: List<Platform>): List<Platform?> =
     listOf<Platform?>(null) + Platform.entries.filter { it in linked }
 
+private fun GameListEntry.extraGroupLabel(): String = when {
+    game.key.platform != Platform.RETROACHIEVEMENTS -> "DLC"
+    dlcGroups == 1 -> "subset"
+    else -> "subsets"
+}
+
+internal fun GameListEntry.progressSegments(): List<GameProgressSegment> {
+    val label = extraGroupLabel()
+    return groupProgress.filter { it.progress.total > 0 }.sortedByDescending { it.isBase }.map {
+        GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress, it.raAward)
+    }.ifEmpty {
+        listOf(
+            GameProgressSegment("Juego base", true, base, raAward),
+            GameProgressSegment(if (dlcGroups > 0) "$dlcGroups $label" else label, false, dlc),
+        ).filter { it.progress.total > 0 }
+    }
+}
+
 fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null): GameRowUi {
     val progress = e.totalProgress()
     val percent = progress.percent
-    val subsetLabel = when {
-        e.game.key.platform != Platform.RETROACHIEVEMENTS -> "DLC"
-        e.dlcGroups == 1 -> "subset"
-        else -> "subsets"
-    }
+    val subsetLabel = e.extraGroupLabel()
     val completados = completions(e.game.key.platform, e.base, e.dlc, e.platinumAt, e.raAward,
         e.firstUnlockAt, e.lastBaseUnlockAt, e.lastUnlockAt)
-    val segments = e.groupProgress.filter { it.progress.total > 0 }.map {
-        GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress)
-    }.ifEmpty {
-        listOf(
-            GameProgressSegment("Juego base", true, e.base),
-            GameProgressSegment(if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel" else subsetLabel, false, e.dlc),
-        ).filter { it.progress.total > 0 }
-    }
     return GameRowUi(
         key = e.game.key,
         title = e.game.title,
@@ -119,7 +138,7 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         completionText = completados.row,
         dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel · ${e.dlc.earned}/${e.dlc.total}" else null,
         platformCaption = platformLabel(e.game.key.platform) + (percent?.let { " · ${percentLabel(it)}" } ?: ""),
-        progressSegments = segments,
+        progressSegments = e.progressSegments(),
         igdbCoverUrl = igdbCoverUrl,
         playtimeText = playtimeText(e.game.playtimeMinutes),
     )

@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 class AppearanceTest {
     @Test
     fun defaultsWhenEmpty() = runBlocking {
-        assertEquals(Appearance(ThemeMode.SYSTEM, AccentColor.MORADO), Appearance())
+        assertEquals(Appearance(ThemeMode.SYSTEM, AccentColor.CIAN), Appearance())
         assertEquals(Appearance(), AppearanceRepository(InMemorySettingsStore()).appearance.first())
     }
 

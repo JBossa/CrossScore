@@ -1,5 +1,7 @@
 package dev.logros.ui.shell
 
+import dev.logros.ui.design.GlowHaloWidth
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -223,7 +225,7 @@ class AppShellTest {
         fixed.forEach { onNodeWithTag(it).assertIsDisplayed() }
 
         val viewport = onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        val halo = with(density) { 8.dp.toPx() }
+        val halo = with(density) { GlowHaloWidth.toPx() }
         fun assertWholeHalo(tag: String) {
             if (tag !in scrolled) return
             val b = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

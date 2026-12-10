@@ -18,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Platform
 import dev.logros.ui.design.PlatformTag
-import dev.logros.ui.design.glass
+import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.theme.Logros
 
-/** Contenedor de vidrio centrado para los formularios de vinculación, desplazable en pantallas bajas. */
+/** Formulario de vinculación desplazable en pantallas bajas. */
 @Composable
 internal fun LinkCard(
     platform: Platform,
@@ -32,19 +32,21 @@ internal fun LinkCard(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().glass().padding(horizontal = 24.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        GlassPanel(Modifier.widthIn(max = 500.dp).fillMaxWidth(), padding = 22.dp) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PlatformTag(platform, size = 28.dp)
-                Text(title, style = Logros.type.title, color = Logros.palette.text)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlatformTag(platform, size = 28.dp)
+                    Text(title, style = Logros.type.title, color = Logros.palette.text)
+                }
+                content()
             }
-            content()
         }
     }
 }

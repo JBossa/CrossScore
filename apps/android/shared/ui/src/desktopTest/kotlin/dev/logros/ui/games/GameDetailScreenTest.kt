@@ -199,11 +199,12 @@ class GameDetailScreenTest {
         }
     }
 
-    @Test fun xCyclesSortAndHideEarned() {
+    @Test fun selectsSortFromMenuAndCyclesWithX() {
         val all = listOf(plat, gold, silver, bronze).map { unlock(it, goldAt) }
         withScreen(prepare = { seed(it, unlocks = all) }) {
             waitForText("Orden: Fecha")
             onNodeWithText("Orden: Fecha").performClick()
+            onNodeWithText("Rareza").performClick()
             waitForText("Orden: Rareza")
             onNodeWithText("Orden: Rareza").performKeyInput { pressKey(Key.F2) }
             waitForText("Orden: Tipo")

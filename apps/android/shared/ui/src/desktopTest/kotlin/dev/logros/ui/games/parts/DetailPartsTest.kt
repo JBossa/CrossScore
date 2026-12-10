@@ -1,5 +1,8 @@
 package dev.logros.ui.games.parts
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.testTag
+
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.Modifier
@@ -105,7 +108,9 @@ class DetailPartsTest {
         val p = paletteFor(dark = true, accent = AccentColor.MORADO)
         setContent {
             LogrosTheme(dark = true) {
-                AchievementGrid(rows, gold.key, rememberLazyGridState(), { _, _ -> Modifier }, {}, Modifier.size(540.dp, 124.dp))
+                Row {
+                    rows.forEach { AchievementBadge(it, 48.dp, Modifier.testTag(achievementRowTag(it.key))) }
+                }
             }
         }
         fun rim(row: AchievementRowUi): Color {

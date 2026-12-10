@@ -73,7 +73,7 @@ fun NextGoalCard(goal: NextGoalUi?, onOpen: () -> Unit, modifier: Modifier = Mod
     ) {
         Box(Modifier.size(width = 50.dp, height = 70.dp), contentAlignment = Alignment.Center) {
             Thumb(goal.portraitUrl)
-            PlatformTag(goal.key.platform, Modifier.align(Alignment.BottomEnd), size = 18.dp)
+            PlatformTag(goal.key.platform, Modifier.align(Alignment.BottomEnd), size = 18.dp, onArtwork = true)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

@@ -130,6 +130,9 @@ data class DetailHeader(
     val playtimeText: String? = null,
     val hardcore: Progress? = null,
     val secondaryCompletionText: String? = null,
+    val subPlatform: String? = null,
+    val completion: Completion? = null,
+    val secondaryCompletion: Completion? = null,
 )
 
 data class ChartPoint(val at: Instant, val cumulative: Int)
@@ -334,6 +337,9 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             Progress(tabs.sumOf { it.hardcoreEarned ?: 0 }, total.total)
         } else null,
         secondaryCompletionText = completados.secondary,
+        subPlatform = game.subPlatform,
+        completion = completados.primaryCompletion,
+        secondaryCompletion = completados.secondaryCompletion,
     )
     val unearnedHiddenKeys = achievements.filter { it.hidden && !isEarned(it) }.map { it.key }
     val allHiddenRevealed = unearnedHiddenKeys.isNotEmpty() && unearnedHiddenKeys.all { it in options.revealed }

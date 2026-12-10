@@ -54,8 +54,6 @@ class HomePartsTest {
             LogrosTheme(dark = dark, accent = accent) {
                 FeaturedHero(
                     item = featured(),
-                    greeting = "Hola, JBossa100",
-                    status = "4 plataformas · sincronizado hace 3 min",
                     fallbackVideoUrl = null,
                     fallbackImageUrl = null,
                     cache = null,
@@ -72,10 +70,7 @@ class HomePartsTest {
         var opened = 0
         hero(onOpen = { opened++ })
         onNodeWithText(title).assertIsDisplayed()
-        onNodeWithText("Sigue jugando").assertIsDisplayed()
         onNodeWithText("37% · 19/51").assertIsDisplayed()
-        onNodeWithText("Hola, JBossa100").assertIsDisplayed()
-        onNodeWithText("4 plataformas · sincronizado hace 3 min").assertIsDisplayed()
         onNodeWithText("Ver logros").assertIsDisplayed().assertHasClickAction().performClick()
         assertEquals(1, opened)
     }

@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.logros.core.model.Platform
 import dev.logros.ui.design.LogrosIcons
@@ -60,8 +63,6 @@ import dev.logros.ui.nav.Section
 import dev.logros.ui.resources.Res
 import dev.logros.ui.resources.crossscore_logo
 import dev.logros.ui.theme.Logros
-import dev.logros.ui.theme.frameOf
-import dev.logros.ui.theme.onFrameOf
 import org.jetbrains.compose.resources.painterResource
 
 /** Una cuenta vinculada en la barra lateral. */
@@ -81,7 +82,7 @@ const val SIDEBAR_SETTINGS_ALERT_TAG = "sidebar-settings-alert"
 const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
 
 private val ExpandedWidth = 232.dp
-private val RailWidth = 76.dp
+private val RailWidth = 80.dp
 private val ItemHeight = 44.dp
 private val ItemShape = RoundedCornerShape(12.dp)
 private const val DISABLED_ALPHA = 0.38f
@@ -165,8 +166,8 @@ internal fun Sidebar(
         // Lo de arriba se desplaza si no cabe (riel con muchas cuentas en una pantalla baja); la sincronización y
         // Ajustes se quedan siempre abajo.
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
             SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
@@ -197,7 +198,7 @@ internal fun Sidebar(
         }
         Box(
             Modifier
-                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = 8.dp)
+                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = 6.dp)
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(line),
@@ -205,7 +206,7 @@ internal fun Sidebar(
         SyncItem(sync, expanded, onSync)
         Spacer(Modifier.height(4.dp))
         SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus, alertDot = settingsAlert)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -214,14 +215,14 @@ private fun Logo(expanded: Boolean) {
     val p = Logros.palette
     val productName = "CrossScore"
     Row(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = if (expanded) 24.dp else 0.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp, start = if (expanded) 24.dp else 0.dp),
         horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painterResource(Res.drawable.crossscore_logo),
             contentDescription = if (expanded) null else productName,
-            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)),
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
         )
         if (expanded) Text(productName, style = Logros.type.title, color = p.text)
     }
@@ -266,8 +267,9 @@ private fun SectionItem(
         isSelected = isSelected,
         isEnabled = s in enabled,
         requester = focus.of(s),
+        railLabel = label,
         leading = {
-            val tint = if (isSelected) p.text else p.textMuted
+            val tint = if (isSelected) p.accentLine else p.textMuted
             Box(Modifier.size(22.dp)) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 if (alertDot) {
@@ -379,18 +381,18 @@ private fun SyncItem(sync: SidebarSync, expanded: Boolean, onSync: () -> Unit) {
     }
 }
 
-/** Avatar circular de 28 dp; sin imagen (o mientras carga), la inicial del usuario sobre el color de la plataforma. */
+/** Avatar circular de 28 dp con la inicial del usuario mientras carga la imagen. */
 @Composable
 private fun Avatar(profile: SidebarProfile) {
     val p = Logros.palette
     Box(
-        Modifier.size(28.dp).clip(CircleShape).background(p.frameOf(profile.platform), CircleShape),
+        Modifier.size(28.dp).clip(CircleShape).background(p.surfaceRaised),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             profile.username.trim().take(1).uppercase(),
             style = Logros.type.label,
-            color = p.onFrameOf(profile.platform),
+            color = p.text,
             modifier = Modifier.clearAndSetSemantics { },
         )
         if (profile.avatarUrl != null) {
@@ -419,12 +421,35 @@ private fun SidebarItem(
     isSelected: Boolean? = null,
     isEnabled: Boolean = true,
     requester: FocusRequester? = null,
+    railLabel: String? = null,
     leading: @Composable () -> Unit,
     label: @Composable RowScope.() -> Unit,
 ) {
     val p = Logros.palette
+    val focusModifier = Modifier
+        .testTag(tag)
+        .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+        .bringIntoViewWithHalo()
+        .focusGlow(ItemShape, grow = false)
+    if (!expanded && isSelected != null) {
+        NavigationRailItem(
+            selected = isSelected,
+            onClick = { if (isEnabled) onClick() },
+            icon = leading,
+            modifier = Modifier.padding(horizontal = 4.dp).then(focusModifier).semantics {
+                contentDescription = description
+                if (!isEnabled) disabled()
+            }.alpha(if (isEnabled) 1f else DISABLED_ALPHA),
+            label = railLabel?.let { text ->
+                { Text(text, style = Logros.type.label.copy(fontSize = 10.sp), maxLines = 1, softWrap = false) }
+            },
+            alwaysShowLabel = true,
+            colors = NavigationRailItemDefaults.colors(indicatorColor = p.accentSoft, selectedTextColor = p.text),
+        )
+        return
+    }
     val marked = if (isSelected == true) {
-        Modifier.background(p.accentSoft, ItemShape).border(1.dp, p.accentLine, ItemShape)
+        Modifier.background(p.accentSoft, ItemShape)
     } else {
         Modifier
     }
@@ -433,10 +458,7 @@ private fun SidebarItem(
             .padding(horizontal = if (expanded) 12.dp else 14.dp)
             .fillMaxWidth()
             .height(ItemHeight)
-            .testTag(tag)
-            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-            .bringIntoViewWithHalo()
-            .focusGlow(ItemShape, grow = false)
+            .then(focusModifier)
             // Después del foco: el borde y el halo se ven enteros también en un elemento desactivado.
             .then(if (isEnabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
             .then(marked)

@@ -45,13 +45,14 @@ fun Pill(
 
 /** Pastilla con la etiqueta en tono apagado y el valor en una pastilla interior. */
 @Composable
-fun DataChip(label: String, value: String, modifier: Modifier = Modifier) {
+fun DataChip(label: String, value: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
     val p = Logros.palette
     Row(
         modifier.glass(PillShape).padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        leading?.invoke()
         Text(label, style = Logros.type.label, color = p.textMuted)
         Text(
             value,

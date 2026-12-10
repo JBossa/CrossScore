@@ -12,6 +12,8 @@ import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.formatDate
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.toRowUi
+import dev.logros.ui.games.GameProgressSegment
+import dev.logros.ui.games.progressSegments
 import dev.logros.ui.home.isFullyCompleted
 import dev.logros.ui.home.raAwardCount
 import dev.logros.ui.home.totalProgress
@@ -39,6 +41,9 @@ data class ActivityRowUi(
     val extra: String?,
     val coverArtUrl: String? = null,
     val percent: Double? = null,
+    val segments: List<GameProgressSegment> = emptyList(),
+    val baseCompleted: Boolean = false,
+    val subPlatform: String? = null,
 )
 
 sealed interface ProfileUi {
@@ -150,6 +155,7 @@ private fun steamActivity(e: GameListEntry, zone: TimeZone, art: GameArt?): Acti
         extra = if (e.rareEarned > 0) raresText(e.rareEarned) else null,
         coverArtUrl = art.portraitArt(),
         percent = all.percent,
+        segments = e.progressSegments(),
     )
 }
 
@@ -165,6 +171,7 @@ private fun genericActivity(e: GameListEntry, art: GameArt?): ActivityRowUi {
         extra = row.completionText,
         coverArtUrl = row.coverArtUrl,
         percent = progress.percent,
+        segments = row.progressSegments,
     )
 }
 
@@ -220,8 +227,19 @@ fun buildProfileUi(
     preferredShowcaseIds: List<String> = emptyList(),
     metrics: StatsReport? = null,
 ): ProfileUi {
-    val recentEntries = recentGames(games)
-    val allOrdered = orderedAllGames(games)
+    val allOrdered = orderedAllGames(games).map { game ->
+        val art = artByGame[game.game.key]
+        val row = if (account.platform == Platform.STEAM) steamActivity(game, zone, art) else genericActivity(game, art)
+        row.copy(
+            baseCompleted = row.segments.any { it.isBase && it.completed } || game.baseComplete() ||
+                (account.platform == Platform.PSN && (game.platinumAt != null || (game.earnedByTier[Tier.PLATINUM] ?: 0) > 0)) ||
+                (account.platform == Platform.RETROACHIEVEMENTS &&
+                    (game.raAward?.kind == RaAwardKind.COMPLETED || game.raAward?.kind == RaAwardKind.MASTERED)),
+            subPlatform = game.game.subPlatform,
+        )
+    }
+    val rowsByKey = allOrdered.associateBy { it.key }
+    val recent = recentGames(games).map { rowsByKey.getValue(it.game.key) }
     return when (account.platform) {
         Platform.STEAM -> {
             val level = account.intStat("level")
@@ -236,14 +254,14 @@ fun buildProfileUi(
                     StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
                     StatUi(minutes?.let { "${hoursText(it)} h" } ?: DASH, "Últimas 2 semanas"),
                 ),
-                recent = recentEntries.map { steamActivity(it, zone, artByGame[it.game.key]) },
+                recent = recent,
                 level = level,
                 xpText = if (level != null && xpNeeded != null) "$xpNeeded XP para el ${level + 1}" else null,
                 badgesText = account.intStat("badgeCount")?.let { "Insignias · $it" },
                 videoUrl = account.nativeStats["backgroundMp4"],
                 imageUrl = account.nativeStats["backgroundImage"],
                 showcase = showcase(games, artByGame, preferredShowcaseIds),
-                allGames = allOrdered.map { steamActivity(it, zone, artByGame[it.game.key]) },
+                allGames = allOrdered,
                 metrics = metrics,
             )
         }
@@ -266,7 +284,7 @@ fun buildProfileUi(
                     StatUi(formatThousands(totalTrophies), "Trofeos totales"),
                     StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
                 ),
-                recent = recentEntries.map { genericActivity(it, artByGame[it.game.key]) },
+                recent = recent,
                 level = level,
                 levelProgress = progress,
                 progressText = when {
@@ -275,7 +293,7 @@ fun buildProfileUi(
                     else -> null
                 },
                 trophies = trophiesMap,
-                allGames = allOrdered.map { genericActivity(it, artByGame[it.game.key]) },
+                allGames = allOrdered,
                 metrics = metrics,
             )
         }
@@ -295,9 +313,9 @@ fun buildProfileUi(
                     StatUi(formatThousands(count(RaAwardKind.MASTERED)), "Masterizados"),
                     StatUi(formatThousands(count(RaAwardKind.COMPLETED)), "Completados"),
                 ),
-                recent = recentEntries.map { genericActivity(it, artByGame[it.game.key]) },
+                recent = recent,
                 beatenText = "Terminados (beaten): ${countBase(RaAwardKind.BEATEN_SOFTCORE, RaAwardKind.BEATEN_HARDCORE)}",
-                allGames = allOrdered.map { genericActivity(it, artByGame[it.game.key]) },
+                allGames = allOrdered,
                 metrics = metrics,
             )
         }
@@ -310,8 +328,8 @@ fun buildProfileUi(
                 StatUi(formatThousands(games.size), "Juegos"),
                 StatUi(percentLabel(meanCompletion(games.map { it.base })), "Media de obtención"),
             ),
-            recent = recentEntries.map { genericActivity(it, artByGame[it.game.key]) },
-            allGames = allOrdered.map { genericActivity(it, artByGame[it.game.key]) },
+            recent = recent,
+            allGames = allOrdered,
             metrics = metrics,
         )
     }

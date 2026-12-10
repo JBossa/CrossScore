@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -131,7 +132,7 @@ fun AppShell(
             LogrosBackground()
             Layout(
                 content = {
-                    Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
+                    Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 6.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
                             // secciones) no se rehace al cambiar de pantalla.
@@ -145,7 +146,10 @@ fun AppShell(
                                 )
                             }
                         }
-                        HintLine(hints, Modifier.align(Alignment.End).padding(top = 8.dp))
+                        if (hints.isNotEmpty()) {
+                            HorizontalDivider(color = Logros.palette.border)
+                            HintLine(hints, Modifier.align(Alignment.End).padding(top = 6.dp))
+                        }
                     }
                     Sidebar(
                         expanded = expanded,

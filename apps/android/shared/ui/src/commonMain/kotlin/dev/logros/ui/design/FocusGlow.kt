@@ -29,14 +29,14 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import kotlinx.coroutines.launch
 
-private const val FocusScale = 1.05f
-private val GlowBorderWidth = 2.dp
+private const val FocusScale = 1.02f
+private val GlowBorderWidth = 1.5.dp
 /** Lo que el halo del foco sobresale del elemento. */
-internal val GlowHaloWidth = 8.dp
+internal val GlowHaloWidth = 4.dp
 
 /**
- * Foco visible para el mando: borde sólido de 2 dp en el color de acento y halo de 8 dp, solo con foco; con [grow] el
- * elemento crece a 1,05 sin cambiar su tamaño de layout. Debe ir antes de `clickable`/`focusable` en la cadena.
+ * Foco visible para el mando: contorno de acento. [grow] escala el dibujo sin cambiar las medidas.
+ * Debe ir antes de `clickable`/`focusable` en la cadena.
  */
 @Composable
 fun Modifier.focusGlow(shape: Shape, grow: Boolean = true): Modifier {

@@ -51,6 +51,7 @@ import dev.logros.ui.testing.FakeSyncEngine
 import dev.logros.ui.games.gameRowTag
 import dev.logros.ui.games.achievementRowTag
 import dev.logros.ui.games.parts.DETAIL_REVEAL_BUTTON_TAG
+import dev.logros.ui.games.parts.DETAIL_PANEL_TAG
 import dev.logros.ui.home.HOME_ADD_PROFILE_TAG
 import dev.logros.ui.home.HOME_FEATURED_OPEN_TAG
 import dev.logros.ui.home.HOME_FEATURED_TAG
@@ -61,6 +62,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import dev.logros.ui.profile.profileActivityTag
+import dev.logros.ui.secondary.CompanionContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.requestFocus
@@ -109,6 +111,7 @@ class AppNavigationTest {
         accounts: List<Platform> = listOf(Platform.PSN, Platform.STEAM),
         secrets: InMemorySecretStore = InMemorySecretStore(),
         engineOf: (AchievementRepository) -> SyncEngine = { FakeSyncEngine() },
+        onCompanionContent: ((CompanionContent) -> Unit)? = null,
         block: ComposeUiTest.(AchievementRepository, Navigator) -> Unit,
     ) = openTestCore().use { core ->
         val repo = core.achievements
@@ -127,6 +130,7 @@ class AppNavigationTest {
                         repo = repo, engine = engineOf(repo), accountService = FakeAccountService(),
                         secrets = secrets, settings = settings, appScope = scope, cache = null,
                         navigator = navigator, prefs = core.preferences,
+                        onCompanionContent = onCompanionContent,
                     )
                 }
                 block(repo, navigator)
@@ -138,6 +142,33 @@ class AppNavigationTest {
 
     private fun ComposeUiTest.waitDest(navigator: Navigator, d: Dest) =
         waitUntil(timeoutMillis = 10_000) { navigator.current.value == d }
+
+    @Test fun companionFollowsTheActiveGroupAndAchievement() {
+        val companion = MutableStateFlow(CompanionContent())
+        withApp(onCompanionContent = { companion.value = it }) { repo, navigator ->
+            val groups = listOf(AchievementGroup(alfa, "base", "Base", true), AchievementGroup(alfa, "dlc", "Extra", false))
+            val achievements = groups.map { group ->
+                Achievement(AchievementKey(alfa, group.groupId), group.groupId, group.name, "Descripción",
+                    null, null, null, null, false, 0)
+            }
+            runBlocking {
+                repo.saveGameDetail(Game(alfa, "Alfa", null, null, null, null, null), groups, achievements, emptyList(), t0, null)
+            }
+            openSection(Section.GAMES)
+            waitFocused(gameRowTag(alfa))
+            waitUntil(timeoutMillis = 10_000) { companion.value.libraryGame?.key == alfa }
+            onNodeWithTag(gameRowTag(alfa)).performClick()
+            waitUntil(timeoutMillis = 10_000) { companion.value.selectedAchievement == achievements.first().key }
+            onNodeWithTag(DETAIL_PANEL_TAG).assertDoesNotExist()
+            onNode(isFocused()).performKeyInput { pressKey(Key.PageDown) }
+            waitUntil(timeoutMillis = 10_000) {
+                companion.value.detail?.selectedTab == 1 && companion.value.selectedAchievement == achievements.last().key
+            }
+            pressBack()
+            waitDest(navigator, Dest.Games)
+            waitUntil(timeoutMillis = 10_000) { companion.value.detailKey == null && companion.value.libraryGame?.key == alfa }
+        }
+    }
 
     private fun ComposeUiTest.waitAnyFocus() =
         waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
@@ -709,7 +740,7 @@ class AppNavigationTest {
             waitDest(nav, Dest.Settings)
             waitFocused(settingsModeTag(ThemeMode.SYSTEM))
             // El modo elegido va relleno del acento.
-            assertTrue(showsColor(settingsModeTag(ThemeMode.SYSTEM), AccentColor.MORADO.fill))
+            assertTrue(showsColor(settingsModeTag(ThemeMode.SYSTEM), AccentColor.CIAN.fill))
             onNodeWithTag(settingsAccentTag(AccentColor.AZUL)).requestFocus()
             waitFocused(settingsAccentTag(AccentColor.AZUL))
             onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
