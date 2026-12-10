@@ -81,6 +81,20 @@ class GameGuidesTest {
         assertEquals(0, GameGuideRules.titleMatchScore("The Legend of Zelda: Ocarina of Time", "The Legend of Heroes: Trails of Cold Steel"))
         assertEquals(0, GameGuideRules.titleMatchScore("Bloodborne", "Bloodborne Official Digital Guide"))
         assertEquals(0, GameGuideRules.titleMatchScore("Bloodborne", "Bloodborne™ Original Soundtrack"))
+
+        assertEquals("https://www.powerpyx.com/?s=Hell+Is+Us", GameGuideRules.powerPyxSearchUrl("Hell Is Us"))
+        assertEquals("https://www.powerpyx.com/?s=Mafia+The+Old+Country", GameGuideRules.powerPyxSearchUrl("Mafia: The Old Country™"))
+        assertEquals("https://www.powerpyx.com/?s=Persona+5+Royal", GameGuideRules.powerPyxSearchUrl("Persona®5 Royal (PS5)"))
+        assertEquals("https://www.powerpyx.com/?s=God+of+War+Ragnar%C3%B6k", GameGuideRules.powerPyxSearchUrl("God of War Ragnarök"))
+        assertEquals("https://www.powerpyx.com/?s=A+%26+B", GameGuideRules.powerPyxSearchUrl("A & B"))
+
+        assertTrue(GameGuideRules.isXboxAchievementPlatform("Xbox 360"))
+        assertTrue(GameGuideRules.isXboxAchievementPlatform("Xbox One"))
+        assertTrue(GameGuideRules.isXboxAchievementPlatform("Xbox Series X|S"))
+        assertTrue(GameGuideRules.isXboxAchievementPlatform("X360"))
+        assertFalse(GameGuideRules.isXboxAchievementPlatform("Xbox"))
+        assertFalse(GameGuideRules.isXboxAchievementPlatform("PlayStation 2"))
+        assertFalse(GameGuideRules.isXboxAchievementPlatform("Nintendo Switch"))
     }
 
     @Test
@@ -141,6 +155,9 @@ class GameGuidesTest {
             assertFalse(psn.isCustomDirectUrl)
             assertEquals("https://psnprofiles.com/search/guides?q=Mafia%3A%20The%20Old%20Country", psn.url)
             assertEquals("Buscar guías por nombre", psn.subtitle)
+            val powerPyx = assertNotNull(guides.powerPyx)
+            assertEquals("https://www.powerpyx.com/?s=Mafia+The+Old+Country", powerPyx.url)
+            assertEquals("Buscar guías y coleccionables", powerPyx.subtitle)
             assertEquals(2, requests)
 
             // Cache hit avoids network requests.
@@ -153,6 +170,7 @@ class GameGuidesTest {
             val customPsn = assertNotNull(overridden.psnProfiles)
             assertTrue(customPsn.isCustomDirectUrl)
             assertEquals(direct, customPsn.url)
+            assertEquals(powerPyx, overridden.powerPyx)
             assertEquals(2, requests)
 
             // Expired cache refreshes cleanly.
@@ -178,12 +196,14 @@ class GameGuidesTest {
             val psnGuides = catalog.getGuides(GameKey(Platform.PSN, "NPWR50000_00"), "Laundry Simulator 2026", null, null)
             assertNotNull(psnGuides.psnProfiles)
             assertEquals(3144450u, psnGuides.steam?.appId)
+            assertEquals("https://www.powerpyx.com/?s=Laundry+Simulator+2026", psnGuides.powerPyx?.url)
             assertEquals(listOf("store.steampowered.com"), requestedHosts)
 
             requestedHosts.clear()
             val steamGuides = catalog.getGuides(GameKey(Platform.STEAM, "620"), "Portal 2", null, null)
             assertEquals(620u, steamGuides.steam?.appId)
             assertNull(steamGuides.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Portal+2", steamGuides.powerPyx?.url)
             assertEquals(listOf("store.playstation.com"), requestedHosts)
         }
     }
@@ -202,10 +222,12 @@ class GameGuidesTest {
             val catalog = GameGuidesCatalog(http, InMemorySettingsStore())
             val zelda = catalog.getGuides(GameKey(Platform.RETROACHIEVEMENTS, "10001"), "The Legend of Zelda: Ocarina of Time", null, null)
             assertFalse(zelda.hasAny)
+            assertNull(zelda.powerPyx)
 
             val beforeHack = requests
             val hack = catalog.getGuides(GameKey(Platform.RETROACHIEVEMENTS, "10002"), "~Hack~ Super Mario 64 Star Road", null, null)
             assertFalse(hack.hasAny)
+            assertNull(hack.powerPyx)
             assertEquals(beforeHack, requests)
         }
     }
@@ -228,6 +250,45 @@ class GameGuidesTest {
             assertNotNull(guides.psnProfiles)
             assertEquals(211420u, guides.steam?.appId)
             assertEquals("Guías de la comunidad", guides.steam?.subtitle)
+            assertEquals("https://www.powerpyx.com/?s=Dark+Souls+%28Localized%29", guides.powerPyx?.url)
+        }
+    }
+
+    @Test
+    fun xboxOnlyGamesProvidePowerPyxGuidesEvenWithoutSteamOrPlayStation() = runBlocking {
+        HttpClient(MockEngine { request ->
+            when (request.url.host) {
+                "store.steampowered.com" -> respond("""{"total":0,"items":[]}""")
+                "store.playstation.com" -> respond("""{"links":[]}""")
+                else -> error("Unexpected host: ${request.url}")
+            }
+        }).use { http ->
+            val catalog = GameGuidesCatalog(http, InMemorySettingsStore())
+            val key = GameKey(Platform.XBOX, "forza-6")
+            val immediate = GameGuidesCatalog.buildImmediate(key, "Forza Horizon 6", null)
+            assertNull(immediate.steam)
+            assertNull(immediate.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Forza+Horizon+6", immediate.powerPyx?.url)
+
+            val resolved = catalog.getGuides(key, "Forza Horizon 6", null, null)
+            assertNull(resolved.steam)
+            assertNull(resolved.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Forza+Horizon+6", resolved.powerPyx?.url)
+
+            val backlogImmediate = GameGuidesCatalog.buildImmediateForBacklog(
+                title = "Forza Horizon 6",
+                platforms = listOf("Xbox Series X|S"),
+            )
+            assertNull(backlogImmediate.steam)
+            assertNull(backlogImmediate.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Forza+Horizon+6", backlogImmediate.powerPyx?.url)
+
+            val backlogResolved = catalog.getBacklogGuides(
+                backlogId = 9900L,
+                title = "Forza Horizon 6",
+                platforms = listOf("Xbox Series X|S"),
+            )
+            assertEquals("https://www.powerpyx.com/?s=Forza+Horizon+6", backlogResolved.powerPyx?.url)
         }
     }
 
@@ -312,11 +373,15 @@ class GameGuidesTest {
                     }
                     onNodeWithText("PSNProfiles").assertIsDisplayed()
                     onNodeWithText("Buscar guías por nombre").assertIsDisplayed()
+                    onNodeWithText("PowerPyx").assertIsDisplayed()
+                    onNodeWithText("Buscar guías y coleccionables").assertIsDisplayed()
                     onNodeWithText("Guías de Steam").assertIsDisplayed().performClick()
                     assertEquals(
                         listOf("https://steamcommunity.com/app/1941540/guides/?searchText=&browsefilter=toprated&browsesort=creationorder&requiredtags%5B%5D=-1"),
                         openedUris,
                     )
+                    onNodeWithText("PowerPyx").performClick()
+                    assertEquals("https://www.powerpyx.com/?s=Mafia+The+Old+Country", openedUris.last())
 
                     onNodeWithText("Enlazar URL directa de PSNProfiles").performClick()
                     waitUntil(timeoutMillis = 10_000) {
@@ -329,6 +394,7 @@ class GameGuidesTest {
                     }
                     onNodeWithText("PSNProfiles").performClick()
                     assertEquals("https://psnprofiles.com/guides/35693-mafia-the-old-country", openedUris.last())
+                    onNodeWithText("PowerPyx").assertIsDisplayed()
                 } finally {
                     runBlocking { scope.coroutineContext.job.cancelAndJoin() }
                 }
@@ -410,6 +476,7 @@ class GameGuidesTest {
             )
             assertEquals(620u, immediate.steam?.appId)
             assertEquals("https://psnprofiles.com/search/guides?q=Portal%202", immediate.psnProfiles?.url)
+            assertEquals("https://www.powerpyx.com/?s=Portal+2", immediate.powerPyx?.url)
 
             val known = catalog.getBacklogGuides(
                 backlogId = 25L,
@@ -419,6 +486,7 @@ class GameGuidesTest {
             )
             assertEquals(620u, known.steam?.appId)
             assertNotNull(known.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Portal+2", known.powerPyx?.url)
             assertEquals(0, requests)
 
             // Non-trophy PlayStation platform (PS2) does not falsely assert PSNProfiles immediately.
@@ -436,6 +504,7 @@ class GameGuidesTest {
             )
             assertEquals(1941540u, resolved.steam?.appId)
             assertNotNull(resolved.psnProfiles)
+            assertEquals("https://www.powerpyx.com/?s=Mafia+The+Old+Country", resolved.powerPyx?.url)
             assertEquals(2, requests)
 
             val cached = catalog.getBacklogGuides(

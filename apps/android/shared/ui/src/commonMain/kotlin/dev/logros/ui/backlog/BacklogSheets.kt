@@ -540,7 +540,7 @@ private fun BacklogGuidesSection(
         }
         if (!loading && !guides.hasAny) {
             Text(
-                "No se encontraron guías automáticas en PSNProfiles ni en Steam para este juego.",
+                "No se encontraron guías automáticas en PSNProfiles, Steam ni PowerPyx para este juego.",
                 style = Logros.type.body,
                 color = p.textMuted,
             )

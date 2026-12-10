@@ -69,18 +69,24 @@ public sealed partial class BacklogGuidesSection : UserControl
 
         var steamPrevio = _steamAppIdConocido ?? _title.SteamAppId;
         var psnPrevio = TienePlataformaTrofeosPs(_title.Platforms) || TienePlataformaTrofeosPs(_plataformasExtra);
+        var xboxPrevio = TienePlataformaLogrosXbox(_title.Platforms) || TienePlataformaLogrosXbox(_plataformasExtra);
         var nuevoSteam = detalles.SteamAppId is > 0 ? detalles.SteamAppId : steamPrevio;
         var nuevoPsn = psnPrevio || TienePlataformaTrofeosPs(detalles.Platforms);
+        var nuevoXbox = xboxPrevio || TienePlataformaLogrosXbox(detalles.Platforms);
 
         var aportaSteam = nuevoSteam is not null && nuevoSteam != steamPrevio;
         var aportaPsn = nuevoPsn && !psnPrevio;
-        if (!aportaSteam && !aportaPsn)
+        var aportaXbox = nuevoXbox && !xboxPrevio;
+        if (!aportaSteam && !aportaPsn && !aportaXbox)
             return;
 
         _plataformasExtra = detalles.Platforms;
         _steamAppIdConocido = nuevoSteam;
         var inmediatas = GameGuidesCatalog.BuildImmediateForBacklog(_title, null, _plataformasExtra, _steamAppIdConocido);
-        _guíasAuto = new GameGuides(inmediatas.Steam ?? _guíasAuto.Steam, inmediatas.PsnProfiles ?? _guíasAuto.PsnProfiles);
+        _guíasAuto = new GameGuides(
+            inmediatas.Steam ?? _guíasAuto.Steam,
+            inmediatas.PsnProfiles ?? _guíasAuto.PsnProfiles,
+            inmediatas.PowerPyx ?? _guíasAuto.PowerPyx);
         _cargando = true;
         Pintar();
         IniciarConsulta(cargarEnlacePersonalizado: !_enlaceCargado);
@@ -185,7 +191,7 @@ public sealed partial class BacklogGuidesSection : UserControl
         var psn = personalizado is not null
             ? new PsnProfilesGuideLink(personalizado, IsCustomDirectUrl: true)
             : _guíasAuto.PsnProfiles;
-        var actuales = new GameGuides(_guíasAuto.Steam, psn);
+        var actuales = _guíasAuto with { PsnProfiles = psn };
 
         if (_cargando && !actuales.HasAny)
         {
@@ -194,7 +200,7 @@ public sealed partial class BacklogGuidesSection : UserControl
         }
         else if (!_cargando && !actuales.HasAny)
         {
-            EstadoGuías.Text = "No se encontraron guías automáticas en PSNProfiles ni en Steam para este juego.";
+            EstadoGuías.Text = "No se encontraron guías automáticas en PSNProfiles, Steam ni PowerPyx para este juego.";
             EstadoGuías.Visibility = Visibility.Visible;
         }
         else
@@ -208,17 +214,19 @@ public sealed partial class BacklogGuidesSection : UserControl
             _guíasMostradas = actuales;
             BotonesGuías.Children.Clear();
             if (actuales.PsnProfiles is { } guíaPsn)
-                BotonesGuías.Children.Add(CrearBotónGuía(Platform.Psn, "PSNProfiles", guíaPsn.Subtitle, guíaPsn.Url));
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.Logo(Platform.Psn), "PSNProfiles", guíaPsn.Subtitle, guíaPsn.Url));
             if (actuales.Steam is { } guíaSteam)
-                BotonesGuías.Children.Add(CrearBotónGuía(Platform.Steam, "Guías de Steam", guíaSteam.Subtitle, guíaSteam.Url));
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.Logo(Platform.Steam), "Guías de Steam", guíaSteam.Subtitle, guíaSteam.Url));
+            if (actuales.PowerPyx is { } guíaPowerPyx)
+                BotonesGuías.Children.Add(CrearBotónGuía(PlatformAssets.PowerPyxLogo(), "PowerPyx", guíaPowerPyx.Subtitle, guíaPowerPyx.Url));
         }
     }
 
-    private Button CrearBotónGuía(Platform plataforma, string título, string subtítulo, string url)
+    private Button CrearBotónGuía(Uri iconoUri, string título, string subtítulo, string url)
     {
         var icono = new Image
         {
-            Source = new BitmapImage(PlatformAssets.Logo(plataforma)),
+            Source = new BitmapImage(iconoUri),
             Width = 20,
             Height = 20,
             Stretch = Stretch.Uniform,
@@ -386,4 +394,7 @@ public sealed partial class BacklogGuidesSection : UserControl
 
     private static bool TienePlataformaTrofeosPs(IReadOnlyList<string>? plataformas) =>
         plataformas is not null && plataformas.Any(GameGuideRules.IsPlayStationTrophyPlatform);
+
+    private static bool TienePlataformaLogrosXbox(IReadOnlyList<string>? plataformas) =>
+        plataformas is not null && plataformas.Any(GameGuideRules.IsXboxAchievementPlatform);
 }

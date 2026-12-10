@@ -21,11 +21,19 @@ public sealed record PsnProfilesGuideLink(string Url, bool IsCustomDirectUrl)
         : "Buscar guías por nombre";
 }
 
-public sealed record GameGuides(SteamGuideLink? Steam, PsnProfilesGuideLink? PsnProfiles)
+public sealed record PowerPyxGuideLink(string Url)
 {
-    public static readonly GameGuides Empty = new(null, null);
+    public string Subtitle => "Buscar guías y coleccionables";
+}
 
-    public bool HasAny => Steam is not null || PsnProfiles is not null;
+public sealed record GameGuides(
+    SteamGuideLink? Steam,
+    PsnProfilesGuideLink? PsnProfiles,
+    PowerPyxGuideLink? PowerPyx = null)
+{
+    public static readonly GameGuides Empty = new(null, null, null);
+
+    public bool HasAny => Steam is not null || PsnProfiles is not null || PowerPyx is not null;
 }
 
 public static class GameGuideRules
@@ -135,6 +143,16 @@ public static class GameGuideRules
         if (clean.Length == 0)
             clean = title.Trim();
         return "https://psnprofiles.com/search/guides?q=" + Uri.EscapeDataString(clean);
+    }
+
+    public static string PowerPyxSearchUrl(string title)
+    {
+        var clean = CleanTitleForSearch(title);
+        var query = MultiSpace.Replace(clean.Replace(':', ' '), " ").Trim();
+        if (query.Length == 0)
+            query = clean.Length > 0 ? clean : title.Trim();
+        var encoded = string.Join('+', query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
+        return "https://www.powerpyx.com/?s=" + encoded;
     }
 
     public static string? TryNormalizePsnProfilesUrl(string? raw)
@@ -284,6 +302,31 @@ public static class GameGuideRules
         return normalized is "ps3" or "ps4" or "ps5" or "psvita" or "ps vita" or "vita";
     }
 
+    public static bool IsXboxAchievementPlatform(string? platform)
+    {
+        if (string.IsNullOrWhiteSpace(platform))
+            return false;
+
+        var normalized = NormalizePlatform(platform);
+        return normalized is "xbox 360" or "xbox360" or "x360"
+            or "xbox one" or "xboxone" or "xone"
+            or "xbox series x s" or "xbox series x" or "xbox series s" or "series x s" or "xbsx";
+    }
+
+    private static string NormalizePlatform(string value)
+    {
+        var decomposed = value.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var character in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
+                continue;
+            builder.Append(char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : ' ');
+        }
+
+        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     public static bool IsExcludedPlayStationContentType(string? contentType) =>
         !string.IsNullOrWhiteSpace(contentType) && ExcludedPlayStationContentTypes.Contains(contentType.Trim());
 
@@ -340,16 +383,17 @@ public sealed class GameGuidesCatalog : IDisposable
         _time = time ?? TimeProvider.System;
     }
 
-    public static string CacheSetting(GameKey key) => $"windows.guides-cache.v2.{key.Platform}:{key.ExternalId}";
+    public static string CacheSetting(GameKey key) => $"windows.guides-cache.v3.{key.Platform}:{key.ExternalId}";
     public static string CustomPsnProfilesSetting(GameKey key) => $"windows.guides-psnp.v1.{key.Platform}:{key.ExternalId}";
-    public static string BacklogCacheSetting(long backlogId) => FormattableString.Invariant($"windows.guides-cache.v2.backlog:{backlogId}");
+    public static string BacklogCacheSetting(long backlogId) => FormattableString.Invariant($"windows.guides-cache.v3.backlog:{backlogId}");
     public static string BacklogCustomPsnProfilesSetting(long backlogId) => FormattableString.Invariant($"windows.guides-psnp.v1.backlog:{backlogId}");
 
     public static GameGuides BuildImmediate(GameKey key, string title, string? customPsnProfilesUrl)
     {
         var steamId = ExtractNativeSteamAppId(key);
         var psnExists = key.Platform == Platform.Psn;
-        return BuildGuides(title, steamId, psnExists, customPsnProfilesUrl);
+        var xboxExists = key.Platform == Platform.Xbox;
+        return BuildGuides(title, steamId, psnExists, xboxExists, customPsnProfilesUrl);
     }
 
     public static GameGuides BuildImmediateForBacklog(
@@ -360,7 +404,8 @@ public sealed class GameGuidesCatalog : IDisposable
     {
         var steamId = ResolvePositiveSteamAppId(knownSteamAppId ?? title.SteamAppId);
         var psnExists = HasPlayStationTrophyPlatform(title.Platforms, extraPlatforms);
-        return BuildGuides(title.Name, steamId, psnExists, customPsnProfilesUrl);
+        var xboxExists = HasXboxAchievementPlatform(title.Platforms, extraPlatforms);
+        return BuildGuides(title.Name, steamId, psnExists, xboxExists, customPsnProfilesUrl);
     }
 
     public async Task<GameGuides> GetGuidesAsync(GameKey key, string title, long? igdbId, string? customPsnProfilesUrl,
@@ -370,7 +415,7 @@ public sealed class GameGuidesCatalog : IDisposable
         var cacheKey = $"{key.Platform}:{key.ExternalId}|{title}|{igdbId}";
         var lookup = _inflight.GetOrAdd(cacheKey, _ => new(() => ResolveAndReleaseAsync()));
         var resolved = await lookup.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return BuildGuides(title, resolved.SteamAppId, resolved.PsnExists, customPsnProfilesUrl);
+        return BuildGuides(title, resolved.SteamAppId, resolved.PsnExists, resolved.XboxExists, customPsnProfilesUrl);
 
         async Task<CachedGuides> ResolveAndReleaseAsync()
         {
@@ -382,6 +427,7 @@ public sealed class GameGuidesCatalog : IDisposable
                     igdbId,
                     ExtractNativeSteamAppId(key),
                     initialPsnExists: key.Platform == Platform.Psn,
+                    initialXboxExists: key.Platform == Platform.Xbox,
                     nonCommercial: GameGuideRules.IsNonCommercialRetroTitle(key.Platform, title)).ConfigureAwait(false);
             }
             finally { _inflight.TryRemove(cacheKey, out _); }
@@ -399,10 +445,11 @@ public sealed class GameGuidesCatalog : IDisposable
         long? igdbId = title.Id > 0 ? title.Id : null;
         var initialSteamAppId = ResolvePositiveSteamAppId(knownSteamAppId ?? title.SteamAppId);
         var initialPsnExists = HasPlayStationTrophyPlatform(title.Platforms, extraPlatforms);
-        var cacheKey = FormattableString.Invariant($"backlog:{title.Id}|{title.Name}|{igdbId}|{initialSteamAppId}|{initialPsnExists}");
+        var initialXboxExists = HasXboxAchievementPlatform(title.Platforms, extraPlatforms);
+        var cacheKey = FormattableString.Invariant($"backlog:{title.Id}|{title.Name}|{igdbId}|{initialSteamAppId}|{initialPsnExists}|{initialXboxExists}");
         var lookup = _inflight.GetOrAdd(cacheKey, _ => new(() => ResolveAndReleaseAsync()));
         var resolved = await lookup.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return BuildGuides(title.Name, resolved.SteamAppId, resolved.PsnExists, customPsnProfilesUrl);
+        return BuildGuides(title.Name, resolved.SteamAppId, resolved.PsnExists, resolved.XboxExists, customPsnProfilesUrl);
 
         async Task<CachedGuides> ResolveAndReleaseAsync()
         {
@@ -414,6 +461,7 @@ public sealed class GameGuidesCatalog : IDisposable
                     igdbId,
                     initialSteamAppId,
                     initialPsnExists,
+                    initialXboxExists,
                     nonCommercial: false).ConfigureAwait(false);
             }
             finally { _inflight.TryRemove(cacheKey, out _); }
@@ -478,7 +526,11 @@ public sealed class GameGuidesCatalog : IDisposable
         (primary is not null && primary.Any(GameGuideRules.IsPlayStationTrophyPlatform)) ||
         (extra is not null && extra.Any(GameGuideRules.IsPlayStationTrophyPlatform));
 
-    private static GameGuides BuildGuides(string title, uint? steamAppId, bool psnExists,
+    private static bool HasXboxAchievementPlatform(IReadOnlyList<string>? primary, IReadOnlyList<string>? extra) =>
+        (primary is not null && primary.Any(GameGuideRules.IsXboxAchievementPlatform)) ||
+        (extra is not null && extra.Any(GameGuideRules.IsXboxAchievementPlatform));
+
+    private static GameGuides BuildGuides(string title, uint? steamAppId, bool psnExists, bool xboxExists,
         string? customPsnProfilesUrl)
     {
         var steam = steamAppId is uint id
@@ -490,7 +542,10 @@ public sealed class GameGuidesCatalog : IDisposable
             : psnExists && !string.IsNullOrWhiteSpace(title)
                 ? new PsnProfilesGuideLink(GameGuideRules.PsnProfilesSearchUrl(title), IsCustomDirectUrl: false)
                 : null;
-        return new GameGuides(steam, psn);
+        var powerPyx = (steamAppId is not null || psnExists || xboxExists) && !string.IsNullOrWhiteSpace(title)
+            ? new PowerPyxGuideLink(GameGuideRules.PowerPyxSearchUrl(title))
+            : null;
+        return new GameGuides(steam, psn, powerPyx);
     }
 
     private async Task<CachedGuides> ResolveCoreAsync(
@@ -499,6 +554,7 @@ public sealed class GameGuidesCatalog : IDisposable
         long? igdbId,
         uint? initialSteamAppId,
         bool initialPsnExists,
+        bool initialXboxExists,
         bool nonCommercial)
     {
         var ct = _shutdown.Token;
@@ -512,14 +568,16 @@ public sealed class GameGuidesCatalog : IDisposable
         {
             var mergedSteam = initialSteamAppId ?? cached.SteamAppId;
             var mergedPsn = initialPsnExists || cached.PsnExists;
-            if (mergedSteam == cached.SteamAppId && mergedPsn == cached.PsnExists)
+            var mergedXbox = initialXboxExists || cached.XboxExists;
+            if (mergedSteam == cached.SteamAppId && mergedPsn == cached.PsnExists && mergedXbox == cached.XboxExists)
                 return cached;
 
-            var mergedTtl = mergedSteam is not null || mergedPsn ? FoundCacheTtl : MissingCacheTtl;
+            var mergedTtl = mergedSteam is not null || mergedPsn || mergedXbox ? FoundCacheTtl : MissingCacheTtl;
             var enriched = cached with
             {
                 SteamAppId = mergedSteam,
                 PsnExists = mergedPsn,
+                XboxExists = mergedXbox,
                 ExpiresAt = now + (long)mergedTtl.TotalSeconds,
             };
             await WriteCacheAsync(settingKey, enriched, ct).ConfigureAwait(false);
@@ -528,6 +586,7 @@ public sealed class GameGuidesCatalog : IDisposable
 
         var steamAppId = initialSteamAppId;
         var psnExists = initialPsnExists;
+        var xboxExists = initialXboxExists;
         var hadTransientError = false;
 
         if (!nonCommercial && igdbId is > 0 && _igdb is { IsConfigured: true } && (steamAppId is null || !psnExists))
@@ -540,6 +599,8 @@ public sealed class GameGuidesCatalog : IDisposable
                     steamAppId ??= hints.SteamAppId;
                     if (hints.HasPlayStationTrophyPlatform)
                         psnExists = true;
+                    if (hints.HasXboxAchievementPlatform)
+                        xboxExists = true;
                 }
             }
             catch (Exception error) when (IsTransient(error, ct))
@@ -560,13 +621,14 @@ public sealed class GameGuidesCatalog : IDisposable
         var psnResult = psnTask.Result;
         hadTransientError = steamResult.TransientError || psnResult.TransientError;
 
-        var ttl = steamResult.AppId is not null || psnResult.Exists ? FoundCacheTtl : MissingCacheTtl;
+        var ttl = steamResult.AppId is not null || psnResult.Exists || xboxExists ? FoundCacheTtl : MissingCacheTtl;
         var result = new CachedGuides(
             Title: title,
             IgdbId: igdbId,
             SteamAppId: steamResult.AppId,
             PsnExists: psnResult.Exists,
-            ExpiresAt: now + (long)ttl.TotalSeconds);
+            ExpiresAt: now + (long)ttl.TotalSeconds,
+            XboxExists: xboxExists);
 
         if (!hadTransientError && !ct.IsCancellationRequested)
             await WriteCacheAsync(settingKey, result, ct).ConfigureAwait(false);
@@ -702,7 +764,8 @@ public sealed class GameGuidesCatalog : IDisposable
         long? IgdbId,
         uint? SteamAppId,
         bool PsnExists,
-        long ExpiresAt);
+        long ExpiresAt,
+        bool XboxExists = false);
 
     private sealed record SteamStoreSearchResponse([property: JsonPropertyName("items")] SteamStoreItem[]? Items);
 

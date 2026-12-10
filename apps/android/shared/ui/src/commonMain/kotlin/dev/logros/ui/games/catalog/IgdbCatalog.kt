@@ -52,6 +52,7 @@ data class CatalogGame(
 data class IgdbGuideHints(
     val steamAppId: UInt?,
     val hasPlayStationTrophyPlatform: Boolean,
+    val hasXboxAchievementPlatform: Boolean = false,
 )
 
 class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
@@ -118,6 +119,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         IgdbGuideHints(
             steamAppId = linkedSteamIds.singleOrNull(),
             hasPlayStationTrophyPlatform = platformNames.any(::isPlayStationTrophyPlatform),
+            hasXboxAchievementPlatform = platformNames.any(GameGuideRules::isXboxAchievementPlatform),
         ).also { guideHintsCache[igdbId] = it }
     }
 
@@ -315,6 +317,7 @@ private fun titleScore(title: String, words: List<String>, candidate: String): I
 private fun CatalogGame.toGuideHints(): IgdbGuideHints = IgdbGuideHints(
     steamAppId = steamAppId,
     hasPlayStationTrophyPlatform = (platforms + platformAbbreviations).any(::isPlayStationTrophyPlatform),
+    hasXboxAchievementPlatform = (platforms + platformAbbreviations).any(GameGuideRules::isXboxAchievementPlatform),
 )
 
 internal fun isPlayStationTrophyPlatform(value: String): Boolean {

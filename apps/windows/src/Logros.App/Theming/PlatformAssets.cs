@@ -21,6 +21,8 @@ internal static class PlatformAssets
         _ => throw new ArgumentOutOfRangeException(nameof(plataforma)),
     });
 
+    internal static Uri PowerPyxLogo() => Ruta("powerpyx");
+
     internal static BitmapImage CompletionBadge(Platform plataforma)
     {
         if (plataforma == Platform.Psn)

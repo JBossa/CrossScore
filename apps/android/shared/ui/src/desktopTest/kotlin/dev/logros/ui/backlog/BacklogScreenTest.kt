@@ -313,11 +313,15 @@ class BacklogScreenTest {
                 onNodeWithTag(BACKLOG_GUIDES_SECTION_TAG).performScrollTo().assertIsDisplayed()
                 onNodeWithText("PSNProfiles").performScrollTo().assertIsDisplayed()
                 onNodeWithText("Buscar guías por nombre").assertIsDisplayed()
+                onNodeWithText("PowerPyx").performScrollTo().assertIsDisplayed()
+                onNodeWithText("Buscar guías y coleccionables").assertIsDisplayed()
                 onNodeWithText("Guías de Steam").performScrollTo().assertIsDisplayed().performClick()
                 assertEquals(
                     listOf("https://steamcommunity.com/app/1941540/guides/?searchText=&browsefilter=toprated&browsesort=creationorder&requiredtags%5B%5D=-1"),
                     openedUris,
                 )
+                onNodeWithText("PowerPyx").performScrollTo().performClick()
+                assertEquals("https://www.powerpyx.com/?s=Mafia+The+Old+Country", openedUris.last())
 
                 onNodeWithTag(BACKLOG_GUIDES_EDIT_PSNP_TAG).performScrollTo().performClick()
                 waitForTag(PSNP_LINK_SHEET_TAG)
@@ -335,6 +339,7 @@ class BacklogScreenTest {
                 waitForText("Enlace directo guardado")
                 onNodeWithTag(BACKLOG_GUIDES_SECTION_TAG).performScrollTo().assertIsDisplayed()
                 onNodeWithText("Guías de Steam").performScrollTo().assertIsDisplayed()
+                onNodeWithText("PowerPyx").performScrollTo().assertIsDisplayed()
             }
         }
     }

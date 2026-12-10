@@ -39,6 +39,20 @@ public sealed class GameGuidesTests
         Assert.Equal(0, GameGuideRules.TitleMatchScore("The Legend of Zelda: Ocarina of Time", "The Legend of Heroes: Trails of Cold Steel"));
         Assert.Equal(0, GameGuideRules.TitleMatchScore("Bloodborne", "Bloodborne Official Digital Guide"));
         Assert.Equal(0, GameGuideRules.TitleMatchScore("Bloodborne", "Bloodborne™ Original Soundtrack"));
+
+        Assert.Equal("https://www.powerpyx.com/?s=Hell+Is+Us", GameGuideRules.PowerPyxSearchUrl("Hell Is Us"));
+        Assert.Equal("https://www.powerpyx.com/?s=Mafia+The+Old+Country", GameGuideRules.PowerPyxSearchUrl("Mafia: The Old Country™"));
+        Assert.Equal("https://www.powerpyx.com/?s=Persona+5+Royal", GameGuideRules.PowerPyxSearchUrl("Persona®5 Royal (PS5)"));
+        Assert.Equal("https://www.powerpyx.com/?s=God+of+War+Ragnar%C3%B6k", GameGuideRules.PowerPyxSearchUrl("God of War Ragnarök"));
+        Assert.Equal("https://www.powerpyx.com/?s=A+%26+B", GameGuideRules.PowerPyxSearchUrl("A & B"));
+
+        Assert.True(GameGuideRules.IsXboxAchievementPlatform("Xbox 360"));
+        Assert.True(GameGuideRules.IsXboxAchievementPlatform("Xbox One"));
+        Assert.True(GameGuideRules.IsXboxAchievementPlatform("Xbox Series X|S"));
+        Assert.True(GameGuideRules.IsXboxAchievementPlatform("X360"));
+        Assert.False(GameGuideRules.IsXboxAchievementPlatform("Xbox"));
+        Assert.False(GameGuideRules.IsXboxAchievementPlatform("PlayStation 2"));
+        Assert.False(GameGuideRules.IsXboxAchievementPlatform("Nintendo Switch"));
     }
 
     [Fact]
@@ -100,6 +114,9 @@ public sealed class GameGuidesTests
         Assert.False(guides.PsnProfiles.IsCustomDirectUrl);
         Assert.Equal("https://psnprofiles.com/search/guides?q=Mafia%3A%20The%20Old%20Country", guides.PsnProfiles.Url);
         Assert.Equal("Buscar guías por nombre", guides.PsnProfiles.Subtitle);
+        Assert.NotNull(guides.PowerPyx);
+        Assert.Equal("https://www.powerpyx.com/?s=Mafia+The+Old+Country", guides.PowerPyx.Url);
+        Assert.Equal("Buscar guías y coleccionables", guides.PowerPyx.Subtitle);
         Assert.Equal(2, Volatile.Read(ref requests));
 
         // Second lookup is served from SQLite cache without hitting the network.
@@ -112,6 +129,7 @@ public sealed class GameGuidesTests
         var withDirect = await catalog.GetGuidesAsync(key, "Mafia: The Old Country", null, direct, token);
         Assert.True(withDirect.PsnProfiles?.IsCustomDirectUrl);
         Assert.Equal(direct, withDirect.PsnProfiles?.Url);
+        Assert.Equal(guides.PowerPyx, withDirect.PowerPyx);
         Assert.Equal(2, Volatile.Read(ref requests));
 
         // After TTL expiration, the cache refreshes cleanly.
@@ -143,12 +161,14 @@ public sealed class GameGuidesTests
         var psnGuides = await catalog.GetGuidesAsync(new GameKey(Platform.Psn, "NPWR50000_00"), "Laundry Simulator 2026", null, null, token);
         Assert.NotNull(psnGuides.PsnProfiles);
         Assert.Equal(3144450u, psnGuides.Steam?.AppId);
+        Assert.Equal("https://www.powerpyx.com/?s=Laundry+Simulator+2026", psnGuides.PowerPyx?.Url);
         Assert.Equal(["store.steampowered.com"], requestedHosts);
 
         requestedHosts.Clear();
         var steamGuides = await catalog.GetGuidesAsync(new GameKey(Platform.Steam, "620"), "Portal 2", null, null, token);
         Assert.Equal(620u, steamGuides.Steam?.AppId);
         Assert.Null(steamGuides.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Portal+2", steamGuides.PowerPyx?.Url);
         Assert.Equal(["store.playstation.com"], requestedHosts);
     }
 
@@ -174,11 +194,13 @@ public sealed class GameGuidesTests
         Assert.False(zelda.HasAny);
         Assert.Null(zelda.Steam);
         Assert.Null(zelda.PsnProfiles);
+        Assert.Null(zelda.PowerPyx);
 
         var hackRequestsBefore = Volatile.Read(ref requests);
         var hack = await catalog.GetGuidesAsync(new GameKey(Platform.RetroAchievements, "10002"),
             "~Hack~ Super Mario 64 Star Road", null, null, token);
         Assert.False(hack.HasAny);
+        Assert.Null(hack.PowerPyx);
         Assert.Equal(hackRequestsBefore, Volatile.Read(ref requests));
     }
 
@@ -206,6 +228,41 @@ public sealed class GameGuidesTests
         Assert.NotNull(guides.Steam);
         Assert.Equal(211420u, guides.Steam.AppId);
         Assert.Equal("Guías de la comunidad", guides.Steam.Subtitle);
+        Assert.Equal("https://www.powerpyx.com/?s=Dark+Souls+%28Localized%29", guides.PowerPyx?.Url);
+    }
+
+    [Fact]
+    public async Task XboxOnlyGamesProvidePowerPyxGuidesEvenWithoutSteamOrPlayStation()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        using var http = new HttpClient(new StubHandler(request => request.RequestUri!.Host switch
+        {
+            "store.steampowered.com" => Json("""{"total":0,"items":[]}"""),
+            "store.playstation.com" => Json("""{"links":[]}"""),
+            _ => throw new InvalidOperationException($"Unexpected URI: {request.RequestUri}"),
+        }));
+
+        using var catalog = new GameGuidesCatalog(host, http: http);
+        var xboxKey = new GameKey(Platform.Xbox, "forza-6");
+        var immediate = GameGuidesCatalog.BuildImmediate(xboxKey, "Forza Horizon 6", null);
+        Assert.Null(immediate.Steam);
+        Assert.Null(immediate.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Forza+Horizon+6", immediate.PowerPyx?.Url);
+
+        var resolved = await catalog.GetGuidesAsync(xboxKey, "Forza Horizon 6", null, null, token);
+        Assert.Null(resolved.Steam);
+        Assert.Null(resolved.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Forza+Horizon+6", resolved.PowerPyx?.Url);
+
+        var backlogXbox = new BacklogTitle(9900, "Forza Horizon 6", null, "2026", ["Xbox Series X|S"], null, null);
+        var immediateBacklog = GameGuidesCatalog.BuildImmediateForBacklog(backlogXbox);
+        Assert.Null(immediateBacklog.Steam);
+        Assert.Null(immediateBacklog.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Forza+Horizon+6", immediateBacklog.PowerPyx?.Url);
+
+        var resolvedBacklog = await catalog.GetBacklogGuidesAsync(backlogXbox, cancellationToken: token);
+        Assert.Equal("https://www.powerpyx.com/?s=Forza+Horizon+6", resolvedBacklog.PowerPyx?.Url);
     }
 
     [Fact]
@@ -272,6 +329,8 @@ public sealed class GameGuidesTests
         Assert.NotNull(immediate.PsnProfiles);
         Assert.False(immediate.PsnProfiles.IsCustomDirectUrl);
         Assert.Equal("https://psnprofiles.com/search/guides?q=Portal%202", immediate.PsnProfiles.Url);
+        Assert.Equal("https://www.powerpyx.com/?s=Portal+2", immediate.PowerPyx?.Url);
+        Assert.Equal("Buscar guías y coleccionables", immediate.PowerPyx?.Subtitle);
 
         var retroOnly = new BacklogTitle(99, "Classic Game", null, "2001", ["PlayStation 2", "Nintendo Switch"], null, null);
         Assert.False(GameGuidesCatalog.BuildImmediateForBacklog(retroOnly).HasAny);
@@ -280,6 +339,7 @@ public sealed class GameGuidesTests
             retroOnly,
             customPsnProfilesUrl: "www.psnprofiles.com/guides/1234-classic-game");
         Assert.Null(withCustom.Steam);
+        Assert.Null(withCustom.PowerPyx);
         Assert.True(withCustom.PsnProfiles?.IsCustomDirectUrl);
         Assert.Equal("https://psnprofiles.com/guides/1234-classic-game", withCustom.PsnProfiles?.Url);
     }
@@ -308,6 +368,7 @@ public sealed class GameGuidesTests
         var knownGuides = await catalog.GetBacklogGuidesAsync(known, cancellationToken: token);
         Assert.Equal(620u, knownGuides.Steam?.AppId);
         Assert.NotNull(knownGuides.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Portal+2", knownGuides.PowerPyx?.Url);
         Assert.Equal(0, Volatile.Read(ref requests));
 
         // Backlog title without Steam ID / PS platform falls back to public stores and caches result.
@@ -315,6 +376,7 @@ public sealed class GameGuidesTests
         var resolved = await catalog.GetBacklogGuidesAsync(minimal, cancellationToken: token);
         Assert.Equal(1941540u, resolved.Steam?.AppId);
         Assert.Equal("https://psnprofiles.com/search/guides?q=Mafia%3A%20The%20Old%20Country", resolved.PsnProfiles?.Url);
+        Assert.Equal("https://www.powerpyx.com/?s=Mafia+The+Old+Country", resolved.PowerPyx?.Url);
         Assert.Equal(2, Volatile.Read(ref requests));
 
         // Second lookup is served from SQLite cache.
@@ -344,6 +406,7 @@ public sealed class GameGuidesTests
             cancellationToken: token);
         Assert.Equal(4242u, enriched.Steam?.AppId);
         Assert.NotNull(enriched.PsnProfiles);
+        Assert.Equal("https://www.powerpyx.com/?s=Localized+Backlog+Title", enriched.PowerPyx?.Url);
         Assert.Equal(2, Volatile.Read(ref exclusiveRequests));
     }
 

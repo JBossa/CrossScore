@@ -47,11 +47,18 @@ data class PsnProfilesGuideLink(
         get() = if (isCustomDirectUrl) "Enlace directo guardado" else "Buscar guías por nombre"
 }
 
+data class PowerPyxGuideLink(
+    val url: String,
+) {
+    val subtitle: String get() = "Buscar guías y coleccionables"
+}
+
 data class GameGuides(
     val steam: SteamGuideLink? = null,
     val psnProfiles: PsnProfilesGuideLink? = null,
+    val powerPyx: PowerPyxGuideLink? = null,
 ) {
-    val hasAny: Boolean get() = steam != null || psnProfiles != null
+    val hasAny: Boolean get() = steam != null || psnProfiles != null || powerPyx != null
 
     companion object {
         val Empty = GameGuides()
@@ -105,6 +112,16 @@ object GameGuideRules {
     fun psnProfilesSearchUrl(title: String): String {
         val clean = cleanTitleForSearch(title).ifEmpty { title.trim() }
         return "https://psnprofiles.com/search/guides?q=${clean.encodeURLQueryComponent(encodeFull = true, spaceToPlus = false)}"
+    }
+
+    fun powerPyxSearchUrl(title: String): String {
+        val clean = cleanTitleForSearch(title)
+        val query = MULTI_SPACE.replace(clean.replace(':', ' '), " ").trim()
+            .ifEmpty { clean.ifEmpty { title.trim() } }
+        val encoded = query.split(' ')
+            .filter(String::isNotEmpty)
+            .joinToString("+") { it.encodeURLQueryComponent(encodeFull = true, spaceToPlus = false) }
+        return "https://www.powerpyx.com/?s=$encoded"
     }
 
     fun tryNormalizePsnProfilesUrl(raw: String?): String? {
@@ -212,6 +229,17 @@ object GameGuideRules {
             normalized == "psvita" || normalized == "ps vita" || normalized == "vita"
     }
 
+    fun isXboxAchievementPlatform(platform: String?): Boolean {
+        if (platform.isNullOrBlank()) return false
+        return when (normalizeCatalogName(platform)) {
+            "xbox 360", "xbox360", "x360",
+            "xbox one", "xboxone", "xone",
+            "xbox series x s", "xbox series x", "xbox series s", "series x s", "xbsx",
+            -> true
+            else -> false
+        }
+    }
+
     fun isExcludedPlayStationContentType(contentType: String?): Boolean =
         !contentType.isNullOrBlank() && contentType.trim().lowercase() in EXCLUDED_PLAYSTATION_CONTENT_TYPES
 
@@ -262,10 +290,11 @@ class GameGuidesCatalog(
                 igdbId = igdbId,
                 initialSteamAppId = key.externalId.toUIntOrNull()?.takeIf { it > 0u && key.platform == Platform.STEAM },
                 initialPsnExists = key.platform == Platform.PSN,
+                initialXboxExists = key.platform == Platform.XBOX,
                 nonCommercial = GameGuideRules.isNonCommercialRetroTitle(key.platform, title),
             )
         }
-        return buildGuides(title, resolved.steamAppId, resolved.psnExists, customPsnProfilesUrl)
+        return buildGuides(title, resolved.steamAppId, resolved.psnExists, resolved.xboxExists, customPsnProfilesUrl)
     }
 
     suspend fun getBacklogGuides(
@@ -280,6 +309,7 @@ class GameGuidesCatalog(
         val cacheKey = backlogCacheSettingKey(backlogId)
         val initialSteamAppId = resolveBacklogSteamAppId(steamAppId, trackedKey)
         val initialPsnExists = hasBacklogPlayStationTrophyPlatform(platforms, trackedKey)
+        val initialXboxExists = hasBacklogXboxAchievementPlatform(platforms, trackedKey)
         val nonCommercial = trackedKey?.let { GameGuideRules.isNonCommercialRetroTitle(it.platform, title) } ?: false
         val resolved = lookups[cacheKey.hashCode().mod(lookups.size)].withLock {
             resolveCachedOrRemote(
@@ -288,10 +318,11 @@ class GameGuidesCatalog(
                 igdbId = igdbId,
                 initialSteamAppId = initialSteamAppId,
                 initialPsnExists = initialPsnExists,
+                initialXboxExists = initialXboxExists,
                 nonCommercial = nonCommercial,
             )
         }
-        return buildGuides(title, resolved.steamAppId, resolved.psnExists, customPsnProfilesUrl)
+        return buildGuides(title, resolved.steamAppId, resolved.psnExists, resolved.xboxExists, customPsnProfilesUrl)
     }
 
     private suspend fun saveCustomPsnProfilesUrlBySettingKey(settingKey: String, url: String?) {
@@ -310,6 +341,7 @@ class GameGuidesCatalog(
         igdbId: Long?,
         initialSteamAppId: UInt?,
         initialPsnExists: Boolean,
+        initialXboxExists: Boolean,
         nonCommercial: Boolean,
     ): CachedGuides {
         val now = clock.now().epochSeconds
@@ -317,13 +349,15 @@ class GameGuidesCatalog(
         if (cached != null && cached.title == title && cached.igdbId == igdbId && cached.expiresAt > now) {
             val mergedSteam = initialSteamAppId ?: cached.steamAppId
             val mergedPsn = initialPsnExists || cached.psnExists
-            if (mergedSteam == cached.steamAppId && mergedPsn == cached.psnExists) {
+            val mergedXbox = initialXboxExists || cached.xboxExists
+            if (mergedSteam == cached.steamAppId && mergedPsn == cached.psnExists && mergedXbox == cached.xboxExists) {
                 return cached
             }
-            val ttlSeconds = if (mergedSteam != null || mergedPsn) FOUND_CACHE_SECONDS else MISSING_CACHE_SECONDS
+            val ttlSeconds = if (mergedSteam != null || mergedPsn || mergedXbox) FOUND_CACHE_SECONDS else MISSING_CACHE_SECONDS
             val enriched = cached.copy(
                 steamAppId = mergedSteam,
                 psnExists = mergedPsn,
+                xboxExists = mergedXbox,
                 expiresAt = now + ttlSeconds,
             )
             settings.put(cacheKey, encodeCache(enriched))
@@ -332,6 +366,7 @@ class GameGuidesCatalog(
 
         var steamAppId = initialSteamAppId
         var psnExists = initialPsnExists
+        var xboxExists = initialXboxExists
 
         if (!nonCommercial && igdbId != null && igdbId > 0 && igdb != null && (steamAppId == null || !psnExists)) {
             val hints = guideAttempt {
@@ -340,6 +375,7 @@ class GameGuidesCatalog(
             if (hints != null) {
                 if (steamAppId == null) steamAppId = hints.steamAppId
                 if (hints.hasPlayStationTrophyPlatform) psnExists = true
+                if (hints.hasXboxAchievementPlatform) xboxExists = true
             }
         }
 
@@ -356,12 +392,13 @@ class GameGuidesCatalog(
         }
 
         val hadTransientError = steamResult.transientError || psnResult.transientError
-        val ttlSeconds = if (steamResult.appId != null || psnResult.exists) FOUND_CACHE_SECONDS else MISSING_CACHE_SECONDS
+        val ttlSeconds = if (steamResult.appId != null || psnResult.exists || xboxExists) FOUND_CACHE_SECONDS else MISSING_CACHE_SECONDS
         val resolved = CachedGuides(
             title = title,
             igdbId = igdbId,
             steamAppId = steamResult.appId,
             psnExists = psnResult.exists,
+            xboxExists = xboxExists,
             expiresAt = now + ttlSeconds,
         )
         if (!hadTransientError) {
@@ -449,6 +486,7 @@ class GameGuidesCatalog(
         val igdbId: Long?,
         val steamAppId: UInt?,
         val psnExists: Boolean,
+        val xboxExists: Boolean = false,
         val expiresAt: Long,
     )
 
@@ -462,7 +500,8 @@ class GameGuidesCatalog(
         fun buildImmediate(key: GameKey, title: String, customPsnProfilesUrl: String?): GameGuides {
             val steamId = key.externalId.toUIntOrNull()?.takeIf { it > 0u && key.platform == Platform.STEAM }
             val psnExists = key.platform == Platform.PSN
-            return buildGuides(title, steamId, psnExists, customPsnProfilesUrl)
+            val xboxExists = key.platform == Platform.XBOX
+            return buildGuides(title, steamId, psnExists, xboxExists, customPsnProfilesUrl)
         }
 
         fun buildImmediateForBacklog(
@@ -474,7 +513,8 @@ class GameGuidesCatalog(
         ): GameGuides {
             val steamId = resolveBacklogSteamAppId(steamAppId, trackedKey)
             val psnExists = hasBacklogPlayStationTrophyPlatform(platforms, trackedKey)
-            return buildGuides(title, steamId, psnExists, customPsnProfilesUrl)
+            val xboxExists = hasBacklogXboxAchievementPlatform(platforms, trackedKey)
+            return buildGuides(title, steamId, psnExists, xboxExists, customPsnProfilesUrl)
         }
 
         private fun resolveBacklogSteamAppId(steamAppId: UInt?, trackedKey: GameKey?): UInt? =
@@ -484,11 +524,15 @@ class GameGuidesCatalog(
         private fun hasBacklogPlayStationTrophyPlatform(platforms: List<String>, trackedKey: GameKey?): Boolean =
             trackedKey?.platform == Platform.PSN || platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
 
+        private fun hasBacklogXboxAchievementPlatform(platforms: List<String>, trackedKey: GameKey?): Boolean =
+            trackedKey?.platform == Platform.XBOX || platforms.any(GameGuideRules::isXboxAchievementPlatform)
+
         internal fun buildGuides(
             title: String,
             steamAppId: UInt?,
             psnExists: Boolean,
-            customPsnProfilesUrl: String?,
+            xboxExists: Boolean = false,
+            customPsnProfilesUrl: String? = null,
         ): GameGuides {
             val steam = steamAppId?.let { id -> SteamGuideLink(id, GameGuideRules.steamGuidesUrl(id)) }
             val custom = GameGuideRules.tryNormalizePsnProfilesUrl(customPsnProfilesUrl)
@@ -498,7 +542,12 @@ class GameGuidesCatalog(
                     PsnProfilesGuideLink(GameGuideRules.psnProfilesSearchUrl(title), isCustomDirectUrl = false)
                 else -> null
             }
-            return GameGuides(steam, psn)
+            val powerPyx = if ((steamAppId != null || psnExists || xboxExists) && title.isNotBlank()) {
+                PowerPyxGuideLink(GameGuideRules.powerPyxSearchUrl(title))
+            } else {
+                null
+            }
+            return GameGuides(steam, psn, powerPyx)
         }
 
         private fun encodeCache(value: CachedGuides): String = buildJsonObject {
@@ -506,6 +555,7 @@ class GameGuidesCatalog(
             value.igdbId?.let { put("igdbId", it) }
             value.steamAppId?.let { put("steamAppId", it.toLong()) }
             put("psnExists", value.psnExists)
+            put("xboxExists", value.xboxExists)
             put("expiresAt", value.expiresAt)
         }.toString()
 
@@ -515,10 +565,11 @@ class GameGuidesCatalog(
             val title = obj["title"].string() ?: return null
             val expiresAt = (obj["expiresAt"] as? JsonPrimitive)?.longOrNull ?: return null
             val psnExists = (obj["psnExists"] as? JsonPrimitive)?.booleanOrNull ?: return null
+            val xboxExists = (obj["xboxExists"] as? JsonPrimitive)?.booleanOrNull ?: false
             val igdbId = (obj["igdbId"] as? JsonPrimitive)?.longOrNull
             val steamAppId = (obj["steamAppId"] as? JsonPrimitive)?.longOrNull
                 ?.takeIf { it > 0 && it <= UInt.MAX_VALUE.toLong() }?.toUInt()
-            return CachedGuides(title, igdbId, steamAppId, psnExists, expiresAt)
+            return CachedGuides(title, igdbId, steamAppId, psnExists, xboxExists, expiresAt)
         }
     }
 }
@@ -531,9 +582,9 @@ private suspend fun <T> guideAttempt(block: suspend () -> T): Result<T> = try {
     Result.failure(error)
 }
 
-private fun cacheSettingKey(key: GameKey) = "android.guides-cache.v2.${key.guideSettingId()}"
+private fun cacheSettingKey(key: GameKey) = "android.guides-cache.v3.${key.guideSettingId()}"
 private fun customPsnProfilesSettingKey(key: GameKey) = "android.guides-psnp.v1.${key.guideSettingId()}"
-private fun backlogCacheSettingKey(backlogId: Long) = "android.guides-cache.v2.backlog:$backlogId"
+private fun backlogCacheSettingKey(backlogId: Long) = "android.guides-cache.v3.backlog:$backlogId"
 private fun backlogCustomPsnProfilesSettingKey(backlogId: Long) = "android.guides-psnp.v1.backlog:$backlogId"
 
 private fun GameKey.guideSettingId(): String {

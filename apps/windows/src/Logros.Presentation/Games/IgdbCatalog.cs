@@ -17,7 +17,10 @@ public sealed record IgdbGame(long Id, string Name, string Details, GameMetadata
     public uint? SteamAppId { get; init; }
 }
 
-public sealed record IgdbGuideHints(uint? SteamAppId, bool HasPlayStationTrophyPlatform);
+public sealed record IgdbGuideHints(
+    uint? SteamAppId,
+    bool HasPlayStationTrophyPlatform,
+    bool HasXboxAchievementPlatform = false);
 
 public sealed class IgdbCatalog
 {
@@ -260,7 +263,10 @@ public sealed class IgdbCatalog
             return cached;
         if (_backlogDetails.TryGetValue(igdbId, out var details))
         {
-            var fromDetails = new IgdbGuideHints(details.SteamAppId, HasPlayStationTrophyPlatform(details.Platforms));
+            var fromDetails = new IgdbGuideHints(
+                details.SteamAppId,
+                HasPlayStationTrophyPlatform(details.Platforms),
+                HasXboxAchievementPlatform(details.Platforms));
             _guideHints[igdbId] = fromDetails;
             return fromDetails;
         }
@@ -377,8 +383,11 @@ public sealed class IgdbCatalog
     private static IgdbGuideHints ToGuideHints(GameResult game)
     {
         var platforms = game.Platforms ?? [];
-        var names = Names(platforms).Concat(platforms.Select(platform => platform.Abbreviation).OfType<string>());
-        return new IgdbGuideHints(ExtractSteamId(game.ExternalGames), HasPlayStationTrophyPlatform(names));
+        var names = Names(platforms).Concat(platforms.Select(platform => platform.Abbreviation).OfType<string>()).ToArray();
+        return new IgdbGuideHints(
+            ExtractSteamId(game.ExternalGames),
+            HasPlayStationTrophyPlatform(names),
+            HasXboxAchievementPlatform(names));
     }
 
     internal static bool HasPlayStationTrophyPlatform(IEnumerable<string> platforms) =>
@@ -387,6 +396,9 @@ public sealed class IgdbCatalog
             var normalized = PlatformName(platform);
             return normalized is "ps3" or "ps4" or "ps5" or "psvita" or "ps vita" or "vita";
         });
+
+    internal static bool HasXboxAchievementPlatform(IEnumerable<string> platforms) =>
+        platforms.Any(GameGuideRules.IsXboxAchievementPlatform);
 
     private static uint? ExtractSteamId(ExternalLink[]? externalGames)
     {
