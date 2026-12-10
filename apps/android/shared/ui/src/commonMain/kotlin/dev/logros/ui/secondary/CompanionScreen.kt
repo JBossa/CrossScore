@@ -47,6 +47,7 @@ import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.games.DetailUi
+import dev.logros.ui.games.GameLibraryEdition
 import dev.logros.ui.games.GameRowUi
 import dev.logros.ui.games.parts.ArtworkSource
 import dev.logros.ui.games.parts.GameArtwork
@@ -74,6 +75,10 @@ data class CompanionContent(
     val detailKey: GameKey? = null,
     val detail: DetailUi? = null,
     val selectedAchievement: AchievementKey? = null,
+    val libraryEditions: List<GameLibraryEdition> = emptyList(),
+    val catalogPlatforms: List<String> = emptyList(),
+    val chosenBanner: String? = null,
+    val fallbackBanner: String? = null,
 )
 
 private enum class CompanionPage(val label: String) {

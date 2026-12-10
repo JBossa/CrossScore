@@ -102,6 +102,9 @@ class GameListViewModel(
     val rows: StateFlow<List<GameRowUi>> =
         listing.map { it?.rows.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    internal fun companionEditions(key: GameKey): Flow<List<GameLibraryEdition>> =
+        combine(entries, art) { rows, assets -> libraryEditions(key, rows, assets) }.distinctUntilChanged()
+
     fun setPlatform(p: Platform?) = _query.update { it.copy(platform = p) }
     fun setFilter(f: GameFilter) = _query.update { it.copy(filter = f) }
     fun setSort(sort: GameSort) = _query.update { it.copy(sort = sort) }

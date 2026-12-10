@@ -12,8 +12,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import dev.logros.core.metrics.Progress
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.ui.games.GameLibraryEdition
+import dev.logros.ui.games.GameProgressSegment
+import dev.logros.ui.games.GameRowUi
 import dev.logros.ui.home.ActivityRowUi
 import dev.logros.ui.home.HomeKpis
 import dev.logros.ui.home.HomeUi
@@ -55,6 +59,32 @@ class CompanionScreenTest {
         tab.assertIsSelected()
         onNodeWithText("Desbloqueo 6").performScrollTo().assertIsDisplayed()
         assertEquals(tabBounds, tab.getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun librarySelectionShowsIndividualGroupsAndRecordedTimeForRelatedEditions() = runComposeUiTest {
+        val selected = GameRowUi(
+            key = game, title = "Aventura", coverUrl = null, coverArtUrl = null, platform = Platform.PSN,
+            subPlatform = "PS5", percent = 50.0, progressText = "8/16", earnedByTier = emptyMap(),
+            pointsText = null, rank = null, completionText = null, dlcText = "1 DLC", platformCaption = "PSN",
+            progressSegments = listOf(
+                GameProgressSegment("Juego base", true, Progress(6, 10)),
+                GameProgressSegment("Expansión", false, Progress(2, 6)),
+            ),
+        )
+        val content = CompanionContent(
+            overview = overview, libraryGame = selected, catalogPlatforms = listOf("PS5", "PC", "Xbox Series X|S"),
+            libraryEditions = listOf(
+                GameLibraryEdition(game, "PS5", "4 h jugadas"),
+                GameLibraryEdition(GameKey(Platform.STEAM, "edition"), "PC", "2 h jugadas"),
+            ),
+        )
+        setContent { Box(Modifier.size(538.dp, 444.dp)) { CompanionScreen(content) } }
+        onNodeWithText("Selección").assertIsSelected()
+        onNodeWithText("Expansión").assertIsDisplayed()
+        onNodeWithText("Xbox Series X|S").assertIsDisplayed()
+        onNodeWithText("4 h jugadas").assertIsDisplayed()
+        onNodeWithText("2 h jugadas").assertIsDisplayed()
     }
 
     @Test

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,8 +34,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +87,7 @@ import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.paletteFor
 import kotlin.math.ceil
 import kotlin.math.max
@@ -156,7 +160,6 @@ private val RowGap = 18.dp
 private val HeaderGap = 12.dp
 /** Espacio entre el filtro de plataformas y el de estado. */
 private val GroupGap = 12.dp
-private val PillGap = 6.dp
 
 /** Columnas de la cuadrícula, cómo pedirlas a `LazyVerticalGrid` y el alto (px) de una portada. */
 private class CoverGrid(val columns: Int, val cells: GridCells, val cardHeight: Int)
@@ -430,7 +433,7 @@ fun GameListScreen(
                             .padding(horizontal = EdgeRoom),
                         horizontalArrangement = Arrangement.spacedBy(GroupGap),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
+                        GameFilterGroup("Plataforma") {
                             chips.forEach { p ->
                                 FilterPill(
                                     text = platformChipText(p),
@@ -442,7 +445,7 @@ fun GameListScreen(
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
+                        GameFilterGroup("Estado") {
                             GameFilter.entries.forEach { f ->
                                 FilterPill(
                                     text = filterChipText(f),
@@ -586,18 +589,28 @@ private fun FilterPill(
     if (selected == null) {
         AssistChip(onClick, label = { Text(text) }, modifier = focus, leadingIcon = leading)
     } else {
-        FilterChip(
-            selected = selected,
-            onClick = onClick,
-            label = { Text(text) },
-            modifier = focus,
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = Logros.palette.surface,
-                selectedContainerColor = Logros.palette.accentSoft,
-                selectedLabelColor = Logros.palette.text,
-            ),
-            border = null,
-        )
+        val p = Logros.palette
+        Box(
+            focus.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(PillShape)
+                .background(if (selected) p.accentSoft else p.surface)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, style = Logros.type.label, color = if (selected) p.accentLine else p.textMuted, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun GameFilterGroup(label: String, content: @Composable () -> Unit) {
+    Row(
+        Modifier.glass(TileShape).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.padding(start = 8.dp, end = 6.dp), style = Logros.type.label, color = Logros.palette.textMuted)
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { content() }
     }
 }
 

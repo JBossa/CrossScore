@@ -63,7 +63,23 @@ data class GameRowUi(
     val progressSegments: List<GameProgressSegment> = emptyList(),
     val igdbCoverUrl: String? = null,
     val playtimeText: String? = null,
+    val heroUrl: String? = null,
 )
+
+data class GameLibraryEdition(val key: GameKey, val console: String?, val playtimeText: String?)
+
+internal fun libraryEditions(
+    selected: GameKey,
+    entries: List<GameListEntry>,
+    art: Map<GameKey, GameArt>,
+): List<GameLibraryEdition> {
+    val selectedArt = art[selected]?.sgdbId
+    return entries.asSequence().filter { entry ->
+        entry.game.key == selected || (selectedArt != null && art[entry.game.key]?.sgdbId == selectedArt)
+    }.map { entry ->
+        GameLibraryEdition(entry.game.key, entry.game.subPlatform, playtimeText(entry.game.playtimeMinutes))
+    }.sortedByDescending { it.key == selected }.toList()
+}
 
 /** Como `is_fully_completed` del core: en RA un base masterizado/completado no depende de sus subsets. */
 private fun GameListEntry.isDone(): Boolean =
@@ -141,5 +157,6 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         progressSegments = e.progressSegments(),
         igdbCoverUrl = igdbCoverUrl,
         playtimeText = playtimeText(e.game.playtimeMinutes),
+        heroUrl = art?.heroUrl,
     )
 }

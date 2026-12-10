@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -90,6 +91,7 @@ import dev.logros.ui.games.GameListViewModel
 import dev.logros.ui.games.gameListHints
 import dev.logros.ui.games.linkedPlatformChips
 import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.CompanionGameCatalog
 import dev.logros.ui.games.catalog.GameGuidesCatalog
 import dev.logros.ui.games.catalog.IgdbBacklogCatalog
 import dev.logros.ui.games.catalog.IgdbCatalog
@@ -444,7 +446,22 @@ fun AppContent(
             val listing by gameListViewModel.listing.collectAsState()
             listing?.rows?.let { rows -> rows.firstOrNull { it.key == gamesFocus.key } ?: rows.firstOrNull() }
         } else null
-        val companion = CompanionContent(appearance = look, overview = companionHome, libraryGame = game)
+        val editions = if (game != null) {
+            val stream = remember(game.key) { gameListViewModel.companionEditions(game.key) }
+            // Cada juego conserva solo sus ediciones mientras se mueve el foco en la biblioteca.
+            key(game.key) { stream.collectAsState(emptyList()).value }
+        } else emptyList()
+        var catalog by remember(game?.key, catalogLoader) { mutableStateOf<CompanionGameCatalog?>(null) }
+        LaunchedEffect(game?.key, catalogLoader) {
+            if (game != null && catalogLoader != null) {
+                delay(350)
+                catalog = catalogLoader.companionCatalog(game.key, game.title, game.subPlatform, game.heroUrl == null)
+            }
+        }
+        val companion = CompanionContent(
+            appearance = look, overview = companionHome, libraryGame = game, libraryEditions = editions,
+            catalogPlatforms = catalog?.platforms.orEmpty(), chosenBanner = catalog?.chosenBanner, fallbackBanner = catalog?.fallbackBanner,
+        )
         SideEffect { onCompanionContent(companion) }
     }
 
