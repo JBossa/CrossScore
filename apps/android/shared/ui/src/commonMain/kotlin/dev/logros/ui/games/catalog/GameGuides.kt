@@ -244,34 +244,94 @@ class GameGuidesCatalog(
     fun observeCustomPsnProfilesUrl(key: GameKey): Flow<String?> =
         settings.observe(customPsnProfilesSettingKey(key))
 
-    suspend fun saveCustomPsnProfilesUrl(key: GameKey, url: String?) {
+    fun observeCustomPsnProfilesUrlForBacklog(backlogId: Long): Flow<String?> =
+        settings.observe(backlogCustomPsnProfilesSettingKey(backlogId))
+
+    suspend fun saveCustomPsnProfilesUrl(key: GameKey, url: String?) =
+        saveCustomPsnProfilesUrlBySettingKey(customPsnProfilesSettingKey(key), url)
+
+    suspend fun saveCustomPsnProfilesUrlForBacklog(backlogId: Long, url: String?) =
+        saveCustomPsnProfilesUrlBySettingKey(backlogCustomPsnProfilesSettingKey(backlogId), url)
+
+    suspend fun getGuides(key: GameKey, title: String, igdbId: Long?, customPsnProfilesUrl: String?): GameGuides {
+        val cacheKey = cacheSettingKey(key)
+        val resolved = lookups[cacheKey.hashCode().mod(lookups.size)].withLock {
+            resolveCachedOrRemote(
+                cacheKey = cacheKey,
+                title = title,
+                igdbId = igdbId,
+                initialSteamAppId = key.externalId.toUIntOrNull()?.takeIf { it > 0u && key.platform == Platform.STEAM },
+                initialPsnExists = key.platform == Platform.PSN,
+                nonCommercial = GameGuideRules.isNonCommercialRetroTitle(key.platform, title),
+            )
+        }
+        return buildGuides(title, resolved.steamAppId, resolved.psnExists, customPsnProfilesUrl)
+    }
+
+    suspend fun getBacklogGuides(
+        backlogId: Long,
+        title: String,
+        igdbId: Long? = backlogId.takeIf { it > 0L },
+        platforms: List<String> = emptyList(),
+        steamAppId: UInt? = null,
+        trackedKey: GameKey? = null,
+        customPsnProfilesUrl: String? = null,
+    ): GameGuides {
+        val cacheKey = backlogCacheSettingKey(backlogId)
+        val initialSteamAppId = resolveBacklogSteamAppId(steamAppId, trackedKey)
+        val initialPsnExists = hasBacklogPlayStationTrophyPlatform(platforms, trackedKey)
+        val nonCommercial = trackedKey?.let { GameGuideRules.isNonCommercialRetroTitle(it.platform, title) } ?: false
+        val resolved = lookups[cacheKey.hashCode().mod(lookups.size)].withLock {
+            resolveCachedOrRemote(
+                cacheKey = cacheKey,
+                title = title,
+                igdbId = igdbId,
+                initialSteamAppId = initialSteamAppId,
+                initialPsnExists = initialPsnExists,
+                nonCommercial = nonCommercial,
+            )
+        }
+        return buildGuides(title, resolved.steamAppId, resolved.psnExists, customPsnProfilesUrl)
+    }
+
+    private suspend fun saveCustomPsnProfilesUrlBySettingKey(settingKey: String, url: String?) {
         val normalized = if (url.isNullOrBlank()) {
             null
         } else {
             GameGuideRules.tryNormalizePsnProfilesUrl(url)
                 ?: throw IllegalArgumentException("Ingresa una URL válida de psnprofiles.com.")
         }
-        settings.put(customPsnProfilesSettingKey(key), normalized)
+        settings.put(settingKey, normalized)
     }
 
-    suspend fun getGuides(key: GameKey, title: String, igdbId: Long?, customPsnProfilesUrl: String?): GameGuides {
-        val resolved = lookups[key.hashCode().mod(lookups.size)].withLock {
-            resolveCachedOrRemote(key, title, igdbId)
-        }
-        return buildGuides(title, resolved.steamAppId, resolved.psnExists, customPsnProfilesUrl)
-    }
-
-    private suspend fun resolveCachedOrRemote(key: GameKey, title: String, igdbId: Long?): CachedGuides {
+    private suspend fun resolveCachedOrRemote(
+        cacheKey: String,
+        title: String,
+        igdbId: Long?,
+        initialSteamAppId: UInt?,
+        initialPsnExists: Boolean,
+        nonCommercial: Boolean,
+    ): CachedGuides {
         val now = clock.now().epochSeconds
-        val cacheKey = cacheSettingKey(key)
         val cached = parseCache(settings.observe(cacheKey).first())
         if (cached != null && cached.title == title && cached.igdbId == igdbId && cached.expiresAt > now) {
-            return cached
+            val mergedSteam = initialSteamAppId ?: cached.steamAppId
+            val mergedPsn = initialPsnExists || cached.psnExists
+            if (mergedSteam == cached.steamAppId && mergedPsn == cached.psnExists) {
+                return cached
+            }
+            val ttlSeconds = if (mergedSteam != null || mergedPsn) FOUND_CACHE_SECONDS else MISSING_CACHE_SECONDS
+            val enriched = cached.copy(
+                steamAppId = mergedSteam,
+                psnExists = mergedPsn,
+                expiresAt = now + ttlSeconds,
+            )
+            settings.put(cacheKey, encodeCache(enriched))
+            return enriched
         }
 
-        var steamAppId = key.externalId.toUIntOrNull()?.takeIf { it > 0u && key.platform == Platform.STEAM }
-        var psnExists = key.platform == Platform.PSN
-        val nonCommercial = GameGuideRules.isNonCommercialRetroTitle(key.platform, title)
+        var steamAppId = initialSteamAppId
+        var psnExists = initialPsnExists
 
         if (!nonCommercial && igdbId != null && igdbId > 0 && igdb != null && (steamAppId == null || !psnExists)) {
             val hints = guideAttempt {
@@ -405,6 +465,25 @@ class GameGuidesCatalog(
             return buildGuides(title, steamId, psnExists, customPsnProfilesUrl)
         }
 
+        fun buildImmediateForBacklog(
+            title: String,
+            platforms: List<String> = emptyList(),
+            steamAppId: UInt? = null,
+            trackedKey: GameKey? = null,
+            customPsnProfilesUrl: String? = null,
+        ): GameGuides {
+            val steamId = resolveBacklogSteamAppId(steamAppId, trackedKey)
+            val psnExists = hasBacklogPlayStationTrophyPlatform(platforms, trackedKey)
+            return buildGuides(title, steamId, psnExists, customPsnProfilesUrl)
+        }
+
+        private fun resolveBacklogSteamAppId(steamAppId: UInt?, trackedKey: GameKey?): UInt? =
+            steamAppId?.takeIf { it > 0u }
+                ?: trackedKey?.externalId?.toUIntOrNull()?.takeIf { it > 0u && trackedKey.platform == Platform.STEAM }
+
+        private fun hasBacklogPlayStationTrophyPlatform(platforms: List<String>, trackedKey: GameKey?): Boolean =
+            trackedKey?.platform == Platform.PSN || platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
+
         internal fun buildGuides(
             title: String,
             steamAppId: UInt?,
@@ -454,6 +533,8 @@ private suspend fun <T> guideAttempt(block: suspend () -> T): Result<T> = try {
 
 private fun cacheSettingKey(key: GameKey) = "android.guides-cache.v2.${key.guideSettingId()}"
 private fun customPsnProfilesSettingKey(key: GameKey) = "android.guides-psnp.v1.${key.guideSettingId()}"
+private fun backlogCacheSettingKey(backlogId: Long) = "android.guides-cache.v2.backlog:$backlogId"
+private fun backlogCustomPsnProfilesSettingKey(backlogId: Long) = "android.guides-psnp.v1.backlog:$backlogId"
 
 private fun GameKey.guideSettingId(): String {
     val name = when (platform) {

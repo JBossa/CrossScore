@@ -328,7 +328,7 @@ public sealed partial class BacklogPage : Page, IDisposable
             if (mostrarInfo)
             {
                 var info = new BacklogGameInfoDialog(visita.Services.Igdb, visita.Services.Catalog.Descriptions,
-                    title, existente is not null)
+                    visita.Services.Guides, title, existente is not null)
                 {
                     XamlRoot = XamlRoot,
                     RequestedTheme = ActualTheme,
@@ -346,7 +346,8 @@ public sealed partial class BacklogPage : Page, IDisposable
             }
             else
             {
-                var editor = new BacklogEditorDialog(visita.Services.Backlog, visita.Services.SteamCatalog, title, existente)
+                var editor = new BacklogEditorDialog(visita.Services.Backlog, visita.Services.SteamCatalog,
+                    visita.Services.Guides, title, existente)
                 {
                     XamlRoot = XamlRoot,
                     RequestedTheme = ActualTheme,

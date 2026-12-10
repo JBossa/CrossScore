@@ -5,6 +5,10 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.games.catalog.GameGuideRules
+import dev.logros.ui.games.catalog.GameGuides
+import dev.logros.ui.games.catalog.GameGuidesCatalog
+import dev.logros.ui.games.catalog.PsnProfilesGuideLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +39,7 @@ class BacklogViewModel(
     private val translator: BacklogDescriptionTranslator? = null,
     gamesRepo: AchievementRepository? = null,
     private val igdbIdOf: (suspend (GameKey) -> Long?)? = null,
+    private val guidesCatalog: GameGuidesCatalog? = null,
     private val searchDebounce: Duration = DEFAULT_SEARCH_DEBOUNCE,
     initialQuery: String? = null,
 ) {
@@ -48,6 +53,7 @@ class BacklogViewModel(
     private var debounceJob: Job? = null
     private var searchJob: Job? = null
     private var sheetJob: Job? = null
+    private var guidesJob: Job? = null
     private var lastSearchedQuery: String? = null
 
     init {
@@ -240,6 +246,7 @@ class BacklogViewModel(
 
     fun openEditor(title: BacklogTitle) {
         sheetJob?.cancel()
+        guidesJob?.cancel()
         val existing = entriesFlow.value.firstOrNull { it.game.id == title.id }
         val tracked = matchTrackedGameForTitle(
             title = title,
@@ -248,8 +255,20 @@ class BacklogViewModel(
             games = gamesFlow.value,
             igdbIds = igdbIdsFlow.value,
         )
+        val trackedKey = tracked?.game?.key ?: existing?.trackedKey
+        val immediateGuides = if (guidesCatalog != null) {
+            GameGuidesCatalog.buildImmediateForBacklog(
+                title = title.name,
+                platforms = title.platforms,
+                steamAppId = title.steamAppId,
+                trackedKey = trackedKey,
+            )
+        } else {
+            GameGuides.Empty
+        }
         _state.update {
             it.copy(
+                psnGuideLinkOpen = false,
                 sheet = BacklogSheet.Editor(
                     BacklogEditorState(
                         title = title,
@@ -257,11 +276,15 @@ class BacklogViewModel(
                         selectedPlatform = existing?.appPlatform,
                         achievementsLoading = true,
                         achievementsStatus = CHECKING_ACHIEVEMENTS_TEXT,
-                        trackedGameKey = tracked?.game?.key ?: existing?.trackedKey,
+                        trackedGameKey = trackedKey,
+                        guides = immediateGuides,
+                        guidesLoading = guidesCatalog != null,
+                        canManageGuides = guidesCatalog != null,
                     ),
                 ),
             )
         }
+        startGuidesForSheet(title, trackedKey, title.platforms, title.steamAppId)
         sheetJob = scope.launch {
             val libraryDeferred = async { queryLibraryAchievements(title) }
             val steamDeferred = async { querySteamAchievements(title) }
@@ -299,7 +322,9 @@ class BacklogViewModel(
                 )
                 store.save(entry)
                 sheetJob?.cancel()
-                _state.update { it.copy(sheet = null, tab = BacklogTab.LIST, listError = null) }
+                guidesJob?.cancel()
+                guidesJob = null
+                _state.update { it.copy(sheet = null, psnGuideLinkOpen = false, tab = BacklogTab.LIST, listError = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Throwable) {
@@ -320,7 +345,9 @@ class BacklogViewModel(
             try {
                 store.remove(editor.title.id)
                 sheetJob?.cancel()
-                _state.update { it.copy(sheet = null, listError = null) }
+                guidesJob?.cancel()
+                guidesJob = null
+                _state.update { it.copy(sheet = null, psnGuideLinkOpen = false, listError = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Throwable) {
@@ -334,6 +361,7 @@ class BacklogViewModel(
 
     fun openInfo(title: BacklogTitle) {
         sheetJob?.cancel()
+        guidesJob?.cancel()
         val existing = entriesFlow.value.firstOrNull { it.game.id == title.id }
         val tracked = matchTrackedGameForTitle(
             title = title,
@@ -342,19 +370,35 @@ class BacklogViewModel(
             games = gamesFlow.value,
             igdbIds = igdbIdsFlow.value,
         )
+        val trackedKey = tracked?.game?.key ?: existing?.trackedKey
+        val immediateGuides = if (guidesCatalog != null) {
+            GameGuidesCatalog.buildImmediateForBacklog(
+                title = title.name,
+                platforms = title.platforms,
+                steamAppId = title.steamAppId,
+                trackedKey = trackedKey,
+            )
+        } else {
+            GameGuides.Empty
+        }
         _state.update {
             it.copy(
+                psnGuideLinkOpen = false,
                 sheet = BacklogSheet.Info(
                     BacklogInfoState(
                         title = title,
                         inBacklog = existing != null,
-                        trackedGameKey = tracked?.game?.key ?: existing?.trackedKey,
+                        trackedGameKey = trackedKey,
                         loading = title.hasIgdbId,
                         notice = if (!title.hasIgdbId) INFO_NOT_FOUND_TEXT else null,
+                        guides = immediateGuides,
+                        guidesLoading = guidesCatalog != null,
+                        canManageGuides = guidesCatalog != null,
                     ),
                 ),
             )
         }
+        startGuidesForSheet(title, trackedKey, title.platforms, title.steamAppId)
         if (!title.hasIgdbId) return
 
         sheetJob = scope.launch {
@@ -390,6 +434,20 @@ class BacklogViewModel(
                     notice = emptyNotice,
                     selectedImageIndex = 0,
                 )
+            }
+
+            val enrichedSteam = details.steamAppId?.takeIf { it > 0u } ?: title.steamAppId
+            val hadPsn = trackedKey?.platform == Platform.PSN ||
+                title.platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
+            val detailsAddPsn = !hadPsn && details.platforms.any(GameGuideRules::isPlayStationTrophyPlatform)
+            val detailsAddSteam = enrichedSteam != null && enrichedSteam != title.steamAppId
+            if (detailsAddSteam || detailsAddPsn) {
+                val combinedPlatforms = (title.platforms + details.platforms).distinct()
+                val currentAuto = (_state.value.sheet as? BacklogSheet.Info)
+                    ?.state
+                    ?.takeIf { it.title.id == title.id }
+                    ?.guides
+                startGuidesForSheet(title, trackedKey, combinedPlatforms, enrichedSteam, previousGuides = currentAuto)
             }
 
             val summary = details.summary
@@ -448,10 +506,31 @@ class BacklogViewModel(
         }
     }
 
+    fun openPsnGuideLinkEditor() {
+        if (guidesCatalog == null || _state.value.sheet == null) return
+        _state.update { it.copy(psnGuideLinkOpen = true) }
+    }
+
+    fun closePsnGuideLinkEditor() {
+        _state.update { it.copy(psnGuideLinkOpen = false) }
+    }
+
+    suspend fun saveCustomPsnProfilesUrl(url: String?) {
+        val catalog = guidesCatalog ?: return
+        val titleId = when (val sheet = _state.value.sheet) {
+            is BacklogSheet.Editor -> sheet.state.title.id
+            is BacklogSheet.Info -> sheet.state.title.id
+            null -> return
+        }
+        catalog.saveCustomPsnProfilesUrlForBacklog(titleId, url)
+    }
+
     fun dismissSheet() {
         sheetJob?.cancel()
         sheetJob = null
-        _state.update { it.copy(sheet = null) }
+        guidesJob?.cancel()
+        guidesJob = null
+        _state.update { it.copy(sheet = null, psnGuideLinkOpen = false) }
     }
 
     private suspend fun applyInitialQueryInternal(query: String, configured: Boolean) {
@@ -591,6 +670,109 @@ class BacklogViewModel(
             state.filter == BacklogFilter.All &&
             rows.size > 1
         return state.copy(rows = rows, canReorder = canReorder)
+    }
+
+    private fun startGuidesForSheet(
+        title: BacklogTitle,
+        trackedKey: GameKey?,
+        platforms: List<String>,
+        steamAppId: UInt?,
+        previousGuides: GameGuides? = null,
+    ) {
+        val catalog = guidesCatalog ?: return
+        guidesJob?.cancel()
+        val immediate = GameGuidesCatalog.buildImmediateForBacklog(
+            title = title.name,
+            platforms = platforms,
+            steamAppId = steamAppId,
+            trackedKey = trackedKey,
+        )
+        val initialAuto = if (previousGuides != null) {
+            GameGuides(
+                steam = immediate.steam ?: previousGuides.steam,
+                psnProfiles = immediate.psnProfiles ?: previousGuides.psnProfiles?.takeUnless { it.isCustomDirectUrl },
+            )
+        } else {
+            immediate
+        }
+        val autoGuidesFlow = MutableStateFlow(initialAuto)
+        val loadingFlow = MutableStateFlow(true)
+        guidesJob = scope.launch {
+            launch {
+                combine(
+                    autoGuidesFlow,
+                    catalog.observeCustomPsnProfilesUrlForBacklog(title.id),
+                    loadingFlow,
+                ) { auto, rawCustom, loading ->
+                    val normalizedCustom = GameGuideRules.tryNormalizePsnProfilesUrl(rawCustom)
+                    val psn = if (normalizedCustom != null) {
+                        PsnProfilesGuideLink(normalizedCustom, isCustomDirectUrl = true)
+                    } else {
+                        auto.psnProfiles
+                    }
+                    Triple(GameGuides(auto.steam, psn), normalizedCustom, loading)
+                }.collect { (effective, customUrl, loading) ->
+                    updateActiveSheetGuides(title.id, effective, customUrl, loading)
+                }
+            }
+            val resolved = try {
+                catalog.getBacklogGuides(
+                    backlogId = title.id,
+                    title = title.name,
+                    igdbId = title.id.takeIf { it > 0L },
+                    platforms = platforms,
+                    steamAppId = steamAppId,
+                    trackedKey = trackedKey,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            if (resolved != null) {
+                autoGuidesFlow.value = resolved
+            }
+            loadingFlow.value = false
+        }
+    }
+
+    private fun updateActiveSheetGuides(
+        titleId: Long,
+        guides: GameGuides,
+        customPsnProfilesUrl: String?,
+        guidesLoading: Boolean,
+    ) {
+        _state.update { current ->
+            when (val sheet = current.sheet) {
+                is BacklogSheet.Editor -> if (sheet.state.title.id == titleId) {
+                    current.copy(
+                        sheet = BacklogSheet.Editor(
+                            sheet.state.copy(
+                                guides = guides,
+                                guidesLoading = guidesLoading,
+                                customPsnProfilesUrl = customPsnProfilesUrl,
+                            ),
+                        ),
+                    )
+                } else {
+                    current
+                }
+                is BacklogSheet.Info -> if (sheet.state.title.id == titleId) {
+                    current.copy(
+                        sheet = BacklogSheet.Info(
+                            sheet.state.copy(
+                                guides = guides,
+                                guidesLoading = guidesLoading,
+                                customPsnProfilesUrl = customPsnProfilesUrl,
+                            ),
+                        ),
+                    )
+                } else {
+                    current
+                }
+                null -> current
+            }
+        }
     }
 
     private fun updateEditorState(titleId: Long, transform: (BacklogEditorState) -> BacklogEditorState) {

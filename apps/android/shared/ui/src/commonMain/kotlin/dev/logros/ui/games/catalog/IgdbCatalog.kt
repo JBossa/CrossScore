@@ -168,7 +168,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
             query("games", "search \"$escaped\"; $fields limit 15;")
                 .mapNotNull { it.toGame() }
                 .also { games ->
-                    if (fields == GAME_FIELDS) {
+                    if (fields == GAME_FIELDS || fields == BACKLOG_FIELDS) {
                         for (game in games) guideHintsCache[game.id] = game.toGuideHints()
                     }
                 }

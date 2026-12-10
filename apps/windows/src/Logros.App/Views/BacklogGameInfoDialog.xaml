@@ -101,6 +101,8 @@
                 </StackPanel>
             </Border>
 
+            <controles:BacklogGuidesSection x:Name="SecciónGuías" />
+
             <StackPanel x:Name="Enlaces" Orientation="Horizontal" Spacing="16" Visibility="Collapsed">
                 <HyperlinkButton x:Name="FichaIgdb" Content="Ver ficha en IGDB" Padding="0" Visibility="Collapsed" />
                 <HyperlinkButton x:Name="FichaSteam" Content="Ver en la tienda de Steam" Padding="0" Visibility="Collapsed" />

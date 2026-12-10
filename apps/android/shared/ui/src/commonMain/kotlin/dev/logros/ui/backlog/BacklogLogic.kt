@@ -4,6 +4,7 @@ import dev.logros.core.metrics.isCompleted
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.games.catalog.GameGuides
 import dev.logros.ui.games.formatThousands
 
 enum class BacklogTab { LIST, SEARCH }
@@ -42,6 +43,10 @@ data class BacklogEditorState(
     val achievementsLoading: Boolean = true,
     val achievementsStatus: String = CHECKING_ACHIEVEMENTS_TEXT,
     val trackedGameKey: GameKey? = null,
+    val guides: GameGuides = GameGuides.Empty,
+    val guidesLoading: Boolean = false,
+    val customPsnProfilesUrl: String? = null,
+    val canManageGuides: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
 ) {
@@ -57,6 +62,10 @@ data class BacklogInfoState(
     val details: BacklogGameDetails? = null,
     val translatedSummary: String? = null,
     val selectedImageIndex: Int = 0,
+    val guides: GameGuides = GameGuides.Empty,
+    val guidesLoading: Boolean = false,
+    val customPsnProfilesUrl: String? = null,
+    val canManageGuides: Boolean = false,
 ) {
     val displayCoverUrl: String?
         get() = details?.coverUrl ?: title.coverUrl
@@ -111,6 +120,7 @@ data class BacklogUiState(
     val searchStatus: String = SEARCH_IDLE_TEXT,
     val searchResults: List<BacklogTitle> = emptyList(),
     val sheet: BacklogSheet? = null,
+    val psnGuideLinkOpen: Boolean = false,
 )
 
 const val CHECKING_ACHIEVEMENTS_TEXT = "Comprobando logros…"

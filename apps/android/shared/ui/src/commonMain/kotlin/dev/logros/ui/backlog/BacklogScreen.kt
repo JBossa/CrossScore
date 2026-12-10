@@ -71,6 +71,7 @@ import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
+import dev.logros.ui.games.parts.PsnProfilesLinkSheet
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
@@ -212,25 +213,40 @@ fun BacklogScreen(
             }
         }
 
-        when (val sheet = ui.sheet) {
-            is BacklogSheet.Editor -> BacklogEditorSheet(
-                state = sheet.state,
-                onSelectPlatform = vm::selectEditorPlatform,
-                onSave = vm::saveEditor,
-                onRemove = vm::removeFromEditor,
-                onOpenInfo = vm::switchSheetToInfo,
-                onOpenTracked = onOpenGame,
-                onDismiss = vm::dismissSheet,
+        val sheet = ui.sheet
+        if (sheet != null && ui.psnGuideLinkOpen) {
+            val currentUrl = when (sheet) {
+                is BacklogSheet.Editor -> sheet.state.customPsnProfilesUrl
+                is BacklogSheet.Info -> sheet.state.customPsnProfilesUrl
+            }
+            PsnProfilesLinkSheet(
+                currentUrl = currentUrl,
+                save = vm::saveCustomPsnProfilesUrl,
+                onDismiss = vm::closePsnGuideLinkEditor,
             )
-            is BacklogSheet.Info -> BacklogInfoSheet(
-                state = sheet.state,
-                onStepImage = vm::stepInfoImage,
-                onSelectImage = vm::selectInfoImage,
-                onOpenEditor = vm::switchSheetToEditor,
-                onOpenTracked = onOpenGame,
-                onDismiss = vm::dismissSheet,
-            )
-            null -> Unit
+        } else {
+            when (sheet) {
+                is BacklogSheet.Editor -> BacklogEditorSheet(
+                    state = sheet.state,
+                    onSelectPlatform = vm::selectEditorPlatform,
+                    onSave = vm::saveEditor,
+                    onRemove = vm::removeFromEditor,
+                    onOpenInfo = vm::switchSheetToInfo,
+                    onOpenTracked = onOpenGame,
+                    onEditPsnGuide = vm::openPsnGuideLinkEditor,
+                    onDismiss = vm::dismissSheet,
+                )
+                is BacklogSheet.Info -> BacklogInfoSheet(
+                    state = sheet.state,
+                    onStepImage = vm::stepInfoImage,
+                    onSelectImage = vm::selectInfoImage,
+                    onOpenEditor = vm::switchSheetToEditor,
+                    onOpenTracked = onOpenGame,
+                    onEditPsnGuide = vm::openPsnGuideLinkEditor,
+                    onDismiss = vm::dismissSheet,
+                )
+                null -> Unit
+            }
         }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,8 @@ import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
+import dev.logros.ui.games.catalog.GameGuides
+import dev.logros.ui.games.parts.GameGuidesLinks
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
@@ -75,6 +78,8 @@ const val BACKLOG_INFO_PRIMARY_TAG = "backlog-info-primary"
 const val BACKLOG_INFO_PREV_IMAGE_TAG = "backlog-info-prev-image"
 const val BACKLOG_INFO_NEXT_IMAGE_TAG = "backlog-info-next-image"
 const val BACKLOG_INFO_IMAGE_COUNTER_TAG = "backlog-info-image-counter"
+const val BACKLOG_GUIDES_SECTION_TAG = "backlog-guides-section"
+const val BACKLOG_GUIDES_EDIT_PSNP_TAG = "backlog-guides-edit-psnp"
 
 fun backlogPlatformOptionTag(platform: Platform?): String =
     "backlog-platform-option-${platform?.name ?: "UNDECIDED"}"
@@ -89,6 +94,7 @@ internal fun BacklogEditorSheet(
     onRemove: () -> Unit,
     onOpenInfo: () -> Unit,
     onOpenTracked: (GameKey) -> Unit,
+    onEditPsnGuide: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val p = Logros.palette
@@ -179,6 +185,15 @@ internal fun BacklogEditorSheet(
             }
         }
 
+        BacklogGuidesSection(
+            guides = state.guides,
+            loading = state.guidesLoading,
+            hasCustomPsnUrl = state.customPsnProfilesUrl != null,
+            canManageGuides = state.canManageGuides,
+            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+            onEditPsnUrl = onEditPsnGuide,
+        )
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("¿Dónde quieres jugar?", style = Logros.type.label, color = p.text)
             FlowRow(
@@ -237,6 +252,7 @@ internal fun BacklogInfoSheet(
     onSelectImage: (Int) -> Unit,
     onOpenEditor: () -> Unit,
     onOpenTracked: (GameKey) -> Unit,
+    onEditPsnGuide: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val p = Logros.palette
@@ -437,6 +453,15 @@ internal fun BacklogInfoSheet(
             }
         }
 
+        BacklogGuidesSection(
+            guides = state.guides,
+            loading = state.guidesLoading,
+            hasCustomPsnUrl = state.customPsnProfilesUrl != null,
+            canManageGuides = state.canManageGuides,
+            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+            onEditPsnUrl = onEditPsnGuide,
+        )
+
         if (state.displayIgdbPage != null || state.displaySteamPage != null) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -498,10 +523,44 @@ private fun ExternalLinkPill(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SectionCard(content: @Composable () -> Unit) {
+private fun BacklogGuidesSection(
+    guides: GameGuides,
+    loading: Boolean,
+    hasCustomPsnUrl: Boolean,
+    canManageGuides: Boolean,
+    onOpenUrl: (String) -> Unit,
+    onEditPsnUrl: () -> Unit,
+) {
+    if (!canManageGuides && !guides.hasAny && !loading) return
+    val p = Logros.palette
+    SectionCard(modifier = Modifier.testTag(BACKLOG_GUIDES_SECTION_TAG)) {
+        Text("Guías", style = Logros.type.label, color = p.text)
+        if (guides.hasAny || loading) {
+            GameGuidesLinks(guides = guides, loading = loading, onOpenUrl = onOpenUrl)
+        }
+        if (!loading && !guides.hasAny) {
+            Text(
+                "No se encontraron guías automáticas en PSNProfiles ni en Steam para este juego.",
+                style = Logros.type.body,
+                color = p.textMuted,
+            )
+        }
+        if (canManageGuides) {
+            TextButton(
+                onClick = onEditPsnUrl,
+                modifier = Modifier.testTag(BACKLOG_GUIDES_EDIT_PSNP_TAG),
+            ) {
+                Text(if (hasCustomPsnUrl) "Editar enlace de PSNProfiles" else "Enlazar URL directa de PSNProfiles")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = Logros.palette
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(p.surface, TileShape)
             .border(1.dp, p.border, TileShape)

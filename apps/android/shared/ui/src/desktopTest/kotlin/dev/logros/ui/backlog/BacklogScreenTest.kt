@@ -1,5 +1,9 @@
 package dev.logros.ui.backlog
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import dev.logros.core.metrics.Progress
@@ -19,7 +24,12 @@ import dev.logros.core.model.Platform
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.settings.InMemorySettingsStore
+import dev.logros.ui.games.catalog.GameGuidesCatalog
+import dev.logros.ui.games.parts.PSNP_LINK_SHEET_TAG
 import dev.logros.ui.theme.LogrosTheme
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +49,8 @@ class BacklogScreenTest {
         steamCatalog: BacklogSteamCatalog? = null,
         translator: BacklogDescriptionTranslator? = null,
         gamesRepo: AchievementRepository? = null,
+        guidesCatalog: GameGuidesCatalog? = null,
+        uriHandler: UriHandler? = null,
         initialQuery: String? = null,
         onOpenGame: (GameKey) -> Unit = {},
         onOpenSettings: () -> Unit = {},
@@ -53,16 +65,24 @@ class BacklogScreenTest {
                 steamCatalog = steamCatalog,
                 translator = translator,
                 gamesRepo = gamesRepo,
+                guidesCatalog = guidesCatalog,
                 searchDebounce = Duration.ZERO,
             )
             setContent {
-                LogrosTheme {
-                    BacklogScreen(
-                        vm = vm,
-                        onOpenGame = onOpenGame,
-                        onOpenSettings = onOpenSettings,
-                        initialQuery = initialQuery,
-                    )
+                val content = @Composable {
+                    LogrosTheme {
+                        BacklogScreen(
+                            vm = vm,
+                            onOpenGame = onOpenGame,
+                            onOpenSettings = onOpenSettings,
+                            initialQuery = initialQuery,
+                        )
+                    }
+                }
+                if (uriHandler != null) {
+                    CompositionLocalProvider(LocalUriHandler provides uriHandler) { content() }
+                } else {
+                    content()
                 }
             }
             block(vm)
@@ -255,6 +275,67 @@ class BacklogScreenTest {
 
             onNodeWithTag(BACKLOG_INFO_PRIMARY_TAG).performClick()
             waitForTag(BACKLOG_EDITOR_SHEET_TAG)
+        }
+    }
+
+    @Test fun backlogSheetsShowGuidesOpenUrlsAndSaveCustomPsnProfilesLink() {
+        val settings = InMemorySettingsStore()
+        val store = BacklogStore(settings)
+        val mafia = BacklogTitle(
+            id = 9001L,
+            name = "Mafia: The Old Country",
+            year = "2025",
+            platforms = listOf("PlayStation 5", "Xbox Series X|S"),
+        )
+        runBlocking { store.save(BacklogEntry(mafia, "PlayStation")) }
+
+        HttpClient(MockEngine { request ->
+            when (request.url.host) {
+                "store.steampowered.com" -> respond("""{"total":1,"items":[{"type":"app","id":1941540,"name":"Mafia: The Old Country"}]}""")
+                "store.playstation.com" -> respond("""{"links":[{"name":"Mafia: The Old Country","game_contentType":"Full Game","playable_platform":["PS5"]}]}""")
+                else -> error("Unexpected host: ${request.url}")
+            }
+        }).use { http ->
+            val guidesCatalog = GameGuidesCatalog(http, settings)
+            val openedUris = mutableListOf<String>()
+            val uriHandler = object : UriHandler {
+                override fun openUri(uri: String) {
+                    openedUris += uri
+                }
+            }
+
+            withScreen(store = store, guidesCatalog = guidesCatalog, uriHandler = uriHandler) {
+                waitForTag(backlogRowTag(9001L))
+                onNodeWithTag(backlogRowTag(9001L)).performClick()
+
+                waitForTag(BACKLOG_EDITOR_SHEET_TAG)
+                waitForText("Guías de la comunidad")
+                onNodeWithTag(BACKLOG_GUIDES_SECTION_TAG).performScrollTo().assertIsDisplayed()
+                onNodeWithText("PSNProfiles").performScrollTo().assertIsDisplayed()
+                onNodeWithText("Buscar guías por nombre").assertIsDisplayed()
+                onNodeWithText("Guías de Steam").performScrollTo().assertIsDisplayed().performClick()
+                assertEquals(
+                    listOf("https://steamcommunity.com/app/1941540/guides/?searchText=&browsefilter=toprated&browsesort=creationorder&requiredtags%5B%5D=-1"),
+                    openedUris,
+                )
+
+                onNodeWithTag(BACKLOG_GUIDES_EDIT_PSNP_TAG).performScrollTo().performClick()
+                waitForTag(PSNP_LINK_SHEET_TAG)
+                onNodeWithText("Enlace directo de PSNProfiles").performTextInput("https://psnprofiles.com/guides/35693-mafia-the-old-country")
+                onNodeWithText("Guardar enlace").performClick()
+
+                waitForTag(BACKLOG_EDITOR_SHEET_TAG)
+                waitForText("Enlace directo guardado")
+                onNodeWithText("PSNProfiles").performScrollTo().performClick()
+                assertEquals("https://psnprofiles.com/guides/35693-mafia-the-old-country", openedUris.last())
+
+                // Switch to Info sheet and verify guides and custom link are displayed there too.
+                onNodeWithTag(BACKLOG_EDITOR_INFO_TAG).performScrollTo().performClick()
+                waitForTag(BACKLOG_INFO_SHEET_TAG)
+                waitForText("Enlace directo guardado")
+                onNodeWithTag(BACKLOG_GUIDES_SECTION_TAG).performScrollTo().assertIsDisplayed()
+                onNodeWithText("Guías de Steam").performScrollTo().assertIsDisplayed()
+            }
         }
     }
 }

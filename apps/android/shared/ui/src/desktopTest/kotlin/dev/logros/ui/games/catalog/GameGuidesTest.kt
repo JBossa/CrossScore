@@ -38,11 +38,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -381,6 +383,102 @@ class GameGuidesTest {
                     runBlocking { scope.coroutineContext.job.cancelAndJoin() }
                 }
             }
+        }
+    }
+
+    @Test
+    fun backlogGuidesResolveFromMetadataTrackedKeysFallbackCacheAndCustomPsnLink() = runBlocking {
+        var requests = 0
+        val requestedHosts = mutableListOf<String>()
+        HttpClient(MockEngine { request ->
+            requests++
+            requestedHosts += request.url.host
+            when (request.url.host) {
+                "store.steampowered.com" -> respond("""{"total":1,"items":[{"type":"app","id":1941540,"name":"Mafia: The Old Country"}]}""")
+                "store.playstation.com" -> respond("""{"links":[{"name":"Mafia: The Old Country","game_contentType":"Full Game","playable_platform":["PS5"]}]}""")
+                else -> error("Unexpected host: ${request.url}")
+            }
+        }).use { http ->
+            val settings = InMemorySettingsStore()
+            val catalog = GameGuidesCatalog(http, settings)
+
+            // Known Steam AppID + PlayStation trophy platform avoid network calls completely.
+            val immediate = GameGuidesCatalog.buildImmediateForBacklog(
+                title = "Portal 2",
+                platforms = listOf("PC (Microsoft Windows)", "PlayStation 3"),
+                steamAppId = 620u,
+            )
+            assertEquals(620u, immediate.steam?.appId)
+            assertEquals("https://psnprofiles.com/search/guides?q=Portal%202", immediate.psnProfiles?.url)
+
+            val known = catalog.getBacklogGuides(
+                backlogId = 25L,
+                title = "Portal 2",
+                platforms = listOf("PlayStation 3", "Steam"),
+                steamAppId = 620u,
+            )
+            assertEquals(620u, known.steam?.appId)
+            assertNotNull(known.psnProfiles)
+            assertEquals(0, requests)
+
+            // Non-trophy PlayStation platform (PS2) does not falsely assert PSNProfiles immediately.
+            val ps2Only = GameGuidesCatalog.buildImmediateForBacklog(
+                title = "Classic Title",
+                platforms = listOf("PlayStation 2"),
+            )
+            assertFalse(ps2Only.hasAny)
+
+            // Missing metadata falls back to Steam and PlayStation stores and caches the lookup.
+            val resolved = catalog.getBacklogGuides(
+                backlogId = 9001L,
+                title = "Mafia: The Old Country",
+                platforms = listOf("Xbox Series X|S"),
+            )
+            assertEquals(1941540u, resolved.steam?.appId)
+            assertNotNull(resolved.psnProfiles)
+            assertEquals(2, requests)
+
+            val cached = catalog.getBacklogGuides(
+                backlogId = 9001L,
+                title = "Mafia: The Old Country",
+                platforms = listOf("Xbox Series X|S"),
+            )
+            assertEquals(resolved, cached)
+            assertEquals(2, requests)
+
+            // Manual negative-ID PSN backlog entry skips PlayStation Store and only checks Steam Store.
+            requestedHosts.clear()
+            val manualPsn = catalog.getBacklogGuides(
+                backlogId = -42L,
+                title = "Mafia: The Old Country",
+                platforms = listOf("PlayStation"),
+                trackedKey = GameKey(Platform.PSN, "NPWR12345_00"),
+            )
+            assertNotNull(manualPsn.psnProfiles)
+            assertEquals(1941540u, manualPsn.steam?.appId)
+            assertEquals(listOf("store.steampowered.com"), requestedHosts)
+
+            // Non-commercial RetroAchievements hack skips store lookups cleanly.
+            val requestsBeforeHack = requests
+            val hack = catalog.getBacklogGuides(
+                backlogId = -99L,
+                title = "~Hack~ Super Mario 64 Star Road",
+                trackedKey = GameKey(Platform.RETROACHIEVEMENTS, "10002"),
+            )
+            assertFalse(hack.hasAny)
+            assertEquals(requestsBeforeHack, requests)
+
+            // Custom PSNProfiles URL persists, normalizes, rejects invalid input, and clears cleanly.
+            assertFailsWith<IllegalArgumentException> {
+                catalog.saveCustomPsnProfilesUrlForBacklog(9001L, "https://evil.example/guides/1")
+            }
+            catalog.saveCustomPsnProfilesUrlForBacklog(9001L, " www.psnprofiles.com/guides/35693-mafia-the-old-country ")
+            assertEquals(
+                "https://psnprofiles.com/guides/35693-mafia-the-old-country",
+                catalog.observeCustomPsnProfilesUrlForBacklog(9001L).first(),
+            )
+            catalog.saveCustomPsnProfilesUrlForBacklog(9001L, null)
+            assertNull(catalog.observeCustomPsnProfilesUrlForBacklog(9001L).first())
         }
     }
 }

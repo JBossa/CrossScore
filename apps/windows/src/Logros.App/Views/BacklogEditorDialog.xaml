@@ -32,6 +32,7 @@
                            AutomationProperties.LiveSetting="Polite" />
                 <HyperlinkButton x:Name="FichaSteam" Content="Ver en la tienda de Steam" Padding="0" Visibility="Collapsed" />
             </StackPanel>
+            <controles:BacklogGuidesSection x:Name="SecciónGuías" />
             <StackPanel Spacing="8">
                 <ComboBox x:Name="PlataformaElegida" Header="¿Dónde quieres jugar?" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
