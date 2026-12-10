@@ -99,6 +99,7 @@ fn save_detail(
             activity_at: Some(activity_at),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 }

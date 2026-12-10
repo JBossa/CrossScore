@@ -11,7 +11,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use crate::error::StoreError;
 
 /// Versión actual del esquema.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -50,6 +50,8 @@ CREATE TABLE achievement_group (
     group_id TEXT NOT NULL,
     name TEXT NOT NULL,
     is_base INTEGER NOT NULL,
+    award_kind TEXT,
+    award_at INTEGER,
     PRIMARY KEY (platform, game_id, group_id)
 );
 
@@ -195,6 +197,13 @@ CREATE TABLE game_metadata (
 );
 "#;
 
+/// Premios de los subsets de RA. Se fuerza a resincronizar el detalle de RA para descubrirlos.
+const MIGRATION_7_TO_8: &str = r#"
+ALTER TABLE achievement_group ADD COLUMN award_kind TEXT;
+ALTER TABLE achievement_group ADD COLUMN award_at INTEGER;
+UPDATE game SET detail_synced_at = NULL WHERE platform = 'RETROACHIEVEMENTS';
+"#;
+
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, MIGRATION_1_TO_2),
     (2, MIGRATION_2_TO_3),
@@ -202,6 +211,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (4, MIGRATION_4_TO_5),
     (5, MIGRATION_5_TO_6),
     (6, MIGRATION_6_TO_7),
+    (7, MIGRATION_7_TO_8),
 ];
 
 /// Abre un archivo SQLite versionado por `PRAGMA user_version`.
@@ -285,6 +295,7 @@ fn ensure_schema(conn: &mut Connection) -> Result<u32, StoreError> {
         // Base nueva o base heredada anterior al versionado (`user_version = 0` con tablas):
         // se eliminan atómicamente los objetos antiguos antes de recrear el esquema actual.
         drop_all_user_objects(&tx)?;
+        // `CREATE_SCHEMA_SQL` ya incluye las columnas de la migración 7 → 8.
         tx.execute_batch(CREATE_SCHEMA_SQL)?;
         tx.execute_batch(MIGRATION_6_TO_7)?;
     } else {

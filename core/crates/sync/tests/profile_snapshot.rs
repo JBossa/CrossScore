@@ -67,6 +67,7 @@ async fn sync_engine_saves_profile_snapshot_without_duplicates_when_unchanged() 
 
         async fn fetch_games(&self) -> Result<Vec<GameSummary>, ConnectorError> {
             Ok(vec![GameSummary {
+                merged_external_ids: Vec::new(),
                 metadata: None,
                 game: Game {
                     key: self.game_key.clone(),
@@ -86,6 +87,7 @@ async fn sync_engine_saves_profile_snapshot_without_duplicates_when_unchanged() 
 
         async fn fetch_game_detail(&self, _game: &GameKey) -> Result<GameDetail, ConnectorError> {
             Ok(GameDetail {
+                group_awards: Default::default(),
                 metadata: None,
                 game: Game {
                     key: self.game_key.clone(),

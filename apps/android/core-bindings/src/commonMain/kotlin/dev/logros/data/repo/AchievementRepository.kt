@@ -50,9 +50,18 @@ data class GameListEntry(
     val groupProgress: List<GameGroupProgress> = emptyList(),
     /** Desbloqueo más reciente con fecha conocida, de cualquier grupo. */
     val lastUnlockAt: Instant? = null,
+    /** Premios de los subsets de RA (grupos no base); vacío fuera de RA. */
+    val subsetRaAwards: List<RaGameAward> = emptyList(),
 )
 
-data class GameGroupProgress(val groupId: String, val name: String, val isBase: Boolean, val progress: Progress)
+data class GameGroupProgress(
+    val groupId: String,
+    val name: String,
+    val isBase: Boolean,
+    val progress: Progress,
+    /** Premio de RA del grupo: el del juego para el base, el del subset para los demás. */
+    val raAward: RaGameAward? = null,
+)
 
 data class GameDetailData(
     val game: Game,
@@ -72,6 +81,8 @@ data class GameDetailData(
     val summary: Progress? = null,
     val nativeMetadata: GameMetadata? = null,
     val igdbMetadata: GameMetadata? = null,
+    /** Premios de RA de los grupos no base (subsets), por group_id. */
+    val groupAwards: Map<String, RaGameAward> = emptyMap(),
 )
 
 /** Un desbloqueo con fecha conocida, para la actividad reciente del Inicio. */
@@ -142,6 +153,7 @@ interface AchievementRepository {
      * metadatos (sin borrar valores conocidos con nulos) y crea la fila del juego si no existe.
      * [activityAt] y [summaryCounts] son los del resumen que motivó esta descarga. [summaryEarned] es el
      * earned del resumen aunque su total sea desconocido; si hay [summaryCounts] manda su earned.
+     * [groupAwards] son los premios de RA de los subsets (grupos no base), por group_id.
      */
     suspend fun saveGameDetail(
         game: Game,
@@ -152,6 +164,7 @@ interface AchievementRepository {
         activityAt: Instant?,
         summaryCounts: Progress? = null,
         summaryEarned: Int? = summaryCounts?.earned,
+        groupAwards: Map<String, RaGameAward> = emptyMap(),
     )
 
     fun observeAccounts(): Flow<List<Account>>

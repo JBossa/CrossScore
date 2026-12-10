@@ -27,7 +27,8 @@ use crate::types::{
     Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
     GameGroupProgress, GameKey, GameListEntry, GameMetadata, GameWithProgress, Platform,
     PlatformSyncError, PlatformTime, ProfileSnapshot, Progress, RaGameAward, RecentUnlock,
-    SyncError, SyncInterval, UnlockStatRow, UserPreferences, ms_to_ts, opt_ms_to_ts, ts_to_ms,
+    SyncError, SyncInterval, UnlockStatRow, UserPreferences, group_awards_from_ffi, ms_to_ts,
+    opt_ms_to_ts, ts_to_ms,
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -499,6 +500,7 @@ impl LogrosCore {
                 .into_iter()
                 .map(TryInto::try_into)
                 .collect::<Result<_, _>>()?;
+            let group_awards = group_awards_from_ffi(input.group_awards)?;
             let detail = GameDetailWrite {
                 metadata: None,
                 game: &game,
@@ -509,6 +511,7 @@ impl LogrosCore {
                 activity_at: opt_ms_to_ts(input.activity_at_ms)?,
                 summary_counts: input.summary_counts.map(Into::into),
                 summary_earned: input.summary_earned,
+                group_awards: &group_awards,
             };
             store.save_game_detail(&detail)?;
             Ok(())

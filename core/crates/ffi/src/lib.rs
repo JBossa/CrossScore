@@ -32,14 +32,14 @@ pub use types::{
     Account, Achievement, AchievementGroup, AchievementKey, ArtRunProgress, AwardCount,
     CategorySlice, CompletionBucket, CompletionBucketSlice, CompletionRecord, ConnectorFailure,
     CumulativePoint, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
-    GameGroupProgress, GameKey, GameListEntry, GameWithProgress, LinkResult, MonthlyActivityPoint,
-    Platform, PlatformRunProgress, PlatformSlice, PlatformSpecificBreakdown, PlatformSyncError,
-    PlatformSyncOutcome, PlatformSyncResult, PlatformTime, ProfileSnapshot, Progress, PsnLevel,
-    PsnLevelMilestone, PsnLevelTimeline, RaAwardKind, RaGameAward, Rank, RankSlice,
-    RareUnlockHighlight, Rarity, RarityBreakdown, RaritySlice, RecentUnlock, StatGameInput,
-    StatUnlockInput, StatsHighlights, StatsReport, SyncError, SyncErrorKind, SyncInterval,
-    SyncPhase, SyncProgress, SyncRunSnapshot, SyncState, Tier, TierCount, Unlock, UnlockStatRow,
-    UserPreferences, XboxLinkStep, YearMonth,
+    GameGroupProgress, GameKey, GameListEntry, GameWithProgress, GroupRaAward, LinkResult,
+    MonthlyActivityPoint, Platform, PlatformRunProgress, PlatformSlice, PlatformSpecificBreakdown,
+    PlatformSyncError, PlatformSyncOutcome, PlatformSyncResult, PlatformTime, ProfileSnapshot,
+    Progress, PsnLevel, PsnLevelMilestone, PsnLevelTimeline, RaAwardKind, RaGameAward, Rank,
+    RankSlice, RareUnlockHighlight, Rarity, RarityBreakdown, RaritySlice, RecentUnlock,
+    StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, SyncError, SyncErrorKind,
+    SyncInterval, SyncPhase, SyncProgress, SyncRunSnapshot, SyncState, Tier, TierCount, Unlock,
+    UnlockStatRow, UserPreferences, XboxLinkStep, YearMonth,
 };
 
 uniffi::setup_scaffolding!();

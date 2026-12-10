@@ -20,9 +20,12 @@ public sealed record ProfileSubsetProgressUi(
     bool IsBase,
     int Earned,
     int Total,
-    double? Percent)
+    double? Percent,
+    RaGameAward? RaAward = null)
 {
-    public bool IsCompleted => Total > 0 && Earned >= Total;
+    // Un premio de RA (masterizado/completado) cuenta aunque el subset se haya revisado después.
+    public bool IsCompleted =>
+        RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed || (Total > 0 && Earned >= Total);
     public string PercentText => SyncTexts.PercentLabel(Percent);
 }
 
@@ -234,13 +237,17 @@ public static class ProfileLogic
         IReadOnlyList<ProfileActivityRowUi> recientes, IReadOnlyList<ProfileActivityRowUi> todos, StatsReport? métricas,
         IReadOnlyList<ProfileActivityRowUi> recientesTodos)
     {
+        // Igual que la web de RA (GetUserProgressionStatusCountsAction): masterizados y completados suman
+        // los premios del juego base y los de sus subsets; los terminados (beaten) solo cuentan el base.
         var terminados = juegos.Count(juego => juego.RaAward?.Kind is RaAwardKind.BeatenSoftcore or RaAwardKind.BeatenHardcore);
+        var masterizados = juegos.Sum(juego => GameListLogic.PremiosRa(juego, RaAwardKind.Mastered));
+        var completados = juegos.Sum(juego => GameListLogic.PremiosRa(juego, RaAwardKind.Completed));
         return new ProfileUi.Ra(cuenta.Username, cuenta.AvatarUrl,
         [
             new(Puntos(cuenta, "TotalPoints"), "Puntos (hardcore)"),
             new(Puntos(cuenta, "TotalSoftcorePoints"), "Puntos (softcore)"),
-            new(Format.FormatThousands(juegos.Count(juego => juego.RaAward?.Kind == RaAwardKind.Mastered)), "Masterizados"),
-            new(Format.FormatThousands(juegos.Count(juego => juego.RaAward?.Kind == RaAwardKind.Completed)), "Completados"),
+            new(Format.FormatThousands(masterizados), "Masterizados"),
+            new(Format.FormatThousands(completados), "Completados"),
         ], recientes, Invariant($"Terminados (beaten): {terminados}"), todos, métricas, recientesTodos);
     }
 
@@ -443,7 +450,8 @@ public static class ProfileLogic
                     grupo.IsBase,
                     grupo.Progress.Earned,
                     grupo.Progress.Total,
-                    Format.ProgressPercent(grupo.Progress)))
+                    Format.ProgressPercent(grupo.Progress),
+                    grupo.RaAward))
                 .ToArray();
             if (segmentos.Length > 0)
                 return segmentos;

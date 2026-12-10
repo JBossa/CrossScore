@@ -152,6 +152,7 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
         total: (total > 0).then_some(total),
         last_activity_at: last,
         ra_award: None,
+        merged_external_ids: Vec::new(),
     };
     Some((
         summary,
@@ -174,6 +175,7 @@ fn base_detail(game: Game) -> GameDetail {
         game,
         achievements: Vec::new(),
         unlocks: Vec::new(),
+        group_awards: BTreeMap::new(),
     }
 }
 

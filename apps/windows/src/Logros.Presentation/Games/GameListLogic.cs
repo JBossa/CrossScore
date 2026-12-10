@@ -138,7 +138,7 @@ public static class GameListLogic
             PointsText: e.Points is { } puntos ? Format.PointsLabel(plataforma, puntos) : null,
             Rank: porcentaje is double valor ? LogrosFfiMethods.Rank(valor) : null,
             CompletionText: completados.Row,
-            DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} DLC · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
+            DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} {EtiquetaDlc(plataforma, e.DlcGroups)} · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo,
             ProgressBar: CrearBarraDeProgreso(e, groups),
             PlaytimeText: Format.PlaytimeText(e.Game.PlaytimeMinutes));
@@ -189,14 +189,33 @@ public static class GameListLogic
         return respaldo.Count > 0 ? new GameProgressBarUi(respaldo) : null;
     }
 
+    // En RA los grupos extra son subsets, no DLC (igual que en Android).
+    private static string EtiquetaDlc(Platform plataforma, int grupos) =>
+        plataforma == Platform.RetroAchievements ? (grupos == 1 ? "subset" : "subsets") : "DLC";
+
     internal static string? PortraitArt(GameArt? arte) => arte?.PortraitThumbUrl ?? arte?.PortraitUrl;
 
     internal static bool BaseCompleta(GameListEntry entrada) =>
         entrada.Base.Total > 0 && entrada.Base.Earned == entrada.Base.Total;
 
+    // Como `is_fully_completed` del core: en RA los subsets tienen su propio premio y no condicionan el del
+    // juego, así que un juego base masterizado/completado cuenta aunque queden subsets pendientes.
     internal static bool Completado(GameListEntry entrada) =>
-        entrada.Dlc.Earned == entrada.Dlc.Total &&
+        (SubsetsNoCondicionan(entrada) || entrada.Dlc.Earned == entrada.Dlc.Total) &&
         LogrosFfiMethods.IsCompleted(entrada.Base, entrada.PlatinumAtMs.HasValue, entrada.RaAward?.Kind);
+
+    /// <summary>Puerto de <c>is_fully_completed</c> (core/crates/metrics/src/stats.rs).</summary>
+    internal static bool TotalmenteCompletado(GameListEntry entrada) => entrada.RaAward is { } premio
+        ? premio.Kind is RaAwardKind.Mastered or RaAwardKind.Completed &&
+          (entrada.Game.Key.Platform == Platform.RetroAchievements || entrada.Dlc.Earned == entrada.Dlc.Total)
+        : BaseCompleta(entrada) && entrada.Dlc.Earned == entrada.Dlc.Total;
+
+    /// <summary>Premios de RA de un tipo en el juego base más sus subsets (como cuenta la web de RA).</summary>
+    internal static int PremiosRa(GameListEntry juego, RaAwardKind tipo) =>
+        (juego.RaAward?.Kind == tipo ? 1 : 0) + juego.SubsetRaAwards.Count(premio => premio.Kind == tipo);
+
+    private static bool SubsetsNoCondicionan(GameListEntry entrada) =>
+        entrada.Game.Key.Platform == Platform.RetroAchievements && entrada.RaAward is not null;
 
     internal static Progress TotalProgress(GameListEntry entrada) =>
         new(entrada.Base.Earned + entrada.Dlc.Earned, entrada.Base.Total + entrada.Dlc.Total);

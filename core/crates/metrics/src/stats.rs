@@ -28,6 +28,9 @@ pub struct StatGameInput {
     pub first_unlock_at: Option<Timestamp>,
     pub last_base_unlock_at: Option<Timestamp>,
     pub ra_award: Option<RaGameAward>,
+    /// Premios de los subsets de RA. Solo cuentan en el desglose de premios (como en la web de RA);
+    /// la media de compleción y los juegos superados siguen siendo solo del conjunto base.
+    pub subset_ra_awards: Vec<RaGameAward>,
     pub cover_url: Option<String>,
 }
 
@@ -397,8 +400,9 @@ fn count_i32(n: usize) -> i32 {
 
 fn is_fully_completed(g: &StatGameInput) -> bool {
     if let Some(award) = &g.ra_award {
+        // En RA los grupos no base son subsets con su propio premio: no condicionan el del juego.
         return matches!(award.kind, RaAwardKind::Completed | RaAwardKind::Mastered)
-            && g.dlc.earned == g.dlc.total;
+            && (g.key.platform == Platform::RetroAchievements || g.dlc.earned == g.dlc.total);
     }
     g.base.total > 0 && g.base.earned == g.base.total && g.dlc.earned == g.dlc.total
 }
@@ -793,12 +797,14 @@ fn build_platform_breakdown(
         }
     }
 
+    // Como `GetUserProgressionStatusCountsAction` de RAWeb: cada conjunto (base o subset)
+    // dominado o completado suma uno. Los subsets no se pueden «superar» (beaten).
     let mut ra_awards: BTreeMap<RaAwardKind, i32> = BTreeMap::new();
     for g in games {
-        if g.key.platform == Platform::RetroAchievements
-            && let Some(award) = &g.ra_award
-        {
-            *ra_awards.entry(award.kind).or_insert(0) += 1;
+        if g.key.platform == Platform::RetroAchievements {
+            for award in g.ra_award.iter().chain(&g.subset_ra_awards) {
+                *ra_awards.entry(award.kind).or_insert(0) += 1;
+            }
         }
     }
 

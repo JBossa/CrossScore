@@ -133,6 +133,8 @@ pub struct GameListEntry {
     /// Desbloqueo más reciente con fecha conocida, de cualquier grupo.
     pub last_unlock_at: Option<Timestamp>,
     pub ra_award: Option<RaGameAward>,
+    /// Premios de RA de los subsets (grupos no base), ordenados por `group_id`.
+    pub subset_ra_awards: Vec<RaGameAward>,
     pub last_activity_at: Option<Timestamp>,
     /// Ganados con rareza global menor al 10 %, de todos los grupos.
     pub rare_earned: i32,
@@ -148,6 +150,8 @@ pub struct GameGroupProgress {
     pub name: String,
     pub is_base: bool,
     pub progress: Progress,
+    /// Premio de RA del grupo: el del juego para el base, el del subset para los demás.
+    pub ra_award: Option<RaGameAward>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +168,8 @@ pub struct GameDetailData {
     pub unlocks: BTreeMap<AchievementKey, Unlock>,
     /// Contadores del resumen (lo desconocido cuenta 0); `None` si el resumen no trajo ninguno.
     pub summary: Option<Progress>,
+    /// Premios de RA de los grupos no base, por `group_id`.
+    pub group_awards: BTreeMap<String, RaGameAward>,
 }
 
 /// Datos del último guardado de detalle de un juego; `synced_at == None` significa que solo tiene resumen.
@@ -195,6 +201,8 @@ pub struct GameSummaryRow {
     pub ra_award: Option<RaGameAward>,
     pub last_activity_at: Option<Timestamp>,
     pub counts: Option<Progress>,
+    /// Ids de juegos fusionados en este; sus filas independientes se borran al guardar.
+    pub merged_external_ids: Vec<String>,
 }
 
 /// Datos para guardar el detalle completo de un juego en una sola transacción.
@@ -210,6 +218,8 @@ pub struct GameDetailWrite<'a> {
     pub summary_counts: Option<Progress>,
     /// `earned` del resumen aunque su total sea desconocido (Xbox); si hay `summary_counts`, manda su `earned`.
     pub summary_earned: Option<i32>,
+    /// Premios de RA de los grupos no base (subsets), por `group_id`.
+    pub group_awards: &'a BTreeMap<String, RaGameAward>,
 }
 
 /// Diagnóstico resumido del estado actual de la base de datos local.

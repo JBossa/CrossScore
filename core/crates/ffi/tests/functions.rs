@@ -3,10 +3,10 @@
 
 use chrono::DateTime;
 use logros_ffi::{
-    AchievementKey, GameKey, Platform, Progress, RaAwardKind, Rank, Rarity, StatGameInput,
-    StatUnlockInput, YearMonth, build_stats_report, clean_npsso, format_duration_es, is_completed,
-    mean_completion, psn_authorize_url, psn_code_from_redirect, psn_npsso_page_url,
-    psn_redirect_uri, psn_web_login_url, rank, rarity,
+    AchievementKey, AwardCount, GameKey, Platform, Progress, RaAwardKind, RaGameAward, Rank,
+    Rarity, StatGameInput, StatUnlockInput, YearMonth, build_stats_report, clean_npsso,
+    format_duration_es, is_completed, mean_completion, psn_authorize_url, psn_code_from_redirect,
+    psn_npsso_page_url, psn_redirect_uri, psn_web_login_url, rank, rarity,
 };
 
 #[test]
@@ -123,6 +123,7 @@ fn unknown_zone_id_falls_back_to_utc() {
         external_id: "620".to_owned(),
     };
     let games = vec![StatGameInput {
+        subset_ra_awards: Vec::new(),
         key: game_key.clone(),
         title: "Portal 2".to_owned(),
         sub_platform: None,
@@ -201,6 +202,7 @@ fn sample_two_unlocks(first_ms: i64, second_ms: i64) -> (Vec<StatGameInput>, Vec
         external_id: "620".to_owned(),
     };
     let games = vec![StatGameInput {
+        subset_ra_awards: Vec::new(),
         key: game_key.clone(),
         title: "Portal 2".to_owned(),
         sub_platform: None,
@@ -415,4 +417,46 @@ fn psn_web_helpers_delegate_to_psn_auth() {
         clean_npsso("  {\"npsso\":\"abc123\"}  ".to_owned()),
         "abc123"
     );
+}
+
+#[test]
+fn stats_report_counts_ra_subset_awards_like_the_website() {
+    let award = |kind| RaGameAward {
+        kind,
+        at_ms: 1_700_000_000_000,
+    };
+    let games = vec![StatGameInput {
+        key: GameKey {
+            platform: Platform::RetroAchievements,
+            external_id: "515".to_owned(),
+        },
+        title: "Pokémon Emerald".to_owned(),
+        sub_platform: None,
+        base: Progress {
+            earned: 5,
+            total: 10,
+        },
+        dlc: Progress {
+            earned: 12,
+            total: 12,
+        },
+        platinum_at_ms: None,
+        first_unlock_at_ms: None,
+        last_base_unlock_at_ms: None,
+        ra_award: Some(award(RaAwardKind::BeatenHardcore)),
+        subset_ra_awards: vec![award(RaAwardKind::Mastered), award(RaAwardKind::Completed)],
+        cover_url: None,
+    }];
+    let report = build_stats_report(None, games, Vec::new(), 1_700_000_000_000, "UTC".to_owned());
+    let awards = report.platform_breakdown.ra_awards;
+    assert_eq!(awards.len(), 3);
+    for kind in [
+        RaAwardKind::Mastered,
+        RaAwardKind::Completed,
+        RaAwardKind::BeatenHardcore,
+    ] {
+        assert!(awards.contains(&AwardCount { kind, count: 1 }), "{kind:?}");
+    }
+    assert_eq!(report.highlights.ra_beaten_games, 1);
+    assert_eq!(report.highlights.mean_completion, Some(50.0));
 }

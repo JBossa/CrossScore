@@ -25,6 +25,8 @@ data class StatGameInput(
     val lastBaseUnlockAt: Instant?,
     val raAward: RaGameAward?,
     val coverUrl: String? = null,
+    /** Premios de los subsets de RA: solo cuentan en el desglose de premios, como en la web de RA. */
+    val subsetRaAwards: List<RaGameAward> = emptyList(),
 )
 
 /** Entrada mínima por desbloqueo (se mapea trivialmente desde UnlockStatRow). */

@@ -1,5 +1,6 @@
 //! Contrato común de los conectores de plataformas.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -19,6 +20,9 @@ pub struct GameSummary {
     pub total: Option<i32>,
     pub last_activity_at: Option<Timestamp>,
     pub ra_award: Option<RaGameAward>,
+    /// Ids externos de juegos de la plataforma fusionados en este (p. ej. subsets de RA).
+    /// Sus filas independientes se borran del almacenamiento local.
+    pub merged_external_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +32,8 @@ pub struct GameDetail {
     pub groups: Vec<AchievementGroup>,
     pub achievements: Vec<Achievement>,
     pub unlocks: Vec<Unlock>,
+    /// Premios de RA de los grupos no base (subsets), por `group_id`.
+    pub group_awards: BTreeMap<String, RaGameAward>,
 }
 
 /// Error de un conector. Ningún mensaje puede llevar URLs, claves ni tokens.

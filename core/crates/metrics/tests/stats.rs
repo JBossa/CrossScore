@@ -42,6 +42,7 @@ fn game(id: &str) -> StatGameInput {
         first_unlock_at: None,
         last_base_unlock_at: None,
         ra_award: None,
+        subset_ra_awards: Vec::new(),
         cover_url: None,
     }
 }
@@ -572,6 +573,73 @@ fn platform_specific_breakdown_counts_psn_ra_hardcore_softcore_awards_and_xbox_g
     assert_eq!(report.highlights.completed_games, 2);
     assert_eq!(report.highlights.platinum_or_full_games, 2);
     assert_eq!(report.highlights.ra_beaten_games, 2);
+}
+
+/// Como la web de RA (`GetUserProgressionStatusCountsAction`): cada conjunto dominado o
+/// completado suma uno, sea base o subset; superados y media de compleción solo cuentan el base.
+#[test]
+fn ra_awards_count_subsets_but_beaten_and_mean_completion_stay_base_only() {
+    let award = |kind| RaGameAward { kind, at: now() };
+    let ra_game = |id: &str, base: Progress, dlc: Progress, ra_award, subsets: Vec<RaGameAward>| {
+        StatGameInput {
+            key: GameKey {
+                platform: Platform::RetroAchievements,
+                external_id: id.into(),
+            },
+            base,
+            dlc,
+            ra_award,
+            subset_ra_awards: subsets,
+            ..game(id)
+        }
+    };
+    let games = vec![
+        // Base dominado y dos subsets: uno dominado y otro sin terminar.
+        ra_game(
+            "emerald",
+            Progress::new(10, 10),
+            Progress::new(6, 12),
+            Some(award(RaAwardKind::Mastered)),
+            vec![award(RaAwardKind::Mastered)],
+        ),
+        // Base solo superado; subsets dominado y completado.
+        ra_game(
+            "kirby",
+            Progress::new(5, 10),
+            Progress::new(12, 12),
+            Some(award(RaAwardKind::BeatenHardcore)),
+            vec![award(RaAwardKind::Completed), award(RaAwardKind::Mastered)],
+        ),
+        // Sin premio base pero con un subset completado.
+        ra_game(
+            "sonic",
+            Progress::new(0, 10),
+            Progress::new(6, 6),
+            None,
+            vec![award(RaAwardKind::Completed)],
+        ),
+        // Los premios de otras plataformas se ignoran.
+        StatGameInput {
+            subset_ra_awards: vec![award(RaAwardKind::Mastered)],
+            ..game("steam")
+        },
+    ];
+    let report = build_stats_report(None, &games, &[], now(), &Utc);
+    assert_eq!(
+        report.platform_breakdown.ra_awards,
+        BTreeMap::from([
+            (RaAwardKind::Mastered, 3),
+            (RaAwardKind::Completed, 2),
+            (RaAwardKind::BeatenHardcore, 1),
+        ]),
+    );
+    assert_eq!(report.highlights.ra_beaten_games, 1);
+    // Media de las compleciones base de los juegos empezados en el base: (100 + 50) / 2.
+    // «sonic» solo tiene progreso en un subset y no entra.
+    assert_eq!(report.highlights.mean_completion, Some(75.0));
+    // El subset sin terminar no quita la compleción del juego base dominado.
+    assert_eq!(report.highlights.completed_games, 1);
+    assert_eq!(report.highlights.platinum_or_full_games, 1);
 }
 
 #[test]

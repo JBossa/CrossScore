@@ -246,7 +246,7 @@ fn migration_from_version_3_keeps_data() {
         .unwrap();
     }
     let _store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 7);
+    assert_eq!(SCHEMA_VERSION, 8);
     assert_eq!(
         count(
             &path,

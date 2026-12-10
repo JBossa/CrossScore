@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 //! Actividad reciente y fechas de desbloqueo (port de `ActivityQueriesTest.kt`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use logros_model::{
@@ -84,6 +84,7 @@ fn seed(store: &Store, platform: Platform, id: &str, title: &str, unlocks: &[(&s
             activity_at: Some(t3()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 }

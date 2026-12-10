@@ -31,6 +31,40 @@ public class HomeLogicTests
     }
 
     [Fact]
+    public void KpiCompletedFollowsCoreFullyCompletedForRaSubsets()
+    {
+        GameListEntry[] juegos =
+        [
+            // Masterizado con subsets pendientes: en RA los subsets no condicionan el premio del juego.
+            Entrada("ra-master", Platform.RetroAchievements, new Progress(10, 10), new Progress(2, 8),
+                premio: new(RaAwardKind.Mastered, Ahora)),
+            // Masterizado y luego revisado (base incompleto): el premio manda.
+            Entrada("ra-revisado", Platform.RetroAchievements, new Progress(9, 10), premio: new(RaAwardKind.Completed, Ahora)),
+            // Base al 100% pero solo terminado: no cuenta como completo.
+            Entrada("ra-beaten", Platform.RetroAchievements, new Progress(10, 10), premio: new(RaAwardKind.BeatenHardcore, Ahora)),
+            Entrada("ra-sin-premio", Platform.RetroAchievements, new Progress(10, 10), new Progress(1, 4)),
+            Entrada("steam-dlc", Platform.Steam, new Progress(10, 10), new Progress(1, 4)),
+            Entrada("steam-todo", Platform.Steam, new Progress(10, 10), new Progress(4, 4)),
+        ];
+        Assert.Equal("3", Construir(juegos: juegos).Kpis.Completed);
+    }
+
+    [Fact]
+    public void RaPlatformSummaryCountsBaseAndSubsetMasteries()
+    {
+        GameListEntry[] juegos =
+        [
+            Entrada("r1", Platform.RetroAchievements, new Progress(10, 10), premio: new(RaAwardKind.Mastered, Ahora),
+                premiosSubsets: [new(RaAwardKind.Mastered, Ahora), new(RaAwardKind.Completed, Ahora)]),
+            Entrada("r2", Platform.RetroAchievements, new Progress(5, 10), premio: new(RaAwardKind.BeatenHardcore, Ahora),
+                premiosSubsets: [new(RaAwardKind.Mastered, Ahora)]),
+            Entrada("r3", Platform.RetroAchievements, new Progress(5, 10), premio: new(RaAwardKind.Completed, Ahora)),
+        ];
+        var línea = Assert.Single(Construir([Cuenta(Platform.RetroAchievements)], juegos).Platforms).Line;
+        Assert.Equal("3 masterizados", línea);
+    }
+
+    [Fact]
     public void NoAccounts()
     {
         var ui = Construir();
@@ -381,9 +415,11 @@ public class HomeLogicTests
         BuildHomeUi(cuentas ?? [], juegos ?? [], sync ?? [], errores ?? [], Ahora);
 
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,
-        Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null, string? subplataforma = null) =>
+        Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null, string? subplataforma = null,
+        RaGameAward[]? premiosSubsets = null) =>
         new(new Game(new GameKey(plataforma, título), título, $"cover-{título}", null, subplataforma, null, null),
-            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, actividad, 0, null);
+            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, premiosSubsets ?? [],
+            actividad, 0, null);
 
     private static Account Cuenta(Platform plataforma, string? nombre = null, Dictionary<string, string>? datos = null)
     {

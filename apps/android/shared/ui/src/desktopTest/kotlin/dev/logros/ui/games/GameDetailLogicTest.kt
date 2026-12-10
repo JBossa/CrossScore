@@ -9,6 +9,8 @@ import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
@@ -251,6 +253,60 @@ class GameDetailLogicTest {
         assertEquals("100% base", u.header.milestone?.label)
         assertEquals("100% base en 2 semanas, 2 días", u.header.completionText)
         assertNull(u.header.secondaryCompletionText)
+    }
+
+    /** Un subset masterizado sigue completado aunque una revisión haya añadido logros que faltan. */
+    @Test
+    fun pestañasDeRaUsanElPremioDeCadaConjunto() {
+        val ra = GameKey(Platform.RETROACHIEVEMENTS, "515")
+        val base = ach(ra, "1", "base", 0, null, null, points = 5)
+        val revisado1 = ach(ra, "2101", "set:21", 1, null, null, points = 5)
+        val revisado2 = ach(ra, "2102", "set:21", 2, null, null, points = 5)
+        val pendiente = ach(ra, "2201", "set:22", 3, null, null, points = 5)
+        val completo = ach(ra, "2301", "set:23", 4, null, null, points = 5)
+        val data = GameDetailData(
+            game = Game(ra, "Pokémon Emerald", null, null, null, null, null),
+            accountName = null,
+            raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, goldAt),
+            hasDetail = true,
+            groups = listOf(
+                AchievementGroup(ra, "base", "Base", true),
+                AchievementGroup(ra, "set:21", "Specialty", false),
+                AchievementGroup(ra, "set:22", "Exclusive", false),
+                AchievementGroup(ra, "set:23", "Bonus", false),
+            ),
+            achievements = listOf(base, revisado1, revisado2, pendiente, completo),
+            unlocks = mapOf(unlock(base, goldAt), unlock(revisado1, goldAt), unlock(completo, goldAt)),
+            // Una clave del base no debe usarse: el base toma su premio de raAward.
+            groupAwards = mapOf(
+                "set:21" to RaGameAward(RaAwardKind.MASTERED, goldAt),
+                "base" to RaGameAward(RaAwardKind.MASTERED, goldAt),
+            ),
+        )
+        val tabs = ui(data).tabs
+        assertEquals(listOf("base", "set:21", "set:22", "set:23"), tabs.map { it.groupId })
+        assertEquals(RaGameAward(RaAwardKind.BEATEN_HARDCORE, goldAt), tabs[0].raAward)
+        assertEquals(RaGameAward(RaAwardKind.MASTERED, goldAt), tabs[1].raAward)
+        assertNull(tabs[2].raAward)
+        assertNull(tabs[3].raAward)
+        assertEquals(Progress(1, 2), tabs[1].progress)
+        // Base 1/1 (completo por progreso), set:21 por premio, set:22 sin terminar, set:23 por progreso.
+        assertEquals(listOf(true, true, false, true), tabs.map { it.completed })
+
+        val baseMasterizadoRevisado = data.copy(
+            raAward = RaGameAward(RaAwardKind.MASTERED, goldAt),
+            achievements = data.achievements + ach(ra, "2", "base", 5, null, null),
+        )
+        val tabBase = ui(baseMasterizadoRevisado).tabs[0]
+        assertEquals(Progress(1, 2), tabBase.progress)
+        assertTrue(tabBase.completed)
+    }
+
+    @Test
+    fun pestañasFueraDeRaIgnoranGroupAwards() {
+        val tabs = ui(psnData().copy(groupAwards = mapOf("001" to RaGameAward(RaAwardKind.MASTERED, goldAt)))).tabs
+        assertNull(tabs[1].raAward)
+        assertFalse(tabs[1].completed)
     }
 
     @Test

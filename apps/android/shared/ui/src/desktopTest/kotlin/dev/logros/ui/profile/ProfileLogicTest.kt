@@ -34,11 +34,13 @@ class ProfileLogicTest {
         lastPlayedAt: Instant? = null,
         rare: Int = 0,
         meanRarity: Double? = null,
+        subsetRaAwards: List<RaGameAward> = emptyList(),
     ) = GameListEntry(
         game = Game(GameKey(platform, title), title, "cover-$title", null, subPlatform, lastPlayedAt, playtime),
         hasDetail = true, base = base, dlc = dlc, dlcGroups = 0, earnedByTier = emptyMap(),
         points = null, platinumAt = platinumAt, firstUnlockAt = null, lastBaseUnlockAt = null,
         raAward = raAward, lastActivityAt = lastActivityAt, rareEarned = rare, meanRarity = meanRarity,
+        subsetRaAwards = subsetRaAwards,
     )
 
     private fun account(p: Platform, stats: Map<String, String> = emptyMap()) =
@@ -195,6 +197,29 @@ class ProfileLogicTest {
         val bare = buildProfileUi(account(Platform.RETROACHIEVEMENTS), emptyList(), zone) as ProfileUi.Ra
         assertEquals("—", bare.stats[0].value)
         assertEquals("Terminados (beaten): 0", bare.beatenText)
+    }
+
+    @Test
+    fun raMasterizadosYCompletadosSumanSubsetsYBeatenSoloElBase() {
+        val games = listOf(
+            entry(
+                "pokemon", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, t0),
+                subsetRaAwards = listOf(
+                    RaGameAward(RaAwardKind.MASTERED, t0), RaGameAward(RaAwardKind.COMPLETED, t0),
+                    RaGameAward(RaAwardKind.BEATEN_HARDCORE, t0),
+                ),
+            ),
+            entry(
+                "zelda", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.MASTERED, t0),
+                subsetRaAwards = listOf(RaGameAward(RaAwardKind.MASTERED, t0)),
+            ),
+            // Sin premio en el base, pero con un subset masterizado.
+            entry("mario", Platform.RETROACHIEVEMENTS, subsetRaAwards = listOf(RaGameAward(RaAwardKind.MASTERED, t0))),
+        )
+        val ui = buildProfileUi(account(Platform.RETROACHIEVEMENTS), games, zone) as ProfileUi.Ra
+        assertEquals(StatUi("4", "Masterizados"), ui.stats[2])
+        assertEquals(StatUi("1", "Completados"), ui.stats[3])
+        assertEquals("Terminados (beaten): 1", ui.beatenText)
     }
 
     @Test

@@ -537,6 +537,7 @@ impl SyncEngine {
                 ra_award: summary.ra_award.clone(),
                 last_activity_at: summary.last_activity_at,
                 counts: summary_counts,
+                merged_external_ids: summary.merged_external_ids.clone(),
             });
             if need {
                 pending.push(summary);
@@ -586,6 +587,7 @@ impl SyncEngine {
                         activity_at: summary.last_activity_at,
                         summary_counts: counts(summary),
                         summary_earned: summary.earned,
+                        group_awards: &detail.group_awards,
                     };
                     if self.repo.save_game_detail(&write).is_ok() {
                         updated = updated.saturating_add(1);

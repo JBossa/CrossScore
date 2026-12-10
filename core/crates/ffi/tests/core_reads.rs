@@ -10,9 +10,9 @@ use std::time::Duration;
 use logros_app::{HttpConnectorFactory, MemorySecretStore};
 use logros_ffi::{
     Account, Achievement, AchievementGroup, AchievementKey, CoreConfig, CoreError, CoreListener,
-    DataTopic, Game, GameArt, GameDetailInput, GameKey, LogrosCore, Platform, ProfileSnapshot,
-    Progress, RaAwardKind, RaGameAward, SyncError, SyncErrorKind, SyncInterval, SyncState, Tier,
-    Unlock,
+    DataTopic, Game, GameArt, GameDetailInput, GameKey, GroupRaAward, LogrosCore, Platform,
+    ProfileSnapshot, Progress, RaAwardKind, RaGameAward, SyncError, SyncErrorKind, SyncInterval,
+    SyncState, Tier, Unlock,
 };
 use logros_http::SystemClock;
 use rusqlite::{Connection, params};
@@ -171,6 +171,7 @@ fn writes_through_facade_are_read_back() {
         hardcore_at_ms: None,
     };
     core.save_game_detail(GameDetailInput {
+        group_awards: Vec::new(),
         game: psn_game.clone(),
         groups: vec![group_base.clone(), grupo_dlc.clone()],
         achievements: vec![ach_plat.clone(), ach_gold.clone(), logro_dlc.clone()],
@@ -895,4 +896,100 @@ fn shutdown_and_drop_inside_tokio_runtime_do_not_panic() {
         assert_eq!(core1.accounts(), Err(CoreError::Closed));
         drop(core2);
     });
+}
+
+#[test]
+fn ra_subset_group_awards_round_trip_through_facade() {
+    let (_dir, core, _listener) = open_test_core();
+    let key = GameKey {
+        platform: Platform::RetroAchievements,
+        external_id: "515".to_owned(),
+    };
+    let game = Game {
+        key: key.clone(),
+        title: "Pokémon Emerald".to_owned(),
+        cover_url: None,
+        icon_url: None,
+        sub_platform: Some("Game Boy Advance".to_owned()),
+        last_played_at_ms: None,
+        playtime_minutes: None,
+    };
+    let beaten = RaGameAward {
+        kind: RaAwardKind::BeatenHardcore,
+        at_ms: 1_700_000_000_000,
+    };
+    let mastered = RaGameAward {
+        kind: RaAwardKind::Mastered,
+        at_ms: 1_700_000_500_000,
+    };
+    core.save_game_summary(game.clone(), Some(beaten.clone()), None, None)
+        .unwrap();
+    let group = |id: &str, is_base: bool| AchievementGroup {
+        game: key.clone(),
+        group_id: id.to_owned(),
+        name: id.to_owned(),
+        is_base,
+    };
+    let achievement = |id: &str, group_id: &str| Achievement {
+        key: AchievementKey {
+            game: key.clone(),
+            external_id: id.to_owned(),
+        },
+        group_id: group_id.to_owned(),
+        name: id.to_owned(),
+        description: String::new(),
+        icon_url: None,
+        tier: None,
+        points: Some(5),
+        global_rarity_percent: None,
+        hidden: false,
+        display_order: 0,
+    };
+    let subset_award = GroupRaAward {
+        group_id: "set:21".to_owned(),
+        award: mastered.clone(),
+    };
+    core.save_game_detail(GameDetailInput {
+        game,
+        groups: vec![
+            group("base", true),
+            group("set:21", false),
+            group("set:22", false),
+        ],
+        achievements: vec![
+            achievement("1", "base"),
+            achievement("2", "set:21"),
+            achievement("3", "set:22"),
+        ],
+        unlocks: Vec::new(),
+        synced_at_ms: 1_700_001_000_000,
+        activity_at_ms: None,
+        summary_counts: None,
+        summary_earned: None,
+        group_awards: vec![subset_award.clone()],
+    })
+    .unwrap();
+
+    let detail = core.game_detail(key.clone()).unwrap().unwrap();
+    assert_eq!(detail.ra_award, Some(beaten.clone()));
+    assert_eq!(detail.group_awards, vec![subset_award]);
+
+    let entry = core.game_list().unwrap().remove(0);
+    assert_eq!(entry.ra_award, Some(beaten.clone()));
+    assert_eq!(entry.subset_ra_awards, vec![mastered.clone()]);
+
+    let groups: Vec<_> = core
+        .game_group_progress()
+        .unwrap()
+        .into_iter()
+        .map(|g| (g.group_id, g.ra_award))
+        .collect();
+    assert_eq!(
+        groups,
+        vec![
+            ("base".to_owned(), Some(beaten)),
+            ("set:21".to_owned(), Some(mastered)),
+            ("set:22".to_owned(), None),
+        ]
+    );
 }

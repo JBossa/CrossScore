@@ -214,6 +214,29 @@ public class GameListLogicTests
         Assert.Null(ToRowUi(Entrada("x")).DlcText);
         Assert.Equal("1 DLC · 1/2", ToRowUi(Entrada("x", dlc: new Progress(1, 2), gruposDlc: 1)).DlcText);
         Assert.Equal("2 DLC · 3/6", ToRowUi(Entrada("x", dlc: new Progress(3, 6), gruposDlc: 2)).DlcText);
+        Assert.Equal("1 subset · 1/2", ToRowUi(Entrada("x", dlc: new Progress(1, 2), gruposDlc: 1,
+            plataforma: Platform.RetroAchievements)).DlcText);
+        Assert.Equal("2 subsets · 3/6", ToRowUi(Entrada("x", dlc: new Progress(3, 6), gruposDlc: 2,
+            plataforma: Platform.RetroAchievements)).DlcText);
+    }
+
+    [Fact]
+    public void RaMasteredBaseIsCompletedEvenWithUnfinishedSubsets()
+    {
+        GameListEntry[] juegos =
+        [
+            Entrada("master", new Progress(10, 10), new Progress(2, 8), gruposDlc: 2, plataforma: Platform.RetroAchievements,
+                premio: new RaGameAward(RaAwardKind.Mastered, 5_000)),
+            Entrada("completado", new Progress(10, 10), new Progress(0, 6), gruposDlc: 1, plataforma: Platform.RetroAchievements,
+                premio: new RaGameAward(RaAwardKind.Completed, 5_000)),
+            Entrada("beaten", new Progress(10, 10), new Progress(6, 6), gruposDlc: 1, plataforma: Platform.RetroAchievements,
+                premio: new RaGameAward(RaAwardKind.BeatenHardcore, 5_000)),
+            Entrada("sin-premio", new Progress(10, 10), new Progress(1, 6), gruposDlc: 1, plataforma: Platform.RetroAchievements),
+            Entrada("steam-dlc", new Progress(10, 10), new Progress(1, 2), gruposDlc: 1),
+        ];
+        IEnumerable<string> Filtrar(GameFilter filtro) => Títulos(ApplyQuery(juegos, new GameListQuery(Filter: filtro)));
+        Assert.Equal(["master", "completado"], Filtrar(GameFilter.Completed));
+        Assert.Equal(["beaten", "sin-premio", "steam-dlc"], Filtrar(GameFilter.InProgress));
     }
 
     [Fact]
@@ -230,9 +253,9 @@ public class GameListLogicTests
         var entradaMafia = Entrada("Mafia", new Progress(46, 51), new Progress(5, 12), gruposDlc: 2, plataforma: Platform.Psn);
         GameGroupProgress[] gruposMafia =
         [
-            new(entradaMafia.Game.Key, "default", "Base", true, new Progress(46, 51)),
-            new(entradaMafia.Game.Key, "001", "Modo Libre", false, new Progress(5, 5)),
-            new(entradaMafia.Game.Key, "002", "Hombre de honor", false, new Progress(0, 7)),
+            new(entradaMafia.Game.Key, "default", "Base", true, new Progress(46, 51), null),
+            new(entradaMafia.Game.Key, "001", "Modo Libre", false, new Progress(5, 5), null),
+            new(entradaMafia.Game.Key, "002", "Hombre de honor", false, new Progress(0, 7), null),
         ];
         var mafia = Assert.IsType<GameProgressBarUi>(ToRowUi(entradaMafia, groups: gruposMafia).ProgressBar);
         Assert.True(mafia.HasMultipleSegments);
@@ -275,10 +298,11 @@ public class GameListLogicTests
     }
 
     private static GameListEntry Entrada(string título, Progress? progreso = null, Progress? dlc = null,
-        int gruposDlc = 0, Platform plataforma = Platform.Steam, RaGameAward? premio = null) =>
+        int gruposDlc = 0, Platform plataforma = Platform.Steam, RaGameAward? premio = null,
+        RaGameAward[]? premiosSubsets = null) =>
         new(new Game(new GameKey(plataforma, título), título, null, null, null, null, null),
             true, progreso ?? new Progress(0, 10), dlc ?? new Progress(0, 0), gruposDlc, [], null,
-            null, null, null, null, premio, null, 0, null);
+            null, null, null, null, premio, premiosSubsets ?? [], null, 0, null);
 
     private static IEnumerable<string> Títulos(IEnumerable<GameListEntry> entradas) =>
         entradas.Select(entrada => entrada.Game.Title);

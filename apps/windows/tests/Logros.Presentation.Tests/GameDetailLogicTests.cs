@@ -55,7 +55,7 @@ public class GameDetailLogicTests
             [
                 Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro), Desbloqueo(Bronce, FechaOro),
                 Desbloqueo(Dlc1, FechaDlc), Desbloqueo(Dlc2, FechaDlc),
-            ], null);
+            ], null, []);
 
         var detalle = Detalle(datos, new(Tab: 1));
         Assert.Equal(new Progress(5, 8), detalle.Header.Total);
@@ -88,7 +88,7 @@ public class GameDetailLogicTests
         var desbloqueos = logros.Take(199).Select(logro => Desbloqueo(logro, FechaOro)).ToArray();
         var datos = new GameDetailData(new Game(Psn, "Largo", null, null, "PS5", null, null), "JBossa100", null, true,
             [new AchievementGroup(Psn, "base", "Base", true), new AchievementGroup(Psn, "vacío", "Vacío", false)],
-            logros, desbloqueos, null);
+            logros, desbloqueos, null, []);
 
         var detalle = Detalle(datos);
         Assert.Equal("99%", detalle.Tabs[0].PercentText);
@@ -311,7 +311,7 @@ public class GameDetailLogicTests
         var b = Logro(ra, "b", "base", 1, null, 10, puntos: 5);
         var datos = new GameDetailData(new Game(ra, "Sonic", null, null, null, null, null), null, null, true,
             [new AchievementGroup(ra, "base", "Base", true)], [a, b],
-            [Desbloqueo(a, FechaOro, FechaOro), Desbloqueo(b, FechaPlatino)], null);
+            [Desbloqueo(a, FechaOro, FechaOro), Desbloqueo(b, FechaPlatino)], null, []);
         var detalle = Detalle(datos);
         var filaA = Assert.Single(detalle.Rows, fila => fila.Key == a.Key);
         Assert.True(filaA.Hardcore);
@@ -325,6 +325,55 @@ public class GameDetailLogicTests
         Assert.Null(detalle.Header.SecondaryCompletionText);
     }
 
+    [Fact]
+    public void RaTabsKeepGroupAwardsIncludingRevisedMastery()
+    {
+        var ra = new GameKey(Platform.RetroAchievements, "1");
+        var b1 = Logro(ra, "b1", "base", 0, null, 10, puntos: 10);
+        var s1 = Logro(ra, "s1", "100", 1, null, 10, puntos: 5);
+        var s2 = Logro(ra, "s2", "100", 2, null, 10, puntos: 5);
+        var t1 = Logro(ra, "t1", "200", 3, null, 10, puntos: 5);
+        var u1 = Logro(ra, "u1", "300", 4, null, 10, puntos: 5);
+        var premioBase = new RaGameAward(RaAwardKind.Mastered, FechaOro);
+        var premioRevisado = new RaGameAward(RaAwardKind.Mastered, FechaPlatino);
+        var premioCompletado = new RaGameAward(RaAwardKind.Completed, FechaPlatino);
+        var datos = new GameDetailData(new Game(ra, "Sonic", null, null, null, null, null), null, premioBase, true,
+            [
+                new AchievementGroup(ra, "base", "Base", true),
+                new AchievementGroup(ra, "100", "Bonus", false),
+                new AchievementGroup(ra, "200", "Desafíos", false),
+                new AchievementGroup(ra, "300", "Sin premio", false),
+            ],
+            [b1, s1, s2, t1, u1],
+            [Desbloqueo(b1, FechaOro, FechaOro), Desbloqueo(s1, FechaOro, FechaOro), Desbloqueo(t1, FechaOro)],
+            null,
+            [new GroupRaAward("100", premioRevisado), new GroupRaAward("200", premioCompletado)]);
+
+        var pestañas = Detalle(datos).Tabs;
+
+        Assert.Equal(premioBase, pestañas[0].RaAward);
+        Assert.True(pestañas[0].IsCompleted);
+        // Revisado tras masterizarlo (1/2): el premio lo mantiene completado.
+        Assert.Equal(premioRevisado, pestañas[1].RaAward);
+        Assert.Equal(new Progress(1, 2), pestañas[1].Progress);
+        Assert.True(pestañas[1].IsCompleted);
+        Assert.Equal(premioCompletado, pestañas[2].RaAward);
+        Assert.True(pestañas[2].IsCompleted);
+        Assert.Null(pestañas[3].RaAward);
+        Assert.False(pestañas[3].IsCompleted);
+        Assert.Equal(3, Detalle(datos).CompletedSubsetsCount);
+    }
+
+    [Fact]
+    public void DetailTabCompletedByProgressOrRaAward()
+    {
+        Assert.True(new DetailTab("g", "t", new Progress(2, 2)).IsCompleted);
+        Assert.False(new DetailTab("g", "t", new Progress(1, 2)).IsCompleted);
+        Assert.False(new DetailTab("g", "t", new Progress(0, 0)).IsCompleted);
+        Assert.True(new DetailTab("g", "t", new Progress(1, 2), RaAward: new(RaAwardKind.Mastered, 1)).IsCompleted);
+        Assert.False(new DetailTab("g", "t", new Progress(1, 2), RaAward: new(RaAwardKind.BeatenSoftcore, 1)).IsCompleted);
+    }
+
     [Theory]
     [InlineData(Platform.Steam)]
     [InlineData(Platform.Xbox)]
@@ -335,7 +384,7 @@ public class GameDetailLogicTests
         var b = Logro(juego, "b", "base", 1, null, null);
         var datos = new GameDetailData(new Game(juego, "Juego completo", null, null, null, null, null),
             null, null, true, [new AchievementGroup(juego, "base", "Base", true)], [a, b],
-            [Desbloqueo(a, FechaOro), Desbloqueo(b, FechaPlatino)], null);
+            [Desbloqueo(a, FechaOro), Desbloqueo(b, FechaPlatino)], null, []);
 
         var cabecera = Detalle(datos).Header;
         Assert.Equal("Completado en 2 semanas, 2 días", cabecera.CompletionText);
@@ -351,7 +400,7 @@ public class GameDetailLogicTests
         var xbox = new GameKey(Platform.Xbox, "1");
         var a = Logro(xbox, "a", "base", 0, null, null, puntos: 10);
         var datos = new GameDetailData(new Game(xbox, "Halo", null, null, null, FechaOro, null), "me", null, true,
-            [new AchievementGroup(xbox, "base", "Base", true)], [a], [], null);
+            [new AchievementGroup(xbox, "base", "Base", true)], [a], [], null, []);
         var detalle = Detalle(datos);
         var fila = Assert.Single(detalle.Rows);
         Assert.Equal("—", fila.RarityText);
@@ -451,7 +500,7 @@ public class GameDetailLogicTests
             [
                 Desbloqueo(Platino, FechaPlatino), Desbloqueo(Oro, FechaOro),
                 Desbloqueo(Bronce, Instants.UnknownUnlockTimeMs), Desbloqueo(Dlc1, FechaDlc),
-            ], null);
+            ], null, []);
 
     private static DetailUi Detalle(GameDetailData? datos = null, DetailOptions? opciones = null) =>
         BuildDetailUi(datos ?? DatosPsn(), opciones ?? new DetailOptions(), TimeZoneInfo.Utc);

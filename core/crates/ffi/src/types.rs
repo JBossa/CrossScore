@@ -450,6 +450,34 @@ impl TryFrom<RaGameAward> for model::RaGameAward {
     }
 }
 
+/// Premio de RA de un grupo no base (subset) de un juego.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GroupRaAward {
+    pub group_id: String,
+    pub award: RaGameAward,
+}
+
+pub(crate) fn group_awards_to_ffi(
+    awards: std::collections::BTreeMap<String, model::RaGameAward>,
+) -> Vec<GroupRaAward> {
+    awards
+        .into_iter()
+        .map(|(group_id, award)| GroupRaAward {
+            group_id,
+            award: award.into(),
+        })
+        .collect()
+}
+
+pub(crate) fn group_awards_from_ffi(
+    awards: Vec<GroupRaAward>,
+) -> Result<std::collections::BTreeMap<String, model::RaGameAward>, CoreError> {
+    awards
+        .into_iter()
+        .map(|entry| Ok((entry.group_id, entry.award.try_into()?)))
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct Progress {
     pub earned: i32,
@@ -639,6 +667,8 @@ pub struct GameListEntry {
     pub last_base_unlock_at_ms: Option<i64>,
     pub last_unlock_at_ms: Option<i64>,
     pub ra_award: Option<RaGameAward>,
+    /// Premios de los subsets de RA, ordenados por `group_id`.
+    pub subset_ra_awards: Vec<RaGameAward>,
     pub last_activity_at_ms: Option<i64>,
     pub rare_earned: i32,
     pub mean_rarity: Option<f64>,
@@ -666,6 +696,7 @@ impl From<store::GameListEntry> for GameListEntry {
             last_base_unlock_at_ms: opt_ts_to_ms(value.last_base_unlock_at),
             last_unlock_at_ms: opt_ts_to_ms(value.last_unlock_at),
             ra_award: value.ra_award.map(Into::into),
+            subset_ra_awards: value.subset_ra_awards.into_iter().map(Into::into).collect(),
             last_activity_at_ms: opt_ts_to_ms(value.last_activity_at),
             rare_earned: value.rare_earned,
             mean_rarity: value.mean_rarity,
@@ -680,6 +711,8 @@ pub struct GameGroupProgress {
     pub name: String,
     pub is_base: bool,
     pub progress: Progress,
+    /// Premio de RA del grupo (el del juego para el base, el del subset para los demás).
+    pub ra_award: Option<RaGameAward>,
 }
 
 impl From<store::GameGroupProgress> for GameGroupProgress {
@@ -690,6 +723,7 @@ impl From<store::GameGroupProgress> for GameGroupProgress {
             name: value.name,
             is_base: value.is_base,
             progress: value.progress.into(),
+            ra_award: value.ra_award.map(Into::into),
         }
     }
 }
@@ -704,6 +738,8 @@ pub struct GameDetailData {
     pub achievements: Vec<Achievement>,
     pub unlocks: Vec<Unlock>,
     pub summary: Option<Progress>,
+    /// Premios de RA de los grupos no base (subsets), ordenados por `group_id`.
+    pub group_awards: Vec<GroupRaAward>,
 }
 
 impl From<store::GameDetailData> for GameDetailData {
@@ -717,6 +753,7 @@ impl From<store::GameDetailData> for GameDetailData {
             achievements: value.achievements.into_iter().map(Into::into).collect(),
             unlocks: value.unlocks.into_values().map(Into::into).collect(),
             summary: value.summary.map(Into::into),
+            group_awards: group_awards_to_ffi(value.group_awards),
         }
     }
 }
@@ -909,6 +946,8 @@ pub struct GameDetailInput {
     pub activity_at_ms: Option<i64>,
     pub summary_counts: Option<Progress>,
     pub summary_earned: Option<i32>,
+    /// Premios de RA de los grupos no base (subsets).
+    pub group_awards: Vec<GroupRaAward>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1210,6 +1249,8 @@ pub struct StatGameInput {
     pub first_unlock_at_ms: Option<i64>,
     pub last_base_unlock_at_ms: Option<i64>,
     pub ra_award: Option<RaGameAward>,
+    /// Premios de los subsets de RA (cuentan en el desglose de premios, no en la compleción).
+    pub subset_ra_awards: Vec<RaGameAward>,
     pub cover_url: Option<String>,
 }
 
@@ -1224,12 +1265,21 @@ impl From<StatGameInput> for metrics::StatGameInput {
             platinum_at: value.platinum_at_ms.map(ms_to_ts_lossy),
             first_unlock_at: value.first_unlock_at_ms.map(ms_to_ts_lossy),
             last_base_unlock_at: value.last_base_unlock_at_ms.map(ms_to_ts_lossy),
-            ra_award: value.ra_award.map(|award| model::RaGameAward {
-                kind: award.kind.into(),
-                at: ms_to_ts_lossy(award.at_ms),
-            }),
+            ra_award: value.ra_award.map(ra_award_lossy),
+            subset_ra_awards: value
+                .subset_ra_awards
+                .into_iter()
+                .map(ra_award_lossy)
+                .collect(),
             cover_url: value.cover_url,
         }
+    }
+}
+
+fn ra_award_lossy(award: RaGameAward) -> model::RaGameAward {
+    model::RaGameAward {
+        kind: award.kind.into(),
+        at: ms_to_ts_lossy(award.at_ms),
     }
 }
 

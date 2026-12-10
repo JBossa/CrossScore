@@ -52,8 +52,10 @@ data class GameRowUi(
     val playtimeText: String? = null,
 )
 
+/** Como `is_fully_completed` del core: en RA un base masterizado/completado no depende de sus subsets. */
 private fun GameListEntry.isDone(): Boolean =
-    dlc.earned >= dlc.total && isCompleted(base, platinumAt != null, raAward?.kind)
+    ((raAward != null && game.key.platform == Platform.RETROACHIEVEMENTS) || dlc.earned >= dlc.total) &&
+        isCompleted(base, platinumAt != null, raAward?.kind)
 
 private fun GameListEntry.totalProgress() = Progress(base.earned + dlc.earned, base.total + dlc.total)
 

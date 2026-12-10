@@ -123,6 +123,66 @@ public class ProfileLogicTests
     }
 
     [Fact]
+    public void RaMasteredAndCompletedCountSubsetAwardsButBeatenOnlyBase()
+    {
+        GameListEntry[] juegos =
+        [
+            Entrada("m", Platform.RetroAchievements, premio: new(RaAwardKind.Mastered, Fecha),
+                premiosSubsets: [new(RaAwardKind.Mastered, Fecha), new(RaAwardKind.Completed, Fecha)]),
+            Entrada("bh", Platform.RetroAchievements, premio: new(RaAwardKind.BeatenHardcore, Fecha),
+                premiosSubsets: [new(RaAwardKind.Mastered, Fecha), new(RaAwardKind.BeatenHardcore, Fecha)]),
+            Entrada("sin", Platform.RetroAchievements, premiosSubsets: [new(RaAwardKind.Completed, Fecha)]),
+        ];
+        var ui = Assert.IsType<ProfileUi.Ra>(BuildProfileUi(Cuenta(Platform.RetroAchievements), juegos, Zona));
+
+        Assert.Equal(new StatUi("3", "Masterizados"), ui.Stats[2]);
+        Assert.Equal(new StatUi("2", "Completados"), ui.Stats[3]);
+        Assert.Equal("Terminados (beaten): 1", ui.BeatenText);
+    }
+
+    [Fact]
+    public void RaSubsetsKeepGroupAwardIncludingRevisedMastery()
+    {
+        var premioBase = new RaGameAward(RaAwardKind.Mastered, Fecha);
+        var premioRevisado = new RaGameAward(RaAwardKind.Mastered, Fecha + 1);
+        var premioCompletado = new RaGameAward(RaAwardKind.Completed, Fecha + 2);
+        var sonic = Entrada("sonic", Platform.RetroAchievements, progreso: new(30, 30), dlc: new(12, 20),
+            premio: premioBase, actividad: Fecha, premiosSubsets: [premioRevisado, premioCompletado]) with { DlcGroups = 3 };
+        var grupos = new Dictionary<GameKey, IReadOnlyList<GameGroupProgress>>
+        {
+            [sonic.Game.Key] =
+            [
+                new(sonic.Game.Key, "1", "Bonus", false, new(5, 8), premioRevisado),
+                new(sonic.Game.Key, "base", "Base", true, new(30, 30), premioBase),
+                new(sonic.Game.Key, "2", "Desafíos", false, new(4, 4), premioCompletado),
+                new(sonic.Game.Key, "3", "Pocos logros", false, new(3, 8), null),
+            ],
+        };
+
+        var fila = BuildProfileUi(Cuenta(Platform.RetroAchievements), [sonic], Zona, groupsByGame: grupos).Recent[0];
+
+        Assert.Equal(["Juego base", "Bonus", "Desafíos", "Pocos logros"], fila.Subsets.Select(s => s.Title));
+        Assert.Equal(premioBase, fila.Subsets[0].RaAward);
+        Assert.Equal(premioRevisado, fila.Subsets[1].RaAward);
+        Assert.True(fila.Subsets[1].IsCompleted);
+        Assert.Equal("63%", fila.Subsets[1].PercentText);
+        Assert.Equal(premioCompletado, fila.Subsets[2].RaAward);
+        Assert.True(fila.Subsets[2].IsCompleted);
+        Assert.Null(fila.Subsets[3].RaAward);
+        Assert.False(fila.Subsets[3].IsCompleted);
+    }
+
+    [Fact]
+    public void SubsetProgressCompletedByProgressOrRaAward()
+    {
+        Assert.True(new ProfileSubsetProgressUi("s", false, 4, 4, 100).IsCompleted);
+        Assert.False(new ProfileSubsetProgressUi("s", false, 3, 4, 75).IsCompleted);
+        Assert.True(new ProfileSubsetProgressUi("s", false, 3, 4, 75, new(RaAwardKind.Mastered, Fecha)).IsCompleted);
+        Assert.True(new ProfileSubsetProgressUi("s", false, 3, 4, 75, new(RaAwardKind.Completed, Fecha)).IsCompleted);
+        Assert.False(new ProfileSubsetProgressUi("s", false, 3, 4, 75, new(RaAwardKind.BeatenHardcore, Fecha)).IsCompleted);
+    }
+
+    [Fact]
     public void XboxGamerscoreAndCompleted()
     {
         GameListEntry[] juegos = [Entrada("a", Platform.Xbox, new(10, 10)), Entrada("b", Platform.Xbox, new(3, 10))];
@@ -268,13 +328,13 @@ public class ProfileLogicTests
         {
             [mafia.Game.Key] =
             [
-                new(mafia.Game.Key, "001", "Modo Libre", false, new(5, 8)),
-                new(mafia.Game.Key, "base", "Base", true, new(50, 50)),
-                new(mafia.Game.Key, "002", "Hombre de honor", false, new(4, 5)),
+                new(mafia.Game.Key, "001", "Modo Libre", false, new(5, 8), null),
+                new(mafia.Game.Key, "base", "Base", true, new(50, 50), null),
+                new(mafia.Game.Key, "002", "Hombre de honor", false, new(4, 5), null),
             ],
             [untilDawn.Game.Key] =
             [
-                new(untilDawn.Game.Key, "base", "Base", true, new(1, 29)),
+                new(untilDawn.Game.Key, "base", "Base", true, new(1, 29), null),
             ],
         };
 
@@ -398,9 +458,11 @@ public class ProfileLogicTests
 
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,
         Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null,
-        string? subplataforma = null, int? minutos = null, long? últimaSesión = null, int raros = 0, double? rarezaMedia = null) =>
+        string? subplataforma = null, int? minutos = null, long? últimaSesión = null, int raros = 0, double? rarezaMedia = null,
+        RaGameAward[]? premiosSubsets = null) =>
         new(new Game(new GameKey(plataforma, título), título, $"cover-{título}", null, subplataforma, últimaSesión, minutos),
-            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, actividad, raros, rarezaMedia);
+            true, progreso ?? new(0, 10), dlc ?? new(0, 0), 0, [], null, platino, null, null, null, premio, premiosSubsets ?? [],
+            actividad, raros, rarezaMedia);
 
     private static Account Cuenta(Platform plataforma, Dictionary<string, string>? datos = null) =>
         new(plataforma, "id", "user", "avatar", datos ?? []);

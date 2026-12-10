@@ -87,15 +87,35 @@ public class StatsInputsTests
         var progreso = new Progress(2, 2);
         var dlc = new Progress(1, 2);
         var premio = new RaGameAward(RaAwardKind.Mastered, 20_000);
+        RaGameAward[] premiosSubsets = [];
         var entrada = new GameListEntry(juego, true, progreso, dlc, 1, [], null,
-            20_000, 10_000, 20_000, 20_000, premio, 20_000, 1, 2.5);
-        var esperado = new StatGameInput(juego.Key, "Astro Bot", "PS5", progreso, dlc, 20_000, 10_000, 20_000, premio, "miniatura");
+            20_000, 10_000, 20_000, 20_000, premio, premiosSubsets, 20_000, 1, 2.5);
+        var esperado = new StatGameInput(juego.Key, "Astro Bot", "PS5", progreso, dlc, 20_000, 10_000, 20_000, premio,
+            premiosSubsets, "miniatura");
         var arte = new GameArt(1, "hero", "logo", "retrato", "miniatura");
 
         Assert.Equal(esperado, StatsInputs.ToStatGameInput(entrada, arte));
         Assert.Equal(esperado with { CoverUrl = "retrato" },
             StatsInputs.ToStatGameInput(entrada, arte with { PortraitThumbUrl = null }));
         Assert.Equal(esperado with { CoverUrl = "portada" }, StatsInputs.ToStatGameInput(entrada));
+    }
+
+    [Fact]
+    public void GameInputForwardsRaSubsetAwards()
+    {
+        var juego = new Game(new GameKey(Platform.RetroAchievements, "1"), "Sonic", "portada", null, "Mega Drive", null, null);
+        RaGameAward[] premiosSubsets =
+        [
+            new(RaAwardKind.Mastered, 30_000),
+            new(RaAwardKind.Completed, 40_000),
+        ];
+        var entrada = new GameListEntry(juego, true, new Progress(10, 10), new Progress(8, 12), 2, [], null,
+            null, 10_000, 20_000, 40_000, new RaGameAward(RaAwardKind.Mastered, 20_000), premiosSubsets, 40_000, 0, null);
+
+        var entradaStats = StatsInputs.ToStatGameInput(entrada);
+
+        Assert.Equal(premiosSubsets, entradaStats.SubsetRaAwards);
+        Assert.Equal(new RaGameAward(RaAwardKind.Mastered, 20_000), entradaStats.RaAward);
     }
 
     [Fact]

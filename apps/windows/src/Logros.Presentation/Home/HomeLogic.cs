@@ -169,7 +169,7 @@ public static class HomeLogic
         var media = GameListLogic.MediaDeObtención(juegos);
         var platinos = juegos.Count(juego =>
             juego.PlatinumAtMs.HasValue || LogrosFfiMethods.IsCompleted(juego.Base, false, juego.RaAward?.Kind));
-        var completos = juegos.Count(juego => GameListLogic.BaseCompleta(juego) && juego.Dlc.Earned == juego.Dlc.Total);
+        var completos = juegos.Count(GameListLogic.TotalmenteCompletado);
         var desbloqueos = juegos.Sum(juego => (long)juego.Base.Earned + juego.Dlc.Earned);
         return new HomeKpis(SyncTexts.PercentLabel(media), Format.FormatThousands(platinos), Format.FormatThousands(completos),
             Format.FormatThousands(desbloqueos), media);
@@ -221,7 +221,7 @@ public static class HomeLogic
             Platform.Psn => [Dato("level", "Nivel "), Dato("platinum", "◆ ")],
             Platform.Steam => [Dato("level", "Nivel "), $"{Format.FormatThousands(propios.Count(GameListLogic.Completado))} al 100%"],
             Platform.RetroAchievements => [Dato("TotalPoints", sufijo: " pts"),
-                $"{Format.FormatThousands(propios.Count(juego => juego.RaAward?.Kind == RaAwardKind.Mastered))} masterizados"],
+                $"{Format.FormatThousands(propios.Sum(juego => GameListLogic.PremiosRa(juego, RaAwardKind.Mastered)))} masterizados"],
             Platform.Xbox => [Dato("gamerscore", sufijo: " G"), $"{Format.FormatThousands(propios.Count(GameListLogic.Completado))} completos"],
             _ => throw new ArgumentOutOfRangeException(nameof(cuenta)),
         };

@@ -13,6 +13,7 @@ import dev.logros.ui.games.formatDate
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.toRowUi
 import dev.logros.ui.home.isFullyCompleted
+import dev.logros.ui.home.raAwardCount
 import dev.logros.ui.home.totalProgress
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
@@ -280,7 +281,11 @@ fun buildProfileUi(
         }
         Platform.RETROACHIEVEMENTS -> {
             fun points(key: String) = account.intStat(key)?.let { formatThousands(it) } ?: DASH
-            fun count(vararg kinds: RaAwardKind) = games.count { g -> g.raAward?.kind?.let { it in kinds } == true }
+            // Como `GetUserProgressionStatusCountsAction` de la web de RA: masterizados y completados suman
+            // también los subsets; los subsets no se pueden «superar», así que beaten es solo del base.
+            val ra = games.filter { it.game.key.platform == Platform.RETROACHIEVEMENTS }
+            fun count(vararg kinds: RaAwardKind) = ra.raAwardCount(*kinds)
+            fun countBase(vararg kinds: RaAwardKind) = ra.raAwardCount(*kinds, includeSubsets = false)
             ProfileUi.Ra(
                 username = account.username,
                 avatarUrl = account.avatarUrl,
@@ -291,7 +296,7 @@ fun buildProfileUi(
                     StatUi(formatThousands(count(RaAwardKind.COMPLETED)), "Completados"),
                 ),
                 recent = recentEntries.map { genericActivity(it, artByGame[it.game.key]) },
-                beatenText = "Terminados (beaten): ${count(RaAwardKind.BEATEN_SOFTCORE, RaAwardKind.BEATEN_HARDCORE)}",
+                beatenText = "Terminados (beaten): ${countBase(RaAwardKind.BEATEN_SOFTCORE, RaAwardKind.BEATEN_HARDCORE)}",
                 allGames = allOrdered.map { genericActivity(it, artByGame[it.game.key]) },
                 metrics = metrics,
             )

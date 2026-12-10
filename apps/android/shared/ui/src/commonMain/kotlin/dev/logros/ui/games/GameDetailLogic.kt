@@ -11,6 +11,7 @@ import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
@@ -37,9 +38,21 @@ data class DetailOptions(
     val focused: AchievementKey? = null,
 )
 
-/** Chip de pestaña, p. ej. "Juego base 41/41". */
-data class DetailTab(val groupId: String, val title: String, val progress: Progress, val hardcoreEarned: Int? = null) {
-    val completed: Boolean get() = progress.total > 0 && progress.earned >= progress.total
+/**
+ * Chip de pestaña, p. ej. "Juego base 41/41". [raAward] es el premio de RA del grupo (el del juego en el
+ * base, el del subset en los demás): un conjunto masterizado o completado cuenta como completado aunque
+ * una revisión posterior haya añadido logros que faltan.
+ */
+data class DetailTab(
+    val groupId: String,
+    val title: String,
+    val progress: Progress,
+    val hardcoreEarned: Int? = null,
+    val raAward: RaGameAward? = null,
+) {
+    val completed: Boolean get() =
+        raAward?.kind.let { it == RaAwardKind.MASTERED || it == RaAwardKind.COMPLETED } ||
+            (progress.total > 0 && progress.earned >= progress.total)
     val remaining: Int get() = (progress.total - progress.earned).coerceAtLeast(0)
 }
 
@@ -201,6 +214,9 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
             if (g.isBase) BASE_TAB_TITLE else g.name,
             Progress(list.count(::isEarned), list.size),
             if (platform == Platform.RETROACHIEVEMENTS) list.count { unlocks[it.key]?.hardcoreAt != null } else null,
+            if (platform != Platform.RETROACHIEVEMENTS) null
+            else if (g.isBase) data.raAward
+            else data.groupAwards[g.groupId],
         )
     }
     val selectedTab = if (tabs.isEmpty()) 0 else options.tab.coerceIn(0, tabs.lastIndex)

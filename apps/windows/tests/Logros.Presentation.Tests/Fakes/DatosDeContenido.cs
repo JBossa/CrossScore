@@ -22,5 +22,5 @@ internal static class DatosDeContenido
 
     public static GameDetailInput Detalle(Game juego, long fecha, Achievement[] logros, Unlock[] desbloqueos,
         AchievementGroup[]? grupos = null, long? actividad = null) =>
-        new(juego, grupos ?? [Base(juego)], logros, desbloqueos, fecha, actividad ?? fecha, null, null);
+        new(juego, grupos ?? [Base(juego)], logros, desbloqueos, fecha, actividad ?? fecha, null, null, []);
 }

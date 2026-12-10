@@ -48,6 +48,20 @@ class GameListLogicTest {
         assertEquals(listOf("beaten", "prog", "dlcOnly"), f(GameFilter.IN_PROGRESS))
     }
 
+    /** Como `is_fully_completed` del core: en RA un base masterizado no depende de sus subsets. */
+    @Test
+    fun raMasterizadoConSubsetsSinTerminarCuentaComoCompletado() {
+        val at = Instant.fromEpochSeconds(5)
+        val ra = Platform.RETROACHIEVEMENTS
+        val masterizado = entry("masterizado", Progress(10, 10), Progress(1, 6), 2, ra, raAward = RaGameAward(RaAwardKind.MASTERED, at))
+        val revisado = entry("revisado", Progress(9, 10), Progress(0, 3), 1, ra, raAward = RaGameAward(RaAwardKind.COMPLETED, at))
+        val sinPremio = entry("sinPremio", Progress(10, 10), Progress(0, 3), 1, ra)
+        val steam = entry("steam", Progress(10, 10), Progress(1, 2), 1)
+        val all = listOf(masterizado, revisado, sinPremio, steam)
+        assertEquals(listOf("masterizado", "revisado"), titles(applyQuery(all, GameListQuery(filter = GameFilter.COMPLETED))))
+        assertEquals(listOf("sinPremio", "steam"), titles(applyQuery(all, GameListQuery(filter = GameFilter.IN_PROGRESS))))
+    }
+
     @Test
     fun percentSortPutsUnknownLast() {
         val all = listOf(entry("zero", Progress(0, 0)), entry("b", Progress(5, 10)), entry("a", Progress(5, 10)), entry("top", Progress(9, 10)))

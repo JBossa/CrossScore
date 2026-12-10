@@ -368,6 +368,7 @@ impl PlatformConnector for FakeConnector {
             .cloned()
             .unwrap_or_else(|| {
                 Ok(GameDetail {
+                    group_awards: Default::default(),
                     metadata: None,
                     game: Game {
                         key: game.clone(),

@@ -1,6 +1,6 @@
 //! Repositorio de cuentas, juegos, logros, desbloqueos, sincronización y estadísticas.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use logros_model::{
     Account, Achievement, AchievementGroup, AchievementKey, Game, GameKey, GameMetadata, Platform,
@@ -133,10 +133,14 @@ SELECT
     ag.name,
     ag.is_base,
     COALESCE(SUM(CASE WHEN u.achievement_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS earned,
-    COUNT(a.external_id) AS total
+    COUNT(a.external_id) AS total,
+    MAX(CASE WHEN ag.is_base = 1 THEN r.kind ELSE ag.award_kind END) AS award_kind,
+    MAX(CASE WHEN ag.is_base = 1 THEN r.at ELSE ag.award_at END) AS award_at
 FROM achievement_group ag
 INNER JOIN multi_group mg
     ON mg.platform = ag.platform AND mg.game_id = ag.game_id
+LEFT JOIN ra_award r
+    ON r.platform = ag.platform AND r.game_id = ag.game_id
 LEFT JOIN achievement a
     ON a.platform = ag.platform AND a.game_id = ag.game_id AND a.group_id = ag.group_id
 LEFT JOIN unlock u
@@ -294,13 +298,16 @@ impl Store {
     }
 
     /// Como [`Store::save_game_summary`] para muchas filas en una sola transacción.
+    ///
+    /// Borra las filas independientes de los juegos fusionados en otro (`merged_external_ids`).
     pub fn save_game_summaries(&self, items: &[GameSummaryRow]) -> Result<(), StoreError> {
         if items.is_empty() {
             return Ok(());
         }
-        {
+        let removed = {
             let mut conn = self.lock_conn();
             let tx = conn.transaction()?;
+            let mut removed = RemovedRows::default();
             for item in items {
                 write_summary(
                     &tx,
@@ -312,10 +319,24 @@ impl Store {
                 if let Some(metadata) = &item.metadata {
                     write_native_metadata(&tx, &item.game.key, metadata)?;
                 }
+                let platform = item.game.key.platform.as_str();
+                for merged_id in &item.merged_external_ids {
+                    if *merged_id != item.game.key.external_id {
+                        removed.add(delete_game_rows(&tx, platform, merged_id)?);
+                    }
+                }
             }
             tx.commit()?;
+            removed
+        };
+        let mut topics = vec![ChangeTopic::Games];
+        if removed.achievements > 0 {
+            topics.push(ChangeTopic::Achievements);
         }
-        self.notify(&[ChangeTopic::Games]);
+        if removed.art > 0 {
+            topics.push(ChangeTopic::GameArt);
+        }
+        self.notify(&topics);
         Ok(())
     }
 
@@ -345,16 +366,23 @@ impl Store {
 
             {
                 let mut stmt = tx.prepare_cached(
-                    "INSERT OR REPLACE INTO achievement_group(platform, game_id, group_id, name, is_base) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT OR REPLACE INTO achievement_group(\
+                         platform, game_id, group_id, name, is_base, award_kind, award_at\
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 )?;
                 for g in detail.groups {
+                    // El premio del grupo base vive en `ra_award` (resumen del juego).
+                    let award = (!g.is_base)
+                        .then(|| detail.group_awards.get(&g.group_id))
+                        .flatten();
                     stmt.execute(params![
                         p,
                         id,
                         &g.group_id,
                         &g.name,
                         if g.is_base { 1_i64 } else { 0_i64 },
+                        award.map(|a| a.kind.as_str()),
+                        award.map(|a| to_ms(a.at)),
                     ])?;
                 }
             }
@@ -608,8 +636,10 @@ impl Store {
 
     /// Lista completa de juegos ordenada por `last_activity_at DESC` (nulos al final), luego `title ASC`.
     pub fn game_list(&self) -> Result<Vec<GameListEntry>, StoreError> {
-        let conn = self.lock_conn();
-        let mut stmt = conn.prepare(SELECT_GAME_LIST)?;
+        let mut conn = self.lock_conn();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let mut subset_awards = read_subset_awards(&tx)?;
+        let mut stmt = tx.prepare(SELECT_GAME_LIST)?;
         let rows = stmt.query_map([], |r| {
             Ok(RawGameListRow {
                 platform: r.get(0)?,
@@ -650,6 +680,10 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             let r = row?;
+            let subset_ra_awards = subset_awards
+                .get_mut(&r.platform)
+                .and_then(|games| games.remove(&r.external_id))
+                .unwrap_or_default();
             let has_detail = r.detail_synced_at.is_some();
             let mut earned_by_tier = BTreeMap::new();
             if r.base_platinum > 0 {
@@ -713,11 +747,14 @@ impl Store {
                 last_base_unlock_at: opt_from_ms(r.last_base_unlock_at)?,
                 last_unlock_at: opt_from_ms(r.last_unlock_at)?,
                 ra_award: parse_ra_award(r.award_kind, r.award_at)?,
+                subset_ra_awards,
                 last_activity_at: opt_from_ms(r.last_activity_at)?,
                 rare_earned: to_i32("rare_earned", r.rare_earned)?,
                 mean_rarity: r.mean_rarity,
             });
         }
+        drop(stmt);
+        tx.commit()?;
         Ok(out)
     }
 
@@ -734,12 +771,15 @@ impl Store {
                 r.get::<_, i64>(4)?,
                 r.get::<_, i64>(5)?,
                 r.get::<_, i64>(6)?,
+                r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<i64>>(8)?,
             ))
         })?;
 
         let mut out = Vec::new();
         for row in rows {
-            let (platform, game_id, group_id, name, is_base, earned, total) = row?;
+            let (platform, game_id, group_id, name, is_base, earned, total, award_kind, award_at) =
+                row?;
             out.push(GameGroupProgress {
                 game: GameKey {
                     platform: parse_enum(&platform)?,
@@ -749,6 +789,7 @@ impl Store {
                 name,
                 is_base: is_base != 0,
                 progress: Progress::new(to_i32("earned", earned)?, to_i32("total", total)?),
+                ra_award: parse_ra_award(award_kind, award_at)?,
             });
         }
         Ok(out)
@@ -798,9 +839,10 @@ impl Store {
             return Ok(None);
         };
 
+        let mut group_awards = BTreeMap::new();
         let groups = {
             let mut stmt = tx.prepare(
-                "SELECT group_id, name, is_base FROM achievement_group \
+                "SELECT group_id, name, is_base, award_kind, award_at FROM achievement_group \
                  WHERE platform = ?1 AND game_id = ?2 ORDER BY is_base DESC, group_id",
             )?;
             let rows = stmt.query_map(params![p, id], |r| {
@@ -808,16 +850,22 @@ impl Store {
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, i64>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<i64>>(4)?,
                 ))
             })?;
             let mut out = Vec::new();
             for row in rows {
-                let (group_id, name, is_base) = row?;
+                let (group_id, name, is_base, award_kind, award_at) = row?;
+                let is_base = is_base != 0;
+                if !is_base && let Some(award) = parse_ra_award(award_kind, award_at)? {
+                    group_awards.insert(group_id.clone(), award);
+                }
                 out.push(AchievementGroup {
                     game: key.clone(),
                     group_id,
                     name,
-                    is_base: is_base != 0,
+                    is_base,
                 });
             }
             out
@@ -936,6 +984,7 @@ impl Store {
             achievements,
             unlocks,
             summary,
+            group_awards,
         }))
     }
 
@@ -1434,6 +1483,83 @@ fn write_summary(
         }
     }
     Ok(())
+}
+
+/// Filas borradas al eliminar un juego fusionado en otro.
+#[derive(Default)]
+struct RemovedRows {
+    achievements: usize,
+    art: usize,
+}
+
+impl RemovedRows {
+    fn add(&mut self, other: Self) {
+        self.achievements += other.achievements;
+        self.art += other.art;
+    }
+}
+
+/// Borra todas las filas de un juego (p. ej. un subset de RA fundido en su juego padre).
+fn delete_game_rows(
+    tx: &Transaction<'_>,
+    platform: &str,
+    game_id: &str,
+) -> Result<RemovedRows, StoreError> {
+    let mut achievements = 0;
+    for table in ["unlock", "achievement", "achievement_group"] {
+        achievements += tx.execute(
+            &format!("DELETE FROM {table} WHERE platform = ?1 AND game_id = ?2"),
+            params![platform, game_id],
+        )?;
+    }
+    tx.execute(
+        "DELETE FROM ra_award WHERE platform = ?1 AND game_id = ?2",
+        params![platform, game_id],
+    )?;
+    let art = tx.execute(
+        "DELETE FROM game_art WHERE platform = ?1 AND game_id = ?2",
+        params![platform, game_id],
+    )?;
+    tx.execute(
+        "DELETE FROM game_metadata WHERE platform = ?1 AND game_id = ?2",
+        params![platform, game_id],
+    )?;
+    tx.execute(
+        "DELETE FROM game WHERE platform = ?1 AND external_id = ?2",
+        params![platform, game_id],
+    )?;
+    Ok(RemovedRows { achievements, art })
+}
+
+/// Premios de los grupos no base: plataforma → juego → premios ordenados por `group_id`.
+fn read_subset_awards(
+    conn: &rusqlite::Connection,
+) -> Result<HashMap<String, HashMap<String, Vec<RaGameAward>>>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT platform, game_id, award_kind, award_at FROM achievement_group \
+         WHERE is_base = 0 AND award_kind IS NOT NULL \
+         ORDER BY platform, game_id, group_id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, Option<i64>>(3)?,
+        ))
+    })?;
+    let mut out: HashMap<String, HashMap<String, Vec<RaGameAward>>> = HashMap::new();
+    for row in rows {
+        let (platform, game_id, kind, at) = row?;
+        if let Some(award) = parse_ra_award(kind, at)? {
+            out.entry(platform)
+                .or_default()
+                .entry(game_id)
+                .or_default()
+                .push(award);
+        }
+    }
+    Ok(out)
 }
 
 fn read_catalog_metadata(

@@ -41,8 +41,13 @@ internal static class PlatformAssets
         return imagen;
     }
 
-    internal static BitmapImage? SubsetCompletionBadge(Platform plataforma) =>
-        plataforma == Platform.Steam ? (_subsetSteam ??= new BitmapImage(Ruta("steam_subset"))) : null;
+    internal static BitmapImage? SubsetCompletionBadge(Platform plataforma) => plataforma switch
+    {
+        Platform.Steam => _subsetSteam ??= new BitmapImage(Ruta("steam_subset")),
+        // Los subsets de RA masterizados/completados llevan la misma insignia que el juego base.
+        Platform.RetroAchievements => CompletionBadge(Platform.RetroAchievements),
+        _ => null,
+    };
 
     internal static BitmapImage? ConsoleIcon(string? clave)
     {

@@ -32,11 +32,12 @@ class HomeLogicTest {
         raAward: RaGameAward? = null,
         lastActivityAt: Instant? = null,
         subPlatform: String? = null,
+        subsetRaAwards: List<RaGameAward> = emptyList(),
     ) = GameListEntry(
         game = Game(GameKey(platform, title), title, "cover-$title", null, subPlatform, null, null),
         hasDetail = true, base = base, dlc = dlc, dlcGroups = 0, earnedByTier = emptyMap(),
         points = null, platinumAt = platinumAt, firstUnlockAt = null, lastBaseUnlockAt = null,
-        raAward = raAward, lastActivityAt = lastActivityAt,
+        raAward = raAward, lastActivityAt = lastActivityAt, subsetRaAwards = subsetRaAwards,
     )
 
     private fun account(p: Platform, name: String = p.name, stats: Map<String, String> = emptyMap()) =
@@ -64,6 +65,47 @@ class HomeLogicTest {
         assertEquals("3", k.platinumOrFull)
         assertEquals("1", k.completed)
         assertEquals("26", k.totalUnlocks)
+    }
+
+    /** Como `is_fully_completed` del core: en RA los subsets sin terminar no quitan el completado del base. */
+    @Test
+    fun raConSubsetsSinTerminarSigueCompletoSiElBaseEstaMasterizado() {
+        val masterizado = entry(
+            "ra", Platform.RETROACHIEVEMENTS, Progress(10, 10), Progress(1, 5),
+            raAward = RaGameAward(RaAwardKind.MASTERED, now),
+        )
+        val completado = entry(
+            "ra2", Platform.RETROACHIEVEMENTS, Progress(8, 10), Progress(0, 3),
+            raAward = RaGameAward(RaAwardKind.COMPLETED, now),
+        )
+        val batido = entry(
+            "ra3", Platform.RETROACHIEVEMENTS, Progress(10, 10), Progress(3, 3),
+            raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, now),
+        )
+        val sinPremio = entry("ra4", Platform.RETROACHIEVEMENTS, Progress(10, 10), Progress(0, 2))
+        val steamConDlc = entry("steam", Platform.STEAM, Progress(10, 10), Progress(1, 4))
+        val games = listOf(masterizado, completado, batido, sinPremio, steamConDlc)
+
+        assertEquals(listOf(true, true, false, false, false), games.map { it.isFullyCompleted() })
+        assertEquals("2", build(games = games).kpis.completed)
+        assertNull(nextGoal(listOf(masterizado, completado), emptyMap()))
+    }
+
+    @Test
+    fun raMasterizadosDelPerfilSumanSubsets() {
+        val games = listOf(
+            entry(
+                "r1", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.MASTERED, now),
+                subsetRaAwards = listOf(RaGameAward(RaAwardKind.MASTERED, now), RaGameAward(RaAwardKind.COMPLETED, now)),
+            ),
+            entry(
+                "r2", Platform.RETROACHIEVEMENTS, raAward = RaGameAward(RaAwardKind.BEATEN_HARDCORE, now),
+                subsetRaAwards = listOf(RaGameAward(RaAwardKind.MASTERED, now)),
+            ),
+        )
+        val line = build(listOf(account(Platform.RETROACHIEVEMENTS)), games).platforms
+            .single { it.platform == Platform.RETROACHIEVEMENTS }.line
+        assertEquals("3 masterizados", line)
     }
 
     @Test

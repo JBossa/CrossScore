@@ -276,6 +276,7 @@ fn to_stat_game_input(entry: &GameListEntry) -> StatGameInput {
         first_unlock_at: entry.first_unlock_at,
         last_base_unlock_at: entry.last_base_unlock_at,
         ra_award: entry.ra_award.clone(),
+        subset_ra_awards: entry.subset_ra_awards.clone(),
         cover_url: entry.game.cover_url.clone(),
     }
 }

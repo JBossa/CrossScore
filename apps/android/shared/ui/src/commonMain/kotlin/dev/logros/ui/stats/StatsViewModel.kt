@@ -106,6 +106,7 @@ internal fun toStatGameInput(e: GameListEntry, art: GameArt? = null): StatGameIn
     firstUnlockAt = e.firstUnlockAt,
     lastBaseUnlockAt = e.lastBaseUnlockAt,
     raAward = e.raAward,
+    subsetRaAwards = e.subsetRaAwards,
     coverUrl = art?.portraitThumbUrl ?: art?.portraitUrl ?: e.game.coverUrl,
 )
 

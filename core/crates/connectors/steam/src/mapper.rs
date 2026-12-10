@@ -68,6 +68,7 @@ impl SteamOwnedGameDto {
             total: None,
             last_activity_at: played,
             ra_award: None,
+            merged_external_ids: Vec::new(),
         })
     }
 }
@@ -152,6 +153,7 @@ pub(super) fn build_steam_detail(
         }],
         achievements,
         unlocks,
+        group_awards: BTreeMap::new(),
     }
 }
 

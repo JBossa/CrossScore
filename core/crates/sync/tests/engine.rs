@@ -1171,6 +1171,7 @@ async fn run_snapshot_tracks_phases_across_two_platforms() {
                 .game
                 .clone();
             Ok(GameDetail {
+                group_awards: Default::default(),
                 metadata: None,
                 game: g,
                 groups: Vec::new(),

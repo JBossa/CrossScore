@@ -30,6 +30,7 @@ import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
@@ -416,6 +417,82 @@ class RustCoreTest {
                 assertEquals(fechaBase, fila.lastBaseUnlockAt)
                 assertEquals(fechaDlc, fila.lastUnlockAt)
                 assertEquals(null, filas.getValue(sinFecha).lastUnlockAt)
+            }
+        }
+    }
+
+    @Test
+    fun premiosDeSubsetsDeRaHacenIdaYVuelta(): Unit = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                val clave = GameKey(Platform.RETROACHIEVEMENTS, "515")
+                val juego = Game(clave, "Pokémon Emerald", null, null, null, null, null)
+                val grupos = listOf(
+                    AchievementGroup(clave, BASE_GROUP_ID, "Logros", isBase = true),
+                    AchievementGroup(clave, "set:21", "Specialty", isBase = false),
+                    AchievementGroup(clave, "set:22", "Exclusive", isBase = false),
+                    AchievementGroup(clave, "set:23", "Bonus", isBase = false),
+                )
+                fun logro(id: String, grupo: String, orden: Int) =
+                    Achievement(AchievementKey(clave, id), grupo, "Logro $id", "", null, null, 5, null, false, orden)
+                val logros = listOf(
+                    logro("1", BASE_GROUP_ID, 0),
+                    logro("2101", "set:21", 1),
+                    logro("2201", "set:22", 2),
+                    logro("2301", "set:23", 3),
+                )
+                val t = Instant.parse("2026-08-11T10:00:00Z")
+                val premioBase = RaGameAward(RaAwardKind.BEATEN_HARDCORE, t)
+                val masterizado = RaGameAward(RaAwardKind.MASTERED, t + 1.minutes)
+                val completado = RaGameAward(RaAwardKind.COMPLETED, t + 2.minutes)
+
+                core.achievements.saveGameSummary(juego, premioBase, t, Progress(1, 1))
+                core.achievements.saveGameDetail(
+                    game = juego,
+                    groups = grupos,
+                    achievements = logros,
+                    unlocks = listOf("1", "2101", "2301").map { Unlock(AchievementKey(clave, it), t, t) },
+                    syncedAt = t,
+                    activityAt = t,
+                    groupAwards = mapOf("set:23" to completado, "set:21" to masterizado),
+                )
+
+                val detalle = assertNotNull(core.achievements.observeGameDetail(clave).first())
+                assertEquals(premioBase, detalle.raAward)
+                assertEquals(mapOf("set:21" to masterizado, "set:23" to completado), detalle.groupAwards)
+
+                val fila = core.achievements.observeGameList(includeGroupProgress = true).first().single()
+                assertEquals(premioBase, fila.raAward)
+                // Ordenados por group_id.
+                assertEquals(listOf(masterizado, completado), fila.subsetRaAwards)
+                assertEquals(
+                    listOf(
+                        BASE_GROUP_ID to premioBase,
+                        "set:21" to masterizado,
+                        "set:22" to null,
+                        "set:23" to completado,
+                    ),
+                    fila.groupProgress.map { it.groupId to it.raAward },
+                )
+
+                // Como en la web de RA: cada conjunto (base o subset) masterizado o completado suma uno.
+                val entrada = StatGameInput(
+                    key = clave,
+                    title = fila.game.title,
+                    subPlatform = null,
+                    base = fila.base,
+                    dlc = fila.dlc,
+                    platinumAt = null,
+                    firstUnlockAt = fila.firstUnlockAt,
+                    lastBaseUnlockAt = fila.lastBaseUnlockAt,
+                    raAward = RaGameAward(RaAwardKind.MASTERED, t),
+                    subsetRaAwards = fila.subsetRaAwards,
+                )
+                val informe = buildStatsReport(Platform.RETROACHIEVEMENTS, listOf(entrada), emptyList(), t, TimeZone.UTC)
+                assertEquals(
+                    mapOf(RaAwardKind.MASTERED to 2, RaAwardKind.COMPLETED to 1),
+                    informe.platformBreakdown.raAwards,
+                )
             }
         }
     }

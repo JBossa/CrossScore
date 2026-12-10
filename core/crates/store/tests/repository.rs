@@ -120,6 +120,7 @@ fn seed_detail(
             activity_at,
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 }
@@ -152,6 +153,7 @@ fn title_whitespace_is_cleaned_on_save() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     assert_eq!(
@@ -325,6 +327,7 @@ fn platinum_earned_when_platinum_unlocked() {
             activity_at: None,
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     assert!(store.games(None, None).unwrap()[0].platinum_earned);
@@ -368,6 +371,7 @@ fn only_base_group_counts_for_base_progress() {
             activity_at: None,
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     assert_eq!(
@@ -423,6 +427,7 @@ fn stored_detail_counts_reflect_detail_save_not_summary() {
             activity_at: Some(t1()),
             summary_counts: Some(Progress::new(1, 3)),
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     store
@@ -477,6 +482,7 @@ fn detail_persists_cover_and_metadata() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -514,6 +520,7 @@ fn summary_null_metadata_does_not_erase_known_values() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -570,6 +577,7 @@ fn summaries_batch_saves_all_in_one_call() {
             ra_award: None,
             last_activity_at: Some(t1()),
             counts: Some(Progress::new(1, 2)),
+            merged_external_ids: Vec::new(),
         })
         .collect();
     store.save_game_summaries(&rows).unwrap();
@@ -603,6 +611,7 @@ fn detail_states_returns_stored_detail_info() {
             activity_at: Some(t3()),
             summary_counts: Some(Progress::new(2, 3)),
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -638,6 +647,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
             activity_at: Some(t3()),
             summary_counts: None,
             summary_earned: Some(4),
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     let states = store.detail_states(Platform::Xbox).unwrap();
@@ -660,6 +670,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
             activity_at: Some(t3()),
             summary_counts: Some(Progress::new(2, 5)),
             summary_earned: Some(99),
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     assert_eq!(
@@ -681,6 +692,7 @@ fn detail_earned_is_stored_when_summary_total_is_unknown() {
             activity_at: Some(t3()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     assert_eq!(
@@ -710,6 +722,7 @@ fn null_summary_counts_do_not_erase_detail_counts() {
             activity_at: Some(t3()),
             summary_counts: Some(Progress::new(2, 3)),
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     store
@@ -719,6 +732,7 @@ fn null_summary_counts_do_not_erase_detail_counts() {
             ra_award: None,
             last_activity_at: Some(t3()),
             counts: None,
+            merged_external_ids: Vec::new(),
         }])
         .unwrap();
     assert_eq!(
@@ -745,6 +759,7 @@ fn null_summary_counts_keep_known_summary_counts() {
             ra_award: None,
             last_activity_at: Some(t1()),
             counts: Some(Progress::new(2, 3)),
+            merged_external_ids: Vec::new(),
         }])
         .unwrap();
     store
@@ -754,6 +769,7 @@ fn null_summary_counts_keep_known_summary_counts() {
             ra_award: None,
             last_activity_at: Some(t2()),
             counts: None,
+            merged_external_ids: Vec::new(),
         }])
         .unwrap();
     // Sin detalle, base muestra los contadores del resumen.
@@ -846,6 +862,7 @@ fn clear_platform_removes_only_that_platform() {
                 activity_at: Some(t1()),
                 summary_counts: Some(Progress::new(1, 1)),
                 summary_earned: None,
+                group_awards: &BTreeMap::new(),
             })
             .unwrap();
         store.set_sync_state(p, t1()).unwrap();
@@ -980,6 +997,7 @@ fn game_list_counts_base_dlc_tiers_and_dates() {
             activity_at: Some(t3()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1063,6 +1081,7 @@ fn game_list_reports_last_unlock_across_groups() {
                 activity_at: None,
                 summary_counts: None,
                 summary_earned: None,
+                group_awards: &BTreeMap::new(),
             })
             .unwrap();
     }
@@ -1116,6 +1135,7 @@ fn game_list_points_only_when_achievements_have_points() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1137,6 +1157,7 @@ fn game_list_points_only_when_achievements_have_points() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1234,6 +1255,7 @@ fn game_detail_returns_groups_achievements_and_unlocks() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1314,6 +1336,7 @@ async fn game_detail_reemits_after_detail_sync() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1367,6 +1390,7 @@ fn game_list_counts_rare_earned_and_mean_rarity() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
 
@@ -1473,6 +1497,7 @@ fn observe_database_stats_counts_tables_and_undated_unlocks() {
             activity_at: Some(t1()),
             summary_counts: None,
             summary_earned: None,
+            group_awards: &BTreeMap::new(),
         })
         .unwrap();
     store

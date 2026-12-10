@@ -172,7 +172,8 @@ public sealed partial class ProfileActivityRow : UserControl
             var subset = subsets[i];
             if (subset.IsBase && fila.BaseCompleted)
                 destino.Children.Add(CrearInsigniaCompletada(subset, PlatformAssets.CompletionBadge(fila.Key.Platform), fila.Key.Platform));
-            else if (!subset.IsBase && subset.IsCompleted && PlatformAssets.SubsetCompletionBadge(fila.Key.Platform) is { } insigniaSubset)
+            else if (!subset.IsBase && SubsetConInsignia(subset, fila.Key.Platform) &&
+                     PlatformAssets.SubsetCompletionBadge(fila.Key.Platform) is { } insigniaSubset)
                 destino.Children.Add(CrearInsigniaCompletada(subset, insigniaSubset, fila.Key.Platform));
             else
                 destino.Children.Add(CrearAnilloSubset(subset, fila.Key.Platform));
@@ -181,6 +182,13 @@ public sealed partial class ProfileActivityRow : UserControl
         if (visibles < subsets.Count)
             destino.Children.Add(CrearInsigniaRestantes(subsets.Skip(visibles).ToArray()));
     }
+
+    // En RA solo hay insignia si el subset tiene premio (RA no lo otorga a sets de menos de 6 logros);
+    // si no, se muestra el anillo de progreso normal.
+    private static bool SubsetConInsignia(ProfileSubsetProgressUi subset, Platform plataforma) =>
+        plataforma == Platform.RetroAchievements
+            ? subset.RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed
+            : subset.IsCompleted;
 
     private UIElement CrearInsigniaCompletada(ProfileSubsetProgressUi subset, ImageSource insignia, Platform plataforma)
     {
@@ -226,7 +234,7 @@ public sealed partial class ProfileActivityRow : UserControl
                 Platform.Xbox => "Mítico",
                 _ => "Completado",
             }
-            : "Completado";
+            : subset.RaAward?.Kind == RaAwardKind.Mastered ? "Masterizado" : "Completado";
         var resumen = Invariant($"{subset.Title} · {subset.Earned}/{subset.Total} · {subset.PercentText} · {hito}");
         ToolTipService.SetToolTip(panel, resumen);
         AutomationProperties.SetName(panel, resumen);

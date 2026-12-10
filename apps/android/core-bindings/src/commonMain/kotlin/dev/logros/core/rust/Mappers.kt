@@ -36,6 +36,7 @@ import dev.logros.core.ffi.PsnLevelMilestone as FfiPsnLevelMilestone
 import dev.logros.core.ffi.PsnLevelTimeline as FfiPsnLevelTimeline
 import dev.logros.core.ffi.RaAwardKind as FfiRaAwardKind
 import dev.logros.core.ffi.RaGameAward as FfiRaGameAward
+import dev.logros.core.ffi.GroupRaAward as FfiGroupRaAward
 import dev.logros.core.ffi.Rank as FfiRank
 import dev.logros.core.ffi.RankSlice as FfiRankSlice
 import dev.logros.core.ffi.RareUnlockHighlight as FfiRareUnlockHighlight
@@ -365,6 +366,7 @@ internal fun FfiGameListEntry.toDomain(): GameListEntry = GameListEntry(
     lastActivityAt = lastActivityAtMs?.toInstant(),
     rareEarned = rareEarned,
     meanRarity = meanRarity,
+    subsetRaAwards = subsetRaAwards.map { it.toDomain() },
 )
 
 internal fun FfiGameDetailData.toDomain(): GameDetailData = GameDetailData(
@@ -379,9 +381,14 @@ internal fun FfiGameDetailData.toDomain(): GameDetailData = GameDetailData(
         unlock.achievement to unlock
     },
     summary = summary?.toDomain(),
+    groupAwards = groupAwards.associate { it.groupId to it.award.toDomain() },
 )
 
-internal fun FfiGameGroupProgress.toDomain() = GameGroupProgress(groupId, name, isBase, progress.toDomain())
+internal fun FfiGameGroupProgress.toDomain() =
+    GameGroupProgress(groupId, name, isBase, progress.toDomain(), raAward?.toDomain())
+
+internal fun Map<String, RaGameAward>.toFfiGroupAwards(): List<FfiGroupRaAward> =
+    entries.sortedBy { it.key }.map { (groupId, award) -> FfiGroupRaAward(groupId, award.toFfi()) }
 
 internal fun FfiGameMetadata.toDomain() = GameMetadata(
     igdbId, summary, releaseDate, developers, publishers, genres, screenshots, coverUrl, heroUrl,
@@ -582,6 +589,7 @@ internal fun StatGameInput.toFfi(): FfiStatGameInput = FfiStatGameInput(
     firstUnlockAtMs = firstUnlockAt?.toFfiMs(),
     lastBaseUnlockAtMs = lastBaseUnlockAt?.toFfiMs(),
     raAward = raAward?.toFfi(),
+    subsetRaAwards = subsetRaAwards.map { it.toFfi() },
     coverUrl = coverUrl,
 )
 

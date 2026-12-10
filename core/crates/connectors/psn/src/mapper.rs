@@ -123,6 +123,7 @@ impl PsnTitleDto {
             total: self.defined_trophies.map(PsnEarnedDto::sum),
             last_activity_at: updated,
             ra_award: None,
+            merged_external_ids: Vec::new(),
         })
     }
 }
@@ -260,5 +261,6 @@ pub(super) fn build_psn_detail(
         groups: group_list,
         achievements,
         unlocks,
+        group_awards: BTreeMap::new(),
     }
 }

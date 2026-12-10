@@ -26,6 +26,10 @@ fn connector(
 ) -> (RetroAchievementsConnector, MockTransport) {
     let transport = MockTransport::new(move |request| {
         let url = request.url().unwrap();
+        // Sin subsets: la API v2 no conoce el juego (las pruebas de subsets están en `subsets.rs`).
+        if url.host_str() == Some("api.retroachievements.org") {
+            return Ok(MockReply::new(404, "{}"));
+        }
         let path = url.path_segments().unwrap().next_back().unwrap();
         let offset = url.query_pairs().find(|(key, _)| key == "o");
         Ok(

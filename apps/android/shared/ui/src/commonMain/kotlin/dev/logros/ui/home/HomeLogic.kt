@@ -165,8 +165,23 @@ private fun GameArt.tile(): String? = portraitThumbUrl ?: portraitUrl
 internal fun GameListEntry.totalProgress(): Progress =
     Progress(base.earned + dlc.earned, base.total + dlc.total)
 
+/**
+ * En RA los grupos no base son subsets con su propio premio: no condicionan el del juego base
+ * (como `is_fully_completed` del core). En el resto, los DLC tienen que estar completos.
+ */
+internal fun GameListEntry.extrasDone(): Boolean =
+    (raAward != null && game.key.platform == Platform.RETROACHIEVEMENTS) || dlc.earned >= dlc.total
+
 internal fun GameListEntry.isFullyCompleted(): Boolean =
-    dlc.earned == dlc.total && isCompleted(base, platinumAt != null, raAward?.kind)
+    extrasDone() && isCompleted(base, platinumAt != null, raAward?.kind)
+
+/** Masterizados de RA como en la web: cada conjunto (base o subset) con ese premio suma uno. */
+internal fun List<GameListEntry>.raAwardCount(vararg kinds: RaAwardKind, includeSubsets: Boolean = true): Int =
+    sumOf { g ->
+        val base = if (g.raAward?.kind?.let { it in kinds } == true) 1 else 0
+        val subsets = if (includeSubsets) g.subsetRaAwards.count { it.kind in kinds } else 0
+        base + subsets
+    }
 
 /**
  * Entre los juegos empezados y sin terminar, el que menos logros tiene por ganar; empate: el más reciente (primero).
@@ -235,10 +250,16 @@ private fun statusText(count: Int, last: Instant?, now: Instant): String {
 
 private fun isFull(e: GameListEntry) = e.base.total > 0 && e.base.earned == e.base.total
 
+/** Igual que `is_fully_completed` del core: con premio de RA manda el premio; sin él, base y DLC completos. */
+private fun isFullyCompletedLikeCore(e: GameListEntry): Boolean {
+    val award = e.raAward ?: return isFull(e) && e.dlc.earned == e.dlc.total
+    return (award.kind == RaAwardKind.COMPLETED || award.kind == RaAwardKind.MASTERED) && e.extrasDone()
+}
+
 private fun kpis(games: List<GameListEntry>): HomeKpis {
     val mean = meanCompletion(games.map { it.base })
     val platinumOrFull = games.count { it.platinumAt != null || isCompleted(it.base, false, it.raAward?.kind) }
-    val completed = games.count { isFull(it) && it.dlc.earned == it.dlc.total }
+    val completed = games.count(::isFullyCompletedLikeCore)
     val unlocks = games.sumOf { it.base.earned + it.dlc.earned }
     return HomeKpis(
         meanCompletion = mean?.let { "${it.roundToInt()}%" } ?: "—",
@@ -263,7 +284,7 @@ private fun profileLine(account: Account, games: List<GameListEntry>): String {
         )
         Platform.RETROACHIEVEMENTS -> listOf(
             stat("TotalPoints")?.let { "$it pts" },
-            "${formatThousands(mine.count { it.raAward?.kind == RaAwardKind.MASTERED })} masterizados",
+            "${formatThousands(mine.raAwardCount(RaAwardKind.MASTERED))} masterizados",
         )
         Platform.XBOX -> listOf(
             stat("gamerscore")?.let { "$it G" },

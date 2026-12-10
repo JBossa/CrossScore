@@ -182,6 +182,7 @@ private class RustAchievementRepository(
         activityAt: Instant?,
         summaryCounts: Progress?,
         summaryEarned: Int?,
+        groupAwards: Map<String, RaGameAward>,
     ) {
         coreCall {
             core.saveGameDetail(
@@ -194,6 +195,7 @@ private class RustAchievementRepository(
                     activityAtMs = activityAt?.toFfiMs(),
                     summaryCounts = summaryCounts?.toFfi(),
                     summaryEarned = summaryEarned,
+                    groupAwards = groupAwards.toFfiGroupAwards(),
                 ),
             )
         }

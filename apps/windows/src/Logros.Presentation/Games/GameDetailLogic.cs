@@ -19,10 +19,14 @@ public sealed record DetailOptions(
     public IReadOnlySet<AchievementKey> Revealed { get; init; } = Revealed ?? FrozenSet<AchievementKey>.Empty;
 }
 
-public sealed record DetailTab(string GroupId, string Title, Progress Progress, double? Percent = null)
+public sealed record DetailTab(
+    string GroupId, string Title, Progress Progress, double? Percent = null, RaGameAward? RaAward = null)
 {
     public int Remaining => Math.Max(0, Progress.Total - Progress.Earned);
-    public bool IsCompleted => Progress.Total > 0 && Progress.Earned >= Progress.Total;
+
+    // Un premio de RA (masterizado/completado) cuenta aunque el set se haya revisado después.
+    public bool IsCompleted => RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed ||
+        (Progress.Total > 0 && Progress.Earned >= Progress.Total);
     public string PercentText => SyncTexts.PercentLabel(Percent);
 }
 
@@ -145,12 +149,16 @@ public static class GameDetailLogic
         AchievementRowUi Fila(Achievement logro) =>
             CrearFila(logro, desbloqueos.GetValueOrDefault(logro.Key), options.Revealed, plataforma, zone);
 
+        var premiosDeGrupo = new Dictionary<string, RaGameAward>(StringComparer.Ordinal);
+        foreach (var premio in data.GroupAwards)
+            premiosDeGrupo[premio.GroupId] = premio.Award;
         var pestañas = data.HasDetail
             ? data.Groups.Select(grupo =>
             {
                 var progreso = new Progress(porGrupo[grupo.GroupId].Count(Ganado), porGrupo[grupo.GroupId].Count());
+                var premio = grupo.IsBase ? data.RaAward : premiosDeGrupo.GetValueOrDefault(grupo.GroupId);
                 return new DetailTab(grupo.GroupId, grupo.IsBase ? "Juego base" : grupo.Name, progreso,
-                    Format.ProgressPercent(progreso));
+                    Format.ProgressPercent(progreso), premio);
             }).ToArray()
             : [];
         var seleccionada = pestañas.Length == 0 ? 0 : Math.Clamp(options.Tab, 0, pestañas.Length - 1);

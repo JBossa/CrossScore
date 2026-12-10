@@ -138,6 +138,7 @@ impl PlatformConnector for GatedConnector {
     async fn fetch_games(&self) -> Result<Vec<GameSummary>, ConnectorError> {
         Ok((1..=self.n)
             .map(|i| GameSummary {
+                merged_external_ids: Vec::new(),
                 metadata: None,
                 game: self.game(&i.to_string()),
                 earned: Some(0),
@@ -156,6 +157,7 @@ impl PlatformConnector for GatedConnector {
         self.entered_detail.complete();
         self.gate.wait().await;
         Ok(GameDetail {
+            group_awards: Default::default(),
             metadata: None,
             game: self.game(&game.external_id),
             groups: Vec::new(),

@@ -202,6 +202,8 @@ fn query_game_list_reference(conn: &Connection) -> Vec<GameListEntry> {
                 last_base_unlock_at: opt_ts(last_base_unlock_at),
                 last_unlock_at: opt_ts(last_unlock_at),
                 ra_award,
+                // La consulta de referencia no lee los premios de los subsets.
+                subset_ra_awards: Vec::new(),
                 last_activity_at: opt_ts(last_activity_at),
                 rare_earned: i32::try_from(rare_earned).unwrap(),
                 mean_rarity,
