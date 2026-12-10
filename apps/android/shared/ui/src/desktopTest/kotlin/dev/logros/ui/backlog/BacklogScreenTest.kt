@@ -2,6 +2,7 @@ package dev.logros.ui.backlog
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ComposeUiTest
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Game
@@ -134,6 +136,46 @@ class BacklogScreenTest {
                 r2.top < r1.top
             }
             assertEquals(listOf(2L, 1L), runBlocking { store.load().map { it.game.id } })
+        }
+    }
+
+    @Test fun dragsHandleToReorderPriorityAndUsesCornerSearchButton() {
+        val store = BacklogStore(InMemorySettingsStore())
+        runBlocking {
+            store.save(BacklogEntry(BacklogTitle(1, "Juego Uno"), "PlayStation"))
+            store.save(BacklogEntry(BacklogTitle(2, "Juego Dos"), "Steam"))
+            store.save(BacklogEntry(BacklogTitle(3, "Juego Tres"), "Xbox"))
+        }
+
+        withScreen(store = store) {
+            waitForTag(backlogDragHandleTag(1))
+            onNodeWithText("Mi lista").assertDoesNotExist()
+            val titleBounds = onNodeWithText(BACKLOG_TITLE).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val searchBtn = onNodeWithTag(backlogTabTag(BacklogTab.SEARCH)).assertIsDisplayed()
+            val searchBounds = searchBtn.getUnclippedBoundsInRoot()
+            assertTrue(searchBounds.left > titleBounds.right)
+
+            val r1Before = onNodeWithTag(backlogRowTag(1)).getUnclippedBoundsInRoot()
+            val r2Before = onNodeWithTag(backlogRowTag(2)).getUnclippedBoundsInRoot()
+            assertTrue(r1Before.top < r2Before.top)
+
+            onNodeWithTag(backlogDragHandleTag(1)).performTouchInput {
+                down(center)
+                repeat(8) { moveBy(Offset(0f, 35f), delayMillis = 16L) }
+                up()
+            }
+
+            waitUntil(timeoutMillis = 10_000) {
+                runBlocking { store.load().map { it.game.id } }.first() == 2L
+            }
+            val r1After = onNodeWithTag(backlogRowTag(1)).getUnclippedBoundsInRoot()
+            val r2After = onNodeWithTag(backlogRowTag(2)).getUnclippedBoundsInRoot()
+            assertTrue(r2After.top < r1After.top)
+
+            searchBtn.performClick()
+            waitForTag(BACKLOG_SEARCH_FIELD_TAG)
+            onNodeWithTag(backlogTabTag(BacklogTab.LIST)).performClick()
+            waitForTag(backlogRowTag(1))
         }
     }
 
