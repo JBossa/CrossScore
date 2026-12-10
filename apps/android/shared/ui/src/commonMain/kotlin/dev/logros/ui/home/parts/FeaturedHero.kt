@@ -2,7 +2,6 @@ package dev.logros.ui.home.parts
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,9 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.logros.ui.components.ProgressBar
+import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.home.FeaturedUi
@@ -347,18 +347,18 @@ private fun Progress(item: FeaturedUi) {
 @Composable
 private fun OpenButton(onOpen: () -> Unit, openModifier: Modifier) {
     val p = Logros.palette
-    OutlinedButton(
+    IconButton(
         onClick = onOpen,
-        modifier = openModifier.focusGlow(PillShape, grow = false),
-        shape = PillShape,
-        border = BorderStroke(1.dp, p.text.copy(alpha = 0.26f)),
-        colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = p.text,
-            containerColor = p.background.copy(alpha = 0.72f),
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        modifier = openModifier.size(48.dp)
+            .focusGlow(CircleShape, grow = false)
+            .semantics { contentDescription = FEATURED_OPEN_TEXT },
     ) {
-        Text(FEATURED_OPEN_TEXT, style = Logros.type.label.copy(fontWeight = FontWeight.SemiBold))
+        Box(
+            Modifier.size(30.dp).background(p.background.copy(alpha = 0.40f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LogrosIcons.Trophy, contentDescription = null, modifier = Modifier.size(17.dp), tint = p.text.copy(alpha = 0.88f))
+        }
     }
 }
 

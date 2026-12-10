@@ -71,7 +71,7 @@ class HomePartsTest {
         hero(onOpen = { opened++ })
         onNodeWithText(title).assertIsDisplayed()
         onNodeWithText("37% · 19/51").assertIsDisplayed()
-        onNodeWithText("Ver logros").assertIsDisplayed().assertHasClickAction().performClick()
+        onNodeWithContentDescription("Ver logros").assertIsDisplayed().assertHasClickAction().performClick()
         assertEquals(1, opened)
     }
 

@@ -363,7 +363,7 @@ class HomeScreenTest {
     @Test fun initialFocusIsFeaturedOpen() {
         withScreen {
             waitFocused(HOME_FEATURED_OPEN_TAG)
-            onNodeWithText("Ver logros").assertIsDisplayed()
+            onNodeWithContentDescription("Ver logros").assertIsDisplayed()
             waitFeatured("Alfa")
         }
     }
@@ -375,12 +375,13 @@ class HomeScreenTest {
         }) {
             waitForText("Actividad reciente")
             for (t in listOf(
-                "Hola, user-PSN", "Ver logros", "Completado medio", "Platinos / 100%", "Completados",
+                "Hola, user-PSN", "Completado medio", "Platinos / 100%", "Completados",
                 "Logros totales", "Actividad (12 semanas)", "Jugado recientemente", "Resumen por plataforma",
                 "Próximo objetivo", "Primer paso",
             )) {
                 onNodeWithText(t).assertExists()
             }
+            onNodeWithContentDescription("Ver logros").assertExists()
             onNodeWithTag(homeRecentTag(alfa)).assertExists()
             onNodeWithTag(homeProfileTag(Platform.PSN)).assertExists()
             onNodeWithTag(homeProfileTag(Platform.STEAM)).assertExists()
@@ -496,10 +497,11 @@ class HomeScreenTest {
             onNodeWithText("Agregar perfil").assertIsDisplayed()
             for (t in listOf(
                 "Completado medio", "Jugado recientemente", "Actividad reciente", "Resumen por plataforma",
-                "Próximo objetivo", "Sin objetivos pendientes", "Ver logros",
+                "Próximo objetivo", "Sin objetivos pendientes",
             )) {
                 assertTrue(onAllNodesWithText(t).fetchSemanticsNodes().isEmpty(), "sobra «$t» sin cuentas")
             }
+            onNodeWithContentDescription("Ver logros").assertDoesNotExist()
             onNodeWithTag(HOME_FEATURED_TAG).assertDoesNotExist()
             waitFocused(HOME_ADD_PROFILE_TAG)
             press(Key.Enter)
