@@ -435,13 +435,16 @@ fun AppContent(
         return
     }
 
-    if (onCompanionContent != null && dest !is Dest.GameDetail) {
+    val companionHome = if (onCompanionContent != null) {
         val home by homeViewModel.state.collectAsState()
+        home
+    } else null
+    if (onCompanionContent != null && dest !is Dest.GameDetail) {
         val game = if (dest == Dest.Games) {
             val listing by gameListViewModel.listing.collectAsState()
             listing?.rows?.let { rows -> rows.firstOrNull { it.key == gamesFocus.key } ?: rows.firstOrNull() }
         } else null
-        val companion = CompanionContent(appearance = look, overview = home, libraryGame = game)
+        val companion = CompanionContent(appearance = look, overview = companionHome, libraryGame = game)
         SideEffect { onCompanionContent(companion) }
     }
 
@@ -484,7 +487,8 @@ fun AppContent(
                     val detail by vm.state.collectAsState()
                     val options by vm.options.collectAsState()
                     val companion = CompanionContent(
-                        appearance = look, detailKey = d.key, detail = detail, selectedAchievement = options.focused,
+                        appearance = look, overview = companionHome, detailKey = d.key,
+                        detail = detail, selectedAchievement = options.focused,
                     )
                     SideEffect { onCompanionContent(companion) }
                 }
