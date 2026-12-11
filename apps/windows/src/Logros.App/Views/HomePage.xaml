@@ -117,7 +117,7 @@
                             <StackPanel Spacing="6">
                                 <TextBlock x:Name="DetalleDelDestacado" Style="{StaticResource Secundario}" />
                                 <ProgressBar x:Name="ProgresoDelDestacado" Maximum="100" Width="144"
-                                             HorizontalAlignment="Left" AutomationProperties.Name="Completado" />
+                                             HorizontalAlignment="Left" AutomationProperties.Name="Progreso del juego" />
                             </StackPanel>
                         </StackPanel>
                         <Button x:Name="VerLogrosDestacado" Grid.Row="1" Content="Ver logros" Click="AlAbrirJuego"
@@ -195,14 +195,19 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="inicio:RecentTileUi">
                                     <Button Tag="{x:Bind}" Click="AlAbrirJuego" Padding="6" Width="118"
-                                            AutomationProperties.Name="{x:Bind Title}">
+                                            AutomationProperties.Name="{x:Bind AccessibleName}">
                                         <StackPanel Spacing="4">
                                             <controles:CoverImage Url="{x:Bind PortraitUrl}" FallbackUrl="{x:Bind CoverUrl}"
-                                                                  Height="128" Width="104" />
+                                                                  Height="128" Width="104" IsCompleted="{x:Bind IsCompleted}" />
                                             <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
                                                        tema:PlatformTint.Platform="{x:Bind Platform}"
                                                        Style="{StaticResource CaptionTextBlockStyle}" />
+                                            <ProgressBar x:Name="ProgresoReciente" x:Load="{x:Bind Percent.HasValue}" Maximum="100"
+                                                         Value="{x:Bind ProgressValue}"
+                                                         tema:PlatformTint.Platform="{x:Bind Platform}"
+                                                         tema:PlatformTint.Completed="{x:Bind IsCompleted}"
+                                                         AutomationProperties.Name="Progreso del juego" />
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>

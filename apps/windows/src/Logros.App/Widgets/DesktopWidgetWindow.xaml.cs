@@ -296,7 +296,7 @@ public sealed partial class DesktopWidgetWindow : Window
             ProgresoJuego.Text = $"{Labels.PlatformLabel(último.Platform)} · {último.ProgressText}";
             Avance.Visibility = Mostrar(último.Percent.HasValue);
             Avance.Value = último.Percent ?? 0;
-            PlatformTint.SetPlatform(Avance, último.Platform);
+            PlatformTint.SetProgress(Avance, último.Platform, último.IsCompleted);
         }
 
         Meta.Visibility = Mostrar(estado.NextGoal is { } meta && meta.Key != último?.Key);

@@ -159,8 +159,9 @@ public sealed partial class HomePage : Page, IDisposable
             LogoDelDestacado.Source = new BitmapImage(PlatformAssets.Logo(destacado.Platform));
             PlataformaDelDestacado.Text = Labels.PlatformLabel(destacado.Platform);
             PlatformTint.SetPlatform(PlataformaDelDestacado, destacado.Platform);
-            PlatformTint.SetPlatform(ProgresoDelDestacado, destacado.Platform);
         }
+        PlatformTint.SetProgress(ProgresoDelDestacado, destacado.Platform, destacado.IsCompleted);
+        AutomationProperties.SetName(ProgresoDelDestacado, destacado.IsCompleted ? "Completado" : "Progreso del juego");
         ProgresoDelDestacado.Visibility = Mostrar(destacado.Percent.HasValue);
         ProgresoDelDestacado.Value = destacado.Percent ?? 0;
         PosiciónDelDestacado.Text = $"{estado.FeaturedIndex + 1} / {cantidad}";

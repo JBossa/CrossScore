@@ -74,15 +74,16 @@ public sealed partial class ProfileActivityRow : UserControl
         Detalle.Text = textoDetalle;
         Detalle.Visibility = Mostrar(textoDetalle.Length > 0);
 
-        PlatformTint.SetPlatform(AnilloGlobal, fila.Key.Platform);
+        PlatformTint.SetProgress(AnilloGlobal, fila.Key.Platform, fila.IsCompleted);
         AnilloGlobal.Percent = fila.Percent ?? double.NaN;
         ProgresoGlobal.Text = fila.Progress;
         EtiquetaGlobal.Visibility = Mostrar(fila.HasBreakdown);
 
-        var resumenGlobal = fila.Percent.HasValue
-            ? Invariant($"Global · {fila.Progress} · {SyncTexts.PercentLabel(fila.Percent)}")
-            : $"Global · {fila.Progress}";
+        var resumenGlobal = string.Join(" · ", new[] { "Global", fila.Progress,
+            fila.Percent.HasValue ? SyncTexts.PercentLabel(fila.Percent) : null,
+            fila.IsCompleted ? "Completado" : null }.OfType<string>());
         ToolTipService.SetToolTip(BloqueGlobal, resumenGlobal);
+        AutomationProperties.SetName(AnilloGlobal, resumenGlobal);
 
         ReconstruirDesglose();
     }
@@ -195,7 +196,6 @@ public sealed partial class ProfileActivityRow : UserControl
         var aro = new Ellipse
         {
             Style = (Style)Resources["AroBaseCompletada"],
-            Stroke = PlatformTint.BrushFor(plataforma, ActualTheme),
         };
 
         var icono = new Image
@@ -250,7 +250,7 @@ public sealed partial class ProfileActivityRow : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             Percent = subset.Percent ?? double.NaN,
         };
-        PlatformTint.SetPlatform(anillo, plataforma);
+        PlatformTint.SetProgress(anillo, plataforma, subset.IsCompleted);
 
         var etiqueta = new TextBlock
         {

@@ -24,7 +24,6 @@ public sealed class SubsetProgressBar : Grid
 
     private readonly SolidColorBrush _pincelBase = new();
     private readonly SolidColorBrush _pincelPistaBase = new();
-    private readonly SolidColorBrush _pincelSubsets = new();
     private readonly SolidColorBrush _pincelPistaSubsets = new();
     private readonly SolidColorBrush _pincelMarcador = new();
 
@@ -81,7 +80,7 @@ public sealed class SubsetProgressBar : Grid
             visual.Columna.Width = new GridLength(Math.Max(1, segmento.Total), GridUnitType.Star);
             visual.Columna.MinWidth = anchoMínimo;
             visual.Pista.Background = segmento.IsBase ? _pincelPistaBase : _pincelPistaSubsets;
-            visual.Relleno.Background = segmento.IsBase ? _pincelBase : _pincelSubsets;
+            visual.Relleno.Background = segmento.IsCompleted ? PlatformTint.CompletionBrush : _pincelBase;
 
             var total = Math.Max(1, segmento.Total);
             var ganados = Math.Clamp(segmento.Earned, 0, total);
@@ -162,10 +161,7 @@ public sealed class SubsetProgressBar : Grid
             ? Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)
             : Color.FromArgb(0x28, 0x00, 0x00, 0x00);
 
-        var colorSubsets = Platform == Platform.RetroAchievements
-            ? (oscuro ? Color.FromArgb(0xFF, 0x7B, 0xCB, 0xEE) : Color.FromArgb(0xFF, 0x17, 0x65, 0x82))
-            : (oscuro ? Color.FromArgb(0xFF, 0xF0, 0xB8, 0x4D) : Color.FromArgb(0xFF, 0xB2, 0x76, 0x00));
-        _pincelSubsets.Color = colorSubsets;
+        var colorSubsets = _pincelBase.Color;
         _pincelPistaSubsets.Color = Color.FromArgb(oscuro ? (byte)0x42 : (byte)0x33,
             colorSubsets.R, colorSubsets.G, colorSubsets.B);
         _pincelMarcador.Color = oscuro

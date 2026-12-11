@@ -101,7 +101,6 @@ public sealed partial class GameDetailPage : Page, IDisposable
         {
             LogoDePlataforma.Source = new BitmapImage(PlatformAssets.Logo(cabecera.Platform));
             PlatformTint.SetPlatform(Plataforma, cabecera.Platform);
-            PlatformTint.SetPlatform(Porcentaje, cabecera.Platform);
             PlatformTint.SetPlatform(Gráfico, cabecera.Platform);
             var indicador = PlatformTint.BrushFor(cabecera.Platform, ActualTheme);
             Pestañas.Resources["SelectorBarItemPillFill"] = indicador;
@@ -122,6 +121,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
             cabecera.PointsText,
             Unir(cabecera.EarnedByTier.Select(tipo => Invariant($"{NombreTipo(tipo.Tier)}: {tipo.Count}")).ToArray()),
             cabecera.Rank?.ToString()));
+        PlatformTint.SetProgress(Porcentaje, cabecera.Platform, cabecera.IsCompleted);
         Porcentaje.Percent = cabecera.Percent ?? double.NaN;
         Porcentaje.Visibility = Mostrar(cabecera.Percent.HasValue);
         MostrarTexto(Completado, cabecera.CompletionText);
@@ -321,10 +321,7 @@ public sealed partial class GameDetailPage : Page, IDisposable
                 VerticalAlignment = VerticalAlignment.Center,
                 Percent = pestaña.Percent ?? double.NaN,
             };
-            if (pestaña.IsCompleted)
-                anillo.Style = (Style)Resources["AnilloCompletado"];
-            else
-                PlatformTint.SetPlatform(anillo, plataforma);
+            PlatformTint.SetProgress(anillo, plataforma, pestaña.IsCompleted);
 
             var estadoTexto = TextoEstadoSubset(pestaña);
             var detalle = new StackPanel
@@ -391,20 +388,8 @@ public sealed partial class GameDetailPage : Page, IDisposable
             Invariant($"{pestaña.Progress.Earned}/{pestaña.Progress.Total} {unidad}"),
             faltante);
         PorcentajeSubsetActivo.Text = pestaña.PercentText;
-        PorcentajeSubsetActivo.Style = (Style)Resources[pestaña.IsCompleted ? "PorcentajeCompletado" : "PorcentajePendiente"];
-
         BarraSubsetActivo.Value = pestaña.Percent ?? 0;
-        if (pestaña.IsCompleted)
-        {
-            PlatformTint.SetPlatform(BarraSubsetActivo, null);
-            BarraSubsetActivo.ClearValue(Control.ForegroundProperty);
-            BarraSubsetActivo.Style = (Style)Resources["BarraCompletada"];
-        }
-        else
-        {
-            BarraSubsetActivo.Style = null;
-            PlatformTint.SetPlatform(BarraSubsetActivo, estado.Header.Platform);
-        }
+        PlatformTint.SetProgress(BarraSubsetActivo, estado.Header.Platform, pestaña.IsCompleted);
     }
 
     private static string TextoEstadoSubset(DetailTab pestaña)

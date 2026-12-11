@@ -23,9 +23,7 @@ public sealed record ProfileSubsetProgressUi(
     double? Percent,
     RaGameAward? RaAward = null)
 {
-    // Un premio de RA (masterizado/completado) cuenta aunque el subset se haya revisado después.
-    public bool IsCompleted =>
-        RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed || (Total > 0 && Earned >= Total);
+    public bool IsCompleted => GameListLogic.SubsetCompletado(new Progress(Earned, Total), RaAward);
     public string PercentText => SyncTexts.PercentLabel(Percent);
 }
 
@@ -34,7 +32,8 @@ public sealed record ProfileActivityRowUi(
     string? CoverArtUrl = null, double? Percent = null,
     IReadOnlyList<ProfileSubsetProgressUi>? Subsets = null,
     bool BaseCompleted = false,
-    IReadOnlyList<ProfileConsoleBadgeUi>? Consoles = null)
+    IReadOnlyList<ProfileConsoleBadgeUi>? Consoles = null,
+    bool IsCompleted = false)
 {
     public IReadOnlyList<ProfileSubsetProgressUi> Subsets { get; init; } = Subsets ?? [];
     public IReadOnlyList<ProfileConsoleBadgeUi> Consoles { get; init; } = Consoles ?? [];
@@ -158,6 +157,7 @@ public static class ProfileLogic
                 Subsets = subsets,
                 BaseCompleted = BaseCompletada(juego, subsets),
                 Consoles = ConsoleBadges(juego.Game.Key.Platform, juego.Game.SubPlatform),
+                IsCompleted = GameListLogic.Completado(juego),
             };
         }
 

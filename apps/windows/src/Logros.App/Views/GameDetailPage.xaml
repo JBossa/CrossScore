@@ -75,22 +75,12 @@
             <Setter Property="MaxLines" Value="2" />
         </Style>
         <Style x:Key="EstadoCompletado" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style x:Key="EstadoPendiente" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="PorcentajeCompletado" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-        </Style>
-        <Style x:Key="PorcentajePendiente" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}" />
-        <Style x:Key="AnilloCompletado" TargetType="controles:ProgressRing">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-        </Style>
-        <Style x:Key="BarraCompletada" TargetType="ProgressBar">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
         </Style>
         <Style x:Key="BotónFiltro" TargetType="ToggleButton">
             <Setter Property="Height" Value="32" />
@@ -379,7 +369,7 @@
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <TextBlock x:Name="DetalleSubsetActivo" Style="{StaticResource Secundario}" />
                                     <TextBlock x:Name="PorcentajeSubsetActivo" Grid.Column="1"
-                                               Style="{StaticResource PorcentajePendiente}" />
+                                               Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 </Grid>
                                 <ProgressBar x:Name="BarraSubsetActivo" Maximum="100" />
                             </StackPanel>
