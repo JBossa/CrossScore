@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -33,6 +34,7 @@ fun ProgressRing(
     cap: StrokeCap = StrokeCap.Butt,
     strokeWidth: Dp = size / 8,
     fontSize: TextUnit = (size.value / 4).sp,
+    brush: Brush? = null,
 ) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
@@ -42,7 +44,11 @@ fun ProgressRing(
             drawArc(trackColor, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
             if (percent != null && percent > 0) {
                 val sweep = (percent.coerceIn(0.0, 100.0) * 3.6).toFloat()
-                drawArc(color, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                if (brush != null) {
+                    drawArc(brush, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                } else {
+                    drawArc(color, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                }
             }
         }
         if (label != null) {

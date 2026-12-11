@@ -14,6 +14,7 @@ import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
 import dev.logros.ui.games.formatThousands
+import dev.logros.ui.games.isDone
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
 import kotlinx.datetime.DateTimeUnit
@@ -44,6 +45,7 @@ data class RecentTileUi(
     val caption: String,
     val percent: Double?,
     val portraitUrl: String? = null,
+    val completed: Boolean = false,
 )
 
 data class FeaturedUi(
@@ -54,6 +56,7 @@ data class FeaturedUi(
     val logoUrl: String?,
     val percent: Double?,
     val progressText: String,
+    val completed: Boolean = false,
 )
 
 /** [id] es único en la lista (clave para las listas perezosas y el foco). */
@@ -329,6 +332,7 @@ fun buildHomeUi(
                 caption = "${e.game.subPlatform ?: platformLabel(e.game.key.platform)} · ${percentLabel(percent)}",
                 percent = percent,
                 portraitUrl = art[e.game.key]?.tile(),
+                completed = e.isDone(),
             )
         },
         alerts = PLATFORM_ORDER.mapNotNull { p -> errors[p]?.let { SyncAlertUi(p, alertMessage(p, it)) } },
@@ -347,6 +351,7 @@ fun buildHomeUi(
                 } else {
                     "${progress.earned} logros"
                 },
+                completed = e.isDone(),
             )
         },
         weeklyActivity = weekly,

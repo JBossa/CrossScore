@@ -45,6 +45,8 @@ import dev.logros.core.model.Tier
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.components.ProgressRing
 import dev.logros.ui.design.GlassPanel
+import dev.logros.ui.design.HoloBrush
+import dev.logros.ui.design.HoloMid
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.games.AchievementRowUi
@@ -187,7 +189,8 @@ private fun GameProgress(game: GameRowUi, showCompletionText: Boolean, modifier:
                 ) {
                     ProgressRing(
                         subset.progress.percent, size = 27.dp, label = null,
-                        color = if (subset.completed) p.success else p.lineOf(game.platform),
+                        color = p.lineOf(game.platform),
+                        brush = HoloBrush.takeIf { subset.completed },
                     )
                     Column(Modifier.weight(1f)) {
                         Text(subset.name, style = Logros.type.label, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -395,13 +398,17 @@ private fun DetailProgress(detail: DetailUi) {
     val header = detail.header
     val group = detail.tabs.getOrNull(detail.selectedTab)
     val percent = group?.progress?.percent ?: header.percent
-    val line = if (group?.completed == true) p.success else p.accentLine
+    val completed = group?.completed ?: ((percent ?: 0.0) >= 100.0)
+    val line = if (completed) HoloMid else p.lineOf(header.platform)
     DetailBanner(header)
     GlassPanel(Modifier.fillMaxWidth(), padding = 13.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(group?.title ?: "Progreso", style = Logros.type.label, color = p.textMuted)
             Text(percentLabel(percent), style = Logros.type.number, color = line)
-            ProgressBar(((percent ?: 0.0) / 100).toFloat().coerceIn(0f, 1f), color = line, trackColor = p.track)
+            ProgressBar(
+                ((percent ?: 0.0) / 100).toFloat().coerceIn(0f, 1f), color = line, trackColor = p.track,
+                brush = HoloBrush.takeIf { completed },
+            )
             CompanionMessage(
                 if (group == null) "${header.total.earned}/${header.total.total}"
                 else groupProgressLabel(group, header.platform),

@@ -25,5 +25,7 @@ fun PortraitCard(tile: RecentTileUi, onClick: () -> Unit, modifier: Modifier = M
         onClick = onClick,
         modifier = modifier,
         captionPlatform = tile.platform.takeIf { compact },
+        platform = tile.platform,
+        completed = tile.completed,
     )
 }

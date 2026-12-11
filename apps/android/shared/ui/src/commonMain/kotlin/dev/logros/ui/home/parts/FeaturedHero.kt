@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.logros.ui.components.ProgressBar
+import dev.logros.ui.design.HoloBrush
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
@@ -67,6 +68,7 @@ import dev.logros.ui.theme.LocalPalette
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.lineOf
 import dev.logros.ui.theme.paletteFor
 import kotlin.math.abs
 
@@ -336,9 +338,10 @@ private fun Progress(item: FeaturedUi) {
             ProgressBar(
                 (it / 100.0).toFloat(),
                 Modifier.widthIn(max = 92.dp),
-                color = p.accentLine,
+                color = p.lineOf(item.platform),
                 height = 3.dp,
                 trackColor = p.track,
+                brush = HoloBrush.takeIf { item.completed },
             )
         }
     }

@@ -108,6 +108,19 @@ class HomeLogicTest {
         assertEquals("3 masterizados", line)
     }
 
+    /** En el Inicio lleva el estilo de completado el juego completado del todo (DLC incluidos) o con el platino. */
+    @Test
+    fun recentAndFeaturedMarkFullyCompletedGames() {
+        val games = listOf(
+            entry("done", base = Progress(10, 10), lastActivityAt = now),
+            entry("dlc", base = Progress(10, 10), dlc = Progress(1, 2), lastActivityAt = now - 1.seconds),
+            entry("plat", Platform.PSN, Progress(40, 41), platinumAt = now, lastActivityAt = now - 2.seconds),
+        )
+        val ui = build(listOf(account(Platform.STEAM), account(Platform.PSN)), games)
+        assertEquals(listOf(true, false, true), ui.recent.map { it.completed })
+        assertEquals(ui.recent.map { it.completed }, ui.featured.map { it.completed })
+    }
+
     @Test
     fun featuredRecentAndNextGoalUseAllAchievementGroups() {
         val game = entry("DLC", base = Progress(10, 10), dlc = Progress(1, 2), lastActivityAt = now)

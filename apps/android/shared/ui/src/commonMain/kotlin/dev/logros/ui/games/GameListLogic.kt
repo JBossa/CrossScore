@@ -66,6 +66,8 @@ data class GameRowUi(
     val igdbCoverUrl: String? = null,
     val playtimeText: String? = null,
     val heroUrl: String? = null,
+    /** Completado del todo (con sus DLC o subsets): lleva el estilo holográfico. */
+    val completed: Boolean = false,
 )
 
 data class GameLibraryEdition(val key: GameKey, val console: String?, val playtimeText: String?)
@@ -127,7 +129,7 @@ internal fun libraryEditions(
 }
 
 /** Como `is_fully_completed` del core: en RA un base masterizado/completado no depende de sus subsets. */
-private fun GameListEntry.isDone(): Boolean =
+internal fun GameListEntry.isDone(): Boolean =
     ((raAward != null && game.key.platform == Platform.RETROACHIEVEMENTS) || dlc.earned >= dlc.total) &&
         isCompleted(base, platinumAt != null, raAward?.kind)
 
@@ -203,5 +205,6 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         igdbCoverUrl = igdbCoverUrl,
         playtimeText = playtimeText(e.game.playtimeMinutes),
         heroUrl = art?.heroUrl,
+        completed = e.isDone(),
     )
 }

@@ -23,7 +23,9 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +43,7 @@ import dev.logros.core.model.Platform
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameListEntry
+import dev.logros.ui.design.COMPLETION_SEAL_TAG
 import dev.logros.ui.games.parts.LibraryGameCard
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.theme.LogrosTheme
@@ -172,6 +175,21 @@ class GameListScreenTest {
 
         onNodeWithText("Completado en 2 semanas, 6 días · 42,3 h jugadas")
             .assertIsDisplayed()
+    }
+
+    /** El juego completado lleva el sello en la portada; uno a medias, no. */
+    @Test fun completedCardShowsSealOnlyWhenDone() = runComposeUiTest {
+        fun entrada(base: Progress) = GameListEntry(
+            game = game(GameKey(Platform.PSN, "x"), "X"), hasDetail = true, base = base, dlc = Progress(0, 0),
+            dlcGroups = 0, earnedByTier = emptyMap(), points = null, platinumAt = null, firstUnlockAt = null,
+            lastBaseUnlockAt = null, lastUnlockAt = null, raAward = null, lastActivityAt = null,
+        )
+        var row by mutableStateOf(toRowUi(entrada(Progress(63, 63))))
+        setContent { LogrosTheme { LibraryGameCard(row, {}, Modifier.size(240.dp, 480.dp)) {} } }
+        onNodeWithTag(COMPLETION_SEAL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithContentDescription("Completado", substring = true).assertIsDisplayed()
+        row = toRowUi(entrada(Progress(10, 63)))
+        onAllNodesWithTag(COMPLETION_SEAL_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     /** L1/R1 recorren las pastillas de plataforma (solo las vinculadas, sin dar la vuelta) y filtran la cuadrícula. */

@@ -38,6 +38,7 @@ import dev.logros.core.model.Platform
 import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
+import dev.logros.ui.theme.lineOf
 
 /** Etiqueta de la zona del arte (2:3) de [CoverCard], para las pruebas. */
 const val COVER_ART_TAG = "cover-art"
@@ -64,7 +65,8 @@ internal fun Density.compactCoverFooterHeight() = (CompactFooterInset + CompactF
  * de Steam ya son verticales (600×900) y apenas cambian; el caso apaisado es el icono de PS4 de PSN (~1,8:1), que
  * recortado a 2:3 se quedaría en un trozo del centro. Sin ninguna, un degradado del acento con el mando y el título.
  *
- * Debajo, [title] en una línea, la barra del acento con [percent] (0 sin total) y [caption]. [badge], si hay, va arriba a
+ * Debajo, [title] en una línea, la barra con [percent] (0 sin total) del color de [platform] (o de [captionPlatform]; sin
+ * ninguna, el acento) y [caption]. [completed]: borde y barra holográficos y el sello de completado en la portada. [badge], si hay, va arriba a
  * la derecha de la portada. El ancho lo da [modifier]; el alto sale de él (portada 2:3 más el pie).
  */
 @Composable
@@ -78,6 +80,8 @@ fun CoverCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     captionPlatform: Platform? = null,
+    platform: Platform? = null,
+    completed: Boolean = false,
 ) {
     val p = Logros.palette
     val t = Logros.type
@@ -85,7 +89,7 @@ fun CoverCard(
     Column(
         modifier
             .focusGlow(TileShape)
-            .glass(TileShape)
+            .then(if (completed) Modifier.background(p.surface, TileShape).holoBorder(TileShape) else Modifier.glass(TileShape))
             .clip(TileShape)
             // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
             .clickable(interactionSource = null, indication = null, onClick = onClick),
@@ -95,6 +99,7 @@ fun CoverCard(
             if (badge != null) {
                 Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { badge() }
             }
+            if (completed) CompletionSeal(Modifier.align(Alignment.BottomStart).padding(7.dp), size = if (compact) 24.dp else 28.dp)
         }
         val side = if (compact) CompactFooterInset else 10.dp
         Column(
@@ -120,9 +125,10 @@ fun CoverCard(
             Spacer(Modifier.height(if (compact) CompactFooterGap else CoverTitleGap))
             ProgressBar(
                 ((percent ?: 0.0) / 100.0).toFloat(),
-                color = p.accentLine,
+                color = (platform ?: captionPlatform)?.let(p::lineOf) ?: p.accentLine,
                 height = CoverProgressHeight,
                 trackColor = p.track,
+                brush = HoloBrush.takeIf { completed },
             )
             Spacer(Modifier.height(if (compact) CompactFooterGap else CoverCaptionGap))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import dev.logros.ui.design.HoloMid
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.DetailTab
@@ -53,7 +54,7 @@ fun DetailTabs(
                         }
                     },
                 leadingIcon = if (tab.completed) ({
-                    Icon(LogrosIcons.Check, null, tint = Logros.palette.success, modifier = Modifier.size(16.dp))
+                    Icon(LogrosIcons.Check, null, tint = HoloMid, modifier = Modifier.size(16.dp))
                 }) else null,
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Logros.palette.surface,

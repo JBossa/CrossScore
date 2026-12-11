@@ -75,6 +75,8 @@ fun ProfileShowcase(
                     fallbackCoverUrl = s.coverUrl,
                     caption = s.caption,
                     percent = s.percent,
+                    platform = Platform.STEAM,
+                    completed = (s.percent ?: 0.0) >= 100.0,
                     badge = {
                         Box(
                             Modifier
