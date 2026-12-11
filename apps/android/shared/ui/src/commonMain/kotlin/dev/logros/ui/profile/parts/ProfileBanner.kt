@@ -88,7 +88,7 @@ fun ProfileBanner(
         BoxWithConstraints(
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 148.dp)
+                .heightIn(min = 128.dp)
                 .clip(PanelShape)
                 .background(stage.background)
                 .border(1.dp, stage.border, PanelShape),
@@ -98,15 +98,15 @@ fun ProfileBanner(
             BannerScrim(stage.background)
             if (compact) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     IdentityBlock(profile, platformLine, compact = true, modifier = Modifier.fillMaxWidth())
                     PrimaryMetricBlock(profile, platformLine, compact = true)
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

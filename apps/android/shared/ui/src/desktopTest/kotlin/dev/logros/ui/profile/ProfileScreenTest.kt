@@ -27,9 +27,16 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.BASE_GROUP_ID
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
+import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.profile.parts.PROFILE_EMPTY_ACTIVITY_TEXT
@@ -37,6 +44,8 @@ import dev.logros.ui.profile.parts.PROFILE_HEADER_TAG
 import dev.logros.ui.profile.parts.PROFILE_HERO_VIDEO_TAG
 import dev.logros.ui.profile.parts.PROFILE_STATS_TAG
 import dev.logros.ui.profile.parts.PROFILE_TROPHIES_TAG
+import dev.logros.ui.profile.parts.profileGlobalRingTag
+import dev.logros.ui.profile.parts.profileSubsetBreakdownTag
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.LogrosTheme
 import dev.logros.ui.theme.paletteFor
@@ -353,6 +362,94 @@ class ProfileScreenTest {
             onNodeWithTag(profileGamesSortTag(ProfileGamesSort.ALPHA)).performScrollTo().performClick()
             onNodeWithTag(profileGameTag(unplayed)).performScrollTo().performClick()
             assertEquals(listOf(unplayed), opened)
+        }
+    }
+
+    @Test fun recentActivityPageSizeSelectorExpandsVisibleRows() {
+        val oldestKey = GameKey(Platform.PSN, "1")
+        withScreen(
+            Platform.PSN,
+            prepare = { repo ->
+                repo.upsertAccount(account(Platform.PSN, mapOf("level" to "50", "levelProgress" to "20")))
+                (1..12).forEach { i ->
+                    repo.game(GameKey(Platform.PSN, "$i"), "Juego $i", Progress(i, 12), t0 + i.hours)
+                }
+            },
+        ) {
+            waitForTag(PROFILE_RECENT_LIMIT_TAG)
+            // Por defecto muestra 10: el 12..3 visibles y el 1 (más antiguo) fuera hasta cambiar a 20 o Todos.
+            onAllNodesWithTag(profileActivityTag(oldestKey)).fetchSemanticsNodes().let {
+                assertEquals(0, it.size, "con límite 10 el juego más antiguo no debería mostrarse")
+            }
+            onNodeWithTag(PROFILE_RECENT_LIMIT_TAG).performScrollTo().performClick()
+            onNodeWithText("Todos").performClick()
+            waitForTag(profileActivityTag(oldestKey))
+        }
+    }
+
+    @Test fun raActivityShowsSubsetRingsAwardsAndOverflowBadge() = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking {
+            repo.upsertAccount(account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "2000")))
+            val game = Game(raKey, "Pokémon Emerald", null, null, "Game Boy Advance", null, null)
+            val allGroups = listOf(
+                AchievementGroup(raKey, BASE_GROUP_ID, "Juego base", isBase = true),
+                AchievementGroup(raKey, "s1", "Bonus", isBase = false),
+                AchievementGroup(raKey, "s2", "Mini", isBase = false),
+                AchievementGroup(raKey, "s3", "Prof", isBase = false),
+                AchievementGroup(raKey, "s4", "Extra", isBase = false),
+                AchievementGroup(raKey, "s5", "Secreto", isBase = false),
+            )
+            val achievements = allGroups.mapIndexed { idx, group ->
+                Achievement(
+                    key = AchievementKey(raKey, "a$idx"),
+                    groupId = group.groupId,
+                    name = "Logro $idx",
+                    description = "",
+                    iconUrl = null,
+                    tier = null,
+                    points = 10,
+                    globalRarityPercent = null,
+                    hidden = false,
+                    displayOrder = idx,
+                )
+            }
+            val mastered = RaGameAward(RaAwardKind.MASTERED, t0)
+            repo.saveGameSummary(game, mastered, t0, Progress(1, 1))
+            repo.saveGameDetail(
+                game = game,
+                groups = allGroups,
+                achievements = achievements,
+                // base, s1 (con premio) y s2 (sin premio) al 100%; s3..s5 al 0%
+                unlocks = (0..2).map { Unlock(AchievementKey(raKey, "a$it"), t0, t0) },
+                syncedAt = t0,
+                activityAt = t0,
+                groupAwards = mapOf("s1" to mastered),
+            )
+        }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(repo, Platform.RETROACHIEVEMENTS, scope, TimeZone.UTC)
+                setContent {
+                    LogrosTheme {
+                        // Ancho útil de ProfileScreen en la Thor (960 dp menos el riel de 80 dp y márgenes del armazón).
+                        Box(Modifier.size(856.dp, 540.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+                    }
+                }
+                waitForTag(profileActivityTag(raKey))
+                onNodeWithTag(profileSubsetBreakdownTag(raKey), useUnmergedTree = true).assertExists()
+                onNodeWithTag(profileGlobalRingTag(raKey), useUnmergedTree = true).assertExists()
+                // El juego base masterizado y Bonus (con premio RA) muestran insignia de Masterizado.
+                onNodeWithContentDescription("Juego base · 1/1 · 100% · Masterizado", useUnmergedTree = true).assertExists()
+                onNodeWithContentDescription("Bonus · 1/1 · 100% · Masterizado", useUnmergedTree = true).assertExists()
+                // Mini está 1/1 pero sin premio RA: muestra anillo normal sin «Masterizado» ni «Completado».
+                onNodeWithContentDescription("Mini · 1/1 · 100%", useUnmergedTree = true).assertExists()
+                // En 856 dp caben 4 subsets (3 + «+3»).
+                onNodeWithContentDescription("3 subsets adicionales", useUnmergedTree = true).assertExists()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 }

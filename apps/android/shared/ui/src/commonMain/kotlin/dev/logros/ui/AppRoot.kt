@@ -698,7 +698,7 @@ fun AppContent(
                 settingsAlert = syncErrors.isNotEmpty(),
                 crashNotice = crashNotice,
                 onDismissCrashNotice = onDismissCrashNotice,
-                onSearch = { searchOpen = true },
+                onSearch = if (dest.isLink) null else ({ searchOpen = true }),
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

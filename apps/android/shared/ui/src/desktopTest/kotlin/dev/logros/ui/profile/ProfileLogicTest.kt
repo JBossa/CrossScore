@@ -349,8 +349,19 @@ class ProfileLogicTest {
             entry("sin-actividad", Platform.PSN, lastActivityAt = null, base = Progress(0, 10))
         val ui = buildProfileUi(account(Platform.PSN), games, zone)
         assertEquals(8, ui.recent.size)
+        assertEquals(10, ui.recentAll.size)
         assertEquals(11, ui.allGames.size)
         assertEquals("g10", ui.allGames.first().title)
         assertEquals("sin-actividad", ui.allGames.last().title)
+        assertEquals(5, takeRecent(ui.recentAll, 5).size)
+        assertEquals(10, takeRecent(ui.recentAll, 20).size)
+        assertEquals(10, takeRecent(ui.recentAll, null).size)
+    }
+
+    @Test
+    fun genericActivityIncludesPlaytimeTextWhenAvailable() {
+        val psn = entry("p", Platform.PSN, Progress(3, 10), lastActivityAt = t0, subPlatform = "PS5", playtime = 150)
+        val row = buildProfileUi(account(Platform.PSN), listOf(psn), zone).recent.single()
+        assertEquals("2,5 h jugadas", row.playtimeText)
     }
 }

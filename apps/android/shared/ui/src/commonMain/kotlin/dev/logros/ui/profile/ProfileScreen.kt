@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
+import dev.logros.ui.games.parts.SortMenu
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
@@ -83,6 +85,11 @@ fun profileTabTag(tab: ProfileTab): String = "profile-tab-${tab.name}"
 fun profileGameTag(key: GameKey): String = "profile-game-${key.platform.name}-${key.externalId}"
 fun profileGamesSortTag(sort: ProfileGamesSort): String = "profile-games-sort-${sort.name}"
 
+const val PROFILE_RECENT_LIMIT_TAG = "profile-recent-limit"
+
+internal val PROFILE_RECENT_LIMITS: List<Int?> = listOf(10, 20, 50, 100, null)
+internal fun recentLimitLabel(limit: Int?): String = limit?.toString() ?: "Todos"
+
 private const val HEADER_ID = "header"
 private const val STATS_ID = "stats"
 private fun tabId(tab: ProfileTab) = "tab:${tab.name}"
@@ -92,7 +99,7 @@ private fun gameId(k: GameKey) = "game:${k.platform.name}:${k.externalId}"
 private fun milestoneId(milestone: PsnLevelMilestone) = "psn-level:${milestone.level}"
 
 private val EdgeRoom = 14.dp
-private val SectionGap = 18.dp
+private val SectionGap = 12.dp
 private val HaloRoom = 16.dp
 private val TitleRoom = 52.dp
 private val TwoColumnsMinWidth = 860.dp
@@ -121,12 +128,14 @@ fun ProfileScreen(
     val bannerVisible by remember { derivedStateOf { bannerHeight == 0 || scroll.value < bannerHeight } }
     val selectedTab by vm.selectedTab.collectAsState()
     val gamesSort by vm.gamesSort.collectAsState()
+    val recentLimit by vm.recentLimit.collectAsState()
 
     PlatformBackHandler(canGoBack, onBack)
 
     val current = ui
     val showcase = (current as? ProfileUi.Steam)?.showcase.orEmpty()
-    val recent = current?.recent.orEmpty()
+    val recentAll = current?.recentAll.orEmpty()
+    val recent = remember(recentAll, recentLimit) { takeRecent(recentAll, recentLimit) }
     val sortedGames = remember(current?.allGames, gamesSort) {
         val list = current?.allGames.orEmpty()
         when (gamesSort) {
@@ -161,7 +170,7 @@ fun ProfileScreen(
             // Primera fila de actividad; si no hay, el primer juego del expositor; sin juegos, la cabecera.
             // Volviendo de un juego, lo recordado.
             val preferred = if (selectedTab == ProfileTab.SUMMARY) {
-                u.recent.firstOrNull()?.let { activityId(it.key) }
+                recent.firstOrNull()?.let { activityId(it.key) }
                     ?: showcase.firstOrNull()?.let { showcaseId(it.key) }
                     ?: HEADER_ID
             } else {
@@ -196,7 +205,8 @@ fun ProfileScreen(
         val viewportHeight = maxHeight
         val wide = maxWidth - EdgeRoom * 2 >= TwoColumnsMinWidth
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(EdgeRoom),
+            Modifier.fillMaxSize().verticalScroll(scroll)
+                .padding(PaddingValues(start = EdgeRoom, top = EdgeRoom, end = EdgeRoom, bottom = 68.dp)),
             verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
             ProfileBanner(
@@ -252,6 +262,23 @@ fun ProfileScreen(
                                 .testTag(profileActivityTag(r.key))
                                 .then(tracker(activityId(r.key), top = if (i == 0) TitleRoom else HaloRoom))
                         },
+                        headerActions = if (recentAll.isEmpty()) null else ({
+                            SortMenu(
+                                choices = PROFILE_RECENT_LIMITS,
+                                selected = recentLimit,
+                                label = ::recentLimitLabel,
+                                onSelect = { vm.recentLimit.value = it },
+                            ) { open ->
+                                Pill(
+                                    text = "Mostrar: ${recentLimitLabel(recentLimit)}",
+                                    modifier = Modifier
+                                        .testTag(PROFILE_RECENT_LIMIT_TAG)
+                                        .focusGlow(PillShape, grow = false)
+                                        .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = open),
+                                    emphasis = PillEmphasis.GLASS,
+                                )
+                            }
+                        }),
                     )
                 }
                 ProfileTab.METRICS -> {

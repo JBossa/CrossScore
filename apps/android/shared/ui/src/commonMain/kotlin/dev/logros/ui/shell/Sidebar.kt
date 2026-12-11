@@ -84,6 +84,7 @@ const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
 private val ExpandedWidth = 232.dp
 private val RailWidth = 80.dp
 private val ItemHeight = 44.dp
+private val CompactRailItemHeight = 34.dp
 private val ItemShape = RoundedCornerShape(12.dp)
 private const val DISABLED_ALPHA = 0.38f
 private const val ADD_PROFILE_TEXT = "Agregar perfil"
@@ -131,7 +132,6 @@ internal fun Sidebar(
     focus: SidebarFocus,
     modifier: Modifier = Modifier,
     settingsAlert: Boolean = false,
-    onSearch: (() -> Unit)? = null,
 ) {
     val p = Logros.palette
     val selected = focus.selected(section, currentProfile, profiles)
@@ -167,23 +167,12 @@ internal fun Sidebar(
         // Ajustes se quedan siempre abajo.
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 0.dp),
         ) {
             SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
             SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
             SectionItem(Section.BACKLOG, LogrosIcons.Backlog, expanded, section, enabled, onSection, focus)
             SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
-            if (onSearch != null) {
-                SidebarItem(
-                    expanded = expanded,
-                    tag = "sidebar-search-games",
-                    description = "Buscar juegos",
-                    onClick = onSearch,
-                    leading = { Icon(LogrosIcons.Search, null, tint = p.textMuted, modifier = Modifier.size(22.dp)) },
-                ) {
-                    Text("Buscar juegos", style = Logros.type.body, color = p.textMuted, maxLines = 1)
-                }
-            }
             ProfilesHeader(expanded)
             profiles.forEach { profile ->
                 // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
@@ -198,15 +187,15 @@ internal fun Sidebar(
         }
         Box(
             Modifier
-                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = 6.dp)
+                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = if (expanded) 6.dp else 4.dp)
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(line),
         )
         SyncItem(sync, expanded, onSync)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(if (expanded) 4.dp else 2.dp))
         SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus, alertDot = settingsAlert)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (expanded) 8.dp else 4.dp))
     }
 }
 
@@ -215,7 +204,11 @@ private fun Logo(expanded: Boolean) {
     val p = Logros.palette
     val productName = "CrossScore"
     Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp, start = if (expanded) 24.dp else 0.dp),
+        Modifier.fillMaxWidth().padding(
+            top = if (expanded) 12.dp else 8.dp,
+            bottom = if (expanded) 6.dp else 2.dp,
+            start = if (expanded) 24.dp else 0.dp,
+        ),
         horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -239,7 +232,7 @@ private fun ProfilesHeader(expanded: Boolean) {
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 2.dp),
         )
     } else {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(28.dp, 1.dp).background(p.border))
         }
     }
@@ -431,7 +424,7 @@ private fun SidebarItem(
         .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
         .bringIntoViewWithHalo()
         .focusGlow(ItemShape, grow = false)
-    if (!expanded && isSelected != null) {
+    if (!expanded && railLabel != null && isSelected != null) {
         NavigationRailItem(
             selected = isSelected,
             onClick = { if (isEnabled) onClick() },
@@ -440,29 +433,37 @@ private fun SidebarItem(
                 contentDescription = description
                 if (!isEnabled) disabled()
             }.alpha(if (isEnabled) 1f else DISABLED_ALPHA),
-            label = railLabel?.let { text ->
-                { Text(text, style = Logros.type.label.copy(fontSize = 10.sp), maxLines = 1, softWrap = false) }
-            },
+            label = { Text(railLabel, style = Logros.type.label.copy(fontSize = 10.sp), maxLines = 1, softWrap = false) },
             alwaysShowLabel = true,
             colors = NavigationRailItemDefaults.colors(indicatorColor = p.accentSoft, selectedTextColor = p.text),
         )
         return
     }
+    val itemShape = if (!expanded && isSelected != null) CircleShape else ItemShape
+    val compactFocusModifier = Modifier
+        .testTag(tag)
+        .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+        .bringIntoViewWithHalo()
+        .focusGlow(itemShape, grow = false)
     val marked = if (isSelected == true) {
-        Modifier.background(p.accentSoft, ItemShape)
+        Modifier.background(p.accentSoft, itemShape)
     } else {
         Modifier
     }
+    val boxSize = if (expanded) {
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(ItemHeight)
+    } else if (isSelected != null) {
+        Modifier.padding(horizontal = 23.dp).size(CompactRailItemHeight)
+    } else {
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(CompactRailItemHeight)
+    }
     Box(
-        Modifier
-            .padding(horizontal = if (expanded) 12.dp else 14.dp)
-            .fillMaxWidth()
-            .height(ItemHeight)
-            .then(focusModifier)
+        boxSize
+            .then(compactFocusModifier)
             // Después del foco: el borde y el halo se ven enteros también en un elemento desactivado.
             .then(if (isEnabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
             .then(marked)
-            .clip(ItemShape)
+            .clip(itemShape)
             // Pulsación y paso del ratón con el color del texto (el de Material por defecto oscurece la barra oscura).
             .clickable(interactionSource = null, indication = ripple(color = p.text)) { if (isEnabled) onClick() }
             .semantics(mergeDescendants = true) {

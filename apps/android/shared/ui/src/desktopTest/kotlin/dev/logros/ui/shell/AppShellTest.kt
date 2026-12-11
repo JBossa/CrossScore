@@ -295,6 +295,27 @@ class AppShellTest {
         onNodeWithText("Pestañas").assertIsDisplayed()
     }
 
+    /** El buscador global flota en el área de contenido y no ocupa espacio en la barra lateral. */
+    @Test fun floatingSearchButtonSitsOutsideSidebarAndTriggersSearch() = runDesktopComposeUiTest(960, 540) {
+        var searches = 0
+        setContent {
+            LogrosTheme {
+                AppShell(
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                    currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
+                    hints = emptyList(), onSearch = { searches++ },
+                ) { Text("contenido") }
+            }
+        }
+        val searchNode = onNodeWithTag(GLOBAL_SEARCH_TAG).assertIsDisplayed()
+        val sidebarBounds = onNodeWithTag(sidebarTag(Section.HOME)).fetchSemanticsNode().boundsInRoot
+        val searchBounds = searchNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(searchBounds.left > sidebarBounds.right, "la lupa debería flotar fuera de la barra lateral")
+        searchNode.performClick()
+        waitForIdle()
+        assertEquals(1, searches)
+    }
+
     private fun ComposeUiTest.waitFocused(tag: String) =
         waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(tag).assertIsFocused() }.isSuccess }
 

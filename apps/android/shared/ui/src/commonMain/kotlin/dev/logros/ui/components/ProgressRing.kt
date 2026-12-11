@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.theme.Logros
@@ -30,11 +31,12 @@ fun ProgressRing(
     label: String? = percent?.let { "${it.toInt()}%" } ?: "—",
     trackColor: Color = Logros.palette.track,
     cap: StrokeCap = StrokeCap.Butt,
+    strokeWidth: Dp = size / 8,
+    fontSize: TextUnit = (size.value / 4).sp,
 ) {
-    val stroke = size / 8
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
-            val w = stroke.toPx()
+            val w = strokeWidth.toPx()
             val inset = w / 2
             val arc = Size(this.size.width - w, this.size.height - w)
             drawArc(trackColor, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
@@ -44,7 +46,14 @@ fun ProgressRing(
             }
         }
         if (label != null) {
-            Text(label, color = Logros.palette.text, fontSize = (size.value / 4).sp, fontWeight = FontWeight.Bold)
+            Text(
+                label,
+                color = Logros.palette.text,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

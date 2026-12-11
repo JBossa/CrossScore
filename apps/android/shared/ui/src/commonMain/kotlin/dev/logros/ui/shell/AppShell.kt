@@ -1,5 +1,6 @@
 package dev.logros.ui.shell
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -33,6 +38,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Account
@@ -40,6 +47,7 @@ import dev.logros.core.model.Platform
 import dev.logros.ui.components.LocalWindowHasFocus
 import dev.logros.ui.design.LogrosBackground
 import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.input.Hint
 import dev.logros.ui.nav.Section
@@ -70,6 +78,7 @@ private const val FOCUS_FALLBACK_DELAY_MS = 1_500L
 private const val FOCUS_FALLBACK_RETRY_MS = 250L
 private const val CRASH_NOTICE_DURATION_MS = 8_000L
 
+const val GLOBAL_SEARCH_TAG = "sidebar-search-games"
 const val CRASH_NOTICE_TAG = "shell.crash.notice"
 const val CRASH_NOTICE_TEXT =
     "La app se cerró inesperadamente la última vez. Los registros están en Ajustes → Registros."
@@ -137,6 +146,14 @@ fun AppShell(
                             // El contenido siempre en el mismo sitio del árbol: lo que haya dentro (el deslizamiento entre
                             // secciones) no se rehace al cambiar de pantalla.
                             Box(Modifier.fillMaxSize().restoresFocusOnReturn()) { content() }
+                            if (onSearch != null) {
+                                FloatingSearchButton(
+                                    onClick = onSearch,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 12.dp, bottom = 10.dp),
+                                )
+                            }
                             if (crashNotice) {
                                 CrashNoticeBanner(
                                     onDismiss = { currentOnDismissCrashNotice() },
@@ -164,7 +181,6 @@ fun AppShell(
                         onSync = onSync,
                         focus = sidebarFocus,
                         settingsAlert = settingsAlert,
-                        onSearch = onSearch,
                     )
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -198,6 +214,37 @@ private fun Modifier.restoresFocusOnReturn(): Modifier {
             onEnter = { if (requestedFocusDirection != FocusDirection.Enter) group.restoreFocusedChild() }
         }
         .focusGroup()
+}
+
+@Composable
+private fun FloatingSearchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = Logros.palette
+    val container = p.surface.copy(alpha = if (p.isDark) 0.86f else 0.92f)
+    Box(
+        modifier
+            .testTag(GLOBAL_SEARCH_TAG)
+            .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
+            .size(42.dp)
+            .focusGlow(CircleShape, grow = false)
+            .clip(CircleShape)
+            .background(container, CircleShape)
+            .border(1.dp, p.border, CircleShape)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(color = p.text),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "Buscar juegos" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            LogrosIcons.Search,
+            contentDescription = null,
+            tint = p.text,
+            modifier = Modifier.size(19.dp),
+        )
+    }
 }
 
 @Composable

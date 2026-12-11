@@ -174,14 +174,14 @@ class AppNavigationTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun globalSearchOpensLibraryResultsAndPassesCatalogQueryToBacklog() = withApp { _, nav ->
-        onNodeWithTag("sidebar-search-games").performScrollTo().performClick()
+        onNodeWithTag(GLOBAL_SEARCH_TAG).performClick()
         onNodeWithTag("search-games.query").performTextInput("Álfa")
         val result = "search-games.result.${alfa.platform}.${alfa.externalId}"
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(result).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(result).performClick()
         waitDest(nav, Dest.GameDetail(alfa))
 
-        onNodeWithTag("sidebar-search-games").performScrollTo().performClick()
+        onNodeWithTag(GLOBAL_SEARCH_TAG).performClick()
         onNodeWithTag("search-games.query").performTextInput("Lost Odyssey")
         onNodeWithText("Buscar en IGDB").performClick()
         waitDest(nav, Dest.Backlog("Lost Odyssey"))
