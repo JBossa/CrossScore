@@ -456,6 +456,20 @@ public class ProfileLogicTests
         Assert.Equal(new ProfileConsoleBadgeUi("PC", "pc"), Assert.Single(steam));
     }
 
+    [Fact]
+    public void ConsoleBadgesMapCatalogPlatformNames()
+    {
+        var catálogo = ConsoleBadges(Platform.Steam, "PC (Microsoft Windows), Nintendo Switch, Nintendo Switch 2, Steam, Android");
+        Assert.Equal<ProfileConsoleBadgeUi>(
+        [
+            new("PC", "pc"),
+            new("Nintendo Switch", "switch"),
+            new("Nintendo Switch 2", "switch2"),
+            new("Steam", "steam"),
+            new("Móvil", "mobile"),
+        ], catálogo);
+    }
+
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,
         Progress? dlc = null, long? platino = null, RaGameAward? premio = null, long? actividad = null,
         string? subplataforma = null, int? minutos = null, long? últimaSesión = null, int raros = 0, double? rarezaMedia = null,

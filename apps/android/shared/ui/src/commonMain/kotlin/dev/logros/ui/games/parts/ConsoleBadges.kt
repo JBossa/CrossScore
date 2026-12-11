@@ -12,15 +12,20 @@ import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.resources.Res
 import dev.logros.ui.resources.allDrawableResources
+import dev.logros.ui.resources.console_generic
 import org.jetbrains.compose.resources.painterResource
 
-internal data class ConsoleBadge(val label: String, val icon: String?)
+/**
+ * Una consola o plataforma: [icon] la identifica (une «PS5» y «PlayStation 5») y [art] es el dibujo que lleva; sin
+ * [art], el mando genérico.
+ */
+internal data class ConsoleBadge(val label: String, val icon: String?, val art: String? = icon)
 
 internal fun consoleBadges(platform: Platform, subPlatform: String?): List<ConsoleBadge> {
     val consoles = subPlatform?.takeIf { it.isNotBlank() } ?: if (platform == Platform.STEAM) "PC" else return emptyList()
     return consoles.split(',').map(String::trim).filter(String::isNotEmpty).map { value ->
         when (value.lowercase()) {
-            "pspc" -> "PC"
+            "pspc", "pc (microsoft windows)", "windows" -> "PC"
             "psvita" -> "PS Vita"
             "xboxseries" -> "Xbox Series X|S"
             "xboxone" -> "Xbox One"
@@ -28,17 +33,20 @@ internal fun consoleBadges(platform: Platform, subPlatform: String?): List<Conso
             "mobile", "ios", "android" -> "Móvil"
             else -> value
         }
-    }.distinctBy(String::lowercase).map { ConsoleBadge(it, consoleIcons[it.lowercase()]) }
+    }.distinctBy(String::lowercase).map { label ->
+        val icon = consoleIcons[label.lowercase()]
+        ConsoleBadge(label, icon, icon ?: consoleArtOnly[label.lowercase()])
+    }
 }
 
 @Composable
 internal fun ConsoleBadges(consoles: List<ConsoleBadge>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         consoles.forEach { console ->
-            val icon = console.icon?.let { Res.allDrawableResources["console_$it"] }
-            Pill(console.label, emphasis = PillEmphasis.MUTED, leading = if (icon == null) null else ({
+            val icon = Res.allDrawableResources["console_${console.art}"] ?: Res.drawable.console_generic
+            Pill(console.label, emphasis = PillEmphasis.MUTED, leading = {
                 Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-            }))
+            })
         }
     }
 }
@@ -67,6 +75,11 @@ private val consoleIcons = mapOf(
     "xbox" to "xbox",
     "pc" to "pc",
     "móvil" to "mobile",
+    "steam" to "steam",
+    "nintendo switch" to "switch",
+    "switch" to "switch",
+    "nintendo switch 2" to "switch2",
+    "switch 2" to "switch2",
     "nes/famicom" to "nes",
     "nes" to "nes",
     "famicom disk system" to "fds",
@@ -134,4 +147,10 @@ private val consoleIcons = mapOf(
     "wasm-4" to "wasm4",
     "watara supervision" to "wsv",
     "wonderswan" to "ws",
+)
+
+/** Con el dibujo de otra pero distintas a la vista: no se unen con ella (Mac y Linux no son «PC»). */
+private val consoleArtOnly = mapOf(
+    "mac" to "pc",
+    "linux" to "pc",
 )

@@ -327,7 +327,7 @@ public static class ProfileLogic
 
     private static string NormalizarEtiquetaConsola(string valor) => valor.Trim().ToUpperInvariant() switch
     {
-        "PSPC" => "PC",
+        "PSPC" or "PC (MICROSOFT WINDOWS)" or "WINDOWS" => "PC",
         "PSVITA" => "PS Vita",
         "XBOXSERIES" => "Xbox Series X|S",
         "XBOXONE" => "Xbox One",
@@ -361,6 +361,12 @@ public static class ProfileLogic
         ["Xbox"] = "xbox",
         ["PC"] = "pc",
         ["Móvil"] = "mobile",
+        ["Steam"] = "steam",
+        // Nintendo (catálogo)
+        ["Nintendo Switch"] = "switch",
+        ["Switch"] = "switch",
+        ["Nintendo Switch 2"] = "switch2",
+        ["Switch 2"] = "switch2",
         // Nintendo (RetroAchievements)
         ["NES/Famicom"] = "nes",
         ["NES"] = "nes",
