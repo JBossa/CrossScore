@@ -1,6 +1,7 @@
 package dev.logros.ui.shell
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,12 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -84,8 +91,11 @@ const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
 private val ExpandedWidth = 232.dp
 private val RailWidth = 80.dp
 private val ItemHeight = 44.dp
-private val RailSectionHeight = 44.dp
+private val RailSectionHeight = 48.dp
 private val CompactRailItemHeight = 36.dp
+
+/** Lo que se difumina el borde de la zona desplazable cuando hay más contenido por ese lado. */
+private val ScrollFade = 18.dp
 private val ItemShape = RoundedCornerShape(12.dp)
 private const val DISABLED_ALPHA = 0.38f
 private const val ADD_PROFILE_TEXT = "Agregar perfil"
@@ -114,7 +124,7 @@ internal class SidebarFocus {
 
 /**
  * Barra lateral: logo, Inicio, Juegos, los perfiles (y «Agregar perfil») y, abajo, la sincronización y Ajustes.
- * Expandida muestra rótulos; en el riel solo iconos y avatares, cada uno con su descripción. Con el D-pad se entra por
+ * Expandida muestra rótulos; en el riel (sin logo, para que respire) solo iconos y avatares, cada uno con su descripción. Con el D-pad se entra por
  * el elemento seleccionado y se recorre de arriba abajo; no se entra ni se sale por arriba o por abajo (solo de lado),
  * para que el foco no salte entre la barra y el contenido al llegar a un extremo.
  */
@@ -163,21 +173,26 @@ internal fun Sidebar(
             }
             .focusGroup(),
     ) {
-        Logo(expanded)
+        if (expanded) Logo()
         // Lo de arriba se desplaza si no cabe (riel con muchas cuentas en una pantalla baja); la sincronización y
-        // Ajustes se quedan siempre abajo.
+        // Ajustes se quedan siempre abajo. El borde por el que queda contenido se difumina.
+        val scroll = rememberScrollState()
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            Modifier
+                .weight(1f)
+                .fadingEdges(scroll)
+                .verticalScroll(scroll)
+                .padding(top = if (expanded) 4.dp else 12.dp, bottom = if (expanded) 4.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 0.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 6.dp)) {
                 SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.BACKLOG, LogrosIcons.Backlog, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
             }
             ProfilesHeader(expanded)
-            Column(verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 10.dp)) {
                 profiles.forEach { profile ->
                     // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
                     key(profile.platform) {
@@ -198,31 +213,53 @@ internal fun Sidebar(
                 .background(line),
         )
         SyncItem(sync, expanded, onSync)
-        Spacer(Modifier.height(if (expanded) 4.dp else 2.dp))
+        Spacer(Modifier.height(if (expanded) 4.dp else 6.dp))
         SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus, alertDot = settingsAlert)
-        Spacer(Modifier.height(if (expanded) 8.dp else 6.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
+/**
+ * Difumina el borde superior o inferior de la zona desplazable mientras quede contenido por ese lado: se nota que
+ * hay más sin barra de desplazamiento. Va antes de `verticalScroll`, para que afecte a la vista y no al contenido.
+ */
+private fun Modifier.fadingEdges(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = ScrollFade.toPx().coerceAtMost(size.height / 2)
+        if (scroll.canScrollBackward) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (scroll.canScrollForward) {
+            val top = size.height - fade
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = top, endY = size.height),
+                topLeft = Offset(0f, top),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
 @Composable
-private fun Logo(expanded: Boolean) {
+private fun Logo() {
     val p = Logros.palette
-    val productName = "CrossScore"
     Row(
-        Modifier.fillMaxWidth().padding(
-            top = if (expanded) 12.dp else 8.dp,
-            bottom = if (expanded) 6.dp else 4.dp,
-            start = if (expanded) 24.dp else 0.dp,
-        ),
-        horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp, start = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painterResource(Res.drawable.crossscore_logo),
-            contentDescription = if (expanded) null else productName,
+            contentDescription = null,
             modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
         )
-        if (expanded) Text(productName, style = Logros.type.title, color = p.text)
+        Text("CrossScore", style = Logros.type.title, color = p.text)
     }
 }
 
@@ -237,7 +274,7 @@ private fun ProfilesHeader(expanded: Boolean) {
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 2.dp),
         )
     } else {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(28.dp, 1.dp).background(p.border))
         }
     }
@@ -433,7 +470,7 @@ private fun SidebarItem(
     val focusModifier = Modifier
         .testTag(tag)
         .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-        .bringIntoViewWithHalo()
+        .bringIntoViewWithHalo(top = ScrollFade, bottom = ScrollFade)
         .focusGlow(ItemShape, grow = false, color = focusColor)
     if (!expanded && railLabel != null && isSelected != null) {
         Column(
@@ -479,7 +516,7 @@ private fun SidebarItem(
     val compactFocusModifier = Modifier
         .testTag(tag)
         .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-        .bringIntoViewWithHalo()
+        .bringIntoViewWithHalo(top = ScrollFade, bottom = ScrollFade)
         .focusGlow(itemShape, grow = false, color = focusColor)
     val marked = if (isSelected == true) {
         Modifier.background(activeFill, itemShape)
