@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -41,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -63,6 +62,7 @@ import dev.logros.ui.nav.Section
 import dev.logros.ui.resources.Res
 import dev.logros.ui.resources.crossscore_logo
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.lineOf
 import org.jetbrains.compose.resources.painterResource
 
 /** Una cuenta vinculada en la barra lateral. */
@@ -84,7 +84,8 @@ const val SIDEBAR_EXPANDED_MIN_WIDTH_DP = 1000
 private val ExpandedWidth = 232.dp
 private val RailWidth = 80.dp
 private val ItemHeight = 44.dp
-private val CompactRailItemHeight = 34.dp
+private val RailSectionHeight = 44.dp
+private val CompactRailItemHeight = 36.dp
 private val ItemShape = RoundedCornerShape(12.dp)
 private const val DISABLED_ALPHA = 0.38f
 private const val ADD_PROFILE_TEXT = "Agregar perfil"
@@ -169,25 +170,29 @@ internal fun Sidebar(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 0.dp),
         ) {
-            SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
-            SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
-            SectionItem(Section.BACKLOG, LogrosIcons.Backlog, expanded, section, enabled, onSection, focus)
-            SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
-            ProfilesHeader(expanded)
-            profiles.forEach { profile ->
-                // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
-                key(profile.platform) {
-                    val isSelected = section == Section.PROFILES && currentProfile == profile.platform
-                    ProfileItem(profile, expanded, isSelected, onProfile, focus)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionItem(Section.HOME, LogrosIcons.Home, expanded, section, enabled, onSection, focus)
+                SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
+                SectionItem(Section.BACKLOG, LogrosIcons.Backlog, expanded, section, enabled, onSection, focus)
+                SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
             }
-            if (profiles.mapTo(HashSet()) { it.platform }.size < Platform.entries.size) {
-                AddProfileItem(expanded, onAddProfile)
+            ProfilesHeader(expanded)
+            Column(verticalArrangement = Arrangement.spacedBy(if (expanded) 2.dp else 5.dp)) {
+                profiles.forEach { profile ->
+                    // Con clave: al vincular o desvincular otra cuenta, cada fila conserva lo suyo (el foco, entre otras).
+                    key(profile.platform) {
+                        val isSelected = section == Section.PROFILES && currentProfile == profile.platform
+                        ProfileItem(profile, expanded, isSelected, onProfile, focus)
+                    }
+                }
+                if (profiles.mapTo(HashSet()) { it.platform }.size < Platform.entries.size) {
+                    AddProfileItem(expanded, onAddProfile)
+                }
             }
         }
         Box(
             Modifier
-                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = if (expanded) 6.dp else 4.dp)
+                .padding(horizontal = if (expanded) 24.dp else 20.dp, vertical = 6.dp)
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(line),
@@ -195,7 +200,7 @@ internal fun Sidebar(
         SyncItem(sync, expanded, onSync)
         Spacer(Modifier.height(if (expanded) 4.dp else 2.dp))
         SectionItem(Section.SETTINGS, LogrosIcons.Settings, expanded, section, enabled, onSection, focus, alertDot = settingsAlert)
-        Spacer(Modifier.height(if (expanded) 8.dp else 4.dp))
+        Spacer(Modifier.height(if (expanded) 8.dp else 6.dp))
     }
 }
 
@@ -206,7 +211,7 @@ private fun Logo(expanded: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(
             top = if (expanded) 12.dp else 8.dp,
-            bottom = if (expanded) 6.dp else 2.dp,
+            bottom = if (expanded) 6.dp else 4.dp,
             start = if (expanded) 24.dp else 0.dp,
         ),
         horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
@@ -232,7 +237,7 @@ private fun ProfilesHeader(expanded: Boolean) {
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 2.dp),
         )
     } else {
-        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(28.dp, 1.dp).background(p.border))
         }
     }
@@ -292,6 +297,7 @@ private fun ProfileItem(
     focus: SidebarFocus,
 ) {
     val p = Logros.palette
+    val platformColor = p.lineOf(profile.platform)
     SidebarItem(
         expanded = expanded,
         tag = sidebarProfileTag(profile.platform),
@@ -299,6 +305,8 @@ private fun ProfileItem(
         onClick = { onProfile(profile.platform) },
         isSelected = isSelected,
         requester = focus.of(profile.platform),
+        selectedColor = platformColor.copy(alpha = if (p.isDark) 0.26f else 0.16f),
+        focusColor = platformColor,
         leading = { Avatar(profile) },
     ) {
         // Con peso: la insignia se mide antes y nunca se corta; el usuario se queda el resto (con «…»).
@@ -415,28 +423,56 @@ private fun SidebarItem(
     isEnabled: Boolean = true,
     requester: FocusRequester? = null,
     railLabel: String? = null,
+    selectedColor: Color? = null,
+    focusColor: Color? = null,
     leading: @Composable () -> Unit,
     label: @Composable RowScope.() -> Unit,
 ) {
     val p = Logros.palette
+    val activeFill = selectedColor ?: p.accentSoft
     val focusModifier = Modifier
         .testTag(tag)
         .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
         .bringIntoViewWithHalo()
-        .focusGlow(ItemShape, grow = false)
+        .focusGlow(ItemShape, grow = false, color = focusColor)
     if (!expanded && railLabel != null && isSelected != null) {
-        NavigationRailItem(
-            selected = isSelected,
-            onClick = { if (isEnabled) onClick() },
-            icon = leading,
-            modifier = Modifier.padding(horizontal = 4.dp).then(focusModifier).semantics {
-                contentDescription = description
-                if (!isEnabled) disabled()
-            }.alpha(if (isEnabled) 1f else DISABLED_ALPHA),
-            label = { Text(railLabel, style = Logros.type.label.copy(fontSize = 10.sp), maxLines = 1, softWrap = false) },
-            alwaysShowLabel = true,
-            colors = NavigationRailItemDefaults.colors(indicatorColor = p.accentSoft, selectedTextColor = p.text),
-        )
+        Column(
+            Modifier
+                .padding(horizontal = 6.dp)
+                .fillMaxWidth()
+                .height(RailSectionHeight)
+                .then(focusModifier)
+                .then(if (isEnabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
+                .clip(ItemShape)
+                .clickable(interactionSource = null, indication = ripple(color = p.text)) { if (isEnabled) onClick() }
+                .semantics(mergeDescendants = true) {
+                    selected = isSelected
+                    if (!isEnabled) disabled()
+                    contentDescription = description
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(width = 48.dp, height = 26.dp)
+                    .background(if (isSelected) activeFill else Color.Transparent, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                leading()
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                railLabel,
+                style = Logros.type.label.copy(
+                    fontSize = 10.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = if (isSelected) p.text else p.textMuted,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         return
     }
     val itemShape = if (!expanded && isSelected != null) CircleShape else ItemShape
@@ -444,16 +480,16 @@ private fun SidebarItem(
         .testTag(tag)
         .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
         .bringIntoViewWithHalo()
-        .focusGlow(itemShape, grow = false)
+        .focusGlow(itemShape, grow = false, color = focusColor)
     val marked = if (isSelected == true) {
-        Modifier.background(p.accentSoft, itemShape)
+        Modifier.background(activeFill, itemShape)
     } else {
         Modifier
     }
     val boxSize = if (expanded) {
         Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(ItemHeight)
     } else if (isSelected != null) {
-        Modifier.padding(horizontal = 23.dp).size(CompactRailItemHeight)
+        Modifier.padding(horizontal = 22.dp).size(CompactRailItemHeight)
     } else {
         Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(CompactRailItemHeight)
     }

@@ -48,6 +48,7 @@ import dev.logros.ui.profile.parts.profileGlobalRingTag
 import dev.logros.ui.profile.parts.profileSubsetBreakdownTag
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.LogrosTheme
+import dev.logros.ui.theme.lineOf
 import dev.logros.ui.theme.paletteFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,16 +125,17 @@ class ProfileScreenTest {
         repo.game(steamKey2, "Beta", Progress(2, 10), t0 - 1.hours)
     }
 
-    @Test fun steamProfileShowsLevelBadgesAndShowcase() {
+    @Test fun steamProfileShowsLevelAndBadgesWithoutShowcaseOrNavTabs() {
         withScreen(Platform.STEAM, prepare = { seedSteam(it) }) {
             waitForText(ACTIVITY_TITLE)
             waitForTag(profileActivityTag(steamKey))
             onNodeWithText("42").assertExists()
             onNodeWithText("300 XP para el 43").assertExists()
             onNodeWithText("Insignias · 17").assertExists()
-            onNodeWithText(SHOWCASE_TITLE).assertExists()
-            onNodeWithTag(profileShowcaseTag(steamKey)).assertExists()
             onNodeWithTag(profileActivityTag(steamKey2)).assertExists()
+            assertEquals(0, onAllNodesWithText("Expositor de completista").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Métricas").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Juegos (2)").fetchSemanticsNodes().size)
         }
     }
 
@@ -183,13 +185,12 @@ class ProfileScreenTest {
         }
     }
 
-    @Test fun clickingActivityAndShowcaseOpensGame() {
+    @Test fun clickingActivityOpensGame() {
         val opened = mutableListOf<GameKey>()
         withScreen(Platform.STEAM, prepare = { seedSteam(it) }, onOpenGame = { opened += it }) {
             waitForTag(profileActivityTag(steamKey2))
             onNodeWithTag(profileActivityTag(steamKey2)).performScrollTo().performClick()
-            onNodeWithTag(profileShowcaseTag(steamKey)).performScrollTo().performClick()
-            assertEquals(listOf(steamKey2, steamKey), opened)
+            assertEquals(listOf(steamKey2), opened)
         }
     }
 
@@ -254,25 +255,29 @@ class ProfileScreenTest {
                 focus.moveFocus(FocusDirection.Down)
                 waitForIdle()
                 onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
-                // Y el halo se dibuja en el banner enfocado al inicio.
+                // Y el foco dibuja un contorno sutil armonizado con el color de la plataforma (verde en Xbox, sin invadir con acento ajeno).
                 focus.moveFocus(FocusDirection.Up)
                 waitForIdle()
                 onNodeWithTag(PROFILE_HEADER_TAG).assertIsFocused()
-                val line = paletteFor(dark = true, accent = AccentColor.CIAN).accentLine
-                fun accentPixels(): Int {
-                    val img = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
-                    var accent = 0
-                    for (x in 0 until img.width) for (y in 0 until img.height) {
-                        val c = img[x, y]
-                        if (abs(c.red - line.red) < 0.05f && abs(c.green - line.green) < 0.05f && abs(c.blue - line.blue) < 0.05f) accent++
-                    }
-                    return accent
-                }
-                val focused = accentPixels()
+                val xboxLine = paletteFor(dark = true, accent = AccentColor.ROJO).lineOf(Platform.XBOX)
+                val focusedImg = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
                 runOnIdle { focus.clearFocus() }
                 waitForIdle()
-                val unfocused = accentPixels()
-                assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused píxeles del borde de foco")
+                val unfocusedImg = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
+                var changedBorderPixels = 0
+                var shiftedTowardXbox = 0
+                for (x in 0 until focusedImg.width) for (y in 0 until focusedImg.height) {
+                    val onBorder = x < 6 || y < 6 || x >= focusedImg.width - 6 || y >= focusedImg.height - 6
+                    if (!onBorder) continue
+                    val a = focusedImg[x, y]
+                    val b = unfocusedImg[x, y]
+                    if (abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) > 0.04f) {
+                        changedBorderPixels++
+                        if (a.green > b.green && xboxLine.green > xboxLine.red) shiftedTowardXbox++
+                    }
+                }
+                assertTrue(changedBorderPixels > 300, "sin halo de foco sutil en el borde: $changedBorderPixels píxeles")
+                assertTrue(shiftedTowardXbox > 200, "el foco en Xbox debería armonizar con verde: $shiftedTowardXbox píxeles")
             } finally {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
@@ -337,31 +342,18 @@ class ProfileScreenTest {
         }
     }
 
-    @Test fun profileTabsShowPlatformMetricsAndAllGames() {
-        val unplayed = GameKey(Platform.STEAM, "99")
-        val opened = mutableListOf<GameKey>()
+    @Test fun profileHidesMetricsAndAllGamesNavigationTabs() {
         withScreen(
-            Platform.STEAM,
+            Platform.PSN,
             prepare = { repo ->
-                seedSteam(repo)
-                repo.saveGameSummary(Game(unplayed, "Zelda-like sin jugar", null, null, null, null, null), null, null, Progress(0, 10))
+                repo.upsertAccount(account(Platform.PSN, mapOf("level" to "50", "levelProgress" to "20")))
+                repo.game(psnKey, "Juego 1", Progress(1, 10))
             },
-            onOpenGame = { opened += it },
         ) {
-            waitForTag(profileTabTag(ProfileTab.SUMMARY))
-            onNodeWithText("Juegos (3)").assertExists()
-
-            // Pestaña Métricas: muestra el informe estadístico de la plataforma.
-            onNodeWithTag(profileTabTag(ProfileTab.METRICS)).performScrollTo().performClick()
-            waitForText("Distribución por rareza")
-            onNodeWithText("Rangos de juegos (S–F)").assertExists()
-
-            // Pestaña Juegos: incluye incluso juegos sin actividad reciente y permite abrirlos.
-            onNodeWithTag(profileTabTag(ProfileTab.GAMES)).performScrollTo().performClick()
-            waitForTag(profileGameTag(unplayed))
-            onNodeWithTag(profileGamesSortTag(ProfileGamesSort.ALPHA)).performScrollTo().performClick()
-            onNodeWithTag(profileGameTag(unplayed)).performScrollTo().performClick()
-            assertEquals(listOf(unplayed), opened)
+            waitForTag(profileActivityTag(psnKey))
+            assertEquals(0, onAllNodesWithText("Resumen").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Métricas").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Juegos (1)").fetchSemanticsNodes().size)
         }
     }
 

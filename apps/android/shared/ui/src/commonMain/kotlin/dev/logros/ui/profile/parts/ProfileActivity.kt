@@ -147,7 +147,7 @@ private fun ActivityItem(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .focusGlow(RowShape, grow = false)
+            .focusGlow(RowShape, grow = false, color = platformLine)
             .clip(RowShape)
             .background(p.surfaceRaised.copy(alpha = if (p.isDark) 0.55f else 0.72f))
             .border(1.dp, p.border.copy(alpha = 0.65f), RowShape)

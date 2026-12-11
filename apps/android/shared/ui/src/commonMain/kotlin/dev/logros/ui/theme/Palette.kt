@@ -61,7 +61,7 @@ fun paletteFor(dark: Boolean, accent: AccentColor): LogrosPalette {
         accentLine = line,
         onAccent = inkOn(accent.fill),
         accentSoft = accent.fill.copy(alpha = if (dark) 0.22f else 0.12f),
-        focusHalo = line.copy(alpha = 0.14f),
+        focusHalo = line.copy(alpha = 0.08f),
         track = if (dark) Color(0xFF2C373B) else Color(0xFFE1EAEC),
         danger = if (dark) Color(0xFFFF6369) else Color(0xFFD92D20),
         success = if (dark) Color(0xFF72DDA8) else Color(0xFF127349),

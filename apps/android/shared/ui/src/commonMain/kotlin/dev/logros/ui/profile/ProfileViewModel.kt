@@ -31,8 +31,6 @@ class ProfileViewModel(
     prefs: UserPreferencesRepository? = null,
     clock: Clock = Clock.System,
 ) {
-    internal val selectedTab = MutableStateFlow(ProfileTab.SUMMARY)
-    internal val gamesSort = MutableStateFlow(ProfileGamesSort.RECENT)
     internal val recentLimit = MutableStateFlow<Int?>(10)
 
     val state: StateFlow<ProfileUi?> =
