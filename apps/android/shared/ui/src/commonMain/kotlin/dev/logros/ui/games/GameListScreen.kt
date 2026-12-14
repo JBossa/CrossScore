@@ -1,5 +1,8 @@
 package dev.logros.ui.games
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -53,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -85,6 +89,8 @@ import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
 import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
+import dev.logros.ui.nav.Section
+import dev.logros.ui.shell.sectionLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
@@ -139,6 +145,7 @@ private fun gameSortLabel(s: GameSort): String = when (s) {
     GameSort.RECENT -> "Reciente"
     GameSort.PERCENT -> "% completado"
     GameSort.ALPHA -> "Alfabético"
+    GameSort.GLOBAL_PENDING -> "% global pendiente"
 }
 
 private fun cardKey(key: GameKey): String = "${key.platform.name}:${key.externalId}"
@@ -154,6 +161,7 @@ private val CoverMinWidth = 150.dp
 
 /** Alto del pie de una portada (título, barra y «<plataforma> · <p>%»), para saber si cabe entera en la vista. */
 private val CoverFooterHeight = 112.dp
+private val ShowcaseFooterHeight = 80.dp
 
 private val ColumnGap = 16.dp
 private val RowGap = 18.dp
@@ -169,9 +177,9 @@ private class CoverGrid(val columns: Int, val cells: GridCells, val cardHeight: 
  * altura una portada (2:3 más su pie) no cabe entera con su halo, más columnas, más estrechas, hasta que quepa (la Thor y
  * las ventanas bajas).
  */
-private fun Density.coverGrid(available: Int, viewport: Int): CoverGrid {
+private fun Density.coverGrid(available: Int, viewport: Int, footerHeight: Dp): CoverGrid {
     val gap = ColumnGap.roundToPx()
-    val footer = CoverFooterHeight.roundToPx()
+    val footer = footerHeight.roundToPx()
     // Lo mismo que calcula GridCells.Adaptive.
     val adaptive = max((available + gap) / (CoverMinWidth.roundToPx() + gap), 1)
     val maxWidth = ((viewport - 2 * HaloRoom.roundToPx() - footer) / 1.5f).toInt().coerceAtLeast(1)
@@ -207,6 +215,16 @@ fun GameListScreen(
     // Leídos aquí y no solo dentro de BoxWithConstraints (una subcomposición), como en el Inicio.
     val shown = listing
     val rows = shown?.rows.orEmpty()
+    val showcase = query.hallOfFame
+    val entrance = if (showcase) {
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(rows.isNotEmpty()) {
+            if (rows.isNotEmpty() && progress.value < 1f) {
+                progress.animateTo(1f, tween(durationMillis = 360, easing = LinearOutSlowInEasing))
+            }
+        }
+        progress
+    } else null
     val chips = remember(linked) { linkedPlatformChips(linked) }
     val restorer = rememberFocusRestorer()
     val cardRequesters = remember { mutableMapOf<GameKey, FocusRequester>() }
@@ -317,8 +335,12 @@ fun GameListScreen(
             .then(restorer.rootModifier),
     ) {
         val density = LocalDensity.current
-        val shape = with(density) { coverGrid(constraints.maxWidth - 2 * EdgeRoom.roundToPx(), constraints.maxHeight) }
+        val footerHeight = if (showcase) ShowcaseFooterHeight else CoverFooterHeight
+        val shape = with(density) {
+            coverGrid(constraints.maxWidth - 2 * EdgeRoom.roundToPx(), constraints.maxHeight, footerHeight)
+        }
         val columns = shape.columns
+        val stackHeader = query.hallOfFame || maxWidth < 420.dp
 
         if (initial.state == null && rows.isNotEmpty()) {
             val index = rows.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
@@ -376,9 +398,15 @@ fun GameListScreen(
             item(key = TOP_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = TOP_KEY) {
                 Column(Modifier.fillMaxWidth().onSizeChanged { metrics.top = it.height }) {
                     Column(Modifier.fillMaxWidth().onSizeChanged { metrics.header = it.height }) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Header(shown?.rows?.size, Modifier.weight(1f))
-                            SortMenu(GameSort.entries, query.sort, ::gameSortLabel, { sort ->
+                        val title = if (showcase) sectionLabel(Section.HALL_OF_FAME) else GAMES_TITLE
+                        if (stackHeader) Header(title, shown?.rows?.size)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!stackHeader) Header(title, shown?.rows?.size, Modifier.weight(1f))
+                            SortMenu(vm.sortOptions, query.sort, ::gameSortLabel, { sort ->
                                 changeQuery { vm.setSort(sort) }
                             }) { open ->
                                 FilterPill(
@@ -445,7 +473,7 @@ fun GameListScreen(
                                 )
                             }
                         }
-                        GameFilterGroup("Estado") {
+                        if (!query.hallOfFame) GameFilterGroup("Estado") {
                             GameFilter.entries.forEach { f ->
                                 FilterPill(
                                     text = filterChipText(f),
@@ -469,9 +497,12 @@ fun GameListScreen(
             } else if (rows.isEmpty()) {
                 item(key = EMPTY_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = EMPTY_KEY) {
                     val searching = query.search.isNotBlank()
-                    val libraryEmpty = !searching && query.platform == null && query.filter == GameFilter.ALL
+                    val unfiltered = !searching && query.platform == null && query.filter == GameFilter.ALL
+                    val libraryEmpty = unfiltered && !query.usesGlobalProgress
                     val message = when {
                         searching -> "Ningún juego coincide con tu búsqueda."
+                        query.hallOfFame && unfiltered -> "Aún no hay juegos con todos sus logros desbloqueados."
+                        query.sort == GameSort.GLOBAL_PENDING -> "No hay juegos pendientes con estos filtros."
                         libraryEmpty -> EMPTY_LIBRARY_TEXT
                         else -> NO_MATCH_TEXT
                     }
@@ -480,9 +511,16 @@ fun GameListScreen(
             }
             itemsIndexed(rows, key = { _, row -> cardKey(row.key) }, contentType = { _, _ -> CARD_TYPE }) { index, row ->
                 val requester = cardRequester(row.key)
+                val reveal = if (entrance != null && index < columns * 2) Modifier.graphicsLayer {
+                    val delay = if (index < columns) 0f else 0.18f
+                    val visibility = ((entrance.value - delay) / (1f - delay)).coerceIn(0f, 1f)
+                    alpha = 0.2f + visibility * 0.8f
+                    translationY = (1f - visibility) * 12.dp.toPx()
+                } else Modifier
                 LibraryGameCard(
                     row = row,
                     onClick = { onOpen(row.key) },
+                    showcase = showcase,
                     modifier = Modifier
                         .testTag(gameRowTag(row.key))
                         .focusRequester(requester)
@@ -492,7 +530,8 @@ fun GameListScreen(
                                 onFocused(row.key)
                             }
                         }
-                        .bringIntoViewWithHalo(top = if (index < columns) firstRowTop else HaloRoom, bottom = HaloRoom),
+                        .bringIntoViewWithHalo(top = if (index < columns) firstRowTop else HaloRoom, bottom = HaloRoom)
+                        .then(reveal),
                 ) { row.rank?.let { RankBadge(it) } }
                 if (initial.pending == row.key) {
                     // La portada ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
@@ -545,11 +584,11 @@ private class GridMetrics {
 }
 
 @Composable
-private fun Header(count: Int?, modifier: Modifier = Modifier) {
+private fun Header(title: String, count: Int?, modifier: Modifier = Modifier) {
     val p = Logros.palette
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         Text(
-            GAMES_TITLE,
+            title,
             style = Logros.type.display.copy(lineHeight = 36.sp),
             color = p.text,
             maxLines = 1,

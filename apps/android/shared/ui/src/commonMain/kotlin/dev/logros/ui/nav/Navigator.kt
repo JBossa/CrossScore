@@ -9,6 +9,7 @@ sealed interface Dest {
     data object Home : Dest
     data class Profile(val platform: Platform) : Dest
     data object Games : Dest
+    data object HallOfFame : Dest
     data class Backlog(val catalogQuery: String? = null) : Dest
     data object Stats : Dest
     data object Settings : Dest
@@ -19,11 +20,12 @@ sealed interface Dest {
     data object LinkXbox : Dest
 }
 
-enum class Section { HOME, GAMES, BACKLOG, STATS, PROFILES, SETTINGS }
+enum class Section { HOME, GAMES, HALL_OF_FAME, BACKLOG, STATS, PROFILES, SETTINGS }
 
 fun sectionOf(root: Dest): Section = when (root) {
     Dest.Home -> Section.HOME
     Dest.Games, is Dest.GameDetail -> Section.GAMES
+    Dest.HallOfFame -> Section.HALL_OF_FAME
     is Dest.Backlog -> Section.BACKLOG
     Dest.Stats -> Section.STATS
     is Dest.Profile -> Section.PROFILES

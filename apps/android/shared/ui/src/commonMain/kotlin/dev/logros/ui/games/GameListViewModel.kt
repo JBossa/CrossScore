@@ -5,6 +5,7 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.catalog.GameCatalogLoader
 import dev.logros.ui.games.catalog.catalogAttempt
 import kotlinx.coroutines.CoroutineScope
@@ -33,20 +34,27 @@ data class GameListing(val query: GameListQuery, val rows: List<GameRowUi>)
 
 /** Lista de juegos: combina lo guardado en el repositorio con plataforma, filtro y orden elegidos. */
 @OptIn(FlowPreview::class)
-class GameListViewModel(
-    repo: AchievementRepository,
-    artRepo: GameArtRepository?,
+class GameListViewModel private constructor(
+    private val entries: Flow<List<GameListEntry>>,
+    private val art: Flow<Map<GameKey, GameArt>>,
+    private val covers: Flow<Map<GameKey, String>>,
     scope: CoroutineScope,
-    artDebounce: Duration = 150.milliseconds,
-    catalog: GameCatalogLoader? = null,
+    hallOfFame: Boolean,
 ) {
-    private val _query = MutableStateFlow(GameListQuery())
-
-    /** Lo pedido (se actualiza al momento); [listing] lo sigue en cuanto se recalculan las filas. */
-    val query: StateFlow<GameListQuery> = _query.asStateFlow()
-    private val entries = repo.observeGameList(includeGroupProgress = true).shareIn(scope, SharingStarted.Eagerly, replay = 1)
-
-    init {
+    constructor(
+        repo: AchievementRepository,
+        artRepo: GameArtRepository?,
+        scope: CoroutineScope,
+        artDebounce: Duration = 150.milliseconds,
+        catalog: GameCatalogLoader? = null,
+    ) : this(
+        entries = repo.observeGameList(includeGroupProgress = true).shareIn(scope, SharingStarted.Eagerly, replay = 1),
+        art = observeLibraryArt(artRepo, artDebounce).shareIn(scope, SharingStarted.Eagerly, replay = 1),
+        covers = catalog?.coverUrls?.debounce(150.milliseconds)?.shareIn(scope, SharingStarted.Eagerly, replay = 1)
+            ?: flowOf(emptyMap()),
+        scope = scope,
+        hallOfFame = false,
+    ) {
         if (catalog != null) scope.launch {
             combine(
                 entries.map { rows -> rows.map { Triple(it.game.key, it.game.title, it.game.subPlatform) } }
@@ -61,42 +69,25 @@ class GameListViewModel(
         }
     }
 
-    // La primera emisión del arte entra al instante; ráfagas posteriores (descarga masiva de SteamGridDB)
-    // se agrupan con [artDebounce] para evitar decenas de reordenamientos por segundo.
-    private val art: Flow<Map<GameKey, GameArt>> = if (artRepo == null) {
-        flowOf(emptyMap())
-    } else {
-        var emittedFirst = false
-        artRepo.observeArt()
-            .distinctUntilChanged()
-            .let { flow ->
-                if (artDebounce > Duration.ZERO) {
-                    flow.debounce {
-                        if (!emittedFirst) {
-                            emittedFirst = true
-                            0L
-                        } else {
-                            artDebounce.inWholeMilliseconds
-                        }
-                    }
-                } else {
-                    flow
-                }
-            }
-    }
+    internal fun forHallOfFame(scope: CoroutineScope): GameListViewModel =
+        GameListViewModel(entries, art, covers, scope, hallOfFame = true)
+
+    private val _query = MutableStateFlow(GameListQuery(hallOfFame = hallOfFame))
+
+    /** Lo pedido (se actualiza al momento); [listing] lo sigue en cuanto se recalculan las filas. */
+    val query: StateFlow<GameListQuery> = _query.asStateFlow()
+
+    internal val sortOptions = if (hallOfFame) listOf(GameSort.RECENT, GameSort.ALPHA) else GameSort.entries
 
     /**
      * Null hasta la primera lectura del repositorio. Cada consulta nueva da una lista nueva aunque sus filas no cambien:
      * así la pantalla sabe cuándo las filas ya son las de lo pedido.
      */
     val listing: StateFlow<GameListing?> =
-        combine(
-            entries,
-            art,
-            _query,
-            catalog?.coverUrls?.debounce(150.milliseconds) ?: flowOf(emptyMap()),
-        ) { rows, artMap, q, covers ->
-            GameListing(q, applyQuery(rows, q).map { toRowUi(it, artMap[it.game.key], covers[it.game.key]) })
+        combine(entries, art, _query, covers) { rows, artMap, q, coverMap ->
+            GameListing(q, applyQuery(rows, q).map {
+                toRowUi(it, artMap[it.game.key], coverMap[it.game.key], q.usesGlobalProgress)
+            })
         }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -117,5 +108,22 @@ class GameListViewModel(
     fun setFilter(f: GameFilter) = _query.update { it.copy(filter = f) }
     fun setSort(sort: GameSort) = _query.update { it.copy(sort = sort) }
     fun setSearch(search: String) = _query.update { it.copy(search = search) }
-    fun cycleSort() = _query.update { it.copy(sort = it.sort.next()) }
+    fun cycleSort() = _query.update { q ->
+        q.copy(sort = sortOptions[(sortOptions.indexOf(q.sort) + 1) % sortOptions.size])
+    }
+}
+
+// La primera emisión entra al instante; las descargas masivas de arte se agrupan.
+@OptIn(FlowPreview::class)
+private fun observeLibraryArt(artRepo: GameArtRepository?, delay: Duration): Flow<Map<GameKey, GameArt>> {
+    val art = artRepo?.observeArt()?.distinctUntilChanged() ?: return flowOf(emptyMap())
+    if (delay <= Duration.ZERO) return art
+
+    var emittedFirst = false
+    return art.debounce {
+        if (emittedFirst) delay.inWholeMilliseconds else {
+            emittedFirst = true
+            0L
+        }
+    }
 }

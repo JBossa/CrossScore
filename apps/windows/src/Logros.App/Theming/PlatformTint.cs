@@ -21,7 +21,7 @@ public static class PlatformTint
     public static bool GetCompleted(DependencyObject objeto) => (bool)objeto.GetValue(CompletedProperty);
     public static void SetCompleted(DependencyObject objeto, bool completado) => objeto.SetValue(CompletedProperty, completado);
 
-    internal static Brush CompletionBrush => (Brush)Application.Current.Resources["DegradadoCompletado"];
+    internal static Brush CompletionBrush => (Brush)Application.Current.Resources["PincelCompletado"];
 
     internal static void SetProgress(FrameworkElement elemento, Platform plataforma, bool completado)
     {
@@ -56,7 +56,10 @@ public static class PlatformTint
         if (GetPlatform(elemento) is not Platform plataforma)
             return;
 
-        var pincel = GetCompleted(elemento) ? CompletionBrush : BrushFor(plataforma, elemento.ActualTheme);
+        // Completado: la barra (un Control) lleva el cromo; el texto y los iconos, su tono plano.
+        Brush pincel = !GetCompleted(elemento) ? BrushFor(plataforma, elemento.ActualTheme)
+            : elemento is Control ? CompletionBrush
+            : new SolidColorBrush(ChromeShine.TextColor(elemento.ActualTheme == ElementTheme.Dark));
         if (elemento is Control control)
             control.Foreground = pincel;
         else if (elemento is IconElement icono)

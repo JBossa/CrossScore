@@ -18,7 +18,7 @@ import dev.logros.ui.sync.platformLabel
 import kotlinx.datetime.TimeZone
 
 enum class GameSort {
-    RECENT, PERCENT, ALPHA;
+    RECENT, PERCENT, ALPHA, GLOBAL_PENDING;
 
     fun next(): GameSort = entries[(ordinal + 1) % entries.size]
 }
@@ -30,7 +30,10 @@ data class GameListQuery(
     val sort: GameSort = GameSort.RECENT,
     val filter: GameFilter = GameFilter.ALL,
     val search: String = "",
-)
+    val hallOfFame: Boolean = false,
+) {
+    internal val usesGlobalProgress: Boolean get() = hallOfFame || sort == GameSort.GLOBAL_PENDING
+}
 
 data class GameProgressSegment(
     val name: String,
@@ -66,7 +69,7 @@ data class GameRowUi(
     val igdbCoverUrl: String? = null,
     val playtimeText: String? = null,
     val heroUrl: String? = null,
-    /** Completado del todo (con sus DLC o subsets): lleva el estilo holográfico. */
+    /** Aplica el sello y el acabado de platino de completado. */
     val completed: Boolean = false,
 )
 
@@ -135,13 +138,21 @@ internal fun GameListEntry.isDone(): Boolean =
 
 private fun GameListEntry.totalProgress() = Progress(base.earned + dlc.earned, base.total + dlc.total)
 
+/** El resumen de RA puede omitir los subsets que el jugador todavía no ha empezado. */
+private fun GameListEntry.globalProgress(): Progress =
+    if (game.key.platform == Platform.RETROACHIEVEMENTS && !hasDetail) Progress(0, 0) else totalProgress()
+
+private fun GameListEntry.hasAllAchievements(): Boolean =
+    globalProgress().let { it.total > 0 && it.earned == it.total }
+
 fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEntry> {
     val byPlatform = if (q.platform == null) entries else entries.filter { it.game.key.platform == q.platform }
-    val filtered = when (q.filter) {
+    val completed = if (q.usesGlobalProgress) GameListEntry::hasAllAchievements else GameListEntry::isDone
+    val filtered = if (q.hallOfFame) byPlatform.filter { it.hasAllAchievements() } else when (q.filter) {
         GameFilter.ALL -> byPlatform
-        GameFilter.COMPLETED -> byPlatform.filter { it.isDone() }
-        GameFilter.NOT_STARTED -> byPlatform.filter { !it.isDone() && it.base.earned + it.dlc.earned == 0 }
-        GameFilter.IN_PROGRESS -> byPlatform.filter { !it.isDone() && it.base.earned + it.dlc.earned > 0 }
+        GameFilter.COMPLETED -> byPlatform.filter(completed)
+        GameFilter.NOT_STARTED -> byPlatform.filter { !completed(it) && it.base.earned + it.dlc.earned == 0 }
+        GameFilter.IN_PROGRESS -> byPlatform.filter { !completed(it) && it.base.earned + it.dlc.earned > 0 }
     }
     val words = foldGameTitle(q.search).split(Regex("\\s+")).filter(String::isNotEmpty)
     val matches = if (words.isEmpty()) filtered else filtered.filter { entry ->
@@ -150,10 +161,14 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
     }
     return when (q.sort) {
         GameSort.RECENT -> matches
-        GameSort.PERCENT -> matches.sortedWith(
-            compareByDescending<GameListEntry> { it.totalProgress().percent ?: Double.NEGATIVE_INFINITY }
-                .thenBy { it.game.title.lowercase() },
-        )
+        GameSort.PERCENT, GameSort.GLOBAL_PENDING -> {
+            val pending = q.sort == GameSort.GLOBAL_PENDING
+            val candidates = if (pending) matches.filterNot { it.hasAllAchievements() } else matches
+            candidates.sortedWith(compareByDescending<GameListEntry> {
+                val progress = if (pending) it.globalProgress() else it.totalProgress()
+                progress.percent ?: Double.NEGATIVE_INFINITY
+            }.thenBy { it.game.title.lowercase() })
+        }
         GameSort.ALPHA -> matches.sortedBy { it.game.title.lowercase() }
     }
 }
@@ -180,8 +195,13 @@ internal fun GameListEntry.progressSegments(): List<GameProgressSegment> {
     }
 }
 
-fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null): GameRowUi {
-    val progress = e.totalProgress()
+fun toRowUi(
+    e: GameListEntry,
+    art: GameArt? = null,
+    igdbCoverUrl: String? = null,
+    useGlobalProgress: Boolean = false,
+): GameRowUi {
+    val progress = if (useGlobalProgress) e.globalProgress() else e.totalProgress()
     val percent = progress.percent
     val subsetLabel = e.extraGroupLabel()
     val completados = completions(e.game.key.platform, e.base, e.dlc, e.platinumAt, e.raAward,
@@ -201,10 +221,10 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         completionText = completados.row,
         dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel · ${e.dlc.earned}/${e.dlc.total}" else null,
         platformCaption = platformLabel(e.game.key.platform) + (percent?.let { " · ${percentLabel(it)}" } ?: ""),
-        progressSegments = e.progressSegments(),
+        progressSegments = if (useGlobalProgress && progress.total == 0) emptyList() else e.progressSegments(),
         igdbCoverUrl = igdbCoverUrl,
         playtimeText = playtimeText(e.game.playtimeMinutes),
         heroUrl = art?.heroUrl,
-        completed = e.isDone(),
+        completed = if (useGlobalProgress) e.hasAllAchievements() else e.isDone(),
     )
 }

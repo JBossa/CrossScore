@@ -7,10 +7,12 @@ using Logros.Core.Ffi;
 using Logros.Presentation.Common;
 using Logros.Presentation.Games;
 using Logros.Presentation.Navigation;
+using Logros.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.UI.ViewManagement;
 
 namespace Logros.App.Views;
 
@@ -21,26 +23,34 @@ public sealed partial class GamesPage : Page, IDisposable
     private GameListViewModel? _modelo;
     private GameKey? _porRestaurar;
     private bool _actualizandoControles;
+    private bool _vitrinaMostrada;
     private Platform? PlataformaDelPerfil => (_visita?.Destination as Dest.PlatformGames)?.Platform;
+    private bool EsHallOfFame => _visita?.Destination is Dest.HallOfFame;
+    private ListViewBase ListaActiva => EsHallOfFame ? Vitrina : Lista;
 
     public GamesPage()
     {
         InitializeComponent();
         Filtros.ItemsSource = new[] { "Todos", "En progreso", "Completados", "Sin empezar" };
-        Orden.ItemsSource = new[] { "Reciente", "% completado", "Alfabético" };
-        Lista.ItemsSource = _filas;
     }
 
     internal GameListQuery? Consulta => _modelo?.Query;
-    internal GameKey? Selección => (Lista.SelectedItem as GameRowUi)?.Key ?? _porRestaurar;
+    internal GameKey? Selección => (ListaActiva.SelectedItem as GameRowUi)?.Key ?? _porRestaurar;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         var visita = (PageVisit)e.Parameter;
         _visita = visita;
         _porRestaurar = visita.SelectedGame;
-        var modelo = visita.Services.CreateGameList();
+        ListaActiva.ItemsSource = _filas;
+        var modelo = visita.Services.CreateGameList(EsHallOfFame);
         _modelo = modelo;
+        foreach (var orden in Enum.GetValues<GameSort>())
+        {
+            if (EsHallOfFame && orden is GameSort.Percent or GameSort.GlobalPending)
+                continue;
+            Orden.Items.Add(new ComboBoxItem { Content = EtiquetaOrden(orden), Tag = orden });
+        }
         if (PlataformaDelPerfil is { } perfil)
         {
             Título.Text = $"Juegos de {Labels.PlatformLabel(perfil)}";
@@ -49,6 +59,15 @@ public sealed partial class GamesPage : Page, IDisposable
             GrupoPlataformas.Visibility = Visibility.Collapsed;
             ControlesDeLista.ColumnDefinitions.RemoveAt(2);
             Grid.SetColumn(GrupoFiltros, 0);
+            Grid.SetColumn(GrupoOrden, 1);
+        }
+        else if (EsHallOfFame)
+        {
+            Título.Text = Labels.SectionLabel(Section.HallOfFame);
+            Lista.Visibility = Visibility.Collapsed;
+            Vitrina.Visibility = Visibility.Visible;
+            GrupoFiltros.Visibility = Visibility.Collapsed;
+            ControlesDeLista.ColumnDefinitions.RemoveAt(2);
             Grid.SetColumn(GrupoOrden, 1);
         }
         if (visita.GameQuery is { } consulta)
@@ -61,6 +80,8 @@ public sealed partial class GamesPage : Page, IDisposable
 
         modelo.PropertyChanged += CambióElModelo;
         ActualizarPlataformas();
+        if (modelo.IsLoaded)
+            ActualizarFilas();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) => Dispose();
@@ -72,6 +93,7 @@ public sealed partial class GamesPage : Page, IDisposable
 
         _visita = null;
         _modelo = null;
+        EntradaVitrina.Stop();
         modelo.PropertyChanged -= CambióElModelo;
         modelo.Dispose();
     }
@@ -131,7 +153,8 @@ public sealed partial class GamesPage : Page, IDisposable
             Plataformas.SelectedItem = Plataformas.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => (Platform?)item.Tag == consulta.Platform);
             Filtros.SelectedIndex = (int)consulta.Filter;
-            Orden.SelectedIndex = (int)consulta.Sort;
+            Orden.SelectedItem = Orden.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => item.Tag is GameSort orden && orden == consulta.Sort);
         }
         finally
         {
@@ -143,6 +166,7 @@ public sealed partial class GamesPage : Page, IDisposable
     {
         var modelo = _modelo!;
         var clave = Selección;
+        var lista = ListaActiva;
         GameListLogic.ReconcileRows(_filas, modelo.Rows);
         Cargando.IsActive = false;
         Cargando.Visibility = Visibility.Collapsed;
@@ -150,22 +174,33 @@ public sealed partial class GamesPage : Page, IDisposable
         Vacío.Visibility = _filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Vacío.Text = (PlataformaDelPerfil, modelo.Query) switch
         {
+            (_, { HallOfFame: true, Platform: null }) => "Aún no hay juegos con todos sus logros desbloqueados.",
+            (_, { HallOfFame: true }) => "Aún no hay juegos al 100% en esta plataforma.",
+            (_, { Sort: GameSort.GlobalPending }) => "No hay juegos pendientes con estos filtros.",
             (not null, { Filter: GameFilter.All }) => "Aún no hay juegos sincronizados en esta plataforma.",
             (null, { Platform: null, Filter: GameFilter.All }) => "Aún no hay juegos. Vincula una cuenta en Ajustes.",
             _ => "Ningún juego coincide con este filtro.",
         };
 
+        if (EsHallOfFame && !_vitrinaMostrada && _filas.Count > 0)
+        {
+            _vitrinaMostrada = true;
+            AjustarVitrina();
+            if (new UISettings().AnimationsEnabled)
+                EntradaVitrina.Begin();
+        }
+
         if (clave is not null && _filas.FirstOrDefault(fila => fila.Key == clave) is { } seleccionada)
         {
-            if (!ReferenceEquals(Lista.SelectedItem, seleccionada))
-                Lista.SelectedItem = seleccionada;
+            if (!ReferenceEquals(lista.SelectedItem, seleccionada))
+                lista.SelectedItem = seleccionada;
             if (_porRestaurar is not null)
             {
                 _porRestaurar = null;
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (_modelo == modelo && Lista.SelectedItem is GameRowUi actual && actual.Key == seleccionada.Key)
-                        Lista.ScrollIntoView(actual);
+                    if (_modelo == modelo && lista.SelectedItem is GameRowUi actual && actual.Key == seleccionada.Key)
+                        lista.ScrollIntoView(actual);
                 });
             }
         }
@@ -193,28 +228,56 @@ public sealed partial class GamesPage : Page, IDisposable
 
     private void AlCambiarOrden(object sender, SelectionChangedEventArgs args)
     {
-        if (!_actualizandoControles && Orden.SelectedIndex >= 0)
+        if (!_actualizandoControles && Orden.SelectedItem is ComboBoxItem { Tag: GameSort orden })
         {
             _porRestaurar = null;
-            _modelo?.SetSort((GameSort)Orden.SelectedIndex);
+            _modelo?.SetSort(orden);
             IrAlInicio();
         }
     }
+
+    private static string EtiquetaOrden(GameSort orden) => orden switch
+    {
+        GameSort.Recent => "Reciente",
+        GameSort.Percent => "% completado",
+        GameSort.Alpha => "Alfabético",
+        GameSort.GlobalPending => "% global pendiente",
+        _ => throw new ArgumentOutOfRangeException(nameof(orden)),
+    };
 
     // La lista conserva el desplazamiento en las recargas (KeepScrollOffset); al cambiar la consulta
     // el orden es otro, así que se vuelve arriba, como antes. Prioridad baja: tras aplicar las filas nuevas.
     private void IrAlInicio() =>
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (_filas.Count > 0)
-                Lista.ScrollIntoView(_filas[0]);
+            if (_modelo is not null && _filas.Count > 0)
+                ListaActiva.ScrollIntoView(_filas[0]);
         });
+
+    private void AlCargarVitrina(object sender, RoutedEventArgs args) => AjustarVitrina();
+
+    private void AlCambiarTamañoVitrina(object sender, SizeChangedEventArgs args) => AjustarVitrina();
+
+    private void AjustarVitrina()
+    {
+        const double espacioBarraVertical = 14;
+        const double margenDeTarjeta = 12;
+        const double altoDelPie = 76;
+        var anchoDisponible = Vitrina.ActualWidth - Vitrina.Padding.Left - Vitrina.Padding.Right - espacioBarraVertical;
+        if (anchoDisponible <= margenDeTarjeta || Vitrina.ItemsPanelRoot is not ItemsWrapGrid panel)
+            return;
+
+        var columnas = Math.Clamp((int)(anchoDisponible / 168), 1, 7);
+        var ancho = Math.Floor(anchoDisponible / columnas);
+        panel.ItemWidth = ancho;
+        panel.ItemHeight = Math.Ceiling((ancho - margenDeTarjeta) * 1.5 + altoDelPie + margenDeTarjeta);
+    }
 
     private void AlAbrirJuego(object sender, ItemClickEventArgs args)
     {
-        if (args.ClickedItem is GameRowUi juego)
+        if (sender is ListViewBase lista && args.ClickedItem is GameRowUi juego)
         {
-            Lista.SelectedItem = juego;
+            lista.SelectedItem = juego;
             _visita?.Navigator.Push(new Dest.GameDetail(juego.Key));
         }
     }

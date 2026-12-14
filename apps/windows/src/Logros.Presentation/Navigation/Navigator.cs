@@ -25,6 +25,7 @@ public sealed class Navigator
     {
         Dest.Home => Section.Home,
         Dest.Games or Dest.GameDetail => Section.Games,
+        Dest.HallOfFame => Section.HallOfFame,
         Dest.Backlog => Section.Backlog,
         Dest.Stats => Section.Stats,
         Dest.Profile or Dest.PlatformGames => Section.Profiles,

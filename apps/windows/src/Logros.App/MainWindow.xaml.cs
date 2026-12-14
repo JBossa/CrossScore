@@ -283,6 +283,8 @@ public sealed partial class MainWindow : Window
             _navegador.SwitchTo(new Dest.Home());
         else if (elemento == Juegos)
             _navegador.SelectSection(Section.Games, () => new Dest.Games());
+        else if (elemento == HallOfFame)
+            _navegador.SelectSection(Section.HallOfFame, () => new Dest.HallOfFame());
         else if (elemento == Backlog)
             _navegador.SelectSection(Section.Backlog, () => new Dest.Backlog());
         else if (elemento == Estadísticas)
@@ -511,6 +513,7 @@ public sealed partial class MainWindow : Window
         {
             Section.Home => Inicio,
             Section.Games => Juegos,
+            Section.HallOfFame => HallOfFame,
             Section.Backlog => Backlog,
             Section.Stats => Estadísticas,
             Section.Settings => Ajustes,
