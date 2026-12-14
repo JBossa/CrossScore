@@ -66,7 +66,7 @@ internal fun Density.compactCoverFooterHeight() = (CompactFooterInset + CompactF
  * recortado a 2:3 se quedaría en un trozo del centro. Sin ninguna, un degradado del acento con el mando y el título.
  *
  * Debajo, [title] en una línea, la barra con [percent] (0 sin total) del color de [platform] (o de [captionPlatform]; sin
- * ninguna, el acento) y [caption]. [completed]: borde y barra de platino y el sello de completado en la portada. [badge], si hay, va arriba a
+ * ninguna, el acento) y [caption]. [completed]: borde y barra de foil y el sello de completado en la portada. [badge], si hay, va arriba a
  * la derecha de la portada. El ancho lo da [modifier]; el alto sale de él (portada 2:3 más el pie).
  */
 @Composable

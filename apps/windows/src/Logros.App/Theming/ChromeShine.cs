@@ -7,18 +7,20 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Windows.UI;
 using Windows.UI.ViewManagement;
+using static System.FormattableString;
 
 namespace Logros.App.Theming;
 
 /// <summary>
-/// «Platino», el acabado de lo completado al 100 %: cromo plateado con un destello que lo recorre cada pocos segundos.
-/// No es un tono, así que no se confunde con ningún color de plataforma ni con el acento elegido.
+/// «Foil», el acabado de lo completado al 100 %, como el de una carta holográfica: una base plateada que cruza, cada
+/// pocos segundos, una franja iridiscente. Manda el metal, así que no se confunde con ningún color de plataforma ni con
+/// el acento elegido.
 /// </summary>
 /// <remarks>
 /// Se pinta con Composition sobre el elemento anfitrión (vacío o encima de su contenido): <c>Fill</c> rellena su
-/// rectángulo redondeado, <c>Stroke</c> traza su borde (grosor de <c>BorderThickness</c>, 1,5 si no tiene) y <c>Disc</c>
-/// rellena un círculo, siempre con el cromo claro (el sello va sobre la portada). Todos comparten un único degradado
-/// animado en el hilo del compositor, así que brillan a la vez y no cargan el hilo de la interfaz.
+/// rectángulo redondeado, <c>Stroke</c> traza su borde (grosor de <c>BorderThickness</c>, 2 si no tiene) y <c>Disc</c>
+/// rellena un círculo, siempre con la plata clara (el sello va sobre la portada). La franja de todos sigue una única
+/// fase animada en el hilo del compositor (<see cref="Adquirir"/>), así que brillan a la vez sin cargar la interfaz.
 /// </remarks>
 public static class ChromeShine
 {
@@ -29,23 +31,35 @@ public static class ChromeShine
     public static string? GetKind(DependencyObject objeto) => (string?)objeto.GetValue(KindProperty);
     public static void SetKind(DependencyObject objeto, string? tipo) => objeto.SetValue(KindProperty, tipo);
 
-    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(3600);
-    private const float FracciónDelBarrido = 1400f / 3600f;
+    /// <summary>Nombre de la referencia a la fase en las expresiones; la fase es su escalar <c>Fase</c> (0..1).</summary>
+    internal const string Referencia = "brillo";
 
-    private static readonly (float Posición, uint Claro, uint Sobrio)[] Paradas =
+    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(3600);
+    private const float FracciónDelBarrido = 1600f / 3600f;
+
+    // La franja va en diagonal (25° bajo la horizontal) y mide 2,5 veces el ancho; se repite, así que moverla un
+    // periodo entero la deja igual y el ciclo vuelve a empezar sin salto.
+    private const float Tramo = 2.5f;
+    private const float DiagonalX = 0.906f;
+    private const float DiagonalY = 0.423f;
+
+    private static readonly uint[] PlataClara = [0xFF9AA1AE, 0xFFDFE3EA, 0xFFA7ADB9];
+    private static readonly uint[] PlataSobria = [0xFF79808E, 0xFFB9BEC8, 0xFF838A97];
+    private static readonly uint[] PlataBrillante = [0xFF9AA1AE, 0xFFEEF0F4, 0xFFA7ADB9];
+    private static readonly float[] ParadasDePlata = [0f, 0.45f, 1f];
+
+    private static readonly (float Posición, uint Color)[] Franja =
     [
-        (0f, 0xFF8C93A1, 0xFF6B7280),
-        (0.30f, 0xFFC9CED8, 0xFFA3AAB6),
-        (0.42f, 0xFFFFFFFF, 0xFFEEF1F5),
-        (0.54f, 0xFFC9CED8, 0xFFA3AAB6),
-        (0.80f, 0xFF8C93A1, 0xFF6B7280),
-        (1f, 0xFF8C93A1, 0xFF6B7280),
+        (0f, 0x00FFFFFF), (0.14f, 0x00FFFFFF),
+        (0.26f, 0xC0FF7AD2), (0.36f, 0xC8A98BFF), (0.46f, 0xC86FDCFF),
+        (0.56f, 0xC07DFFB5), (0.66f, 0xC0FFE57A), (0.74f, 0xB0FF9AC4),
+        (0.86f, 0x00FFFFFF), (1f, 0x00FFFFFF),
     ];
 
     private static readonly ConditionalWeakTable<FrameworkElement, Anfitrión> Anfitriones = new();
-    private static readonly Dictionary<Compositor, Degradados> PorCompositor = [];
+    private static readonly Dictionary<Compositor, Brillo> PorCompositor = [];
 
-    /// <summary>Texto e iconos de lo completado: el tono plano del platino.</summary>
+    /// <summary>Texto e iconos de lo completado: el tono plano del foil.</summary>
     internal static Color TextColor(bool oscuro) =>
         ThemeApplier.ColorArgb(oscuro ? 0xFFDDE1E8u : 0xFF4B5260u);
 
@@ -63,67 +77,79 @@ public static class ChromeShine
             Anfitriones.Add(elemento, new Anfitrión(elemento, tipo));
     }
 
-    private sealed class Degradados
+    private sealed class Brillo
     {
-        public required CompositionLinearGradientBrush Claro { get; init; }
-        public required CompositionLinearGradientBrush Sobrio { get; init; }
+        public required CompositionPropertySet Fase { get; init; }
+        public required CompositionLinearGradientBrush Clara { get; init; }
+        public required CompositionLinearGradientBrush Sobria { get; init; }
+        public required CompositionLinearGradientBrush Brillante { get; init; }
         public int Usos;
     }
 
-    private static Degradados Adquirir(Compositor compositor)
+    /// <summary>
+    /// La fase compartida de la franja en este compositor, que se anima mientras alguien la use (cada llamada exige su
+    /// <see cref="Liberar"/>). Sin animaciones del sistema se queda quieta.
+    /// </summary>
+    internal static CompositionPropertySet Adquirir(Compositor compositor)
     {
-        if (!PorCompositor.TryGetValue(compositor, out var degradados))
+        var brillo = Obtener(compositor);
+        if (brillo.Usos++ == 0 && AnimacionesActivas())
         {
-            degradados = new Degradados { Claro = CrearDegradado(compositor, claro: true), Sobrio = CrearDegradado(compositor, claro: false) };
-            PorCompositor[compositor] = degradados;
+            var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(0.2f, 1f));
+            var animación = compositor.CreateScalarKeyFrameAnimation();
+            animación.InsertKeyFrame(0f, 0f);
+            animación.InsertKeyFrame(FracciónDelBarrido, 1f, curva);
+            animación.InsertKeyFrame(1f, 1f);
+            animación.Duration = Periodo;
+            animación.IterationBehavior = AnimationIterationBehavior.Forever;
+            brillo.Fase.StartAnimation("Fase", animación);
         }
-        if (degradados.Usos++ == 0 && AnimacionesActivas())
-        {
-            Animar(degradados.Claro);
-            Animar(degradados.Sobrio);
-        }
-        return degradados;
+        return brillo.Fase;
     }
 
-    private static void Liberar(Compositor compositor)
+    internal static void Liberar(Compositor compositor)
     {
-        if (!PorCompositor.TryGetValue(compositor, out var degradados) || --degradados.Usos > 0)
-            return;
-        // Sin nadie que lo muestre, el destello se detiene: el compositor no repinta para nada.
-        foreach (var pincel in new[] { degradados.Claro, degradados.Sobrio })
-        {
-            pincel.StopAnimation(nameof(CompositionLinearGradientBrush.StartPoint));
-            pincel.StopAnimation(nameof(CompositionLinearGradientBrush.EndPoint));
-        }
+        // Sin nadie que la muestre, la franja se detiene: el compositor no repinta para nada.
+        if (PorCompositor.TryGetValue(compositor, out var brillo) && --brillo.Usos == 0)
+            brillo.Fase.StopAnimation("Fase");
     }
 
-    private static CompositionLinearGradientBrush CrearDegradado(Compositor compositor, bool claro)
+    private static Brillo Obtener(Compositor compositor)
+    {
+        if (!PorCompositor.TryGetValue(compositor, out var brillo))
+        {
+            var fase = compositor.CreatePropertySet();
+            fase.InsertScalar("Fase", 0f);
+            brillo = new Brillo
+            {
+                Fase = fase,
+                Clara = CrearPlata(compositor, PlataClara),
+                Sobria = CrearPlata(compositor, PlataSobria),
+                Brillante = CrearPlata(compositor, PlataBrillante),
+            };
+            PorCompositor[compositor] = brillo;
+        }
+        return brillo;
+    }
+
+    private static CompositionLinearGradientBrush CrearPlata(Compositor compositor, uint[] colores)
     {
         var pincel = compositor.CreateLinearGradientBrush();
-        pincel.ExtendMode = CompositionGradientExtendMode.Wrap;
         pincel.StartPoint = new Vector2(0, 0);
-        pincel.EndPoint = new Vector2(1, 0.25f);
-        foreach (var (posición, colorClaro, colorSobrio) in Paradas)
-            pincel.ColorStops.Add(compositor.CreateColorGradientStop(posición, ThemeApplier.ColorArgb(claro ? colorClaro : colorSobrio)));
+        pincel.EndPoint = new Vector2(1, 0.5f);
+        for (var i = 0; i < colores.Length; i++)
+            pincel.ColorStops.Add(compositor.CreateColorGradientStop(ParadasDePlata[i], ThemeApplier.ColorArgb(colores[i])));
         return pincel;
     }
 
-    // El degradado se repite cada ancho: desplazarlo uno entero lo deja igual, así que el ciclo empieza y acaba sin salto.
-    private static void Animar(CompositionLinearGradientBrush pincel)
+    private static CompositionLinearGradientBrush CrearFranja(Compositor compositor)
     {
-        var compositor = pincel.Compositor;
-        var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(0.2f, 1f));
-        foreach (var (propiedad, y) in new[] { (nameof(pincel.StartPoint), 0f), (nameof(pincel.EndPoint), 0.25f) })
-        {
-            var inicio = propiedad == nameof(pincel.StartPoint) ? 0f : 1f;
-            var animación = compositor.CreateVector2KeyFrameAnimation();
-            animación.InsertKeyFrame(0f, new Vector2(inicio, y));
-            animación.InsertKeyFrame(FracciónDelBarrido, new Vector2(inicio + 1, y), curva);
-            animación.InsertKeyFrame(1f, new Vector2(inicio + 1, y));
-            animación.Duration = Periodo;
-            animación.IterationBehavior = AnimationIterationBehavior.Forever;
-            pincel.StartAnimation(propiedad, animación);
-        }
+        var pincel = compositor.CreateLinearGradientBrush();
+        pincel.MappingMode = CompositionMappingMode.Absolute;
+        pincel.ExtendMode = CompositionGradientExtendMode.Wrap;
+        foreach (var (posición, color) in Franja)
+            pincel.ColorStops.Add(compositor.CreateColorGradientStop(posición, ThemeApplier.ColorArgb(color)));
+        return pincel;
     }
 
     private static bool AnimacionesActivas()
@@ -143,7 +169,10 @@ public static class ChromeShine
         private readonly FrameworkElement _elemento;
         private readonly string _tipo;
         private ShapeVisual? _visual;
-        private CompositionSpriteShape? _forma;
+        private CompositionSpriteShape? _plata;
+        private CompositionSpriteShape? _franja;
+        private CompositionLinearGradientBrush? _pincelDeFranja;
+        private CompositionPropertySet? _fase;
         private Compositor? _compositor;
 
         public Anfitrión(FrameworkElement elemento, string tipo)
@@ -170,24 +199,28 @@ public static class ChromeShine
         private void AlCargar(object sender, RoutedEventArgs args) => Montar();
         private void AlDescargar(object sender, RoutedEventArgs args) => Quitar();
         private void AlCambiarTamaño(object sender, SizeChangedEventArgs args) => Ajustar();
-        private void AlCambiarTema(FrameworkElement sender, object args) => AplicarPincel();
+        private void AlCambiarTema(FrameworkElement sender, object args) => AplicarPinceles();
 
         private void Montar()
         {
             if (_visual is not null)
                 return;
             _compositor = ElementCompositionPreview.GetElementVisual(_elemento).Compositor;
-            Adquirir(_compositor);
-            CompositionGeometry geometría = _tipo == "Disc"
-                ? _compositor.CreateEllipseGeometry()
-                : _compositor.CreateRoundedRectangleGeometry();
-            _forma = _compositor.CreateSpriteShape(geometría);
+            _fase = Adquirir(_compositor);
+            _pincelDeFranja = CrearFranja(_compositor);
+            _plata = _compositor.CreateSpriteShape(CrearGeometría(_compositor));
+            _franja = _compositor.CreateSpriteShape(CrearGeometría(_compositor));
             _visual = _compositor.CreateShapeVisual();
-            _visual.Shapes.Add(_forma);
-            AplicarPincel();
+            _visual.Shapes.Add(_plata);
+            _visual.Shapes.Add(_franja);
+            AplicarPinceles();
             Ajustar();
             ElementCompositionPreview.SetElementChildVisual(_elemento, _visual);
         }
+
+        private CompositionGeometry CrearGeometría(Compositor compositor) => _tipo == "Disc"
+            ? compositor.CreateEllipseGeometry()
+            : compositor.CreateRoundedRectangleGeometry();
 
         private void Quitar()
         {
@@ -195,39 +228,56 @@ public static class ChromeShine
                 return;
             ElementCompositionPreview.SetElementChildVisual(_elemento, null);
             _visual.Dispose();
+            _pincelDeFranja?.Dispose();
             _visual = null;
-            _forma = null;
+            _plata = null;
+            _franja = null;
+            _pincelDeFranja = null;
+            _fase = null;
             Liberar(_compositor);
             _compositor = null;
         }
 
-        private void AplicarPincel()
+        private void AplicarPinceles()
         {
-            if (_forma is null || _compositor is null || !PorCompositor.TryGetValue(_compositor, out var degradados))
+            if (_plata is null || _franja is null || _compositor is null || !PorCompositor.TryGetValue(_compositor, out var brillo))
                 return;
-            var claro = _tipo == "Disc" || _elemento.ActualTheme != ElementTheme.Light;
-            var pincel = claro ? degradados.Claro : degradados.Sobrio;
+            var plata = _tipo == "Disc" ? brillo.Brillante
+                : _elemento.ActualTheme == ElementTheme.Light ? brillo.Sobria
+                : brillo.Clara;
+            Pintar(_plata, plata);
+            Pintar(_franja, _pincelDeFranja);
+        }
+
+        private void Pintar(CompositionSpriteShape forma, CompositionBrush? pincel)
+        {
             if (_tipo == "Stroke")
             {
-                _forma.FillBrush = null;
-                _forma.StrokeBrush = pincel;
+                forma.FillBrush = null;
+                forma.StrokeBrush = pincel;
             }
             else
             {
-                _forma.StrokeBrush = null;
-                _forma.FillBrush = pincel;
+                forma.StrokeBrush = null;
+                forma.FillBrush = pincel;
             }
         }
 
         private void Ajustar()
         {
-            if (_visual is null || _forma is null)
+            if (_visual is null || _plata is null || _franja is null)
                 return;
             var ancho = (float)_elemento.ActualWidth;
             var alto = (float)_elemento.ActualHeight;
             _visual.Size = new Vector2(ancho, alto);
+            AjustarForma(_plata, ancho, alto);
+            AjustarForma(_franja, ancho, alto);
+            AnimarFranja(Math.Max(1, ancho) * Tramo);
+        }
 
-            switch (_forma.Geometry)
+        private void AjustarForma(CompositionSpriteShape forma, float ancho, float alto)
+        {
+            switch (forma.Geometry)
             {
                 case CompositionEllipseGeometry elipse:
                     elipse.Center = new Vector2(ancho / 2, alto / 2);
@@ -238,7 +288,7 @@ public static class ChromeShine
                     if (_tipo == "Stroke")
                     {
                         var grosor = GrosorDe(_elemento);
-                        _forma.StrokeThickness = grosor;
+                        forma.StrokeThickness = grosor;
                         rectángulo.Offset = new Vector2(grosor / 2, grosor / 2);
                         rectángulo.Size = new Vector2(Math.Max(0, ancho - grosor), Math.Max(0, alto - grosor));
                         radio = Math.Max(0, radio - grosor / 2);
@@ -253,6 +303,25 @@ public static class ChromeShine
             }
         }
 
+        // La franja, en píxeles del elemento, se desplaza un tramo entero con la fase compartida.
+        private void AnimarFranja(float tramo)
+        {
+            if (_pincelDeFranja is null || _fase is null || _compositor is null)
+                return;
+            // Invariant: con la cultura española, los decimales saldrían con coma y la expresión no compilaría.
+            foreach (var (propiedad, expresión) in new[]
+            {
+                ("StartPoint", Invariant($"Vector2(({Referencia}.Fase - 1) * tramo, 0)")),
+                ("EndPoint", Invariant($"Vector2(({Referencia}.Fase - 1) * tramo + {DiagonalX} * tramo, {DiagonalY} * tramo)")),
+            })
+            {
+                var animación = _compositor.CreateExpressionAnimation(expresión);
+                animación.SetReferenceParameter(Referencia, _fase);
+                animación.SetScalarParameter("tramo", tramo);
+                _pincelDeFranja.StartAnimation(propiedad, animación);
+            }
+        }
+
         private static double RadioDe(FrameworkElement elemento) => elemento switch
         {
             Border borde => borde.CornerRadius.TopLeft,
@@ -264,7 +333,7 @@ public static class ChromeShine
         private static float GrosorDe(FrameworkElement elemento) => elemento switch
         {
             Border { BorderThickness.Left: > 0 } borde => (float)borde.BorderThickness.Left,
-            _ => 1.5f,
+            _ => 2f,
         };
     }
 }

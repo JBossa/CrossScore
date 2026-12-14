@@ -10,13 +10,12 @@
                 <ResourceDictionary Source="Views/Link/LinkStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Color x:Key="SystemAccentColor">#FF7C3AED</Color>
-            <!-- «Platino», lo completado al 100 %: el cromo fijo, para lo que no lleva destello (Theming/ChromeShine.cs). -->
-            <LinearGradientBrush x:Key="PincelCompletado" StartPoint="0,0" EndPoint="1,0.25">
+            <!-- «Foil», lo completado al 100 %: la versión fija, para lo que no lleva la franja animada (Theming/ChromeShine.cs). -->
+            <LinearGradientBrush x:Key="PincelCompletado" StartPoint="0,0" EndPoint="1,0.45">
                 <GradientStop Offset="0" Color="#8C93A1" />
-                <GradientStop Offset="0.30" Color="#C9CED8" />
-                <GradientStop Offset="0.42" Color="#FFFFFF" />
-                <GradientStop Offset="0.54" Color="#C9CED8" />
-                <GradientStop Offset="0.80" Color="#8C93A1" />
+                <GradientStop Offset="0.32" Color="#E3C9EE" />
+                <GradientStop Offset="0.48" Color="#C6E9FA" />
+                <GradientStop Offset="0.62" Color="#D4F3DC" />
                 <GradientStop Offset="1" Color="#8C93A1" />
             </LinearGradientBrush>
             <SolidColorBrush x:Key="TintaSelloCompletado" Color="#15191C" />

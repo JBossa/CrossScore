@@ -161,8 +161,9 @@
                                 </Grid>
                             </Grid>
                         </Border>
-                        <!-- El borde de platino, con su destello, encima de la carta. -->
-                        <Border CornerRadius="10" BorderThickness="1.5" tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                        <!-- El borde de foil, con su franja y sus destellos, encima de la carta. -->
+                        <Border CornerRadius="10" BorderThickness="2" tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                        <controles:FoilSparkles />
                     </Grid>
                 </DataTemplate>
             </GridView.ItemTemplate>

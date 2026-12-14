@@ -14,7 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.Platform
-import dev.logros.ui.design.chromeBrush
+import dev.logros.ui.design.foilLayers
 import dev.logros.ui.design.completionColor
 import dev.logros.ui.design.rememberCompletionShine
 import dev.logros.ui.games.GameProgressSegment
@@ -23,7 +23,7 @@ import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.lineOf
 
-/** Barra del juego: cada tramo del color de su plataforma y los tramos completados en platino, con su destello. */
+/** Barra del juego: cada tramo del color de su plataforma y los tramos completados en foil, con su franja iridiscente. */
 @Composable
 internal fun GameProgressBar(segments: List<GameProgressSegment>, platform: Platform, modifier: Modifier = Modifier) {
     val palette = Logros.palette
@@ -56,7 +56,9 @@ internal fun GameProgressBar(segments: List<GameProgressSegment>, platform: Plat
             }
             drawRect(lerp(palette.track, color, 0.30f), Offset(start, 0f), Size(width, size.height))
             if (segment.completed && shine != null) {
-                drawRect(chromeBrush(palette.isDark, width, shine.value, originX = start), Offset(start, 0f), Size(fill, size.height))
+                foilLayers(palette.isDark, width, shine.value, originX = start).forEach {
+                    drawRect(it, Offset(start, 0f), Size(fill, size.height))
+                }
             } else {
                 drawRect(color, Offset(start, 0f), Size(fill, size.height))
             }

@@ -56,7 +56,7 @@ public static class PlatformTint
         if (GetPlatform(elemento) is not Platform plataforma)
             return;
 
-        // Completado: la barra (un Control) lleva el cromo; el texto y los iconos, su tono plano.
+        // Completado: la barra (un Control) lleva el foil; el texto y los iconos, su tono plano.
         Brush pincel = !GetCompleted(elemento) ? BrushFor(plataforma, elemento.ActualTheme)
             : elemento is Control ? CompletionBrush
             : new SolidColorBrush(ChromeShine.TextColor(elemento.ActualTheme == ElementTheme.Dark));

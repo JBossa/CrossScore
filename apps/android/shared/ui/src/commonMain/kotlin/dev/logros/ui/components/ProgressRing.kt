@@ -17,12 +17,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.logros.ui.design.chromeBrush
+import dev.logros.ui.design.foilLayers
 import dev.logros.ui.design.rememberCompletionShine
 import dev.logros.ui.theme.Logros
 
 /**
- * Anillo de progreso; [percent] en 0..100 o null si no hay logros. Si [completed], el arco es de platino.
+ * Anillo de progreso; [percent] en 0..100 o null si no hay logros. Si [completed], el arco es de foil.
  */
 @Composable
 fun ProgressRing(
@@ -48,7 +48,9 @@ fun ProgressRing(
             if (percent != null && percent > 0) {
                 val sweep = (percent.coerceIn(0.0, 100.0) * 3.6).toFloat()
                 if (shine != null) {
-                    drawArc(chromeBrush(isDark, this.size.width, shine.value), -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                    foilLayers(isDark, this.size.width, shine.value).forEach {
+                        drawArc(it, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                    }
                 } else {
                     drawArc(color, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
                 }

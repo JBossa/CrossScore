@@ -80,7 +80,7 @@ public sealed class SubsetProgressBar : Grid
             visual.Columna.Width = new GridLength(Math.Max(1, segmento.Total), GridUnitType.Star);
             visual.Columna.MinWidth = anchoMínimo;
             visual.Pista.Background = segmento.IsBase ? _pincelPistaBase : _pincelPistaSubsets;
-            // Completado: platino con su destello, pintado por ChromeShine en lugar del fondo.
+            // Completado: foil con su franja, pintado por ChromeShine en lugar del fondo.
             visual.Relleno.Background = segmento.IsCompleted ? null : _pincelBase;
             ChromeShine.SetKind(visual.Relleno, segmento.IsCompleted ? "Fill" : null);
 

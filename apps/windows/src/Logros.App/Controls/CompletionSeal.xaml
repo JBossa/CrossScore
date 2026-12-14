@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tema="using:Logros.App.Theming"
     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-    <!-- Anillo de platino, con su destello, y una estrella blanca. Escala con su tamaño (36 px con la sombra). -->
+    <!-- Anillo de foil, con su franja, y una estrella blanca. Escala con su tamaño (36 px con la sombra). -->
     <Viewbox>
         <Grid Width="36" Height="36">
             <Ellipse>

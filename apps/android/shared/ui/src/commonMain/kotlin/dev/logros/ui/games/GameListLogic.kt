@@ -69,7 +69,7 @@ data class GameRowUi(
     val igdbCoverUrl: String? = null,
     val playtimeText: String? = null,
     val heroUrl: String? = null,
-    /** Aplica el sello y el acabado de platino de completado. */
+    /** Aplica el sello y el acabado de foil de completado. */
     val completed: Boolean = false,
 )
 

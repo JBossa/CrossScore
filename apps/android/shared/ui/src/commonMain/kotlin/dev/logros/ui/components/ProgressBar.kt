@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.design.completionFill
 import dev.logros.ui.theme.Logros
 
-/** Barra de progreso; [fraction] en 0..1. Si [completed], el relleno es de platino, con su destello. */
+/** Barra de progreso; [fraction] en 0..1. Si [completed], el relleno es de foil, con su franja iridiscente. */
 @Composable
 fun ProgressBar(
     fraction: Float,
