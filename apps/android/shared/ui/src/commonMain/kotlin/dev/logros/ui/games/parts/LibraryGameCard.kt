@@ -115,8 +115,8 @@ internal fun LibraryGameCard(
 }
 
 /** El marco de foil de una tarjeta completada: grueso, como el borde de una carta. */
-private val CardFrame = 7.dp
-private val FramedShape = RoundedCornerShape(6.dp)
+private val CardFrame = 4.dp
+private val FramedShape = RoundedCornerShape(8.dp)
 
 private fun completionFooter(completion: String?, playtime: String?, color: Color): AnnotatedString = buildAnnotatedString {
     if (completion != null) withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(completion) }

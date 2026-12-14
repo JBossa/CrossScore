@@ -262,7 +262,7 @@ public sealed partial class GamesPage : Page, IDisposable
     {
         const double espacioBarraVertical = 14;
         const double margenDeTarjeta = 12;
-        const double marco = 14;
+        const double marco = 8;
         const double altoDelPie = 76;
         var anchoDisponible = Vitrina.ActualWidth - Vitrina.Padding.Left - Vitrina.Padding.Right - espacioBarraVertical;
         if (anchoDisponible <= margenDeTarjeta || Vitrina.ItemsPanelRoot is not ItemsWrapGrid panel)
