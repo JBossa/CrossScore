@@ -37,6 +37,7 @@ import dev.logros.ui.design.completionBorder
 import dev.logros.ui.design.completionTextColor
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.GameRowUi
+import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 
@@ -45,6 +46,7 @@ internal fun LibraryGameCard(
     row: GameRowUi,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showcase: Boolean = false,
     badge: @Composable () -> Unit,
 ) {
     val palette = Logros.palette
@@ -71,28 +73,33 @@ internal fun LibraryGameCard(
                 }
             }
             PlatformTag(row.platform, Modifier.align(Alignment.TopStart).padding(7.dp), size = 20.dp, onArtwork = true)
-            Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { badge() }
+            if (!showcase) Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { badge() }
             if (row.completed) CompletionSeal(Modifier.align(Alignment.BottomStart).padding(7.dp))
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(row.title, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(row.platformCaption, Modifier.weight(1f), style = Logros.type.label.copy(fontSize = 11.sp),
-                    color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (row.progressSegments.size > 1) {
+                Text(
+                    if (showcase) platformLabel(row.platform) else row.platformCaption,
+                    Modifier.weight(1f), style = Logros.type.label.copy(fontSize = 11.sp),
+                    color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (showcase || row.progressSegments.size > 1) {
                     Text(row.progressText, style = Logros.type.label.copy(fontSize = 11.sp), color = palette.textMuted)
                 }
             }
-            GameProgressBar(row.progressSegments, row.platform)
-            Text(
-                completionFooter(row.completionText, row.playtimeText, completionTextColor(palette.isDark)),
-                modifier = Modifier.heightIn(min = 16.dp),
-                style = Logros.type.label.copy(fontSize = 11.sp),
-                color = palette.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (!showcase) {
+                GameProgressBar(row.progressSegments, row.platform)
+                Text(
+                    completionFooter(row.completionText, row.playtimeText, completionTextColor(palette.isDark)),
+                    modifier = Modifier.heightIn(min = 16.dp),
+                    style = Logros.type.label.copy(fontSize = 11.sp),
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

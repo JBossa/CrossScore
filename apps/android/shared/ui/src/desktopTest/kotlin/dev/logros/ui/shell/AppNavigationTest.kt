@@ -22,7 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
-import dev.logros.ui.games.parts.SHOWCASE_FRAME_TAG
+import dev.logros.ui.design.COMPLETION_SEAL_TAG
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -650,8 +650,8 @@ class AppNavigationTest {
         }
         runBlocking { repo.saveGameDetail(game, groups, achievements, unlocks, t0 + 1.hours, t0) }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(key)).fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag(SHOWCASE_FRAME_TAG, useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("2/2", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag(COMPLETION_SEAL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("2/2", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag(gameRowTag(alfa)).assertDoesNotExist()
         onNodeWithTag(gameRowTag(key)).performClick()
         waitDest(nav, Dest.GameDetail(key))

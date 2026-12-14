@@ -258,12 +258,4 @@ class GameListLogicTest {
         assertEquals("6 días", active.activeSpanText)
         assertEquals("15/5/2025", active.lastPlayedText)
     }
-
-    /** La obra que se cuelga en la Vitrina empieza inclinada, oscila hacia el otro lado y acaba quieta. */
-    @Test
-    fun swingStartsTiltedOscillatesAndSettles() {
-        assertEquals(-7f, swingAngle(0f), 0.001f)
-        assertEquals(true, swingAngle(0.4f) > 0f)
-        assertEquals(0f, swingAngle(1f), 0.001f)
-    }
 }

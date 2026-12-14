@@ -1,7 +1,6 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/games/GameListScreen.kt.
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Numerics;
 using Logros.App.Navigation;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
@@ -9,12 +8,9 @@ using Logros.Presentation.Common;
 using Logros.Presentation.Games;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI.ViewManagement;
 
@@ -28,8 +24,6 @@ public sealed partial class GamesPage : Page, IDisposable
     private GameKey? _porRestaurar;
     private bool _actualizandoControles;
     private bool _vitrinaMostrada;
-    private long _balancearHasta;
-    private int _columnasVitrina = 1;
     private Platform? PlataformaDelPerfil => (_visita?.Destination as Dest.PlatformGames)?.Platform;
     private bool EsHallOfFame => _visita?.Destination is Dest.HallOfFame;
     private ListViewBase ListaActiva => EsHallOfFame ? Vitrina : Lista;
@@ -99,6 +93,7 @@ public sealed partial class GamesPage : Page, IDisposable
 
         _visita = null;
         _modelo = null;
+        EntradaVitrina.Stop();
         modelo.PropertyChanged -= CambióElModelo;
         modelo.Dispose();
     }
@@ -191,9 +186,8 @@ public sealed partial class GamesPage : Page, IDisposable
         {
             _vitrinaMostrada = true;
             AjustarVitrina();
-            // Las obras que se preparen en este rato se cuelgan con su balanceo (AlPrepararFila).
             if (new UISettings().AnimationsEnabled)
-                _balancearHasta = Environment.TickCount64 + 1500;
+                EntradaVitrina.Begin();
         }
 
         if (clave is not null && _filas.FirstOrDefault(fila => fila.Key == clave) is { } seleccionada)
@@ -264,57 +258,20 @@ public sealed partial class GamesPage : Page, IDisposable
 
     private void AlCambiarTamañoVitrina(object sender, SizeChangedEventArgs args) => AjustarVitrina();
 
-    // Cada obra: el relleno del contenedor (6 por lado), el voladizo de las volutas (8), la moldura con su filete (14)
-    // y la portada 2:3; encima la crestería (14) y debajo la separación (18) y la placa (54).
     private void AjustarVitrina()
     {
         const double espacioBarraVertical = 14;
-        const double rellenoDelContenedor = 12;
-        const double voladizo = 16;
-        const double moldura = 28;
-        const double encimaYDebajo = 14 + 18 + 54;
+        const double margenDeTarjeta = 12;
+        const double altoDelPie = 76;
         var anchoDisponible = Vitrina.ActualWidth - Vitrina.Padding.Left - Vitrina.Padding.Right - espacioBarraVertical;
-        if (anchoDisponible <= rellenoDelContenedor + voladizo + moldura || Vitrina.ItemsPanelRoot is not ItemsWrapGrid panel)
+        if (anchoDisponible <= margenDeTarjeta || Vitrina.ItemsPanelRoot is not ItemsWrapGrid panel)
             return;
 
-        _columnasVitrina = Math.Clamp((int)(anchoDisponible / 184), 1, 7);
-        var ancho = Math.Floor(anchoDisponible / _columnasVitrina);
-        var portada = ancho - rellenoDelContenedor - voladizo - moldura;
+        var columnas = Math.Clamp((int)(anchoDisponible / 168), 1, 7);
+        var ancho = Math.Floor(anchoDisponible / columnas);
         panel.ItemWidth = ancho;
-        panel.ItemHeight = Math.Ceiling(portada * 1.5 + moldura + encimaYDebajo + rellenoDelContenedor);
+        panel.ItemHeight = Math.Ceiling((ancho - margenDeTarjeta) * 1.5 + altoDelPie + margenDeTarjeta);
     }
-
-    /// <summary>
-    /// Cuelga una obra de la Vitrina: aparece y se balancea sobre su clavo (arriba al centro) hasta quedarse quieta,
-    /// una tras otra por columnas y filas. En el compositor, sin cargar la interfaz.
-    /// </summary>
-    private void Balancear(SelectorItem contenedor, int índice)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(contenedor);
-        var compositor = visual.Compositor;
-        var ancho = Vitrina.ItemsPanelRoot is ItemsWrapGrid panel ? panel.ItemWidth : contenedor.ActualWidth;
-        visual.CenterPoint = new Vector3((float)ancho / 2, 0, 0);
-        var retraso = TimeSpan.FromMilliseconds(índice % _columnasVitrina * 80 + índice / _columnasVitrina * 170);
-        var suave = compositor.CreateCubicBezierEasingFunction(new Vector2(0.45f, 0f), new Vector2(0.55f, 1f));
-
-        var giro = compositor.CreateScalarKeyFrameAnimation();
-        foreach (var (momento, grados) in new[] { (0f, -7f), (0.2f, 0f), (0.4f, 4.2f), (0.6f, 0f), (0.8f, -1.4f), (1f, 0f) })
-            giro.InsertKeyFrame(momento, grados, suave);
-        giro.Duration = TimeSpan.FromMilliseconds(1300);
-        giro.DelayTime = retraso;
-        giro.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
-        visual.StartAnimation("RotationAngleInDegrees", giro);
-
-        var aparición = compositor.CreateScalarKeyFrameAnimation();
-        aparición.InsertKeyFrame(0f, 0f);
-        aparición.InsertKeyFrame(1f, 1f);
-        aparición.Duration = TimeSpan.FromMilliseconds(400);
-        aparición.DelayTime = retraso;
-        aparición.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
-        visual.StartAnimation("Opacity", aparición);
-    }
-
-    public static string LeyendaDePlaca(Platform plataforma, string logros) => $"{Labels.PlatformLabel(plataforma)} · {logros}";
 
     private void AlAbrirJuego(object sender, ItemClickEventArgs args)
     {
@@ -327,11 +284,8 @@ public sealed partial class GamesPage : Page, IDisposable
 
     private void AlPrepararFila(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not GameRowUi juego)
-            return;
-        AutomationProperties.SetName(args.ItemContainer, juego.IsCompleted ? $"{juego.Title} · Completado" : juego.Title);
-        if (sender == Vitrina && args.ItemIndex < 14 && Environment.TickCount64 < _balancearHasta)
-            Balancear(args.ItemContainer, args.ItemIndex);
+        if (!args.InRecycleQueue && args.Item is GameRowUi juego)
+            AutomationProperties.SetName(args.ItemContainer, juego.IsCompleted ? $"{juego.Title} · Completado" : juego.Title);
     }
 
     public static string EtiquetasAdicionales(string? puntos, string? completado, string? horas, string? dlc) =>
