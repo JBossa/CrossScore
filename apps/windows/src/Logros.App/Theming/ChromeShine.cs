@@ -19,7 +19,8 @@ namespace Logros.App.Theming;
 /// <remarks>
 /// Se pinta con Composition sobre el elemento anfitrión (vacío o encima de su contenido): <c>Fill</c> rellena su
 /// rectángulo redondeado, <c>Stroke</c> traza su borde (grosor de <c>BorderThickness</c>, 2 si no tiene) y <c>Disc</c>
-/// rellena un círculo, siempre con la plata clara (el sello va sobre la portada). La franja de todos sigue una única
+/// rellena un círculo, siempre con la plata clara (el sello va sobre la portada). <c>Holo</c> es el holograma de una
+/// carta: una franja casi transparente que la barre entera (portada incluida) y en reposo no se ve. La franja de todos sigue una única
 /// fase animada en el hilo del compositor (<see cref="Adquirir"/>), así que brillan a la vez sin cargar la interfaz.
 /// </remarks>
 public static class ChromeShine
@@ -34,14 +35,12 @@ public static class ChromeShine
     /// <summary>Nombre de la referencia a la fase en las expresiones; la fase es su escalar <c>Fase</c> (0..1).</summary>
     internal const string Referencia = "brillo";
 
-    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(2600);
-    private const float FracciónDelBarrido = 1000f / 2600f;
+    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(2400);
+    private const float FracciónDelBarrido = 1600f / 2400f;
 
     // La franja va en diagonal (25° bajo la horizontal) y mide 2,5 veces el ancho; se repite, así que moverla un
     // periodo entero la deja igual y el ciclo vuelve a empezar sin salto.
     private const float Tramo = 2.5f;
-    private const float DiagonalX = 0.906f;
-    private const float DiagonalY = 0.423f;
 
     private static readonly uint[] PlataClara = [0xFF9AA1AE, 0xFFDFE3EA, 0xFFA7ADB9];
     private static readonly uint[] PlataSobria = [0xFF79808E, 0xFFB9BEC8, 0xFF838A97];
@@ -55,6 +54,27 @@ public static class ChromeShine
         (0.56f, 0xC07DFFB5), (0.66f, 0xC0FFE57A), (0.74f, 0xB0FF9AC4),
         (0.86f, 0x00FFFFFF), (1f, 0x00FFFFFF),
     ];
+
+    // El holograma: un reflejo blanco en el centro y los colores del foil a los lados.
+    private static readonly (float Posición, uint Color)[] Holograma =
+    [
+        (0f, 0x00FFFFFF), (0.14f, 0x2EFF7AD2), (0.32f, 0x38A98BFF), (0.5f, 0x5CFFFFFF),
+        (0.68f, 0x386FDCFF), (0.86f, 0x2E7DFFB5), (1f, 0x00FFFFFF),
+    ];
+
+    /// <summary>
+    /// La franja del holograma en un elemento de <paramref name="ancho"/> × <paramref name="alto"/>: media anchura
+    /// (<c>mitad</c>) y recorrido (<c>tramo</c>) para que con la fase 0 esté antes de la carta y con la 1 después.
+    /// Su centro, a lo largo de la diagonal, es <c>Fase * tramo - mitad</c>.
+    /// </summary>
+    internal static (float Mitad, float Tramo) RecorridoDelHolograma(float ancho, float alto)
+    {
+        var mitad = ancho * 0.35f;
+        return (mitad, DiagonalX * ancho + DiagonalY * alto + 2 * mitad);
+    }
+
+    internal const float DiagonalX = 0.906f;
+    internal const float DiagonalY = 0.423f;
 
     private static readonly ConditionalWeakTable<FrameworkElement, Anfitrión> Anfitriones = new();
     private static readonly Dictionary<Compositor, Brillo> PorCompositor = [];
@@ -152,6 +172,15 @@ public static class ChromeShine
         return pincel;
     }
 
+    private static CompositionLinearGradientBrush CrearHolograma(Compositor compositor)
+    {
+        var pincel = compositor.CreateLinearGradientBrush();
+        pincel.MappingMode = CompositionMappingMode.Absolute;
+        foreach (var (posición, color) in Holograma)
+            pincel.ColorStops.Add(compositor.CreateColorGradientStop(posición, ThemeApplier.ColorArgb(color)));
+        return pincel;
+    }
+
     private static bool AnimacionesActivas()
     {
         try
@@ -207,7 +236,7 @@ public static class ChromeShine
                 return;
             _compositor = ElementCompositionPreview.GetElementVisual(_elemento).Compositor;
             _fase = Adquirir(_compositor);
-            _pincelDeFranja = CrearFranja(_compositor);
+            _pincelDeFranja = _tipo == "Holo" ? CrearHolograma(_compositor) : CrearFranja(_compositor);
             _plata = _compositor.CreateSpriteShape(CrearGeometría(_compositor));
             _franja = _compositor.CreateSpriteShape(CrearGeometría(_compositor));
             _visual = _compositor.CreateShapeVisual();
@@ -242,6 +271,12 @@ public static class ChromeShine
         {
             if (_plata is null || _franja is null || _compositor is null || !PorCompositor.TryGetValue(_compositor, out var brillo))
                 return;
+            if (_tipo == "Holo")
+            {
+                Pintar(_plata, null);
+                Pintar(_franja, _pincelDeFranja);
+                return;
+            }
             var plata = _tipo == "Disc" ? brillo.Brillante
                 : _elemento.ActualTheme == ElementTheme.Light ? brillo.Sobria
                 : brillo.Clara;
@@ -272,7 +307,10 @@ public static class ChromeShine
             _visual.Size = new Vector2(ancho, alto);
             AjustarForma(_plata, ancho, alto);
             AjustarForma(_franja, ancho, alto);
-            AnimarFranja(Math.Max(1, ancho) * Tramo);
+            if (_tipo == "Holo")
+                AnimarHolograma(Math.Max(1, ancho), alto);
+            else
+                AnimarFranja(Math.Max(1, ancho) * Tramo);
         }
 
         private void AjustarForma(CompositionSpriteShape forma, float ancho, float alto)
@@ -318,6 +356,27 @@ public static class ChromeShine
                 var animación = _compositor.CreateExpressionAnimation(expresión);
                 animación.SetReferenceParameter(Referencia, _fase);
                 animación.SetScalarParameter("tramo", tramo);
+                _pincelDeFranja.StartAnimation(propiedad, animación);
+            }
+        }
+
+        // La franja del holograma, en píxeles, recorre la diagonal de la carta con la fase compartida.
+        private void AnimarHolograma(float ancho, float alto)
+        {
+            if (_pincelDeFranja is null || _fase is null || _compositor is null)
+                return;
+            var (mitad, tramo) = RecorridoDelHolograma(ancho, alto);
+            var dirección = Invariant($"Vector2({DiagonalX}, {DiagonalY})");
+            foreach (var (propiedad, expresión) in new[]
+            {
+                ("StartPoint", $"{dirección} * ({Referencia}.Fase * tramo - 2 * mitad)"),
+                ("EndPoint", $"{dirección} * ({Referencia}.Fase * tramo)"),
+            })
+            {
+                var animación = _compositor.CreateExpressionAnimation(expresión);
+                animación.SetReferenceParameter(Referencia, _fase);
+                animación.SetScalarParameter("tramo", tramo);
+                animación.SetScalarParameter("mitad", mitad);
                 _pincelDeFranja.StartAnimation(propiedad, animación);
             }
         }

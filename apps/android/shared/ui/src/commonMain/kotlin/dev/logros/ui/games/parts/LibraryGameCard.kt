@@ -1,6 +1,7 @@
 package dev.logros.ui.games.parts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.design.COVER_ART_TAG
+import dev.logros.ui.design.CompletionFrameEdge
 import dev.logros.ui.design.CompletionSeal
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
@@ -57,52 +61,62 @@ internal fun LibraryGameCard(
     ).distinctBy { it.url }
     OutlinedCard(
         onClick = onClick,
-        modifier = modifier.focusGlow(TileShape).then(if (row.completed) Modifier.completionBorder(TileShape) else Modifier),
+        modifier = modifier.focusGlow(TileShape).then(if (row.completed) Modifier.completionBorder(TileShape, CardFrame) else Modifier),
         shape = TileShape,
         colors = CardDefaults.outlinedCardColors(containerColor = palette.surface, contentColor = palette.text),
         border = BorderStroke(1.dp, if (row.completed) Color.Transparent else palette.border),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            GameArtwork(covers, Modifier.fillMaxSize().testTag(COVER_ART_TAG)) {
-                Column(
-                    Modifier.fillMaxSize().background(palette.surfaceRaised).padding(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(LogrosIcons.Games, null, Modifier.size(32.dp), tint = palette.textMuted)
+        // Completado: el contenido va hacia dentro del marco de foil, como la ilustración de una carta.
+        Column(
+            if (row.completed) Modifier.padding(CardFrame).clip(FramedShape).border(1.dp, CompletionFrameEdge, FramedShape)
+            else Modifier,
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+                GameArtwork(covers, Modifier.fillMaxSize().testTag(COVER_ART_TAG)) {
+                    Column(
+                        Modifier.fillMaxSize().background(palette.surfaceRaised).padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(LogrosIcons.Games, null, Modifier.size(32.dp), tint = palette.textMuted)
+                    }
                 }
+                PlatformTag(row.platform, Modifier.align(Alignment.TopStart).padding(7.dp), size = 20.dp, onArtwork = true)
+                if (!showcase) Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { badge() }
+                if (row.completed) CompletionSeal(Modifier.align(Alignment.BottomStart).padding(7.dp))
             }
-            PlatformTag(row.platform, Modifier.align(Alignment.TopStart).padding(7.dp), size = 20.dp, onArtwork = true)
-            if (!showcase) Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) { badge() }
-            if (row.completed) CompletionSeal(Modifier.align(Alignment.BottomStart).padding(7.dp))
-        }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(row.title, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(
-                    if (showcase) platformLabel(row.platform) else row.platformCaption,
-                    Modifier.weight(1f), style = Logros.type.label.copy(fontSize = 11.sp),
-                    color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (showcase || row.progressSegments.size > 1) {
-                    Text(row.progressText, style = Logros.type.label.copy(fontSize = 11.sp), color = palette.textMuted)
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(row.title, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        if (showcase) platformLabel(row.platform) else row.platformCaption,
+                        Modifier.weight(1f), style = Logros.type.label.copy(fontSize = 11.sp),
+                        color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showcase || row.progressSegments.size > 1) {
+                        Text(row.progressText, style = Logros.type.label.copy(fontSize = 11.sp), color = palette.textMuted)
+                    }
                 }
-            }
-            if (!showcase) {
-                GameProgressBar(row.progressSegments, row.platform)
-                Text(
-                    completionFooter(row.completionText, row.playtimeText, completionTextColor(palette.isDark)),
-                    modifier = Modifier.heightIn(min = 16.dp),
-                    style = Logros.type.label.copy(fontSize = 11.sp),
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!showcase) {
+                    GameProgressBar(row.progressSegments, row.platform)
+                    Text(
+                        completionFooter(row.completionText, row.playtimeText, completionTextColor(palette.isDark)),
+                        modifier = Modifier.heightIn(min = 16.dp),
+                        style = Logros.type.label.copy(fontSize = 11.sp),
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
+
+/** El marco de foil de una tarjeta completada: grueso, como el borde de una carta. */
+private val CardFrame = 7.dp
+private val FramedShape = RoundedCornerShape(6.dp)
 
 private fun completionFooter(completion: String?, playtime: String?, color: Color): AnnotatedString = buildAnnotatedString {
     if (completion != null) withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(completion) }

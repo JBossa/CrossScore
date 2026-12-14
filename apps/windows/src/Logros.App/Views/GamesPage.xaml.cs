@@ -262,6 +262,7 @@ public sealed partial class GamesPage : Page, IDisposable
     {
         const double espacioBarraVertical = 14;
         const double margenDeTarjeta = 12;
+        const double marco = 14;
         const double altoDelPie = 76;
         var anchoDisponible = Vitrina.ActualWidth - Vitrina.Padding.Left - Vitrina.Padding.Right - espacioBarraVertical;
         if (anchoDisponible <= margenDeTarjeta || Vitrina.ItemsPanelRoot is not ItemsWrapGrid panel)
@@ -270,7 +271,8 @@ public sealed partial class GamesPage : Page, IDisposable
         var columnas = Math.Clamp((int)(anchoDisponible / 168), 1, 7);
         var ancho = Math.Floor(anchoDisponible / columnas);
         panel.ItemWidth = ancho;
-        panel.ItemHeight = Math.Ceiling((ancho - margenDeTarjeta) * 1.5 + altoDelPie + margenDeTarjeta);
+        // La portada pierde el marco a cada lado; la carta lo suma arriba y abajo.
+        panel.ItemHeight = Math.Ceiling((ancho - margenDeTarjeta - marco) * 1.5 + altoDelPie + marco + margenDeTarjeta);
     }
 
     private void AlAbrirJuego(object sender, ItemClickEventArgs args)

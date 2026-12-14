@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -39,8 +40,8 @@ import kotlin.math.abs
 
 /*
  * «Foil»: el acabado de lo completado al 100 %, como el de una carta holográfica. Una base plateada que cruza, cada pocos
- * segundos, una franja iridiscente (rosa, violeta, cian, verde y amarillo); en las tarjetas, además, saltan destellos en
- * las esquinas al pasar la franja. Manda el metal, así que no se confunde con ningún color de plataforma (azul PSN,
+ * segundos, una franja iridiscente (rosa, violeta, cian, verde y amarillo); en las tarjetas, además, un holograma las
+ * barre enteras y enciende destellos a su paso. Manda el metal, así que no se confunde con ningún color de plataforma (azul PSN,
  * celeste Steam, naranja RA, verde Xbox) ni con el acento que elija el usuario.
  */
 
@@ -95,8 +96,8 @@ fun foilLayers(isDark: Boolean, width: Float, phase: Float, originX: Float = 0f,
     return listOf(base, sheen)
 }
 
-private const val SHINE_PERIOD_MS = 2600L
-private const val SHINE_SWEEP_MS = 1000L
+private const val SHINE_PERIOD_MS = 2400L
+private const val SHINE_SWEEP_MS = 1600L
 
 /** Dónde va la franja en el instante [timeMs]: cruza en [SHINE_SWEEP_MS] y descansa el resto del periodo. */
 internal fun shinePhase(timeMs: Long): Float {
@@ -121,7 +122,10 @@ fun rememberCompletionShine(): State<Float> {
     return phase
 }
 
-/** El borde de foil de la tarjeta de un juego completado, con su franja y sus destellos. Se pinta encima del contenido. */
+/**
+ * El marco de foil de la tarjeta de un juego completado, de [width] (grueso, como el borde de una carta: el contenido
+ * va hacia dentro ese mismo margen), y encima de todo el holograma: el brillo que barre la tarjeta y sus destellos.
+ */
 @Composable
 fun Modifier.completionBorder(shape: Shape, width: Dp = 2.dp): Modifier {
     val isDark = Logros.palette.isDark
@@ -129,33 +133,52 @@ fun Modifier.completionBorder(shape: Shape, width: Dp = 2.dp): Modifier {
     val glow = if (isDark) Color.White else Color(0xFF8F9BFF)
     return drawWithCache {
         val stroke = width.toPx()
-        val outline = shape.createOutline(Size(size.width - stroke, size.height - stroke), layoutDirection, this)
+        val ring = shape.createOutline(Size(size.width - stroke, size.height - stroke), layoutDirection, this)
+        val card = shape.createOutline(size, layoutDirection, this)
         onDrawWithContent {
             drawContent()
             val phase = shine.value
             translate(stroke / 2, stroke / 2) {
-                foilLayers(isDark, size.width, phase).forEach { drawOutline(outline, it, style = Stroke(stroke)) }
+                foilLayers(isDark, size.width, phase).forEach { drawOutline(ring, it, style = Stroke(stroke)) }
             }
-            SparkleSpots.forEach { spot ->
-                val strength = (1f - abs(phase - spot.phase) / SPARKLE_WINDOW).coerceIn(0f, 1f)
-                if (strength > 0f) {
-                    val center = Offset(spot.x * size.width + spot.dx.toPx(), spot.y * size.height)
-                    drawSparkle(center, spot.radius.toPx() * strength, strength, phase * 90f, glow)
-                }
-            }
+            drawHologram(card, phase, glow)
         }
     }
 }
 
-/** Un destello de las esquinas: su sitio (fracción del ancho y del alto, más un ajuste), su tamaño y cuándo salta. */
-private class SparkleSpot(val x: Float, val y: Float, val dx: Dp, val radius: Dp, val phase: Float)
+/** El canto interior de un marco grueso: el contenido queda hundido, como la ilustración de una carta. */
+val CompletionFrameEdge = Color(0x59000000)
 
-private val SparkleSpots = listOf(
-    SparkleSpot(1f, 0f, (-16).dp, 6.dp, 0.3f),
-    SparkleSpot(1f, 0.55f, 0.dp, 4.5.dp, 0.5f),
-    SparkleSpot(0f, 0.8f, 0.dp, 5.dp, 0.7f),
+/** La franja del holograma: casi transparente, con un reflejo blanco en el centro y los colores del foil a los lados. */
+private val HoloBand = listOf(
+    0f to Color.Transparent, 0.14f to Color(0x2EFF7AD2), 0.32f to Color(0x38A98BFF), 0.5f to Color(0x5CFFFFFF),
+    0.68f to Color(0x386FDCFF), 0.86f to Color(0x2E7DFFB5), 1f to Color.Transparent,
 )
-private const val SPARKLE_WINDOW = 0.18f
+
+/** Destellos repartidos por la tarjeta (fracciones del ancho y del alto) y su tamaño. */
+private val HoloSparkles = listOf(
+    Triple(0.18f, 0.12f, 6.dp), Triple(0.80f, 0.22f, 7.dp), Triple(0.50f, 0.40f, 5.dp), Triple(0.14f, 0.56f, 6.dp),
+    Triple(0.86f, 0.62f, 5.dp), Triple(0.36f, 0.78f, 7.dp), Triple(0.72f, 0.90f, 5.dp),
+)
+
+/**
+ * El holograma de una tarjeta, como al inclinar una carta de izquierda a derecha: una franja en diagonal la cruza
+ * entera (portada incluida) y cada destello se enciende cuando la franja pasa por encima. En reposo no se ve.
+ */
+private fun DrawScope.drawHologram(card: Outline, phase: Float, glow: Color) {
+    if (phase <= 0f || phase >= 1f) return
+    val w = size.width
+    val half = w * 0.35f
+    val reach = DIAGONAL_X * w + DIAGONAL_Y * size.height
+    val center = -half + phase * (reach + 2 * half)
+    val direction = Offset(DIAGONAL_X, DIAGONAL_Y)
+    drawOutline(card, Brush.linearGradient(*HoloBand.toTypedArray(), start = direction * (center - half), end = direction * (center + half)))
+    HoloSparkles.forEach { (x, y, radius) ->
+        val along = DIAGONAL_X * x * w + DIAGONAL_Y * y * size.height
+        val strength = (1f - abs(along - center) / (w * 0.5f)).coerceIn(0f, 1f)
+        if (strength > 0f) drawSparkle(Offset(x * w, y * size.height), radius.toPx() * strength, strength, phase * 120f, glow)
+    }
+}
 
 /** Una estrella de cuatro puntas con su halo, de radio [radius], girada [degrees]. */
 private fun DrawScope.drawSparkle(center: Offset, radius: Float, strength: Float, degrees: Float, glow: Color) {
