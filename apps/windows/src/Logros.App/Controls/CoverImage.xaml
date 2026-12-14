@@ -3,7 +3,9 @@
 <UserControl
     x:Class="Logros.App.Controls.CoverImage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Logros.App.Controls"
+    xmlns:tema="using:Logros.App.Theming">
     <Grid CornerRadius="4">
         <Border x:Name="Marcador" Background="{ThemeResource ControlFillColorDefaultBrush}" CornerRadius="4">
             <SymbolIcon Symbol="Pictures" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -11,29 +13,10 @@
         <Image x:Name="Imagen" Stretch="{x:Bind ImageStretch, Mode=OneWay}" Opacity="0" />
         <Grid x:Name="MarcaDeCompletado" x:Load="{x:Bind IsCompleted, Mode=OneWay}"
               IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-            <Border CornerRadius="4" BorderThickness="1.5" BorderBrush="{StaticResource DegradadoCompletado}" />
+            <Border CornerRadius="4" BorderThickness="1.5" tema:ChromeShine.Kind="Stroke" />
             <!-- El sello escala con la portada: 36 px en las del Inicio, más pequeño en las miniaturas de la lista. -->
-            <Viewbox Width="{x:Bind SealSize, Mode=OneWay}" Height="{x:Bind SealSize, Mode=OneWay}"
-                     HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="3,0,0,3">
-            <Grid Width="36" Height="36">
-                <Ellipse>
-                    <Ellipse.Fill>
-                        <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                            <GradientStop Offset="0.65" Color="#99000000" />
-                            <GradientStop Offset="1" Color="#00000000" />
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
-                <Border Width="28" Height="28" CornerRadius="14" Background="{StaticResource DegradadoCompletado}"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Border Width="22" Height="22" CornerRadius="11" Background="#15191C"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="★" FontSize="12" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                </Border>
-            </Grid>
-            </Viewbox>
+            <local:CompletionSeal Width="{x:Bind SealSize, Mode=OneWay}" Height="{x:Bind SealSize, Mode=OneWay}"
+                                  HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="3,0,0,3" />
         </Grid>
     </Grid>
 </UserControl>

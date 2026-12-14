@@ -252,6 +252,7 @@ fun AppContent(
     val syncing by engine.isSyncing.collectAsState()
     val shownNotice = rememberShownNotice(syncNotice, syncing)
     val gameListViewModel = remember { GameListViewModel(repo, artRepo, appScope, catalog = catalogLoader) }
+    val hallOfFameViewModel = remember(gameListViewModel) { lazy { gameListViewModel.forHallOfFame(appScope) } }
     val uiScope = rememberCoroutineScope()
     val snackbarHost = remember { SnackbarHostState() }
     val backlogViewModel = remember(backlogStore, repo, igdbCatalog, backlogSteamCatalog, catalogLoader, guidesCatalog) {
@@ -275,6 +276,7 @@ fun AppContent(
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
     // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve).
     val gamesFocus = remember { GamesFocus() }
+    val hallOfFameFocus = remember { GamesFocus() }
     // Inicio y perfiles salen de composición al abrir un juego, al abrir un perfil desde el Inicio o al cambiar de
     // sección. Su último foco y los ViewModels de los perfiles (uno por plataforma) viven aquí: al volver el estado ya
     // está cargado y el foco vuelve a donde estaba. El foco de un perfil es por sección: el abierto desde el Inicio y la
@@ -343,6 +345,7 @@ fun AppContent(
     val enabled = buildSet {
         add(Section.HOME)
         add(Section.GAMES)
+        add(Section.HALL_OF_FAME)
         add(Section.BACKLOG)
         add(Section.STATS)
         if (linked.isNotEmpty()) add(Section.PROFILES)
@@ -351,6 +354,7 @@ fun AppContent(
     fun rootOf(s: Section): Dest? = when (s) {
         Section.HOME -> Dest.Home
         Section.GAMES -> Dest.Games
+        Section.HALL_OF_FAME -> Dest.HallOfFame
         Section.BACKLOG -> Dest.Backlog()
         Section.STATS -> Dest.Stats
         Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
@@ -421,7 +425,7 @@ fun AppContent(
     }
     val homeUi by homeViewModel.state.collectAsState()
     val hints = when (dest) {
-        Dest.Games -> gameListHints(linkedPlatformChips(linked).size)
+        Dest.Games, Dest.HallOfFame -> gameListHints(linkedPlatformChips(linked).size)
         is Dest.Backlog -> BACKLOG_HINTS
         Dest.Stats -> STATS_HINTS
         is Dest.GameDetail -> detailOf(section, (dest as Dest.GameDetail).key).hints
@@ -445,10 +449,16 @@ fun AppContent(
         home
     } else null
     if (onCompanionContent != null && dest !is Dest.GameDetail) {
-        val game = if (dest == Dest.Games) {
-            val listing by gameListViewModel.listing.collectAsState()
-            listing?.rows?.let { rows -> rows.firstOrNull { it.key == gamesFocus.key } ?: rows.firstOrNull() }
-        } else null
+        val game = when (dest) {
+            Dest.Games, Dest.HallOfFame -> {
+                val hall = dest == Dest.HallOfFame
+                val model = if (hall) hallOfFameViewModel.value else gameListViewModel
+                val focus = if (hall) hallOfFameFocus else gamesFocus
+                val listing by model.listing.collectAsState()
+                listing?.rows?.let { rows -> rows.firstOrNull { it.key == focus.key } ?: rows.firstOrNull() }
+            }
+            else -> null
+        }
         val editions = if (game != null) {
             val stream = remember(game.key) { gameListViewModel.companionEditions(game.key) }
             // Cada juego conserva solo sus ediciones mientras se mueve el foco en la biblioteca.
@@ -485,16 +495,20 @@ fun AppContent(
     fun DestScreen(s: Section, d: Dest) {
         val canGoBack = navigator.stackOf(s).size > 1
         when (d) {
-            Dest.Games -> GameListScreen(
-                vm = gameListViewModel,
-                linked = linked,
-                focusKey = gamesFocus.key,
-                onFocused = { key -> gamesFocus.key = key },
-                onOpen = { key ->
-                    gamesFocus.key = key
-                    navigator.push(Dest.GameDetail(key))
-                },
-            )
+            Dest.Games, Dest.HallOfFame -> {
+                val hall = d == Dest.HallOfFame
+                val focus = if (hall) hallOfFameFocus else gamesFocus
+                GameListScreen(
+                    vm = if (hall) hallOfFameViewModel.value else gameListViewModel,
+                    linked = linked,
+                    focusKey = focus.key,
+                    onFocused = { key -> focus.key = key },
+                    onOpen = { key ->
+                        focus.key = key
+                        navigator.push(Dest.GameDetail(key))
+                    },
+                )
+            }
             is Dest.Backlog -> BacklogScreen(
                 vm = backlogViewModel.value,
                 onOpenGame = { game -> navigator.push(Dest.GameDetail(game)) },

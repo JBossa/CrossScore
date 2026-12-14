@@ -45,6 +45,7 @@ public static class Labels
     {
         Section.Home => "Inicio",
         Section.Games => "Juegos",
+        Section.HallOfFame => "Vitrina",
         Section.Backlog => "Backlog",
         Section.Stats => "Estadísticas",
         Section.Profiles => "Perfiles",

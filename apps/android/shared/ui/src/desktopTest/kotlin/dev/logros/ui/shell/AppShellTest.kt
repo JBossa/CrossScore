@@ -171,7 +171,7 @@ class AppShellTest {
         val upwards = listOf(
             SIDEBAR_SYNC_TAG, SIDEBAR_ADD_PROFILE_TAG, sidebarProfileTag(Platform.STEAM),
             sidebarProfileTag(Platform.PSN), sidebarTag(Section.STATS), sidebarTag(Section.BACKLOG),
-            sidebarTag(Section.GAMES), sidebarTag(Section.HOME),
+            sidebarTag(Section.HALL_OF_FAME), sidebarTag(Section.GAMES), sidebarTag(Section.HOME),
         )
         upwards.forEach { tag ->
             runOnIdle { focus.moveFocus(FocusDirection.Up) }
@@ -215,7 +215,7 @@ class AppShellTest {
                 }
             }
         }
-        val scrolled = listOf(Section.HOME, Section.GAMES, Section.BACKLOG, Section.STATS).map(::sidebarTag) +
+        val scrolled = listOf(Section.HOME, Section.GAMES, Section.HALL_OF_FAME, Section.BACKLOG, Section.STATS).map(::sidebarTag) +
             four.map { sidebarProfileTag(it.platform) }
         val fixed = listOf(SIDEBAR_SYNC_TAG, sidebarTag(Section.SETTINGS))
         onNodeWithTag(SIDEBAR_ADD_PROFILE_TAG).assertDoesNotExist()

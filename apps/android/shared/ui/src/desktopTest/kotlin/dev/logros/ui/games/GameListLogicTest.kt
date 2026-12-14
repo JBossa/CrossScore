@@ -93,6 +93,32 @@ class GameListLogicTest {
     }
 
     @Test
+    fun hallOfFameAndPendingSortUseAllAchievements() {
+        val master = RaGameAward(RaAwardKind.MASTERED, Instant.fromEpochSeconds(5))
+        val partial = entry("Subset pendiente", Progress(10, 10), Progress(2, 30), 2,
+            Platform.RETROACHIEVEMENTS, raAward = master)
+        val allSubsets = partial.copy(dlc = Progress(30, 30))
+        val plainComplete = entry("Sin extras", Progress(10, 10))
+        val partialBase = entry("Base pendiente", Progress(4, 10))
+        val unknown = entry("Sin logros", Progress(0, 0))
+        val summaryOnly = entry("Resumen RA", Progress(10, 10), platform = Platform.RETROACHIEVEMENTS,
+            raAward = master).copy(hasDetail = false)
+        val games = listOf(partial, plainComplete, partialBase, unknown, summaryOnly)
+        val hall = GameListQuery(hallOfFame = true)
+        val pending = GameListQuery(sort = GameSort.GLOBAL_PENDING)
+
+        assertEquals(listOf(plainComplete), applyQuery(games, hall))
+        assertEquals(listOf(partialBase, partial, summaryOnly, unknown), applyQuery(games, pending))
+        assertEquals(listOf(partialBase, partial, summaryOnly), applyQuery(games, pending.copy(filter = GameFilter.IN_PROGRESS)))
+        assertEquals(listOf(allSubsets), applyQuery(listOf(allSubsets, plainComplete),
+            hall.copy(platform = Platform.RETROACHIEVEMENTS)))
+        assertEquals(listOf(partialBase, summaryOnly, unknown), applyQuery(games - partial + allSubsets, pending))
+        assertEquals(30.0, toRowUi(partial, useGlobalProgress = true).percent)
+        assertEquals(false, toRowUi(partial, useGlobalProgress = true).completed)
+        assertNull(toRowUi(summaryOnly, useGlobalProgress = true).percent)
+    }
+
+    @Test
     fun alphaSortIgnoresCase() {
         val all = listOf(entry("beta"), entry("Alfa"), entry("charlie"))
         assertEquals(listOf("Alfa", "beta", "charlie"), titles(applyQuery(all, GameListQuery(sort = GameSort.ALPHA))))
@@ -108,7 +134,8 @@ class GameListLogicTest {
     fun sortCycles() {
         assertEquals(GameSort.PERCENT, GameSort.RECENT.next())
         assertEquals(GameSort.ALPHA, GameSort.PERCENT.next())
-        assertEquals(GameSort.RECENT, GameSort.ALPHA.next())
+        assertEquals(GameSort.GLOBAL_PENDING, GameSort.ALPHA.next())
+        assertEquals(GameSort.RECENT, GameSort.GLOBAL_PENDING.next())
     }
 
     @Test

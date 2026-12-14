@@ -23,8 +23,7 @@ import dev.logros.ui.components.ProgressBar
 import dev.logros.ui.components.ProgressRing
 import dev.logros.ui.design.DataChip
 import dev.logros.ui.design.GlassPanel
-import dev.logros.ui.design.HoloBrush
-import dev.logros.ui.design.HoloMid
+import dev.logros.ui.design.completionColor
 import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.CompletionKind
@@ -57,7 +56,7 @@ internal fun groupProgressLabel(group: DetailTab, platform: Platform): String {
 @Composable
 internal fun ActiveGroupProgress(group: DetailTab, platform: Platform) {
     val palette = Logros.palette
-    val color = if (group.completed) HoloMid else palette.lineOf(platform)
+    val color = if (group.completed) completionColor(palette.isDark) else palette.lineOf(platform)
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -68,7 +67,7 @@ internal fun ActiveGroupProgress(group: DetailTab, platform: Platform) {
         }
         ProgressBar(
             (group.progress.percent?.div(100) ?: 0.0).toFloat(), color = color, height = 4.dp,
-            brush = HoloBrush.takeIf { group.completed },
+            completed = group.completed,
         )
     }
 }
@@ -98,7 +97,7 @@ internal fun DetailGroupBreakdown(detail: DetailUi, onGroup: (Int) -> Unit) {
                         ProgressRing(
                             tab.progress.percent, size = 42.dp,
                             color = Logros.palette.lineOf(platform),
-                            brush = HoloBrush.takeIf { tab.completed },
+                            completed = tab.completed,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(tab.title, style = Logros.type.body, color = Logros.palette.text)

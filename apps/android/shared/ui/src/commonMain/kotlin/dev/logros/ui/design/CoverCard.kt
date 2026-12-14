@@ -66,7 +66,7 @@ internal fun Density.compactCoverFooterHeight() = (CompactFooterInset + CompactF
  * recortado a 2:3 se quedaría en un trozo del centro. Sin ninguna, un degradado del acento con el mando y el título.
  *
  * Debajo, [title] en una línea, la barra con [percent] (0 sin total) del color de [platform] (o de [captionPlatform]; sin
- * ninguna, el acento) y [caption]. [completed]: borde y barra holográficos y el sello de completado en la portada. [badge], si hay, va arriba a
+ * ninguna, el acento) y [caption]. [completed]: borde y barra de foil y el sello de completado en la portada. [badge], si hay, va arriba a
  * la derecha de la portada. El ancho lo da [modifier]; el alto sale de él (portada 2:3 más el pie).
  */
 @Composable
@@ -89,7 +89,7 @@ fun CoverCard(
     Column(
         modifier
             .focusGlow(TileShape)
-            .then(if (completed) Modifier.background(p.surface, TileShape).holoBorder(TileShape) else Modifier.glass(TileShape))
+            .then(if (completed) Modifier.background(p.surface, TileShape).completionBorder(TileShape) else Modifier.glass(TileShape))
             .clip(TileShape)
             // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
             .clickable(interactionSource = null, indication = null, onClick = onClick),
@@ -128,7 +128,7 @@ fun CoverCard(
                 color = (platform ?: captionPlatform)?.let(p::lineOf) ?: p.accentLine,
                 height = CoverProgressHeight,
                 trackColor = p.track,
-                brush = HoloBrush.takeIf { completed },
+                completed = completed,
             )
             Spacer(Modifier.height(if (compact) CompactFooterGap else CoverCaptionGap))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

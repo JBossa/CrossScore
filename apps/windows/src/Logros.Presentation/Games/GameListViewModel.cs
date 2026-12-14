@@ -20,8 +20,9 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
     private long _últimoCambioArte;
     private bool _cerrado;
 
-    public GameListViewModel(CoreHost host, IUiDispatcher ui, TimeProvider time)
+    public GameListViewModel(CoreHost host, IUiDispatcher ui, TimeProvider time, bool hallOfFame = false)
     {
+        Query = new() { HallOfFame = hallOfFame };
         _reloj = time;
         _temporizadorArte = time.CreateTimer(_ => ui.Post(PublicarArtePendiente), null,
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -37,7 +38,7 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
         ];
     }
 
-    public GameListQuery Query { get; private set; } = new();
+    public GameListQuery Query { get; private set; }
     public IReadOnlyList<GameRowUi> Rows { get; private set; } = [];
     public IReadOnlyList<Platform?> PlatformChips { get; private set; } = [null];
     public bool IsLoaded => _juegos is not null && _arte is not null;
@@ -46,7 +47,12 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
     public void SetFilter(GameFilter filter) => CambiarConsulta(consulta => consulta with { Filter = filter });
     public void SetSort(GameSort sort) => CambiarConsulta(consulta => consulta with { Sort = sort });
     public void SetSearch(string text) => CambiarConsulta(consulta => consulta with { Search = text.Trim() });
-    public void CycleSort() => CambiarConsulta(consulta => consulta with { Sort = consulta.Sort.Next() });
+    public void CycleSort() => CambiarConsulta(consulta => consulta with
+    {
+        Sort = consulta.HallOfFame
+            ? consulta.Sort == GameSort.Recent ? GameSort.Alpha : GameSort.Recent
+            : consulta.Sort.Next(),
+    });
 
     public void Dispose()
     {
@@ -159,7 +165,7 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
 
         Rows = GameListLogic.ApplyQuery(_juegos, Query)
             .Select(juego => GameListLogic.ToRowUi(juego, _arte.GetValueOrDefault(juego.Game.Key),
-                _grupos.GetValueOrDefault(juego.Game.Key)))
+                _grupos.GetValueOrDefault(juego.Game.Key), Query.UsesGlobalProgress))
             .ToArray();
         return true;
     }

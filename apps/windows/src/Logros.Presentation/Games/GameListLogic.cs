@@ -11,13 +11,15 @@ using static System.FormattableString;
 
 namespace Logros.Presentation.Games;
 
-public enum GameSort { Recent, Percent, Alpha }
+public enum GameSort { Recent, Percent, Alpha, GlobalPending }
 
 public enum GameFilter { All, InProgress, Completed, NotStarted }
 
 public sealed record GameListQuery(Platform? Platform = null, GameSort Sort = GameSort.Recent, GameFilter Filter = GameFilter.All)
 {
     public string Search { get; init; } = "";
+    public bool HallOfFame { get; init; }
+    internal bool UsesGlobalProgress => HallOfFame || Sort == GameSort.GlobalPending;
 }
 
 public sealed record GameProgressSegmentUi(
@@ -80,7 +82,8 @@ public static class GameListLogic
     {
         GameSort.Recent => GameSort.Percent,
         GameSort.Percent => GameSort.Alpha,
-        GameSort.Alpha => GameSort.Recent,
+        GameSort.Alpha => GameSort.GlobalPending,
+        GameSort.GlobalPending => GameSort.Recent,
         _ => throw new ArgumentOutOfRangeException(nameof(sort)),
     };
 
@@ -89,12 +92,13 @@ public static class GameListLogic
         var porPlataforma = q.Platform is Platform plataforma
             ? entries.Where(entrada => entrada.Game.Key.Platform == plataforma)
             : entries;
-        var filtradas = q.Filter switch
+        Func<GameListEntry, bool> completado = q.UsesGlobalProgress ? TodosLosLogros : Completado;
+        var filtradas = q.HallOfFame ? porPlataforma.Where(TodosLosLogros) : q.Filter switch
         {
             GameFilter.All => porPlataforma,
-            GameFilter.Completed => porPlataforma.Where(Completado),
-            GameFilter.NotStarted => porPlataforma.Where(entrada => !Completado(entrada) && Ganados(entrada) == 0),
-            GameFilter.InProgress => porPlataforma.Where(entrada => !Completado(entrada) && Ganados(entrada) > 0),
+            GameFilter.Completed => porPlataforma.Where(completado),
+            GameFilter.NotStarted => porPlataforma.Where(entrada => !completado(entrada) && Ganados(entrada) == 0),
+            GameFilter.InProgress => porPlataforma.Where(entrada => !completado(entrada) && Ganados(entrada) > 0),
             _ => throw new ArgumentOutOfRangeException(nameof(q)),
         };
         var términos = q.Search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -111,6 +115,9 @@ public static class GameListLogic
             GameSort.Recent => filtradas as IReadOnlyList<GameListEntry> ?? filtradas.ToArray(),
             GameSort.Percent => filtradas.OrderByDescending(entrada => Format.ProgressPercent(TotalProgress(entrada)))
                 .ThenBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
+            GameSort.GlobalPending => filtradas.Where(entrada => !TodosLosLogros(entrada))
+                .OrderByDescending(entrada => Format.ProgressPercent(ProgresoGlobal(entrada)))
+                .ThenBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             GameSort.Alpha => filtradas.OrderBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             _ => throw new ArgumentOutOfRangeException(nameof(q)),
         };
@@ -119,10 +126,11 @@ public static class GameListLogic
     public static IReadOnlyList<Platform?> LinkedPlatformChips(IReadOnlyList<Platform> linked) =>
         [null, .. Enum.GetValues<Platform>().Where(linked.Contains).Select(plataforma => (Platform?)plataforma)];
 
-    public static GameRowUi ToRowUi(GameListEntry e, GameArt? art = null, IReadOnlyList<GameGroupProgress>? groups = null)
+    public static GameRowUi ToRowUi(GameListEntry e, GameArt? art = null,
+        IReadOnlyList<GameGroupProgress>? groups = null, bool useGlobalProgress = false)
     {
         var plataforma = e.Game.Key.Platform;
-        var progreso = TotalProgress(e);
+        var progreso = useGlobalProgress ? ProgresoGlobal(e) : TotalProgress(e);
         var porcentaje = Format.ProgressPercent(progreso);
         var completados = Format.Completions(plataforma, e.Base, e.Dlc, e.PlatinumAtMs, e.RaAward,
             e.FirstUnlockAtMs, e.LastBaseUnlockAtMs, e.LastUnlockAtMs);
@@ -142,9 +150,9 @@ public static class GameListLogic
             CompletionText: completados.Row,
             DlcText: e.DlcGroups > 0 ? Invariant($"{e.DlcGroups} {EtiquetaDlc(plataforma, e.DlcGroups)} · {e.Dlc.Earned}/{e.Dlc.Total}") : null,
             PlatformCaption: porcentaje.HasValue ? $"{rótulo} · {SyncTexts.PercentLabel(porcentaje)}" : rótulo,
-            ProgressBar: CrearBarraDeProgreso(e, groups),
+            ProgressBar: useGlobalProgress && progreso.Total == 0 ? null : CrearBarraDeProgreso(e, groups),
             PlaytimeText: Format.PlaytimeText(e.Game.PlaytimeMinutes),
-            IsCompleted: Completado(e));
+            IsCompleted: useGlobalProgress ? TodosLosLogros(e) : Completado(e));
     }
 
     public static void ReconcileRows(ObservableCollection<GameRowUi> mostradas, IReadOnlyList<GameRowUi> filas) =>
@@ -233,6 +241,15 @@ public static class GameListLogic
 
     internal static Progress TotalProgress(GameListEntry entrada) =>
         new(entrada.Base.Earned + entrada.Dlc.Earned, entrada.Base.Total + entrada.Dlc.Total);
+
+    // El resumen de RA puede omitir los subsets que el jugador todavía no ha empezado.
+    private static Progress ProgresoGlobal(GameListEntry entrada) =>
+        entrada.Game.Key.Platform == Platform.RetroAchievements && !entrada.HasDetail
+            ? new Progress(0, 0)
+            : TotalProgress(entrada);
+
+    private static bool TodosLosLogros(GameListEntry entrada) =>
+        ProgresoGlobal(entrada) is { Total: > 0 } progreso && progreso.Earned == progreso.Total;
 
     internal static double? MediaDeObtención(IEnumerable<GameListEntry> juegos) =>
         LogrosFfiMethods.MeanCompletion(juegos.Select(juego => juego.Base).ToArray());

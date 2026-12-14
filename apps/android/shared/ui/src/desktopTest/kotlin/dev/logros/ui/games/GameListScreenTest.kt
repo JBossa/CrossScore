@@ -252,6 +252,10 @@ class GameListScreenTest {
             waitForText("Orden: Alfabético")
             waitFocused(gameRowTag(key("3")))
             press(Key.F2)
+            waitForText("Orden: % global pendiente")
+            waitFocused(gameRowTag(key("3")))
+            onNodeWithTag(gameRowTag(key("2"))).assertDoesNotExist()
+            press(Key.F2)
             waitForText("Orden: Reciente")
         }
     }

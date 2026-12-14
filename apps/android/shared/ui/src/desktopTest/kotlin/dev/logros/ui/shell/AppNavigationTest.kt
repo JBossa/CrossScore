@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import dev.logros.ui.design.COMPLETION_SEAL_TAG
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -30,6 +31,7 @@ import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
@@ -532,7 +534,7 @@ class AppNavigationTest {
         waitDest(nav, Dest.GameDetail(alfa))
         waitAnyFocus()
         nextSection()
-        waitDest(nav, Dest.Backlog())
+        waitDest(nav, Dest.HallOfFame)
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
@@ -594,7 +596,7 @@ class AppNavigationTest {
         onNodeWithTag(third).requestFocus()
         waitFocused(third)
         nextSection()
-        waitDest(nav, Dest.Backlog())
+        waitDest(nav, Dest.HallOfFame)
         waitAnyFocus()
         prevSection()
         waitDest(nav, Dest.GameDetail(alfa))
@@ -628,6 +630,36 @@ class AppNavigationTest {
         waitFocused(gameRowTag(beta))
     }
 
+    @Test fun hallOfFameUpdatesWhenTheLastSubsetIsCompleted() = withApp(
+        accounts = listOf(Platform.PSN, Platform.RETROACHIEVEMENTS),
+    ) { repo, nav ->
+        val key = GameKey(Platform.RETROACHIEVEMENTS, "3")
+        val game = Game(key, "Gamma", null, null, null, null, null)
+        val groups = listOf(AchievementGroup(key, "base", "Base", true), AchievementGroup(key, "extra", "Extra", false))
+        val achievements = groups.map { group ->
+            Achievement(AchievementKey(key, group.groupId), group.groupId, group.name, "",
+                null, null, null, null, false, 0)
+        }
+        val unlocks = achievements.map { Unlock(it.key, t0, null) }
+        runBlocking { repo.saveGameDetail(game, groups, achievements, unlocks.take(1), t0, t0) }
+
+        openSection(Section.HALL_OF_FAME)
+        waitDest(nav, Dest.HallOfFame)
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodesWithText("Aún no hay juegos con todos sus logros desbloqueados.").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking { repo.saveGameDetail(game, groups, achievements, unlocks, t0 + 1.hours, t0) }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(key)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(COMPLETION_SEAL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("2/2", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag(gameRowTag(alfa)).assertDoesNotExist()
+        onNodeWithTag(gameRowTag(key)).performClick()
+        waitDest(nav, Dest.GameDetail(key))
+        runOnIdle { nav.back() }
+        waitDest(nav, Dest.HallOfFame)
+        waitFocused(gameRowTag(key))
+    }
+
     /** La barra marca la sección actual (también con un juego abierto encima) y, en Perfiles, la fila del perfil. */
     @Test fun sidebarFollowsScreenAndSection() = withApp { _, nav ->
         waitSelected(sidebarTag(Section.HOME), true)
@@ -638,6 +670,10 @@ class AppNavigationTest {
         runOnIdle { nav.push(Dest.GameDetail(alfa)) }
         waitDest(nav, Dest.GameDetail(alfa))
         waitSelected(sidebarTag(Section.GAMES), true)
+        waitAnyFocus()
+        nextSection()
+        waitDest(nav, Dest.HallOfFame)
+        waitSelected(sidebarTag(Section.HALL_OF_FAME), true)
         waitAnyFocus()
         nextSection()
         waitDest(nav, Dest.Backlog())

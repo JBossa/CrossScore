@@ -83,6 +83,34 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void HallOfFameAndPendingSortUseAllAchievements()
+    {
+        var master = new RaGameAward(RaAwardKind.Mastered, 5_000);
+        var pendiente = Entrada("Subset pendiente", new(10, 10), new(2, 30), 2, Platform.RetroAchievements, master);
+        var todosLosSubsets = pendiente with { Dlc = new(30, 30) };
+        var sinExtras = Entrada("Sin extras", new(10, 10));
+        var basePendiente = Entrada("Base pendiente", new(4, 10));
+        var sinLogros = Entrada("Sin logros", new(0, 0));
+        var resumen = Entrada("Resumen RA", new(10, 10), plataforma: Platform.RetroAchievements, premio: master)
+            with { HasDetail = false };
+        GameListEntry[] juegos = [pendiente, sinExtras, basePendiente, sinLogros, resumen];
+        var hall = new GameListQuery { HallOfFame = true };
+        var orden = new GameListQuery(Sort: GameSort.GlobalPending);
+
+        Assert.Equal([sinExtras], ApplyQuery(juegos, hall));
+        Assert.Equal([basePendiente, pendiente, resumen, sinLogros], ApplyQuery(juegos, orden));
+        Assert.Equal([basePendiente, pendiente, resumen],
+            ApplyQuery(juegos, orden with { Filter = GameFilter.InProgress }));
+        Assert.Equal([todosLosSubsets], ApplyQuery([todosLosSubsets, sinExtras],
+            hall with { Platform = Platform.RetroAchievements }));
+        Assert.Equal([basePendiente, resumen, sinLogros],
+            ApplyQuery([todosLosSubsets, sinExtras, basePendiente, sinLogros, resumen], orden));
+        Assert.Equal(30.0, ToRowUi(pendiente, useGlobalProgress: true).Percent);
+        Assert.False(ToRowUi(pendiente, useGlobalProgress: true).IsCompleted);
+        Assert.Null(ToRowUi(resumen, useGlobalProgress: true).Percent);
+    }
+
+    [Fact]
     public void AlphaSortIgnoresCase()
     {
         GameListEntry[] juegos = [Entrada("beta"), Entrada("Alfa"), Entrada("charlie")];
@@ -101,7 +129,8 @@ public class GameListLogicTests
     {
         Assert.Equal(GameSort.Percent, GameSort.Recent.Next());
         Assert.Equal(GameSort.Alpha, GameSort.Percent.Next());
-        Assert.Equal(GameSort.Recent, GameSort.Alpha.Next());
+        Assert.Equal(GameSort.GlobalPending, GameSort.Alpha.Next());
+        Assert.Equal(GameSort.Recent, GameSort.GlobalPending.Next());
     }
 
     [Fact]

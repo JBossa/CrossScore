@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -18,10 +17,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.logros.ui.design.foilLayers
+import dev.logros.ui.design.rememberCompletionShine
 import dev.logros.ui.theme.Logros
 
 /**
- * Anillo de progreso; [percent] en 0..100 o null si no hay logros.
+ * Anillo de progreso; [percent] en 0..100 o null si no hay logros. Si [completed], el arco es de foil.
  */
 @Composable
 fun ProgressRing(
@@ -34,8 +35,10 @@ fun ProgressRing(
     cap: StrokeCap = StrokeCap.Butt,
     strokeWidth: Dp = size / 8,
     fontSize: TextUnit = (size.value / 4).sp,
-    brush: Brush? = null,
+    completed: Boolean = false,
 ) {
+    val isDark = Logros.palette.isDark
+    val shine = if (completed) rememberCompletionShine() else null
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = strokeWidth.toPx()
@@ -44,8 +47,10 @@ fun ProgressRing(
             drawArc(trackColor, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
             if (percent != null && percent > 0) {
                 val sweep = (percent.coerceIn(0.0, 100.0) * 3.6).toFloat()
-                if (brush != null) {
-                    drawArc(brush, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                if (shine != null) {
+                    foilLayers(isDark, this.size.width, shine.value).forEach {
+                        drawArc(it, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
+                    }
                 } else {
                     drawArc(color, -90f, sweep, false, Offset(inset, inset), arc, style = Stroke(w, cap = cap))
                 }

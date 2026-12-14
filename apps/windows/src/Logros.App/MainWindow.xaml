@@ -57,6 +57,8 @@
                                     Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Juegos" Content="Juegos" Icon="Library"
                                     Style="{StaticResource ElementoDelPanel}" />
+                <NavigationViewItem x:Name="HallOfFame" Content="Vitrina" Icon="Favorite"
+                                    Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Backlog" Content="Backlog" Icon="List"
                                     Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas"
