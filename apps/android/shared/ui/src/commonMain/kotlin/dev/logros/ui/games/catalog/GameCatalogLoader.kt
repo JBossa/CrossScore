@@ -35,6 +35,20 @@ class GameCatalogLoader(
 
     internal suspend fun setBanner(key: GameKey, url: String?) = settings.put(bannerKey(key), url)
 
+    internal suspend fun companionCatalog(
+        key: GameKey, title: String, subPlatform: String?, needsNativeBanner: Boolean,
+    ): CompanionGameCatalog {
+        val chosenBanner = banner(key).first()
+        val metadata = catalogAttempt { load(key, title, subPlatform) }.getOrNull()
+        val platforms = metadata?.igdbId?.let { id ->
+            catalogAttempt { if (catalog.isConfigured()) catalog.getBacklogDetails(id)?.platforms else null }.getOrNull()
+        }.orEmpty()
+        val fallbackBanner = metadata?.heroUrl ?: if (chosenBanner == null && needsNativeBanner) {
+            catalogAttempt { repo.observeGameDetail(key).first()?.nativeMetadata?.heroUrl }.getOrNull()
+        } else null
+        return CompanionGameCatalog(chosenBanner, fallbackBanner, platforms)
+    }
+
     internal suspend fun load(key: GameKey, title: String, subPlatform: String?): GameMetadata? =
         lookups[key.hashCode().mod(lookups.size)].withLock {
             val cached = repo.findIgdbMetadata(key)
@@ -75,6 +89,12 @@ class GameCatalogLoader(
         covers.update { old -> if (url == old[key]) old else if (url == null) old - key else old + (key to url) }
     }
 }
+
+internal data class CompanionGameCatalog(
+    val chosenBanner: String?,
+    val fallbackBanner: String?,
+    val platforms: List<String>,
+)
 
 internal suspend fun <T> catalogAttempt(block: suspend () -> T): Result<T> = try {
     Result.success(block())

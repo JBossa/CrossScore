@@ -33,11 +33,11 @@ fun rememberLogrosType(): LogrosType {
     )
     return remember(inter) {
         LogrosType(
-            display = TextStyle(fontFamily = inter, fontSize = 28.sp, fontWeight = FontWeight.Bold),
-            title = TextStyle(fontFamily = inter, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-            number = TextStyle(fontFamily = inter, fontSize = 26.sp, fontWeight = FontWeight.Bold),
+            display = TextStyle(fontFamily = inter, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.7).sp, fontWeight = FontWeight.Bold),
+            title = TextStyle(fontFamily = inter, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+            number = TextStyle(fontFamily = inter, fontSize = 27.sp, fontWeight = FontWeight.Bold),
             body = TextStyle(fontFamily = inter, fontSize = 14.sp, lineHeight = 20.sp),
-            label = TextStyle(fontFamily = inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            label = TextStyle(fontFamily = inter, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         )
     }
 }

@@ -98,7 +98,7 @@ public sealed class GameViewModelTests
         Assert.Equal(
             [
                 new GameProgressSegmentUi("Juego base", true, 1, 2),
-                new GameProgressSegmentUi("Modo Libre", false, 1, 1),
+                new GameProgressSegmentUi("Modo Libre", false, 1, 1, IsCompleted: true),
                 new GameProgressSegmentUi("Hombre de honor", false, 0, 2),
             ],
             barra.Segments);

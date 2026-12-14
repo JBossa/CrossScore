@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,15 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -48,6 +51,7 @@ import dev.logros.ui.games.AchievementRowUi
 import dev.logros.ui.games.achievementRowTag
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.LogrosPalette
+import dev.logros.ui.theme.TileShape
 
 internal val BadgeShape = RoundedCornerShape(12.dp)
 private val GrayscaleFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
@@ -68,10 +72,7 @@ internal fun earnedRimColor(row: AchievementRowUi, palette: LogrosPalette): Colo
     }
 }
 
-/**
- * Cuadrícula perezosa de insignias de logros: 64 dp con borde de 3 dp en los ganados, escala de grises y α 0,45 en
- * los no ganados, candado en los ocultos sin revelar y halo dorado suave en el logro más raro ganado.
- */
+/** Una columna en pantallas estrechas y varias en horizontal. El foco y los toques seleccionan el logro. */
 @Composable
 fun AchievementGrid(
     rows: List<AchievementRowUi>,
@@ -80,60 +81,48 @@ fun AchievementGrid(
     cellModifier: (Int, AchievementRowUi) -> Modifier,
     onActivate: (AchievementRowUi) -> Unit,
     modifier: Modifier = Modifier,
+    selectedKey: AchievementKey? = null,
 ) {
+    val palette = Logros.palette
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(72.dp),
+        columns = GridCells.Adaptive(224.dp),
         state = state,
         modifier = modifier,
-        contentPadding = PaddingValues(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(
             rows,
             key = { _, row -> "${row.key.game.platform.name}:${row.key.game.externalId}:${row.key.externalId}" },
         ) { index, row ->
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AchievementCell(
-                    row = row,
-                    isRarest = row.earned && row.key == rarest,
-                    modifier = Modifier
-                        .testTag(achievementRowTag(row.key))
-                        .then(cellModifier(index, row))
-                        .bringIntoViewWithHalo(horizontal = 8.dp, top = 8.dp, bottom = 8.dp)
-                        .focusGlow(BadgeShape)
-                        .clickable(
-                            interactionSource = null,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = { onActivate(row) },
-                        ),
-                )
+            val isSelected = row.key == selectedKey
+            val state = when {
+                row.masked -> "Oculto"
+                row.hardcore -> "Hardcore"
+                row.earned -> "Desbloqueado"
+                else -> "Pendiente"
             }
+            ListItem(
+                headlineContent = { Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(state, style = Logros.type.label, color = palette.textMuted) },
+                leadingContent = { AchievementBadge(row, 38.dp) },
+                trailingContent = if (row.earned && row.key == rarest) ({
+                    Icon(LogrosIcons.Star, "Logro más raro obtenido", tint = palette.gold, modifier = Modifier.size(18.dp))
+                }) else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(achievementRowTag(row.key))
+                    .then(cellModifier(index, row))
+                    .bringIntoViewWithHalo()
+                    .focusGlow(TileShape, grow = false)
+                    .clip(TileShape)
+                    .clickable(role = Role.Button) { onActivate(row) }
+                    .semantics { selected = isSelected },
+                colors = ListItemDefaults.colors(containerColor = if (isSelected) palette.accentSoft else palette.surface),
+            )
         }
     }
-}
-
-@Composable
-private fun AchievementCell(
-    row: AchievementRowUi,
-    isRarest: Boolean,
-    modifier: Modifier,
-) {
-    val p = Logros.palette
-    val rarestGlow = if (isRarest) {
-        Modifier.drawBehind {
-            val outline = BadgeShape.createOutline(size, layoutDirection, this)
-            drawOutline(outline, p.gold.copy(alpha = 0.32f), style = Stroke(10.dp.toPx()))
-        }
-    } else {
-        Modifier
-    }
-    AchievementBadge(
-        row = row,
-        size = 64.dp,
-        modifier = modifier.then(rarestGlow),
-    )
 }
 
 /** Insignia de logro reutilizable (64 dp en cuadrícula, 44–96 dp en el panel). */
@@ -145,7 +134,7 @@ internal fun AchievementBadge(
 ) {
     val p = Logros.palette
     val rim = earnedRimColor(row, p)
-    val borderMod = if (rim != null) Modifier.border(3.dp, rim, BadgeShape) else Modifier
+    val borderMod = if (rim != null) Modifier.border(2.dp, rim, BadgeShape) else Modifier
     var iconFailed by remember(row.iconUrl) { mutableStateOf(false) }
     Box(
         modifier
@@ -166,7 +155,7 @@ internal fun AchievementBadge(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(if (rim != null) 3.dp else 0.dp)
+                    .padding(if (rim != null) 2.dp else 0.dp)
                     .clip(RoundedCornerShape(if (rim != null) 9.dp else 12.dp)),
                 contentScale = ContentScale.Crop,
                 colorFilter = if (row.earned) null else GrayscaleFilter,

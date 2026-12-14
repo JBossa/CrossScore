@@ -1,12 +1,12 @@
 package dev.logros.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,9 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +33,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +46,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -65,10 +60,12 @@ import dev.logros.ui.components.FocusRestorer
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.rememberFocusRestorer
 import dev.logros.ui.design.GlassPanel
-import dev.logros.ui.design.LogrosIcons
+import dev.logros.ui.design.CoverArtAspect
+import dev.logros.ui.design.compactCoverFooterHeight
+import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
-import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
 import dev.logros.ui.home.parts.ActivityList
 import dev.logros.ui.home.parts.FEATURED_HEIGHT_FRACTION
@@ -86,6 +83,7 @@ import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 val HOME_HINTS: List<Hint> = listOf(
     Hint(HintAction.CONFIRM, "Abrir"),
@@ -132,9 +130,10 @@ private const val ADD_PROFILE_ID = "add-profile"
  * Orden del D-pad (y de la memoria de foco) con alguna cuenta: «Ver logros», la tarjeta de progreso (solo si es parada,
  * [progressStop]), portadas, filas de actividad, tarjetas de plataforma y próximo objetivo.
  */
-private fun focusIds(u: HomeUi, progressStop: Boolean): List<String> =
-    listOfNotNull(FEATURED_OPEN_ID.takeIf { u.featured.isNotEmpty() }, PROGRESS_ID.takeIf { progressStop }) +
+private fun focusIds(u: HomeUi, progressStop: Boolean, progressAfterRecent: Boolean): List<String> =
+    listOfNotNull(FEATURED_OPEN_ID.takeIf { u.featured.isNotEmpty() }, PROGRESS_ID.takeIf { progressStop && !progressAfterRecent }) +
         u.recent.map { recentId(it.key) } +
+        listOfNotNull(PROGRESS_ID.takeIf { progressStop && progressAfterRecent }) +
         u.activity.map(::activityId) +
         u.platforms.map { profileId(it.platform) } +
         listOfNotNull(u.nextGoal?.let { NEXT_GOAL_ID })
@@ -166,6 +165,10 @@ private const val PortraitHeightFraction = 0.22f
 private val PortraitMinWidth = 100.dp
 private val PortraitMaxWidth = 150.dp
 private val PortraitGap = 14.dp
+private val CompactSectionGap = 12.dp
+private val CompactPortraitGap = 18.dp
+private val CompactGreetingGap = 6.dp
+private val CompactGreetingHeight = 22.sp
 
 /**
  * Inicio: arriba los avisos de sincronización; luego el destacado (L1/R1 lo cambian, ver [HomeViewModel.featuredIndex])
@@ -190,6 +193,7 @@ fun HomeScreen(
     onAddProfile: () -> Unit,
     focus: FocusMemory? = null,
     onOpenStats: (() -> Unit)? = null,
+    companionActive: Boolean = false,
 ) {
     val ui by vm.state.collectAsState()
     val restorer = rememberFocusRestorer(focus)
@@ -198,7 +202,7 @@ fun HomeScreen(
     var topBlockHeight by remember { mutableStateOf<Int?>(null) }
     // Los estados se leen aquí y no dentro de BoxWithConstraints (una subcomposición): leídos solo ahí, a veces la
     // primera emisión del ViewModel no llegaba a recomponerla y el Inicio se quedaba vacío y sin foco.
-    val current = ui
+    val current = if (companionActive) ui?.copy(activity = emptyList()) else ui
     val featuredIndex = current?.featuredIndex ?: 0
     val blockHeight = topBlockHeight
 
@@ -216,12 +220,18 @@ fun HomeScreen(
             .then(restorer.rootModifier)
             .testTag(HOME_ROOT_TAG),
     ) {
+        val compactLandscape = maxWidth >= 640.dp && maxHeight <= 520.dp
+        val progressAfterRecent = compactLandscape && !companionActive && current?.recent?.isNotEmpty() == true
         val room = with(LocalDensity.current) { HaloRoom.roundToPx() }
-        val progressStop = blockHeight?.let { it + 2 * room > constraints.maxHeight }
+        val progressStop = when {
+            companionActive -> false
+            progressAfterRecent -> true
+            else -> blockHeight?.let { it + 2 * room > constraints.maxHeight }
+        }
         // Con cuentas, hasta medir el bloque de arriba no se sabe si la tarjeta de progreso es parada: el orden (y con él
         // el foco inicial, que puede ser ella al volver) espera a esa medida.
         val ids: List<String>? = current?.let { u ->
-            if (u.platforms.isEmpty()) listOf(ADD_PROFILE_ID) else progressStop?.let { focusIds(u, it) }
+            if (u.platforms.isEmpty()) listOf(ADD_PROFILE_ID) else progressStop?.let { focusIds(u, it, progressAfterRecent) }
         }
 
         // Enfoca un id. Una portada fuera de la vista de la fila perezosa aún no está compuesta: se pide llevarla a la
@@ -268,7 +278,10 @@ fun HomeScreen(
         } else {
             HomeContent(
                 u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
-                focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats, vm::stepFeatured,
+                focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats, vm::selectFeatured,
+                showProgress = !companionActive,
+                compactLandscape = compactLandscape,
+                progressAfterRecent = progressAfterRecent,
             )
         }
     }
@@ -309,13 +322,42 @@ private fun HomeContent(
     onOpenProfile: (Platform) -> Unit,
     onOpenGame: (GameKey) -> Unit,
     onOpenStats: (() -> Unit)?,
-    onStepFeatured: (Int, Boolean) -> Unit,
+    onSelectFeatured: (GameKey) -> Unit,
+    showProgress: Boolean,
+    compactLandscape: Boolean,
+    progressAfterRecent: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val topRequester = remember { BringIntoViewRequester() }
     val sizes = remember { TopBlockSizes() }
     val density = LocalDensity.current
     val room = with(density) { HaloRoom.toPx() }
+    val sectionGap = if (compactLandscape) CompactSectionGap else SectionGap
+    val portraitGap = if (compactLandscape) CompactPortraitGap else PortraitGap
+    val greetingGap = if (compactLandscape) CompactGreetingGap else sectionGap
+    val compactGreetingHeight = with(density) { CompactGreetingHeight.toDp() }
+    val heroHeight = if (compactLandscape) {
+        val headerBudget = (viewport * 0.31f).coerceIn(140.dp, 166.dp)
+        (headerBudget - compactGreetingHeight - greetingGap).coerceAtLeast(104.dp)
+    } else {
+        max(viewport * FEATURED_HEIGHT_FRACTION, FeaturedMinHeight)
+    }
+    val recentTitleHeight = Logros.type.title.lineHeight
+    val portraitWidth = with(density) {
+        if (compactLandscape) {
+            // Reparte el ancho entre portadas que caben completas debajo del destacado.
+            val above = compactGreetingHeight + if (u.featured.isEmpty()) 0.dp else greetingGap + heroHeight
+            val availableArt = viewport - above - EdgeRoom * 2 - sectionGap - recentTitleHeight.toDp() -
+                TitleGap - HaloRoom - compactCoverFooterHeight() - 6.dp
+            val maxWidth = (availableArt * CoverArtAspect).coerceIn(64.dp, 112.dp).roundToPx()
+            val gap = portraitGap.roundToPx()
+            val availableWidth = (width - EdgeRoom * 2).roundToPx().coerceAtLeast(1)
+            val columns = ceil((availableWidth + gap).toDouble() / (maxWidth + gap)).toInt().coerceAtLeast(1)
+            ((availableWidth - gap * (columns - 1)) / columns).coerceAtLeast(1).toDp()
+        } else {
+            (viewport * PortraitHeightFraction).coerceIn(PortraitMinWidth, PortraitMaxWidth)
+        }
+    }
 
     // Al llegar a «Ver logros» se ve el destacado entero (saludo y estado incluidos, que no son enfocables) y, si cabe,
     // también la tarjeta de progreso (si no cabe, es la parada siguiente): el botón solo se traería a sí mismo.
@@ -338,100 +380,93 @@ private fun HomeContent(
             top + sizes.hero > viewportTop && top < viewportTop + viewportPx
         }
     }
-    var carouselFocused by remember { mutableStateOf(false) }
-    var rotateFeatured by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(rotateFeatured, carouselFocused, heroVisible, u.featuredKey, u.featured.size) {
-        if (rotateFeatured && !carouselFocused && heroVisible && u.featured.size > 1) {
-            delay(8_000)
-            onStepFeatured(1, true)
-        }
+    val progress: @Composable () -> Unit = {
+        ProgressCard(
+            u.kpis,
+            u.weeklyActivity,
+            if (progressStop) {
+                Modifier
+                    .testTag(HOME_PROGRESS_TAG)
+                    .then(focusables.item(PROGRESS_ID))
+                    .focusGlow(PanelShape, grow = false)
+                    .focusable()
+            } else {
+                Modifier.testTag(HOME_PROGRESS_TAG)
+            },
+            onOpenStats = onOpenStats,
+            daily = u.dailyActivity,
+        )
     }
 
     Column(
         Modifier.fillMaxSize()
             .onGloballyPositioned { scrollTop = it.positionInRoot().y }
             .verticalScroll(scroll).padding(EdgeRoom),
-        verticalArrangement = Arrangement.spacedBy(SectionGap),
+        verticalArrangement = Arrangement.spacedBy(sectionGap),
     ) {
-        Column(
-            Modifier.bringIntoViewRequester(topRequester).onSizeChanged {
-                sizes.block = it
-                onTopBlockHeight(it.height)
-            },
-            verticalArrangement = Arrangement.spacedBy(SectionGap),
-        ) {
-            val shown = featuredIndex.coerceIn(0, u.featured.lastIndex.coerceAtLeast(0))
-            val featured = u.featured.getOrNull(shown)
-            if (featured != null) {
-                val separateGreeting = width < CompactHeroWidth
-                if (separateGreeting) Greeting(u)
-                FeaturedHero(
-                    item = featured,
-                    greeting = u.greeting.takeUnless { separateGreeting },
-                    status = if (separateGreeting) "" else u.statusText,
-                    fallbackVideoUrl = u.backgroundVideoUrl,
-                    fallbackImageUrl = u.backgroundImageUrl,
-                    cache = cache,
-                    onOpen = { onOpenGame(featured.key) },
-                    openModifier = Modifier
-                        .testTag(HOME_FEATURED_OPEN_TAG)
-                        .then(focusables.memory(FEATURED_OPEN_ID))
-                        .focusProperties {
-                            // Las acciones de la gráfica siguen accesibles desde la derecha del carrusel.
-                            // Al bajar desde «Ver logros» se mantiene el recorrido principal del Inicio.
-                            down = if (progressStop) {
-                                focusables.restorer.requester(PROGRESS_ID)
-                            } else {
-                                u.recent.getOrNull(recentState.firstVisibleItemIndex)
-                                    ?.let { focusables.restorer.requester(recentId(it.key)) }
-                                    ?: FocusRequester.Default
-                            }
-                        }
-                        .onFocusChanged { if (it.isFocused) revealTop() },
-                    modifier = Modifier
-                        .height(max(viewport * FEATURED_HEIGHT_FRACTION, FeaturedMinHeight))
-                        .testTag(HOME_FEATURED_TAG)
-                        .onSizeChanged { sizes.hero = it.height }
-                        .onGloballyPositioned {
-                            heroTop = it.positionInRoot().y
-                            sizes.heroOffset = it.positionInParent().y
-                        },
-                    position = shown,
-                    count = u.featured.size,
-                    videoPlaying = heroVisible,
-                    onStep = { onStepFeatured(it, true) },
-                    rotating = rotateFeatured,
-                    onToggleRotation = { rotateFeatured = !rotateFeatured },
-                    onCarouselFocus = { carouselFocused = it },
-                )
-            } else {
-                Greeting(u)
-            }
-            ProgressCard(
-                u.kpis,
-                u.weeklyActivity,
-                if (progressStop) {
-                    // Parada sin acción (A no hace nada): solo para traerla entera a la vista con el D-pad.
-                    Modifier
-                        .testTag(HOME_PROGRESS_TAG)
-                        .then(focusables.item(PROGRESS_ID))
-                        .focusGlow(PanelShape, grow = false)
-                        .focusable()
-                } else {
-                    Modifier.testTag(HOME_PROGRESS_TAG)
+        val firstPage = if (compactLandscape && u.recent.isNotEmpty()) {
+            Modifier.heightIn(min = (viewport - EdgeRoom).coerceAtLeast(0.dp))
+        } else {
+            Modifier
+        }
+        Column(firstPage.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sectionGap)) {
+            Column(
+                Modifier.bringIntoViewRequester(topRequester).onSizeChanged {
+                    sizes.block = it
+                    onTopBlockHeight(it.height)
                 },
-                onOpenStats = onOpenStats,
-                daily = u.dailyActivity,
-            )
-        }
-        if (u.recent.isNotEmpty()) {
-            val up = when {
-                progressStop -> focusables.restorer.requester(PROGRESS_ID)
-                u.featured.isNotEmpty() -> focusables.restorer.requester(FEATURED_OPEN_ID)
-                else -> FocusRequester.Default
+                verticalArrangement = Arrangement.spacedBy(greetingGap),
+            ) {
+                Greeting(u, inline = width >= CompactHeroWidth, compact = compactLandscape)
+                val shown = featuredIndex.coerceIn(0, u.featured.lastIndex.coerceAtLeast(0))
+                val featured = u.featured.getOrNull(shown)
+                if (featured != null) {
+                    FeaturedHero(
+                        item = featured,
+                        fallbackVideoUrl = u.backgroundVideoUrl,
+                        fallbackImageUrl = u.backgroundImageUrl,
+                        cache = cache,
+                        onOpen = { onOpenGame(featured.key) },
+                        openModifier = Modifier
+                            .testTag(HOME_FEATURED_OPEN_TAG)
+                            .then(focusables.memory(FEATURED_OPEN_ID))
+                            .focusProperties {
+                                down = if (progressStop && !progressAfterRecent) {
+                                    focusables.restorer.requester(PROGRESS_ID)
+                                } else {
+                                    u.recent.getOrNull(recentState.firstVisibleItemIndex)
+                                        ?.let { focusables.restorer.requester(recentId(it.key)) }
+                                        ?: FocusRequester.Default
+                                }
+                            }
+                            .onFocusChanged { if (it.isFocused) revealTop() },
+                        modifier = Modifier
+                            .height(heroHeight)
+                            .testTag(HOME_FEATURED_TAG)
+                            .onSizeChanged { sizes.hero = it.height }
+                            .onGloballyPositioned {
+                                heroTop = it.positionInRoot().y
+                                sizes.heroOffset = it.positionInParent().y
+                            },
+                        position = shown,
+                        count = u.featured.size,
+                        videoPlaying = heroVisible,
+                        onSelectPage = { index -> u.featured.getOrNull(index)?.let { onSelectFeatured(it.key) } },
+                    )
+                }
+                if (showProgress && !progressAfterRecent) progress()
             }
-            RecentSection(u.recent, viewport, focusables, recentState, onOpenGame, up)
+            if (u.recent.isNotEmpty()) {
+                val up = when {
+                    progressStop && !progressAfterRecent -> focusables.restorer.requester(PROGRESS_ID)
+                    u.featured.isNotEmpty() -> focusables.restorer.requester(FEATURED_OPEN_ID)
+                    else -> FocusRequester.Default
+                }
+                val down = if (progressAfterRecent) focusables.restorer.requester(PROGRESS_ID) else FocusRequester.Default
+                RecentSection(u.recent, portraitWidth, portraitGap, focusables, recentState, onOpenGame, up, down, compactLandscape)
+            }
         }
+        if (showProgress && progressAfterRecent) progress()
         val activity = @Composable { mod: Modifier ->
             if (u.activity.isNotEmpty()) ActivitySection(u.activity, focusables, onOpenGame, mod)
         }
@@ -488,32 +523,49 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 /** Sin destacado (cuentas vinculadas pero ningún juego con actividad todavía): el saludo y el estado, sin el arte. */
 @Composable
-private fun Greeting(u: HomeUi) {
+private fun Greeting(u: HomeUi, inline: Boolean, compact: Boolean) {
     val p = Logros.palette
-    Column(Modifier.padding(horizontal = 4.dp)) {
+    val t = Logros.type
+    val greeting: @Composable () -> Unit = {
         u.greeting?.let {
             Text(
                 it,
-                style = Logros.type.display.copy(fontSize = 28.sp, lineHeight = 36.sp),
+                style = if (compact) t.title.copy(fontSize = 16.sp, lineHeight = CompactGreetingHeight) else t.display,
                 color = p.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(u.statusText, style = Logros.type.body, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val status: @Composable () -> Unit = {
+        Text(u.statusText, style = if (compact) t.label else t.body, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+    if (inline) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { greeting() }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { status() }
+        }
+    } else {
+        Column(modifier) {
+            greeting()
+            status()
+        }
     }
 }
 
 @Composable
 private fun RecentSection(
     recent: List<RecentTileUi>,
-    viewport: Dp,
+    coverWidth: Dp,
+    gap: Dp,
     focusables: Focusables,
     state: LazyListState,
     onOpenGame: (GameKey) -> Unit,
     upTo: FocusRequester,
+    downTo: FocusRequester,
+    compact: Boolean,
 ) {
-    val width = (viewport * PortraitHeightFraction).coerceIn(PortraitMinWidth, PortraitMaxWidth)
     Column(verticalArrangement = Arrangement.spacedBy(TitleGap)) {
         SectionTitle(HOME_RECENT_TITLE)
         // La fila recorta en sus bordes: ocupa también el margen del contenido (con ese relleno dentro) para que el halo
@@ -522,17 +574,21 @@ private fun RecentSection(
             Modifier.fillMaxWidth().widenBy(EdgeRoom),
             state = state,
             contentPadding = PaddingValues(start = EdgeRoom, end = EdgeRoom, bottom = HaloRoom),
-            horizontalArrangement = Arrangement.spacedBy(PortraitGap),
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             items(recent, key = { recentId(it.key) }) { tile ->
                 PortraitCard(
                     tile,
                     onClick = { onOpenGame(tile.key) },
+                    compact = compact,
                     modifier = Modifier
-                        .width(width)
+                        .width(coverWidth)
                         .testTag(homeRecentTag(tile.key))
                         .then(focusables.item(recentId(tile.key), top = TitleRoom, horizontal = EdgeRoom))
-                        .focusProperties { up = upTo },
+                        .focusProperties {
+                            up = upTo
+                            down = downTo
+                        },
                 )
             }
         }
@@ -597,17 +653,30 @@ private fun NextGoalSection(goal: NextGoalUi?, focusables: Focusables, onOpenGam
 @Composable
 private fun LinkCard(onAddProfile: () -> Unit, buttonModifier: Modifier) {
     val p = Logros.palette
-    Box(Modifier.fillMaxSize().padding(EdgeRoom), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().glass().padding(horizontal = 28.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Box(Modifier.size(64.dp).background(p.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(LogrosIcons.Profiles, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(32.dp))
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(EdgeRoom),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Inicio", style = Logros.type.display, color = p.text)
+        GlassPanel(Modifier.fillMaxWidth(), padding = 20.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(HOME_LINK_TEXT, style = Logros.type.title, color = p.text)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Platform.entries.forEach { platform ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PlatformTag(platform, size = 20.dp)
+                            Text(platformLabel(platform), style = Logros.type.body, color = p.textMuted)
+                        }
+                    }
+                }
+                PadButton(HOME_ADD_PROFILE_TEXT, onAddProfile, buttonModifier)
             }
-            Text(HOME_LINK_TEXT, style = Logros.type.title, color = p.text, textAlign = TextAlign.Center)
-            PadButton(HOME_ADD_PROFILE_TEXT, onAddProfile, buttonModifier)
         }
     }
 }

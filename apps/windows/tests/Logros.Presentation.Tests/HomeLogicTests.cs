@@ -347,6 +347,28 @@ public class HomeLogicTests
     }
 
     [Fact]
+    public void RecientesYDestacadosUsanElCriterioDeCompletadoDeLaBiblioteca()
+    {
+        GameListEntry[] juegos =
+        [
+            Entrada("Platino", Platform.Psn, new(40, 41), platino: Ahora, actividad: Ahora),
+            Entrada("Masterizado", Platform.RetroAchievements, new(8, 10), dlc: new(1, 3),
+                premio: new(RaAwardKind.Mastered, Ahora), actividad: Ahora),
+            Entrada("Batido", Platform.RetroAchievements, new(10, 10),
+                premio: new(RaAwardKind.BeatenHardcore, Ahora), actividad: Ahora),
+            Entrada("Steam con DLC pendiente", Platform.Steam, new(10, 10), dlc: new(1, 2), actividad: Ahora),
+            Entrada("Xbox", Platform.Xbox, new(10, 10), actividad: Ahora),
+        ];
+
+        var ui = Construir(juegos: juegos);
+        bool[] completados = [true, true, false, false, true];
+        Assert.Equal(completados, ui.Recent.Select(juego => juego.IsCompleted));
+        Assert.Equal(completados, ui.Featured.Select(juego => juego.IsCompleted));
+        Assert.Equal("Platino · Completado", ui.Recent[0].AccessibleName);
+        Assert.Equal("Batido", ui.Recent[2].AccessibleName);
+    }
+
+    [Fact]
     public void PointsTextPerPlatform()
     {
         Assert.Equal("+50 G", PointsText(Platform.Xbox, null, 50));

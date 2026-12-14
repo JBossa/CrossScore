@@ -20,13 +20,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.logros.core.model.Platform
-import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
-import dev.logros.ui.theme.frameOf
 
 /**
- * Icono cuadrado con marco del color de la plataforma y pestaña con su abreviatura.
+ * Icono cuadrado con el logotipo de la plataforma sobre el arte.
  * No es enfocable: quien lo usa añade foco o clic.
  */
 @Composable
@@ -39,14 +37,13 @@ fun FramedIcon(
     progress: Float? = null,
 ) {
     val p = Logros.palette
-    val frame = p.frameOf(platform)
     val accent = SolidColor(p.accentLine)
     val innerShape = RoundedCornerShape(10.dp)
     Box(
         modifier
             .size(size)
             .clip(TileShape)
-            .background(frame, TileShape)
+            .background(p.surfaceRaised, TileShape)
             .semantics { contentDescription = title },
     ) {
         Box(Modifier.padding(4.dp).fillMaxWidth().height(size - 8.dp).clip(innerShape)) {
@@ -73,15 +70,6 @@ fun FramedIcon(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .background(frame, RoundedCornerShape(bottomEnd = 8.dp))
-                .padding(horizontal = 5.dp, vertical = 3.dp)
-                .semantics { contentDescription = platformLabel(platform) },
-            contentAlignment = Alignment.Center,
-        ) {
-            PlatformLogo(platform, Modifier.size(15.dp))
-        }
+        PlatformTag(platform, Modifier.align(Alignment.TopStart).padding(3.dp), size = 20.dp, onArtwork = true)
     }
 }

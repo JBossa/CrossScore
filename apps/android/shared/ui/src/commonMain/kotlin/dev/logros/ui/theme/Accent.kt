@@ -22,3 +22,5 @@ enum class AccentColor(val label: String, val fill: Color, val bright: Color) {
     ROSA("Rosa", Color(0xFFBE185D), Color(0xFFF472B6)),
     ROJO("Rojo", Color(0xFFB91C1C), Color(0xFFF87171)),
 }
+
+val DefaultAccent = AccentColor.CIAN

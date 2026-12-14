@@ -5,13 +5,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -84,12 +88,16 @@ import dev.logros.ui.games.GameDetailScreen
 import dev.logros.ui.games.GameDetailViewModel
 import dev.logros.ui.games.GameListScreen
 import dev.logros.ui.games.GameListViewModel
+import dev.logros.ui.games.GameTimeBreakdown
+import dev.logros.ui.games.detailPaceText
 import dev.logros.ui.games.gameListHints
 import dev.logros.ui.games.linkedPlatformChips
 import dev.logros.ui.games.catalog.GameCatalogLoader
+import dev.logros.ui.games.catalog.CompanionGameCatalog
 import dev.logros.ui.games.catalog.GameGuidesCatalog
 import dev.logros.ui.games.catalog.IgdbBacklogCatalog
 import dev.logros.ui.games.catalog.IgdbCatalog
+import dev.logros.ui.games.catalog.catalogAttempt
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PlatformBackHandler
@@ -109,6 +117,8 @@ import dev.logros.ui.nav.isLink
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
 import dev.logros.ui.nav.sectionOf
+import dev.logros.ui.secondary.CompanionContent
+import dev.logros.ui.secondary.CompanionSettings
 import dev.logros.ui.shell.AppShell
 import dev.logros.ui.shell.GameSearchDialog
 import dev.logros.ui.stats.STATS_HINTS
@@ -116,6 +126,7 @@ import dev.logros.ui.stats.StatsScreen
 import dev.logros.ui.stats.StatsViewModel
 import dev.logros.ui.sync.SyncController
 import dev.logros.ui.theme.LogrosTheme
+import dev.logros.ui.theme.Logros
 import io.ktor.client.HttpClient
 import org.koin.mp.KoinPlatform
 
@@ -132,7 +143,7 @@ private val LINK_HINTS = listOf(Hint(HintAction.BACK, "Atrás"))
 private const val SECTION_SLIDE_MS = 220
 
 private class GamesFocus {
-    var key: GameKey? = null
+    var key by mutableStateOf<GameKey?>(null)
 }
 
 private class DetailMemory {
@@ -154,6 +165,9 @@ fun AppRoot(
     widgetDestination: Dest? = null,
     onWidgetDestinationHandled: (Dest) -> Unit = {},
     onPinWidget: ((HomeWidget) -> Boolean)? = null,
+    companionSettings: CompanionSettings? = null,
+    onCompanionContent: ((CompanionContent) -> Unit)? = null,
+    onThemeChanged: (Boolean) -> Unit = {},
 ) {
     val koin = remember { KoinPlatform.getKoin() }
     val http = remember { koin.get<HttpClient>() }
@@ -186,6 +200,9 @@ fun AppRoot(
         widgetDestination = widgetDestination,
         onWidgetDestinationHandled = onWidgetDestinationHandled,
         onPinWidget = onPinWidget,
+        companionSettings = companionSettings,
+        onCompanionContent = onCompanionContent,
+        onThemeChanged = onThemeChanged,
     )
 }
 
@@ -213,6 +230,9 @@ fun AppContent(
     widgetDestination: Dest? = null,
     onWidgetDestinationHandled: (Dest) -> Unit = {},
     onPinWidget: ((HomeWidget) -> Boolean)? = null,
+    companionSettings: CompanionSettings? = null,
+    onCompanionContent: ((CompanionContent) -> Unit)? = null,
+    onThemeChanged: (Boolean) -> Unit = {},
 ) {
     val userPreferences by prefs.preferences.collectAsState(UserPreferences())
     val dest by navigator.current.collectAsState()
@@ -253,8 +273,7 @@ fun AppContent(
     var searchOpen by remember { mutableStateOf(false) }
     val statsViewModel = remember { StatsViewModel(repo, appScope, artRepo = artRepo) }
     // Última fila enfocada (o abierta) de la lista de Juegos: al volver a la lista, el foco vuelve a ella. Solo la
-    // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve). No es estado: la lista la lee
-    // solo al componerse.
+    // cambia la propia lista (un juego abierto desde el Inicio o un perfil no la mueve).
     val gamesFocus = remember { GamesFocus() }
     // Inicio y perfiles salen de composición al abrir un juego, al abrir un perfil desde el Inicio o al cambiar de
     // sección. Su último foco y los ViewModels de los perfiles (uno por plataforma) viven aquí: al volver el estado ya
@@ -421,6 +440,46 @@ fun AppContent(
         return
     }
 
+    val companionHome = if (onCompanionContent != null) {
+        val home by homeViewModel.state.collectAsState()
+        home
+    } else null
+    if (onCompanionContent != null && dest !is Dest.GameDetail) {
+        val game = if (dest == Dest.Games) {
+            val listing by gameListViewModel.listing.collectAsState()
+            listing?.rows?.let { rows -> rows.firstOrNull { it.key == gamesFocus.key } ?: rows.firstOrNull() }
+        } else null
+        val editions = if (game != null) {
+            val stream = remember(game.key) { gameListViewModel.companionEditions(game.key) }
+            // Cada juego conserva solo sus ediciones mientras se mueve el foco en la biblioteca.
+            key(game.key) { stream.collectAsState(emptyList()).value }
+        } else emptyList()
+        val baseTime = if (game != null) {
+            val stream = remember(game.key) { gameListViewModel.companionTime(game.key) }
+            key(game.key) { stream.collectAsState(GameTimeBreakdown()).value }
+        } else GameTimeBreakdown()
+        var paceText by remember(game?.key) { mutableStateOf<String?>(null) }
+        LaunchedEffect(game?.key) {
+            if (game != null) {
+                delay(120)
+                paceText = catalogAttempt { repo.observeGameDetail(game.key).first() }.getOrNull()?.let(::detailPaceText)
+            }
+        }
+        var catalog by remember(game?.key, catalogLoader) { mutableStateOf<CompanionGameCatalog?>(null) }
+        LaunchedEffect(game?.key, catalogLoader) {
+            if (game != null && catalogLoader != null) {
+                delay(350)
+                catalog = catalogLoader.companionCatalog(game.key, game.title, game.subPlatform, game.heroUrl == null)
+            }
+        }
+        val companion = CompanionContent(
+            appearance = look, overview = companionHome, libraryGame = game, libraryEditions = editions,
+            libraryTime = baseTime.copy(paceText = paceText),
+            catalogPlatforms = catalog?.platforms.orEmpty(), chosenBanner = catalog?.chosenBanner, fallbackBanner = catalog?.fallbackBanner,
+        )
+        SideEffect { onCompanionContent(companion) }
+    }
+
     // Pantalla [d] de la sección [s] (no siempre la actual: durante el deslizamiento se ven dos).
     @Composable
     fun DestScreen(s: Section, d: Dest) {
@@ -456,8 +515,18 @@ fun AppContent(
                     )
                 }
                 DisposableEffect(vm) { onDispose { memory.options = vm.options.value } }
+                if (onCompanionContent != null && s == section && d == dest) {
+                    val detail by vm.state.collectAsState()
+                    val options by vm.options.collectAsState()
+                    val companion = CompanionContent(
+                        appearance = look, overview = companionHome, detailKey = d.key,
+                        detail = detail, selectedAchievement = options.focused,
+                    )
+                    SideEffect { onCompanionContent(companion) }
+                }
                 GameDetailScreen(
                     vm, onBack = back, active = s == section, onHints = { memory.hints = it },
+                    companionActive = onCompanionContent != null,
                     onAddToBacklog = { title, platform, igdbId ->
                         val cover = vm.state.value?.header?.let { it.coverArtUrl ?: it.coverUrl }
                         appScope.launch {
@@ -503,6 +572,7 @@ fun AppContent(
                     runSnapshot = runSnapshot,
                     igdbCatalog = igdbCatalog,
                     onPinWidget = onPinWidget,
+                    companionSettings = companionSettings,
                     verboseLogging = verboseLogging,
                     onVerboseLoggingChange = { verbose ->
                         AppLog.setVerbose(verbose)
@@ -546,6 +616,7 @@ fun AppContent(
                 onAddProfile = ::goToAccounts,
                 focus = homeFocus,
                 onOpenStats = { select(Section.STATS) },
+                companionActive = onCompanionContent != null,
             )
             is Dest.Profile -> key(d.platform) {
                 // Un ViewModel por plataforma, en el ámbito de la app: al volver de un juego el perfil ya está
@@ -600,8 +671,10 @@ fun AppContent(
     // El tema envuelve solo la interfaz: el navegador, los ViewModels y las memorias de foco viven por encima, así que
     // cambiar el modo o el acento recolorea sin rehacer nada (ni la pantalla ni el foco).
     LogrosTheme(mode = look.mode, accent = look.accent) {
+        val palette = Logros.palette
+        SideEffect { onThemeChanged(palette.isDark) }
         Box(
-            Modifier.fillMaxSize().onRootPadAction(
+            Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().onRootPadAction(
                 onSync = { syncController.syncNow() },
                 onBack = { navigator.back() },
                 // La sección actual se lee del navegador: con pulsaciones seguidas la composición puede ir atrasada.
@@ -625,7 +698,7 @@ fun AppContent(
                 settingsAlert = syncErrors.isNotEmpty(),
                 crashNotice = crashNotice,
                 onDismissCrashNotice = onDismissCrashNotice,
-                onSearch = { searchOpen = true },
+                onSearch = if (dest.isLink) null else ({ searchOpen = true }),
             ) {
                 // Cambiar de sección desliza el contenido (entra por la derecha si la nueva va después en el orden);
                 // dentro de una sección las pantallas cambian sin animación.

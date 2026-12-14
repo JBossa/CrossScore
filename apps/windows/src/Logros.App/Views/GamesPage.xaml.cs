@@ -222,7 +222,7 @@ public sealed partial class GamesPage : Page, IDisposable
     private void AlPrepararFila(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Item is GameRowUi juego)
-            AutomationProperties.SetName(args.ItemContainer, juego.Title);
+            AutomationProperties.SetName(args.ItemContainer, juego.IsCompleted ? $"{juego.Title} · Completado" : juego.Title);
     }
 
     public static string EtiquetasAdicionales(string? puntos, string? completado, string? horas, string? dlc) =>

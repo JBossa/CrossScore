@@ -60,6 +60,7 @@ public class GameDetailLogicTests
         var detalle = Detalle(datos, new(Tab: 1));
         Assert.Equal(new Progress(5, 8), detalle.Header.Total);
         Assert.Equal(62.5, detalle.Header.Percent);
+        Assert.False(detalle.Header.IsCompleted);
         Assert.True(detalle.HasMultipleSubsets);
         Assert.Equal(1, detalle.CompletedSubsetsCount);
         Assert.Equal(detalle.Tabs[1], detalle.SelectedTabInfo);
@@ -257,6 +258,7 @@ public class GameDetailLogicTests
         ]);
 
         var cabecera = Detalle(datos).Header;
+        Assert.True(cabecera.IsCompleted);
         Assert.Equal("Completado en 2 semanas, 6 días", cabecera.CompletionText);
         Assert.Equal("Platino en 1 semana, 3 días", cabecera.SecondaryCompletionText);
         Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 6 días"), cabecera.CompletionDuration);
@@ -349,8 +351,10 @@ public class GameDetailLogicTests
             null,
             [new GroupRaAward("100", premioRevisado), new GroupRaAward("200", premioCompletado)]);
 
-        var pestañas = Detalle(datos).Tabs;
+        var detalle = Detalle(datos);
+        var pestañas = detalle.Tabs;
 
+        Assert.True(detalle.Header.IsCompleted);
         Assert.Equal(premioBase, pestañas[0].RaAward);
         Assert.True(pestañas[0].IsCompleted);
         // Revisado tras masterizarlo (1/2): el premio lo mantiene completado.
@@ -361,7 +365,7 @@ public class GameDetailLogicTests
         Assert.True(pestañas[2].IsCompleted);
         Assert.Null(pestañas[3].RaAward);
         Assert.False(pestañas[3].IsCompleted);
-        Assert.Equal(3, Detalle(datos).CompletedSubsetsCount);
+        Assert.Equal(3, detalle.CompletedSubsetsCount);
     }
 
     [Fact]

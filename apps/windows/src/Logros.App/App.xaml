@@ -10,6 +10,13 @@
                 <ResourceDictionary Source="Views/Link/LinkStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Color x:Key="SystemAccentColor">#FF7C3AED</Color>
+            <LinearGradientBrush x:Key="DegradadoCompletado" StartPoint="0,0.412" EndPoint="1,0.588">
+                <GradientStop Color="#FF7AD9" Offset="0" />
+                <GradientStop Color="#B18CFF" Offset="0.25" />
+                <GradientStop Color="#6FE3FF" Offset="0.50" />
+                <GradientStop Color="#8AFFC1" Offset="0.72" />
+                <GradientStop Color="#FFE27A" Offset="1" />
+            </LinearGradientBrush>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

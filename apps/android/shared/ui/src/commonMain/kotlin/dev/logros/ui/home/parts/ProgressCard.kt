@@ -57,7 +57,7 @@ const val KPI_UNLOCKS_LABEL = "Logros totales"
 
 /** Por debajo de este ancho la gráfica pasa debajo de las cifras; por debajo de [RingLabelBelow], el rótulo del anillo va
  * debajo de él (640×360). */
-private val StackBelow = 820.dp
+private val StackBelow = 720.dp
 private val RingLabelBelow = 600.dp
 
 /**

@@ -3,15 +3,19 @@ package dev.logros.ui.games
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.metrics.Rank
+import dev.logros.core.metrics.formatDurationEs
 import dev.logros.core.metrics.isCompleted
 import dev.logros.core.metrics.rank
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
 import dev.logros.core.model.Tier
 import dev.logros.data.repo.GameListEntry
 import dev.logros.ui.games.catalog.foldGameTitle
 import dev.logros.ui.sync.percentLabel
 import dev.logros.ui.sync.platformLabel
+import kotlinx.datetime.TimeZone
 
 enum class GameSort {
     RECENT, PERCENT, ALPHA;
@@ -28,7 +32,18 @@ data class GameListQuery(
     val search: String = "",
 )
 
-data class GameProgressSegment(val name: String, val isBase: Boolean, val progress: Progress)
+data class GameProgressSegment(
+    val name: String,
+    val isBase: Boolean,
+    val progress: Progress,
+    val raAward: RaGameAward? = null,
+) {
+    val completionAward: RaAwardKind? get() = raAward?.kind?.takeIf {
+        it == RaAwardKind.MASTERED || it == RaAwardKind.COMPLETED
+    }
+    val completed: Boolean get() = completionAward != null ||
+        (progress.total > 0 && progress.earned >= progress.total)
+}
 
 data class GameRowUi(
     val key: GameKey,
@@ -50,10 +65,71 @@ data class GameRowUi(
     val progressSegments: List<GameProgressSegment> = emptyList(),
     val igdbCoverUrl: String? = null,
     val playtimeText: String? = null,
+    val heroUrl: String? = null,
+    /** Completado del todo (con sus DLC o subsets): lleva el estilo holográfico. */
+    val completed: Boolean = false,
 )
 
+data class GameLibraryEdition(val key: GameKey, val console: String?, val playtimeText: String?)
+
+data class GameTimeBreakdown(
+    val primaryCompletion: Completion? = null,
+    val secondaryCompletion: Completion? = null,
+    val activeSpanText: String? = null,
+    val paceText: String? = null,
+    val firstUnlockText: String? = null,
+    val lastUnlockText: String? = null,
+    val lastPlayedText: String? = null,
+) {
+    val hasDetails: Boolean
+        get() = primaryCompletion != null || secondaryCompletion != null ||
+            activeSpanText != null || paceText != null ||
+            firstUnlockText != null || lastUnlockText != null || lastPlayedText != null
+}
+
+internal fun libraryTimeBreakdown(
+    entry: GameListEntry,
+    zone: TimeZone,
+    paceText: String? = null,
+): GameTimeBreakdown {
+    val platform = entry.game.key.platform
+    val completados = completions(
+        platform, entry.base, entry.dlc, entry.platinumAt, entry.raAward,
+        entry.firstUnlockAt, entry.lastBaseUnlockAt, entry.lastUnlockAt,
+    )
+    val firstUnlockAt = entry.firstUnlockAt
+    val lastUnlockAt = entry.lastUnlockAt ?: entry.lastBaseUnlockAt
+    val rawActiveSpan = if (firstUnlockAt != null && lastUnlockAt != null && lastUnlockAt > firstUnlockAt) {
+        formatDurationEs(lastUnlockAt - firstUnlockAt)
+    } else null
+    return GameTimeBreakdown(
+        primaryCompletion = completados.primaryCompletion,
+        secondaryCompletion = completados.secondaryCompletion,
+        activeSpanText = activeSpanForDisplay(rawActiveSpan, completados.primaryCompletion),
+        paceText = paceText,
+        firstUnlockText = firstUnlockAt?.let { formatDate(it, zone) },
+        lastUnlockText = lastUnlockAt?.let { formatDate(it, zone) },
+        lastPlayedText = entry.game.lastPlayedAt
+            ?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
+            ?.let { formatDate(it, zone) },
+    )
+}
+
+internal fun libraryEditions(
+    selected: GameKey,
+    entries: List<GameListEntry>,
+    art: Map<GameKey, GameArt>,
+): List<GameLibraryEdition> {
+    val selectedArt = art[selected]?.sgdbId
+    return entries.asSequence().filter { entry ->
+        entry.game.key == selected || (selectedArt != null && art[entry.game.key]?.sgdbId == selectedArt)
+    }.map { entry ->
+        GameLibraryEdition(entry.game.key, entry.game.subPlatform, playtimeText(entry.game.playtimeMinutes))
+    }.sortedByDescending { it.key == selected }.toList()
+}
+
 /** Como `is_fully_completed` del core: en RA un base masterizado/completado no depende de sus subsets. */
-private fun GameListEntry.isDone(): Boolean =
+internal fun GameListEntry.isDone(): Boolean =
     ((raAward != null && game.key.platform == Platform.RETROACHIEVEMENTS) || dlc.earned >= dlc.total) &&
         isCompleted(base, platinumAt != null, raAward?.kind)
 
@@ -86,24 +162,30 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
 fun linkedPlatformChips(linked: List<Platform>): List<Platform?> =
     listOf<Platform?>(null) + Platform.entries.filter { it in linked }
 
+private fun GameListEntry.extraGroupLabel(): String = when {
+    game.key.platform != Platform.RETROACHIEVEMENTS -> "DLC"
+    dlcGroups == 1 -> "subset"
+    else -> "subsets"
+}
+
+internal fun GameListEntry.progressSegments(): List<GameProgressSegment> {
+    val label = extraGroupLabel()
+    return groupProgress.filter { it.progress.total > 0 }.sortedByDescending { it.isBase }.map {
+        GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress, it.raAward)
+    }.ifEmpty {
+        listOf(
+            GameProgressSegment("Juego base", true, base, raAward),
+            GameProgressSegment(if (dlcGroups > 0) "$dlcGroups $label" else label, false, dlc),
+        ).filter { it.progress.total > 0 }
+    }
+}
+
 fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null): GameRowUi {
     val progress = e.totalProgress()
     val percent = progress.percent
-    val subsetLabel = when {
-        e.game.key.platform != Platform.RETROACHIEVEMENTS -> "DLC"
-        e.dlcGroups == 1 -> "subset"
-        else -> "subsets"
-    }
+    val subsetLabel = e.extraGroupLabel()
     val completados = completions(e.game.key.platform, e.base, e.dlc, e.platinumAt, e.raAward,
         e.firstUnlockAt, e.lastBaseUnlockAt, e.lastUnlockAt)
-    val segments = e.groupProgress.filter { it.progress.total > 0 }.map {
-        GameProgressSegment(if (it.isBase) "Juego base" else it.name, it.isBase, it.progress)
-    }.ifEmpty {
-        listOf(
-            GameProgressSegment("Juego base", true, e.base),
-            GameProgressSegment(if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel" else subsetLabel, false, e.dlc),
-        ).filter { it.progress.total > 0 }
-    }
     return GameRowUi(
         key = e.game.key,
         title = e.game.title,
@@ -119,8 +201,10 @@ fun toRowUi(e: GameListEntry, art: GameArt? = null, igdbCoverUrl: String? = null
         completionText = completados.row,
         dlcText = if (e.dlcGroups > 0) "${e.dlcGroups} $subsetLabel · ${e.dlc.earned}/${e.dlc.total}" else null,
         platformCaption = platformLabel(e.game.key.platform) + (percent?.let { " · ${percentLabel(it)}" } ?: ""),
-        progressSegments = segments,
+        progressSegments = e.progressSegments(),
         igdbCoverUrl = igdbCoverUrl,
         playtimeText = playtimeText(e.game.playtimeMinutes),
+        heroUrl = art?.heroUrl,
+        completed = e.isDone(),
     )
 }

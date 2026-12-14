@@ -144,6 +144,7 @@ public class GameListLogicTests
         var fila = ToRowUi(Entrada("x", new Progress(10, 10)));
         Assert.Equal("10/10", fila.ProgressText);
         Assert.Equal(Rank.S, fila.Rank);
+        Assert.True(fila.IsCompleted);
     }
 
     [Fact]
@@ -158,6 +159,10 @@ public class GameListLogicTests
         Assert.Equal("21/26", fila.ProgressText);
         Assert.Contains("81%", fila.PlatformCaption);
         Assert.StartsWith("Platino", fila.CompletionText);
+        Assert.False(fila.IsCompleted);
+        var segmentos = Assert.IsType<GameProgressBarUi>(fila.ProgressBar).Segments;
+        Assert.True(segmentos[0].IsCompleted);
+        Assert.False(segmentos[1].IsCompleted);
         Assert.Single(ApplyQuery([juego], new GameListQuery(Filter: GameFilter.InProgress)));
         Assert.Empty(ApplyQuery([juego], new GameListQuery(Filter: GameFilter.Completed)));
     }
@@ -263,7 +268,7 @@ public class GameListLogicTests
         Assert.Equal(3, mafia.Segments.Count);
         Assert.Equal(63, mafia.Total);
         Assert.Equal(new GameProgressSegmentUi("Juego base", true, 46, 51), mafia.Segments[0]);
-        Assert.Equal(new GameProgressSegmentUi("Modo Libre", false, 5, 5), mafia.Segments[1]);
+        Assert.Equal(new GameProgressSegmentUi("Modo Libre", false, 5, 5, IsCompleted: true), mafia.Segments[1]);
         Assert.Equal(new GameProgressSegmentUi("Hombre de honor", false, 0, 7), mafia.Segments[2]);
         Assert.Equal(
             "Juego base (81% del total): 46/51 (90%)\nModo Libre (8% del total): 5/5 (100%)\nHombre de honor (11% del total): 0/7 (0%)",
@@ -273,6 +278,27 @@ public class GameListLogicTests
         var ra = Assert.IsType<GameProgressBarUi>(ToRowUi(entradaRa).ProgressBar);
         Assert.Equal(2, ra.Segments.Count);
         Assert.Equal("Juego base (99% del total): 199/199 (100%)\n1 subset (<1% del total): 0/1 (0%)", ra.BreakdownTooltip);
+    }
+
+    [Fact]
+    public void FilaYSegmentosConservanPremiosDeRaCuandoCambiaElTotal()
+    {
+        var masterizado = new RaGameAward(RaAwardKind.Mastered, 5_000);
+        var completado = new RaGameAward(RaAwardKind.Completed, 5_000);
+        var juego = Entrada("RA", new(8, 10), new(1, 4), gruposDlc: 2, plataforma: Platform.RetroAchievements,
+            premio: masterizado, premiosSubsets: [completado]);
+        GameGroupProgress[] grupos =
+        [
+            new(juego.Game.Key, "base", "Base", true, new(8, 10), masterizado),
+            new(juego.Game.Key, "1", "Bonus", false, new(1, 2), completado),
+            new(juego.Game.Key, "2", "Desafíos", false, new(0, 2), null),
+        ];
+
+        var fila = ToRowUi(juego, groups: grupos);
+        Assert.True(fila.IsCompleted);
+        var barra = Assert.IsType<GameProgressBarUi>(fila.ProgressBar);
+        Assert.Equal([true, true, false], barra.Segments.Select(segmento => segmento.IsCompleted));
+        Assert.Equal(9, barra.TotalEarned);
     }
 
     [Fact]

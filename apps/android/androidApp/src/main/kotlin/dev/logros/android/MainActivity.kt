@@ -8,12 +8,15 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import dev.logros.core.log.AppLog
 import dev.logros.android.widget.pinHomeWidget
 import dev.logros.android.widget.widgetDestination
 import dev.logros.ui.AppRoot
+import dev.logros.ui.secondary.CompanionSettings
 import dev.logros.ui.input.Trigger
 import dev.logros.ui.input.TriggerEdge
 import dev.logros.ui.input.TriggerKeys
@@ -25,19 +28,35 @@ class MainActivity : ComponentActivity() {
     private val triggerKeys = TriggerKeys()
     private val triggerDownTime = mutableMapOf<Trigger, Long>()
     private val widgetRoute = MutableStateFlow<Dest?>(null)
+    private lateinit var secondaryDisplay: SecondaryDisplay
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        secondaryDisplay = SecondaryDisplay(this)
         if (savedInstanceState == null) widgetRoute.value = intent.widgetDestination()
         setContent {
             val crashNotice by crashNoticeState.collectAsState()
             val widgetDestination by widgetRoute.collectAsState()
+            val secondaryEnabled by secondaryDisplay.enabled.collectAsState()
+            val secondaryAvailable by secondaryDisplay.available.collectAsState()
+            val secondaryShowing by secondaryDisplay.showing.collectAsState()
             AppRoot(
                 crashNotice = crashNotice,
                 onDismissCrashNotice = { crashNoticeState.value = false },
                 widgetDestination = widgetDestination,
                 onWidgetDestinationHandled = { widgetRoute.compareAndSet(it, null) },
                 onPinWidget = { pinHomeWidget(this, it) },
+                companionSettings = CompanionSettings(
+                    secondaryEnabled, secondaryAvailable, secondaryShowing, secondaryDisplay::setEnabled,
+                ),
+                onCompanionContent = if (secondaryShowing) { content -> secondaryDisplay.content.value = content } else null,
+                onThemeChanged = { dark ->
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                },
             )
         }
     }
@@ -50,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        secondaryDisplay.start()
         val crashed = AppLog.beginSession()
         if (firstStartDone.compareAndSet(false, true) && crashed) {
             crashNoticeState.value = true
@@ -57,6 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        secondaryDisplay.stop()
         AppLog.flush()
         AppLog.endSession()
         super.onStop()

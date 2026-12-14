@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Widgets
@@ -67,6 +68,7 @@ object LogrosIcons {
     val Tune: ImageVector get() = Icons.Outlined.Tune
     val Logs: ImageVector get() = Icons.Outlined.Description
     val Warning: ImageVector get() = Icons.Outlined.WarningAmber
+    val Schedule: ImageVector get() = Icons.Outlined.Schedule
     /** Rellenos: el triángulo del botón principal y la estrella de la pastilla del destacado. */
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
     val Star: ImageVector get() = Icons.Rounded.Star

@@ -2,7 +2,6 @@ package dev.logros.ui.games
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,16 +49,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,13 +74,12 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.rememberFocusRestorer
 import dev.logros.ui.design.LogrosIcons
-import dev.logros.ui.design.Pill
-import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
 import dev.logros.ui.games.parts.LibraryGameCard
+import dev.logros.ui.games.parts.SortMenu
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
@@ -86,6 +87,7 @@ import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
+import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.paletteFor
 import kotlin.math.ceil
 import kotlin.math.max
@@ -133,7 +135,7 @@ private fun filterChipText(f: GameFilter): String = when (f) {
     GameFilter.NOT_STARTED -> "Sin empezar"
 }
 
-private fun sortChipText(s: GameSort): String = "Orden: " + when (s) {
+private fun gameSortLabel(s: GameSort): String = when (s) {
     GameSort.RECENT -> "Reciente"
     GameSort.PERCENT -> "% completado"
     GameSort.ALPHA -> "Alfabético"
@@ -151,14 +153,13 @@ private val HaloRoom = 16.dp
 private val CoverMinWidth = 150.dp
 
 /** Alto del pie de una portada (título, barra y «<plataforma> · <p>%»), para saber si cabe entera en la vista. */
-private val CoverFooterHeight = 70.dp
+private val CoverFooterHeight = 112.dp
 
 private val ColumnGap = 16.dp
 private val RowGap = 18.dp
 private val HeaderGap = 12.dp
-/** Entre grupos y entre pastillas: a 960×540 caben todas en una fila sin desplazarla. */
+/** Espacio entre el filtro de plataformas y el de estado. */
 private val GroupGap = 12.dp
-private val PillGap = 6.dp
 
 /** Columnas de la cuadrícula, cómo pedirlas a `LazyVerticalGrid` y el alto (px) de una portada. */
 private class CoverGrid(val columns: Int, val cells: GridCells, val cardHeight: Int)
@@ -182,8 +183,7 @@ private fun Density.coverGrid(available: Int, viewport: Int): CoverGrid {
 }
 
 /**
- * Juegos: la cabecera (`Juegos` y `<n> juegos`), las pastillas (plataformas vinculadas a la izquierda, estado en el
- * centro y el orden a la derecha) y la cuadrícula de portadas con el rango en una esquina. Todo se
+ * Juegos: la cabecera con buscador y orden, los filtros de plataforma y estado y la cuadrícula de portadas. Todo se
  * desplaza junto, como en el Inicio: en pantallas bajas la cuadrícula aprovecha toda la altura.
  *
  * Mando: L1/R1 cambian de plataforma (sin dar la vuelta) y X el orden; con el foco en la cuadrícula, el foco pasa a la
@@ -364,7 +364,6 @@ fun GameListScreen(
             minOf(above, fits).coerceAtLeast(HaloRoom)
         }
         val chipsTop = with(density) { (metrics.header + HeaderGap.roundToPx() + EdgeRoom.roundToPx()).toDp() }
-        val contentWidth = with(density) { (constraints.maxWidth - 2 * EdgeRoom.roundToPx()).toDp() }
 
         LazyVerticalGrid(
             columns = shape.cells,
@@ -379,6 +378,25 @@ fun GameListScreen(
                     Column(Modifier.fillMaxWidth().onSizeChanged { metrics.header = it.height }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Header(shown?.rows?.size, Modifier.weight(1f))
+                            SortMenu(GameSort.entries, query.sort, ::gameSortLabel, { sort ->
+                                changeQuery { vm.setSort(sort) }
+                            }) { open ->
+                                FilterPill(
+                                    text = "Orden: ${gameSortLabel(query.sort)}",
+                                    selected = null,
+                                    top = EdgeRoom,
+                                    onFocused = { chipFocused(null, isPlatform = false) },
+                                    onClick = open,
+                                    leading = {
+                                        Icon(
+                                            LogrosIcons.Sort,
+                                            contentDescription = null,
+                                            tint = Logros.palette.accentLine,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    },
+                                )
+                            }
                             IconButton(
                                 modifier = Modifier.focusRequester(searchButton).onFocusChanged {
                                     if (it.isFocused) chipFocused(null, isPlatform = false)
@@ -410,55 +428,35 @@ fun GameListScreen(
                         }
                     }
                     Spacer(Modifier.height(HeaderGap))
-                    PillGroups(
-                        available = contentWidth,
+                    Row(
                         modifier = Modifier.fillMaxWidth().widenBy(EdgeRoom).horizontalScroll(rememberScrollState())
                             .padding(horizontal = EdgeRoom),
-                        start = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
-                                chips.forEach { p ->
-                                    FilterPill(
-                                        text = platformChipText(p),
-                                        selected = query.platform == p,
-                                        top = chipsTop,
-                                        onFocused = { chipFocused(p, isPlatform = true) },
-                                        onClick = { changeQuery { vm.setPlatform(p) } },
-                                        modifier = Modifier.testTag(gamesChipTag(p)).focusRequester(chipRequester(p)),
-                                    )
-                                }
+                        horizontalArrangement = Arrangement.spacedBy(GroupGap),
+                    ) {
+                        GameFilterGroup("Plataforma") {
+                            chips.forEach { p ->
+                                FilterPill(
+                                    text = platformChipText(p),
+                                    selected = query.platform == p,
+                                    top = chipsTop,
+                                    onFocused = { chipFocused(p, isPlatform = true) },
+                                    onClick = { changeQuery { vm.setPlatform(p) } },
+                                    modifier = Modifier.testTag(gamesChipTag(p)).focusRequester(chipRequester(p)),
+                                )
                             }
-                        },
-                        center = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(PillGap)) {
-                                GameFilter.entries.forEach { f ->
-                                    FilterPill(
-                                        text = filterChipText(f),
-                                        selected = query.filter == f,
-                                        top = chipsTop,
-                                        onFocused = { chipFocused(null, isPlatform = false) },
-                                        onClick = { changeQuery { vm.setFilter(f) } },
-                                    )
-                                }
+                        }
+                        GameFilterGroup("Estado") {
+                            GameFilter.entries.forEach { f ->
+                                FilterPill(
+                                    text = filterChipText(f),
+                                    selected = query.filter == f,
+                                    top = chipsTop,
+                                    onFocused = { chipFocused(null, isPlatform = false) },
+                                    onClick = { changeQuery { vm.setFilter(f) } },
+                                )
                             }
-                        },
-                        end = {
-                            FilterPill(
-                                text = sortChipText(query.sort),
-                                selected = null,
-                                top = chipsTop,
-                                onFocused = { chipFocused(null, isPlatform = false) },
-                                onClick = { changeQuery { vm.cycleSort() } },
-                                leading = {
-                                    Icon(
-                                        LogrosIcons.Sort,
-                                        contentDescription = null,
-                                        tint = Logros.palette.accentLine,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                },
-                            )
-                        },
-                    )
+                        }
+                    }
                 }
             }
             if (shown == null) {
@@ -571,37 +569,6 @@ private fun Header(count: Int?, modifier: Modifier = Modifier) {
 }
 
 /**
- * Tres grupos de pastillas: [start] a la izquierda, [center] centrado y [end] a la derecha en [available] de ancho. Si no
- * caben, van seguidos (con [GroupGap] entre ellos) y la fila, desplazable, se hace más ancha.
- */
-@Composable
-private fun PillGroups(
-    available: Dp,
-    modifier: Modifier,
-    start: @Composable () -> Unit,
-    center: @Composable () -> Unit,
-    end: @Composable () -> Unit,
-) {
-    Layout(contents = listOf(start, center, end), modifier = modifier) { (s, c, e), constraints ->
-        val loose = constraints.copy(minWidth = 0, maxWidth = Int.MAX_VALUE)
-        val ps = s.first().measure(loose)
-        val pc = c.first().measure(loose)
-        val pe = e.first().measure(loose)
-        val gap = GroupGap.roundToPx()
-        val needed = ps.width + gap + pc.width + gap + pe.width
-        val width = max(needed, available.roundToPx())
-        val height = maxOf(ps.height, pc.height, pe.height)
-        val endX = width - pe.width
-        val centerX = ((width - pc.width) / 2).coerceIn(ps.width + gap, (endX - gap - pc.width).coerceAtLeast(ps.width + gap))
-        layout(width, height) {
-            ps.place(0, (height - ps.height) / 2)
-            pc.place(centerX, (height - pc.height) / 2)
-            pe.place(endX, (height - pe.height) / 2)
-        }
-    }
-}
-
-/**
  * Pastilla de filtro: [selected] true va en el acento, false en vidrio; null (el orden) no es una opción a elegir. El foco
  * trae a la vista también lo de encima ([top]: la cabecera).
  */
@@ -615,24 +582,36 @@ private fun FilterPill(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val interaction = Modifier
+    val focus = modifier
         .onFocusChanged { if (it.isFocused) onFocused() }
         .bringIntoViewWithHalo(horizontal = EdgeRoom, top = top, bottom = HaloRoom)
         .focusGlow(PillShape, grow = false)
-        .then(
-            // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
-            if (selected != null) {
-                Modifier.selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
-            } else {
-                Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            },
-        )
-    Pill(
-        text,
-        modifier = modifier.then(interaction),
-        emphasis = if (selected == true) PillEmphasis.ACCENT else PillEmphasis.GLASS,
-        leading = leading,
-    )
+    if (selected == null) {
+        AssistChip(onClick, label = { Text(text) }, modifier = focus, leadingIcon = leading)
+    } else {
+        val p = Logros.palette
+        Box(
+            focus.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(PillShape)
+                .background(if (selected) p.accentSoft else p.surface)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, style = Logros.type.label, color = if (selected) p.accentLine else p.textMuted, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun GameFilterGroup(label: String, content: @Composable () -> Unit) {
+    Row(
+        Modifier.glass(TileShape).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.padding(start = 8.dp, end = 6.dp), style = Logros.type.label, color = Logros.palette.textMuted)
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+    }
 }
 
 /**

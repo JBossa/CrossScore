@@ -24,9 +24,7 @@ public sealed record DetailTab(
 {
     public int Remaining => Math.Max(0, Progress.Total - Progress.Earned);
 
-    // Un premio de RA (masterizado/completado) cuenta aunque el set se haya revisado después.
-    public bool IsCompleted => RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed ||
-        (Progress.Total > 0 && Progress.Earned >= Progress.Total);
+    public bool IsCompleted => GameListLogic.SubsetCompletado(Progress, RaAward);
     public string PercentText => SyncTexts.PercentLabel(Percent);
 }
 
@@ -97,7 +95,8 @@ public sealed record DetailHeader(
     string? SecondaryCompletionText = null,
     DetailCompletionDuration? CompletionDuration = null,
     DetailCompletionDuration? SecondaryCompletionDuration = null,
-    string? AccountName = null);
+    string? AccountName = null,
+    bool IsCompleted = false);
 
 public sealed record ChartPoint(long AtMs, int Cumulative);
 
@@ -327,7 +326,8 @@ public static class GameDetailLogic
             SecondaryCompletionText: completados.Secondary,
             CompletionDuration: Duración(completados.PrimaryCompletion),
             SecondaryCompletionDuration: Duración(completados.SecondaryCompletion),
-            AccountName: datos.AccountName);
+            AccountName: datos.AccountName,
+            IsCompleted: GameListLogic.Completado(plataforma, progresoBase, progresoDlc, platinos.Length > 0, datos.RaAward?.Kind));
 
         DetailMilestone Hito(CompletionKind tipo, long? fecha) =>
             new(Format.CompletionLabel(tipo), Format.FormatDate(fecha ?? Instants.UnknownUnlockTimeMs, zona));

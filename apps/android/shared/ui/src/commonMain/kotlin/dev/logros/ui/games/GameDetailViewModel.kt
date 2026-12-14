@@ -181,6 +181,7 @@ class GameDetailViewModel internal constructor(
     }
 
     fun cycleSort() = _options.update { it.copy(sort = it.sort.next()) }
+    fun setSort(sort: AchievementSort) = _options.update { it.copy(sort = sort) }
     fun toggleHideEarned() = _options.update { it.copy(hideEarned = !it.hideEarned) }
 
     internal fun showAchievement(tab: Int, row: AchievementRowUi) {

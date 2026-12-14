@@ -27,9 +27,16 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
+import dev.logros.core.model.Achievement
+import dev.logros.core.model.AchievementGroup
+import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.BASE_GROUP_ID
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
+import dev.logros.core.model.RaAwardKind
+import dev.logros.core.model.RaGameAward
+import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.profile.parts.PROFILE_EMPTY_ACTIVITY_TEXT
@@ -37,8 +44,11 @@ import dev.logros.ui.profile.parts.PROFILE_HEADER_TAG
 import dev.logros.ui.profile.parts.PROFILE_HERO_VIDEO_TAG
 import dev.logros.ui.profile.parts.PROFILE_STATS_TAG
 import dev.logros.ui.profile.parts.PROFILE_TROPHIES_TAG
+import dev.logros.ui.profile.parts.profileGlobalRingTag
+import dev.logros.ui.profile.parts.profileSubsetBreakdownTag
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.LogrosTheme
+import dev.logros.ui.theme.lineOf
 import dev.logros.ui.theme.paletteFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,16 +125,17 @@ class ProfileScreenTest {
         repo.game(steamKey2, "Beta", Progress(2, 10), t0 - 1.hours)
     }
 
-    @Test fun steamProfileShowsLevelBadgesAndShowcase() {
+    @Test fun steamProfileShowsLevelAndBadgesWithoutShowcaseOrNavTabs() {
         withScreen(Platform.STEAM, prepare = { seedSteam(it) }) {
             waitForText(ACTIVITY_TITLE)
             waitForTag(profileActivityTag(steamKey))
             onNodeWithText("42").assertExists()
             onNodeWithText("300 XP para el 43").assertExists()
             onNodeWithText("Insignias · 17").assertExists()
-            onNodeWithText(SHOWCASE_TITLE).assertExists()
-            onNodeWithTag(profileShowcaseTag(steamKey)).assertExists()
             onNodeWithTag(profileActivityTag(steamKey2)).assertExists()
+            assertEquals(0, onAllNodesWithText("Expositor de completista").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Métricas").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Juegos (2)").fetchSemanticsNodes().size)
         }
     }
 
@@ -174,13 +185,12 @@ class ProfileScreenTest {
         }
     }
 
-    @Test fun clickingActivityAndShowcaseOpensGame() {
+    @Test fun clickingActivityOpensGame() {
         val opened = mutableListOf<GameKey>()
         withScreen(Platform.STEAM, prepare = { seedSteam(it) }, onOpenGame = { opened += it }) {
             waitForTag(profileActivityTag(steamKey2))
             onNodeWithTag(profileActivityTag(steamKey2)).performScrollTo().performClick()
-            onNodeWithTag(profileShowcaseTag(steamKey)).performScrollTo().performClick()
-            assertEquals(listOf(steamKey2, steamKey), opened)
+            assertEquals(listOf(steamKey2), opened)
         }
     }
 
@@ -245,25 +255,29 @@ class ProfileScreenTest {
                 focus.moveFocus(FocusDirection.Down)
                 waitForIdle()
                 onNodeWithTag(PROFILE_STATS_TAG).assertIsFocused()
-                // Y el halo se dibuja en el banner enfocado al inicio.
+                // Y el foco dibuja un contorno sutil armonizado con el color de la plataforma (verde en Xbox, sin invadir con acento ajeno).
                 focus.moveFocus(FocusDirection.Up)
                 waitForIdle()
                 onNodeWithTag(PROFILE_HEADER_TAG).assertIsFocused()
-                val line = paletteFor(dark = true, accent = AccentColor.MORADO).accentLine
-                fun accentPixels(): Int {
-                    val img = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
-                    var accent = 0
-                    for (x in 0 until img.width) for (y in 0 until img.height) {
-                        val c = img[x, y]
-                        if (abs(c.red - line.red) < 0.05f && abs(c.green - line.green) < 0.05f && abs(c.blue - line.blue) < 0.05f) accent++
-                    }
-                    return accent
-                }
-                val focused = accentPixels()
+                val xboxLine = paletteFor(dark = true, accent = AccentColor.ROJO).lineOf(Platform.XBOX)
+                val focusedImg = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
                 runOnIdle { focus.clearFocus() }
                 waitForIdle()
-                val unfocused = accentPixels()
-                assertTrue(focused > unfocused + 300, "sin halo de foco: $focused vs $unfocused píxeles del borde de foco")
+                val unfocusedImg = onNodeWithTag(PROFILE_HEADER_TAG).captureToImage().toPixelMap()
+                var changedBorderPixels = 0
+                var shiftedTowardXbox = 0
+                for (x in 0 until focusedImg.width) for (y in 0 until focusedImg.height) {
+                    val onBorder = x < 6 || y < 6 || x >= focusedImg.width - 6 || y >= focusedImg.height - 6
+                    if (!onBorder) continue
+                    val a = focusedImg[x, y]
+                    val b = unfocusedImg[x, y]
+                    if (abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) > 0.04f) {
+                        changedBorderPixels++
+                        if (a.green > b.green && xboxLine.green > xboxLine.red) shiftedTowardXbox++
+                    }
+                }
+                assertTrue(changedBorderPixels > 300, "sin halo de foco sutil en el borde: $changedBorderPixels píxeles")
+                assertTrue(shiftedTowardXbox > 200, "el foco en Xbox debería armonizar con verde: $shiftedTowardXbox píxeles")
             } finally {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }
@@ -328,31 +342,106 @@ class ProfileScreenTest {
         }
     }
 
-    @Test fun profileTabsShowPlatformMetricsAndAllGames() {
-        val unplayed = GameKey(Platform.STEAM, "99")
-        val opened = mutableListOf<GameKey>()
+    @Test fun profileHidesMetricsAndAllGamesNavigationTabs() {
         withScreen(
-            Platform.STEAM,
+            Platform.PSN,
             prepare = { repo ->
-                seedSteam(repo)
-                repo.saveGameSummary(Game(unplayed, "Zelda-like sin jugar", null, null, null, null, null), null, null, Progress(0, 10))
+                repo.upsertAccount(account(Platform.PSN, mapOf("level" to "50", "levelProgress" to "20")))
+                repo.game(psnKey, "Juego 1", Progress(1, 10))
             },
-            onOpenGame = { opened += it },
         ) {
-            waitForTag(profileTabTag(ProfileTab.SUMMARY))
-            onNodeWithText("Juegos (3)").assertExists()
+            waitForTag(profileActivityTag(psnKey))
+            assertEquals(0, onAllNodesWithText("Resumen").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Métricas").fetchSemanticsNodes().size)
+            assertEquals(0, onAllNodesWithText("Juegos (1)").fetchSemanticsNodes().size)
+        }
+    }
 
-            // Pestaña Métricas: muestra el informe estadístico de la plataforma.
-            onNodeWithTag(profileTabTag(ProfileTab.METRICS)).performScrollTo().performClick()
-            waitForText("Distribución por rareza")
-            onNodeWithText("Rangos de juegos (S–F)").assertExists()
+    @Test fun recentActivityPageSizeSelectorExpandsVisibleRows() {
+        val oldestKey = GameKey(Platform.PSN, "1")
+        withScreen(
+            Platform.PSN,
+            prepare = { repo ->
+                repo.upsertAccount(account(Platform.PSN, mapOf("level" to "50", "levelProgress" to "20")))
+                (1..12).forEach { i ->
+                    repo.game(GameKey(Platform.PSN, "$i"), "Juego $i", Progress(i, 12), t0 + i.hours)
+                }
+            },
+        ) {
+            waitForTag(PROFILE_RECENT_LIMIT_TAG)
+            // Por defecto muestra 10: el 12..3 visibles y el 1 (más antiguo) fuera hasta cambiar a 20 o Todos.
+            onAllNodesWithTag(profileActivityTag(oldestKey)).fetchSemanticsNodes().let {
+                assertEquals(0, it.size, "con límite 10 el juego más antiguo no debería mostrarse")
+            }
+            onNodeWithTag(PROFILE_RECENT_LIMIT_TAG).performScrollTo().performClick()
+            onNodeWithText("Todos").performClick()
+            waitForTag(profileActivityTag(oldestKey))
+        }
+    }
 
-            // Pestaña Juegos: incluye incluso juegos sin actividad reciente y permite abrirlos.
-            onNodeWithTag(profileTabTag(ProfileTab.GAMES)).performScrollTo().performClick()
-            waitForTag(profileGameTag(unplayed))
-            onNodeWithTag(profileGamesSortTag(ProfileGamesSort.ALPHA)).performScrollTo().performClick()
-            onNodeWithTag(profileGameTag(unplayed)).performScrollTo().performClick()
-            assertEquals(listOf(unplayed), opened)
+    @Test fun raActivityShowsSubsetRingsAwardsAndOverflowBadge() = openTestCore().use { core ->
+        val repo = core.achievements
+        runBlocking {
+            repo.upsertAccount(account(Platform.RETROACHIEVEMENTS, mapOf("TotalPoints" to "2000")))
+            val game = Game(raKey, "Pokémon Emerald", null, null, "Game Boy Advance", null, null)
+            val allGroups = listOf(
+                AchievementGroup(raKey, BASE_GROUP_ID, "Juego base", isBase = true),
+                AchievementGroup(raKey, "s1", "Bonus", isBase = false),
+                AchievementGroup(raKey, "s2", "Mini", isBase = false),
+                AchievementGroup(raKey, "s3", "Prof", isBase = false),
+                AchievementGroup(raKey, "s4", "Extra", isBase = false),
+                AchievementGroup(raKey, "s5", "Secreto", isBase = false),
+            )
+            val achievements = allGroups.mapIndexed { idx, group ->
+                Achievement(
+                    key = AchievementKey(raKey, "a$idx"),
+                    groupId = group.groupId,
+                    name = "Logro $idx",
+                    description = "",
+                    iconUrl = null,
+                    tier = null,
+                    points = 10,
+                    globalRarityPercent = null,
+                    hidden = false,
+                    displayOrder = idx,
+                )
+            }
+            val mastered = RaGameAward(RaAwardKind.MASTERED, t0)
+            repo.saveGameSummary(game, mastered, t0, Progress(1, 1))
+            repo.saveGameDetail(
+                game = game,
+                groups = allGroups,
+                achievements = achievements,
+                // base, s1 (con premio) y s2 (sin premio) al 100%; s3..s5 al 0%
+                unlocks = (0..2).map { Unlock(AchievementKey(raKey, "a$it"), t0, t0) },
+                syncedAt = t0,
+                activityAt = t0,
+                groupAwards = mapOf("s1" to mastered),
+            )
+        }
+        runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val vm = ProfileViewModel(repo, Platform.RETROACHIEVEMENTS, scope, TimeZone.UTC)
+                setContent {
+                    LogrosTheme {
+                        // Ancho útil de ProfileScreen en la Thor (960 dp menos el riel de 80 dp y márgenes del armazón).
+                        Box(Modifier.size(856.dp, 540.dp)) { ProfileScreen(vm, null, {}, {}, {}, {}) }
+                    }
+                }
+                waitForTag(profileActivityTag(raKey))
+                onNodeWithTag(profileSubsetBreakdownTag(raKey), useUnmergedTree = true).assertExists()
+                onNodeWithTag(profileGlobalRingTag(raKey), useUnmergedTree = true).assertExists()
+                // El juego base masterizado y Bonus (con premio RA) muestran insignia de Masterizado.
+                onNodeWithContentDescription("Juego base · 1/1 · 100% · Masterizado", useUnmergedTree = true).assertExists()
+                onNodeWithContentDescription("Bonus · 1/1 · 100% · Masterizado", useUnmergedTree = true).assertExists()
+                // Mini está 1/1 pero sin premio RA: muestra anillo normal sin «Masterizado» ni «Completado».
+                onNodeWithContentDescription("Mini · 1/1 · 100%", useUnmergedTree = true).assertExists()
+                // En 856 dp caben 4 subsets (3 + «+3»).
+                onNodeWithContentDescription("3 subsets adicionales", useUnmergedTree = true).assertExists()
+            } finally {
+                runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            }
         }
     }
 }

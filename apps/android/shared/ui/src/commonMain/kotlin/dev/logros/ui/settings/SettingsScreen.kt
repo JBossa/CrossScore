@@ -66,12 +66,13 @@ import dev.logros.ui.design.Pill
 import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.focusGlow
-import dev.logros.ui.design.glass
 import dev.logros.ui.games.catalog.IgdbCatalog
 import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.sync.platformRunProgressText
 import dev.logros.ui.theme.AccentColor
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.design.GlassPanel
+import dev.logros.ui.secondary.CompanionSettings
 import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.ThemeMode
@@ -138,6 +139,7 @@ fun SettingsScreen(
     onShareLogs: () -> Unit = {},
     igdbCatalog: IgdbCatalog? = null,
     onPinWidget: ((HomeWidget) -> Boolean)? = null,
+    companionSettings: CompanionSettings? = null,
 ) {
     val modeRequesters = remember { ThemeMode.entries.associateWith { FocusRequester() } }
     val accountsRequester = remember { FocusRequester() }
@@ -159,6 +161,7 @@ fun SettingsScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Text("Ajustes", style = Logros.type.display, color = Logros.palette.text, modifier = Modifier.padding(horizontal = 10.dp))
         SettingsCard("Apariencia", LogrosIcons.Palette) {
             SectionLabel("Modo")
             FlowRow(
@@ -174,6 +177,34 @@ fun SettingsScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccentColor.entries.forEach { a ->
                     AccentSwatch(a, selected = a == appearance.accent, onClick = { onAccent(a) })
+                }
+            }
+        }
+        if (companionSettings != null) {
+            SettingsCard("Pantalla secundaria", LogrosIcons.Widgets) {
+                Row(
+                    Modifier.fillMaxWidth().focusGlow(PanelShape, grow = false).toggleable(
+                        value = companionSettings.enabled,
+                        role = Role.Switch,
+                        onValueChange = companionSettings.onEnabledChange,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Mostrar panel auxiliar", style = Logros.type.body, color = Logros.palette.text)
+                        Text(
+                            when {
+                                companionSettings.showing -> "Pantalla secundaria activa"
+                                !companionSettings.available -> "Sin pantalla secundaria compatible"
+                                companionSettings.enabled -> "Pantalla secundaria no disponible"
+                                else -> "Panel auxiliar desactivado"
+                            },
+                            style = Logros.type.label,
+                            color = Logros.palette.textMuted,
+                        )
+                    }
+                    Switch(checked = companionSettings.enabled, onCheckedChange = null)
                 }
             }
         }
@@ -305,15 +336,14 @@ fun SettingsScreen(
 @Composable
 fun SettingsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
     val p = Logros.palette
-    Column(
-        Modifier.fillMaxWidth().glass(PanelShape).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(icon, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(22.dp))
-            Text(title, style = Logros.type.title, color = p.text)
+    GlassPanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(icon, contentDescription = null, tint = p.accentLine, modifier = Modifier.size(20.dp))
+                Text(title, style = Logros.type.title, color = p.text)
+            }
+            content()
         }
-        content()
     }
 }
 

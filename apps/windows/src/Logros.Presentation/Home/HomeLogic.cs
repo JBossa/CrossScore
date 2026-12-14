@@ -13,10 +13,16 @@ public sealed record HomeKpis(
     string MeanCompletion, string PlatinumOrFull, string Completed, string TotalUnlocks, double? MeanPercent);
 
 public sealed record RecentTileUi(
-    GameKey Key, string Title, string? CoverUrl, Platform Platform, string Caption, double? Percent, string? PortraitUrl = null);
+    GameKey Key, string Title, string? CoverUrl, Platform Platform, string Caption, double? Percent, string? PortraitUrl = null,
+    bool IsCompleted = false)
+{
+    public string AccessibleName => IsCompleted ? $"{Title} · Completado" : Title;
+    public double ProgressValue => Percent.GetValueOrDefault();
+}
 
 public sealed record FeaturedUi(
-    GameKey Key, string Title, Platform Platform, string? HeroUrl, string? LogoUrl, double? Percent, string ProgressText);
+    GameKey Key, string Title, Platform Platform, string? HeroUrl, string? LogoUrl, double? Percent, string ProgressText,
+    bool IsCompleted = false);
 
 public sealed record ActivityRowUi(
     string Id, GameKey Key, string Name, string? IconUrl, string GameAndPlatform, string? PointsText, string AgoText);
@@ -181,7 +187,8 @@ public static class HomeLogic
         var porcentaje = Format.ProgressPercent(GameListLogic.TotalProgress(entrada));
         var plataforma = juego.SubPlatform ?? Labels.PlatformLabel(juego.Key.Platform);
         return new RecentTileUi(juego.Key, juego.Title, juego.CoverUrl, juego.Key.Platform,
-            $"{plataforma} · {SyncTexts.PercentLabel(porcentaje)}", porcentaje, GameListLogic.PortraitArt(arte));
+            $"{plataforma} · {SyncTexts.PercentLabel(porcentaje)}", porcentaje, GameListLogic.PortraitArt(arte),
+            GameListLogic.Completado(entrada));
     }
 
     private static FeaturedUi Destacado(GameListEntry entrada, GameArt? arte)
@@ -192,7 +199,8 @@ public static class HomeLogic
         var progreso = total.Total > 0
             ? Invariant($"{SyncTexts.PercentLabel(porcentaje)} · {total.Earned}/{total.Total}")
             : Invariant($"{total.Earned} logros");
-        return new FeaturedUi(juego.Key, juego.Title, juego.Key.Platform, arte?.HeroUrl, arte?.LogoUrl, porcentaje, progreso);
+        return new FeaturedUi(juego.Key, juego.Title, juego.Key.Platform, arte?.HeroUrl, arte?.LogoUrl, porcentaje, progreso,
+            GameListLogic.Completado(entrada));
     }
 
     private static IReadOnlyList<ActivityRowUi> FilasDeActividad(IReadOnlyList<RecentUnlock> logros, long ahora)

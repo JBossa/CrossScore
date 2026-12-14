@@ -31,13 +31,12 @@ class ProfileViewModel(
     prefs: UserPreferencesRepository? = null,
     clock: Clock = Clock.System,
 ) {
-    internal val selectedTab = MutableStateFlow(ProfileTab.SUMMARY)
-    internal val gamesSort = MutableStateFlow(ProfileGamesSort.RECENT)
+    internal val recentLimit = MutableStateFlow<Int?>(10)
 
     val state: StateFlow<ProfileUi?> =
         combine(
             repo.observeAccounts(),
-            repo.observeGameList(),
+            repo.observeGameList(includeGroupProgress = true),
             repo.observeUnlockStats(platform),
             artRepo?.observeArt() ?: flowOf(emptyMap<GameKey, GameArt>()),
             if (platform == Platform.STEAM) prefs?.steamShowcaseGameIds ?: flowOf(emptyList()) else flowOf(emptyList()),

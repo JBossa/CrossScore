@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -29,21 +30,32 @@ import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import kotlinx.coroutines.launch
 
-private const val FocusScale = 1.05f
-private val GlowBorderWidth = 2.dp
+private const val FocusScale = 1.015f
+private val GlowBorderWidth = 1.5.dp
 /** Lo que el halo del foco sobresale del elemento. */
-internal val GlowHaloWidth = 8.dp
+internal val GlowHaloWidth = 2.5.dp
 
 /**
- * Foco visible para el mando: borde sólido de 2 dp en el color de acento y halo de 8 dp, solo con foco; con [grow] el
- * elemento crece a 1,05 sin cambiar su tamaño de layout. Debe ir antes de `clickable`/`focusable` en la cadena.
+ * Foco sutil para navegación con mando o teclado: contorno fino y halo suave que no invade la identidad visual del
+ * elemento. Si se indica [color] (p. ej., el color de la plataforma), el contorno armoniza con él; sin [color], usa un
+ * tono neutro discreto adaptado al tema claro/oscuro. [grow] escala el dibujo sin cambiar las medidas.
+ * Debe ir antes de `clickable`/`focusable` en la cadena.
  */
 @Composable
-fun Modifier.focusGlow(shape: Shape, grow: Boolean = true): Modifier {
+fun Modifier.focusGlow(shape: Shape, grow: Boolean = true, color: Color? = null): Modifier {
     var focused by remember { mutableStateOf(false) }
     val palette = Logros.palette
-    val line = palette.accentLine
-    val halo = palette.focusHalo
+    val base = color ?: if (palette.isDark) Color.White else palette.text
+    val line = if (color != null) {
+        base.copy(alpha = if (palette.isDark) 0.56f else 0.50f)
+    } else {
+        base.copy(alpha = if (palette.isDark) 0.44f else 0.34f)
+    }
+    val halo = if (color != null) {
+        base.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
+    } else {
+        base.copy(alpha = if (palette.isDark) 0.08f else 0.06f)
+    }
     // Sin crecer (halo de las pantallas viejas, filas de listas) no hace falta ni capa ni animación.
     val grown = if (grow) {
         val scale by animateFloatAsState(if (focused) FocusScale else 1f, tween(120))
@@ -58,9 +70,8 @@ fun Modifier.focusGlow(shape: Shape, grow: Boolean = true): Modifier {
             drawContent()
             if (focused) {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                // Los trazos se centran en el contorno: se duplica el ancho para que lo visible sea el pedido.
                 drawOutline(outline, halo, style = Stroke(GlowHaloWidth.toPx() * 2))
-                drawOutline(outline, line, style = Stroke(GlowBorderWidth.toPx() * 2))
+                drawOutline(outline, line, style = Stroke(GlowBorderWidth.toPx()))
             }
         }
 }

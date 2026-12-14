@@ -383,20 +383,23 @@ public class ProfileLogicTests
         var steamUi = BuildProfileUi(Cuenta(Platform.Steam), [steamHecho, steamPendiente], Zona);
         Assert.True(steamUi.Recent[0].HasBreakdown);
         Assert.True(steamUi.Recent[0].BaseCompleted);
+        Assert.True(steamUi.Recent[0].IsCompleted);
         Assert.Equal("Juego base", Assert.Single(steamUi.Recent[0].Subsets).Title);
         Assert.True(steamUi.Recent[1].HasBreakdown);
         Assert.False(steamUi.Recent[1].BaseCompleted);
+        Assert.False(steamUi.Recent[1].IsCompleted);
 
         var xboxHecho = Entrada("halo", Platform.Xbox, progreso: new(50, 50), actividad: Fecha);
         var xboxUi = BuildProfileUi(Cuenta(Platform.Xbox), [xboxHecho], Zona);
         Assert.True(xboxUi.Recent[0].HasBreakdown);
         Assert.True(xboxUi.Recent[0].BaseCompleted);
 
-        var raMaster = Entrada("sonic", Platform.RetroAchievements, progreso: new(30, 30),
+        var raMaster = Entrada("sonic", Platform.RetroAchievements, progreso: new(29, 30), dlc: new(1, 5),
             premio: new(RaAwardKind.Mastered, Fecha), actividad: Fecha);
         var raUi = BuildProfileUi(Cuenta(Platform.RetroAchievements), [raMaster], Zona);
         Assert.True(raUi.Recent[0].HasBreakdown);
         Assert.True(raUi.Recent[0].BaseCompleted);
+        Assert.True(raUi.Recent[0].IsCompleted);
     }
 
     [Fact]
@@ -454,6 +457,20 @@ public class ProfileLogicTests
 
         var steam = ConsoleBadges(Platform.Steam, null);
         Assert.Equal(new ProfileConsoleBadgeUi("PC", "pc"), Assert.Single(steam));
+    }
+
+    [Fact]
+    public void ConsoleBadgesMapCatalogPlatformNames()
+    {
+        var catálogo = ConsoleBadges(Platform.Steam, "PC (Microsoft Windows), Nintendo Switch, Nintendo Switch 2, Steam, Android");
+        Assert.Equal<ProfileConsoleBadgeUi>(
+        [
+            new("PC", "pc"),
+            new("Nintendo Switch", "switch"),
+            new("Nintendo Switch 2", "switch2"),
+            new("Steam", "steam"),
+            new("Móvil", "mobile"),
+        ], catálogo);
     }
 
     private static GameListEntry Entrada(string título, Platform plataforma = Platform.Steam, Progress? progreso = null,

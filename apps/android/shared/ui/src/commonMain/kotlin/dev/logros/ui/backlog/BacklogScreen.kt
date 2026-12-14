@@ -1,7 +1,10 @@
 package dev.logros.ui.backlog
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -25,7 +29,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -45,19 +51,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.logros.core.model.GameKey
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
@@ -75,6 +88,7 @@ import dev.logros.ui.games.parts.PsnProfilesLinkSheet
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.input.PadAction
+import dev.logros.ui.input.PlatformBackHandler
 import dev.logros.ui.input.onPadAction
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
@@ -94,6 +108,7 @@ const val BACKLOG_EMPTY_SEARCH_CTA_TAG = "backlog-empty-search-cta"
 
 fun backlogTabTag(tab: BacklogTab): String = "backlog-tab-${tab.name}"
 fun backlogRowTag(id: Long): String = "backlog-row-$id"
+fun backlogDragHandleTag(id: Long): String = "backlog-drag-handle-$id"
 fun backlogMoveUpTag(id: Long): String = "backlog-move-up-$id"
 fun backlogMoveDownTag(id: Long): String = "backlog-move-down-$id"
 fun backlogOpenTrackedTag(id: Long): String = "backlog-open-tracked-$id"
@@ -109,7 +124,6 @@ fun backlogFilterTag(filter: BacklogFilter): String = when (filter) {
 
 val BACKLOG_HINTS: List<Hint> = listOf(
     Hint(HintAction.CONFIRM, "Planear"),
-    Hint(HintAction.TABS, "Pestaña"),
     Hint(HintAction.SORT, "Ordenar"),
     Hint(HintAction.SYNC, "Sincronizar"),
 )
@@ -156,14 +170,17 @@ fun BacklogScreen(
         }
     }
 
+    PlatformBackHandler(enabled = ui.tab == BacklogTab.SEARCH && ui.sheet == null) {
+        vm.selectTab(BacklogTab.LIST)
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .onPadAction { action ->
                 if (ui.sheet != null) return@onPadAction false
                 when (action) {
-                    PadAction.PREV_TAB -> vm.stepTab(-1)
-                    PadAction.NEXT_TAB -> vm.stepTab(1)
+                    PadAction.BACK -> if (ui.tab == BacklogTab.SEARCH) vm.selectTab(BacklogTab.LIST) else return@onPadAction false
                     PadAction.SORT -> if (ui.tab == BacklogTab.LIST) vm.cycleSort() else return@onPadAction false
                     else -> return@onPadAction false
                 }
@@ -180,7 +197,11 @@ fun BacklogScreen(
                 loaded = ui.loaded,
                 count = ui.totalCount,
                 activeTab = ui.tab,
-                onSelectTab = vm::selectTab,
+                onOpenSearch = {
+                    focusSearchOnTab = true
+                    vm.selectTab(BacklogTab.SEARCH)
+                },
+                onCloseSearch = { vm.selectTab(BacklogTab.LIST) },
             )
 
             when (ui.tab) {
@@ -196,6 +217,7 @@ fun BacklogScreen(
                     onInfo = vm::openInfo,
                     onMoveUp = vm::moveEntryUp,
                     onMoveDown = vm::moveEntryDown,
+                    onReorder = vm::reorderEntries,
                     onRemove = vm::removeEntry,
                     onOpenGame = onOpenGame,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -256,11 +278,45 @@ private fun BacklogHeader(
     loaded: Boolean,
     count: Int,
     activeTab: BacklogTab,
-    onSelectTab: (BacklogTab) -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
 ) {
     val p = Logros.palette
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
+    if (activeTab == BacklogTab.SEARCH) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SmallIconAction(
+                description = "Volver al backlog",
+                testTag = backlogTabTag(BacklogTab.LIST),
+                onClick = onCloseSearch,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = null,
+                    tint = p.text,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                "Buscar juegos",
+                style = Logros.type.display.copy(lineHeight = 36.sp),
+                color = p.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
             Text(
                 BACKLOG_TITLE,
                 style = Logros.type.display.copy(lineHeight = 36.sp),
@@ -278,31 +334,22 @@ private fun BacklogHeader(
                 modifier = Modifier.alignByBaseline().testTag(BACKLOG_COUNT_TAG),
             )
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TabPill(
-                text = "Mi lista",
-                selected = activeTab == BacklogTab.LIST,
-                onClick = { onSelectTab(BacklogTab.LIST) },
-                modifier = Modifier.testTag(backlogTabTag(BacklogTab.LIST)),
-            )
-            TabPill(
-                text = "Buscador",
-                selected = activeTab == BacklogTab.SEARCH,
-                onClick = { onSelectTab(BacklogTab.SEARCH) },
-                modifier = Modifier.testTag(backlogTabTag(BacklogTab.SEARCH)),
-                leading = {
-                    Icon(
-                        Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = if (activeTab == BacklogTab.SEARCH) p.onAccent else p.accentLine,
-                        modifier = Modifier.size(15.dp),
-                    )
-                },
-            )
-        }
+        Pill(
+            text = "Buscar juegos",
+            modifier = Modifier
+                .testTag(backlogTabTag(BacklogTab.SEARCH))
+                .focusGlow(PillShape, grow = false)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpenSearch),
+            emphasis = PillEmphasis.GLASS,
+            leading = {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = p.accentLine,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
     }
 }
 
@@ -316,11 +363,23 @@ private fun BacklogListTab(
     onInfo: (BacklogTitle) -> Unit,
     onMoveUp: (Long) -> Unit,
     onMoveDown: (Long) -> Unit,
+    onReorder: (List<Long>) -> Unit,
     onRemove: (Long) -> Unit,
     onOpenGame: (GameKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = Logros.palette
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val dragState = rememberBacklogDragState(
+        listState = listState,
+        rows = ui.rows,
+        canReorder = ui.canReorder,
+        onReorder = onReorder,
+        onSwapHaptic = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+    )
+    val visibleRows = dragState.displayedRows(ui.rows)
+
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (ui.totalCount > 0) {
             Row(
@@ -374,7 +433,7 @@ private fun BacklogListTab(
             Text(error, style = Logros.type.body, color = p.danger)
         }
 
-        if (ui.loaded && ui.rows.isEmpty()) {
+        if (ui.loaded && visibleRows.isEmpty()) {
             val isListEmpty = ui.totalCount == 0
             EmptyBacklogCard(
                 text = if (isListEmpty) BACKLOG_EMPTY_TEXT else BACKLOG_NO_MATCH_TEXT,
@@ -383,20 +442,71 @@ private fun BacklogListTab(
             )
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(ui.canReorder) {
+                        if (!ui.canReorder) return@pointerInput
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                if (dragState.startDragAt(offset.y)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                if (dragState.draggingId != null) {
+                                    change.consume()
+                                    if (dragState.onDrag(dragAmount.y)) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            },
+                            onDragEnd = { dragState.endDrag() },
+                            onDragCancel = { dragState.cancelDrag() },
+                        )
+                    },
                 contentPadding = PaddingValues(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(ui.rows, key = { it.entry.game.id }) { row ->
+                items(visibleRows, key = { it.entry.game.id }) { row ->
+                    val id = row.entry.game.id
+                    val isDragging = dragState.draggingId == id
+                    val rowModifier = Modifier
+                        .then(if (isDragging) Modifier else Modifier.animateItem())
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            if (isDragging) {
+                                translationY = dragState.dragOffsetY
+                                scaleX = 1.015f
+                                scaleY = 1.015f
+                                shadowElevation = 12.dp.toPx()
+                                shape = TileShape
+                            }
+                        }
                     BacklogEntryRow(
                         row = row,
                         showPriorityRank = ui.sort == BacklogSort.PRIORITY,
+                        canDrag = ui.canReorder,
+                        isDragging = isDragging,
+                        onDragStart = {
+                            if (dragState.startDrag(id)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        },
+                        onDragDelta = { delta ->
+                            if (dragState.onDrag(delta)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onDragEnd = { dragState.endDrag() },
+                        onDragCancel = { dragState.cancelDrag() },
                         onEdit = { onEdit(row.entry.game) },
                         onInfo = { onInfo(row.entry.game) },
-                        onMoveUp = { onMoveUp(row.entry.game.id) },
-                        onMoveDown = { onMoveDown(row.entry.game.id) },
-                        onRemove = { onRemove(row.entry.game.id) },
+                        onMoveUp = { onMoveUp(id) },
+                        onMoveDown = { onMoveDown(id) },
+                        onRemove = { onRemove(id) },
                         onOpenTracked = row.trackedGameKey?.let { key -> { onOpenGame(key) } },
+                        modifier = rowModifier,
                     )
                 }
             }
@@ -408,27 +518,64 @@ private fun BacklogListTab(
 private fun BacklogEntryRow(
     row: BacklogRowUi,
     showPriorityRank: Boolean,
+    canDrag: Boolean,
+    isDragging: Boolean,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
     onEdit: () -> Unit,
     onInfo: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
     onOpenTracked: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val p = Logros.palette
     val entry = row.entry
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .testTag(backlogRowTag(entry.game.id))
             .bringIntoViewWithHalo(top = HaloRoom, bottom = HaloRoom)
             .focusGlow(TileShape, grow = false)
             .glass(TileShape)
+            .then(if (isDragging) Modifier.border(1.5.dp, p.accentLine, TileShape) else Modifier)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onEdit)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (canDrag) {
+            Box(
+                Modifier
+                    .size(width = 26.dp, height = 44.dp)
+                    .testTag(backlogDragHandleTag(entry.game.id))
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Arrastrar para reordenar ${entry.game.name}"
+                    }
+                    .pointerInput(entry.game.id, canDrag) {
+                        detectVerticalDragGestures(
+                            onDragStart = { onDragStart() },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                onDragDelta(dragAmount)
+                            },
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragCancel,
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.DragIndicator,
+                    contentDescription = null,
+                    tint = if (isDragging) p.accentLine else p.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         if (showPriorityRank) {
             Box(
                 Modifier
@@ -709,30 +856,6 @@ private fun BacklogSearchResultRow(
             Icon(Icons.Outlined.Info, contentDescription = null, tint = p.text, modifier = Modifier.size(17.dp))
         }
     }
-}
-
-@Composable
-private fun TabPill(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
-) {
-    Pill(
-        text = text,
-        modifier = modifier
-            .focusGlow(PillShape, grow = false)
-            .selectable(
-                selected = selected,
-                interactionSource = null,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            ),
-        emphasis = if (selected) PillEmphasis.ACCENT else PillEmphasis.GLASS,
-        leading = leading,
-    )
 }
 
 @Composable

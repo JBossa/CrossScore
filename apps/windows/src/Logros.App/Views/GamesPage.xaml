@@ -86,7 +86,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <controles:CoverImage Width="56" Height="74" Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}" />
+                        <controles:CoverImage Width="56" Height="74" Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}"
+                                              IsCompleted="{x:Bind IsCompleted}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                             <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
                                        Style="{StaticResource BodyStrongTextBlockStyle}" />

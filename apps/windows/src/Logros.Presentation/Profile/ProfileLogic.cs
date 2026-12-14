@@ -23,9 +23,7 @@ public sealed record ProfileSubsetProgressUi(
     double? Percent,
     RaGameAward? RaAward = null)
 {
-    // Un premio de RA (masterizado/completado) cuenta aunque el subset se haya revisado después.
-    public bool IsCompleted =>
-        RaAward?.Kind is RaAwardKind.Mastered or RaAwardKind.Completed || (Total > 0 && Earned >= Total);
+    public bool IsCompleted => GameListLogic.SubsetCompletado(new Progress(Earned, Total), RaAward);
     public string PercentText => SyncTexts.PercentLabel(Percent);
 }
 
@@ -34,7 +32,8 @@ public sealed record ProfileActivityRowUi(
     string? CoverArtUrl = null, double? Percent = null,
     IReadOnlyList<ProfileSubsetProgressUi>? Subsets = null,
     bool BaseCompleted = false,
-    IReadOnlyList<ProfileConsoleBadgeUi>? Consoles = null)
+    IReadOnlyList<ProfileConsoleBadgeUi>? Consoles = null,
+    bool IsCompleted = false)
 {
     public IReadOnlyList<ProfileSubsetProgressUi> Subsets { get; init; } = Subsets ?? [];
     public IReadOnlyList<ProfileConsoleBadgeUi> Consoles { get; init; } = Consoles ?? [];
@@ -158,6 +157,7 @@ public static class ProfileLogic
                 Subsets = subsets,
                 BaseCompleted = BaseCompletada(juego, subsets),
                 Consoles = ConsoleBadges(juego.Game.Key.Platform, juego.Game.SubPlatform),
+                IsCompleted = GameListLogic.Completado(juego),
             };
         }
 
@@ -327,7 +327,7 @@ public static class ProfileLogic
 
     private static string NormalizarEtiquetaConsola(string valor) => valor.Trim().ToUpperInvariant() switch
     {
-        "PSPC" => "PC",
+        "PSPC" or "PC (MICROSOFT WINDOWS)" or "WINDOWS" => "PC",
         "PSVITA" => "PS Vita",
         "XBOXSERIES" => "Xbox Series X|S",
         "XBOXONE" => "Xbox One",
@@ -361,6 +361,12 @@ public static class ProfileLogic
         ["Xbox"] = "xbox",
         ["PC"] = "pc",
         ["Móvil"] = "mobile",
+        ["Steam"] = "steam",
+        // Nintendo (catálogo)
+        ["Nintendo Switch"] = "switch",
+        ["Switch"] = "switch",
+        ["Nintendo Switch 2"] = "switch2",
+        ["Switch 2"] = "switch2",
         // Nintendo (RetroAchievements)
         ["NES/Famicom"] = "nes",
         ["NES"] = "nes",

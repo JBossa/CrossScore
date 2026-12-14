@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,11 +76,14 @@ class SidebarTest {
         assertEquals(1, calls.adds)
     }
 
-    /** Riel (la Thor): sin rótulos, pero cada elemento con su descripción y alcanzable con el foco. */
+    /** Riel (la Thor): sin logo, destinos etiquetados y accesibles con el mando. */
     @Test fun railItemsHaveDescriptionsAndAreFocusable() = runDesktopComposeUiTest(960, 540) {
         shell()
-        onNodeWithContentDescription("CrossScore").assertIsDisplayed()
-        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Perfiles", "Agregar perfil", "Ajustes", "user-psn").forEach {
+        onAllNodesWithContentDescription("CrossScore").assertCountEquals(0)
+        listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Ajustes").forEach {
+            onNodeWithText(it).assertIsDisplayed()
+        }
+        listOf("Perfiles", "Agregar perfil", "user-psn").forEach {
             onAllNodesWithText(it).assertCountEquals(0)
         }
         listOf("Inicio", "Juegos", "Backlog", "Estadísticas", "Agregar perfil", "Ajustes", "user-psn", "user-steam", "Sincronizado hace 3 min")
@@ -90,6 +94,20 @@ class SidebarTest {
                 }
                 onNodeWithContentDescription(description).assertIsDisplayed()
             }
+    }
+
+    /** En una pantalla baja el riel se desplaza: el último perfil se trae a la vista y Ajustes sigue fijo abajo. */
+    @Test fun shortRailScrollsToFocusedProfile() = runDesktopComposeUiTest(960, 360) {
+        val allFour = Platform.entries.map { SidebarProfile(it, "user-${it.name}", null) }
+        shell(profiles = allFour)
+        val last = sidebarProfileTag(Platform.entries.last())
+        onNodeWithTag(last).requestFocus()
+        waitUntil(timeoutMillis = 10_000) { runCatching { onNodeWithTag(last).assertIsFocused() }.isSuccess }
+        waitForIdle()
+        onNodeWithTag(last).assertIsDisplayed()
+        val settings = onNodeWithTag(sidebarTag(Section.SETTINGS)).assertIsDisplayed().getBoundsInRoot()
+        val profile = onNodeWithTag(last).getBoundsInRoot()
+        assertTrue(profile.bottom <= settings.top, "el perfil enfocado queda bajo Ajustes: $profile / $settings")
     }
 
     @Test fun noProfilesShowsOnlyAddProfile() = runDesktopComposeUiTest(1280, 720) {
@@ -142,7 +160,8 @@ class SidebarTest {
         }
         runDesktopComposeUiTest(SIDEBAR_EXPANDED_MIN_WIDTH_DP - 1, 600) {
             shell()
-            onAllNodesWithText("Inicio").assertCountEquals(0)
+            onNodeWithText("Inicio").assertIsDisplayed()
+            onAllNodesWithText("Perfiles").assertCountEquals(0)
             onNodeWithContentDescription("Inicio").assertIsDisplayed()
         }
     }

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -29,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -41,9 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.logros.core.model.Tier
-import dev.logros.ui.design.Pill
-import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
+import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.trophyTierLabel
@@ -55,7 +57,7 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.paletteFor
-import dev.logros.ui.theme.lineOf
+import dev.logros.ui.sync.platformLabel
 import kotlin.math.roundToInt
 
 /**
@@ -68,15 +70,18 @@ fun DetailHero(
     modifier: Modifier = Modifier,
     catalog: GameCatalogInfo = GameCatalogInfo(),
     banner: String? = null,
+    onBack: (() -> Unit)? = null,
 ) {
-    val accent = Logros.palette.accent
-    val stage = remember(accent) { paletteFor(dark = true, accent = accent) }
+    val palette = Logros.palette
+    val banners = listOfNotNull(banner, header.heroUrl, catalog.nativeHeroUrl, catalog.igdbHeroUrl).distinct()
+    val dark = remember(palette.accent) { paletteFor(dark = true, accent = palette.accent) }
+    val stage = if (banners.isEmpty()) palette else dark
     CompositionLocalProvider(LocalPalette provides stage, LocalContentColor provides stage.text) {
         BoxWithConstraints(
             modifier
                 .fillMaxWidth()
                 .clip(PanelShape)
-                .background(stage.background)
+                .background(stage.surface)
                 .border(1.dp, stage.border, PanelShape),
         ) {
             val heroHeight = maxHeight
@@ -87,18 +92,24 @@ fun DetailHero(
                 catalog.nativeCoverUrl?.let { ArtworkSource(it, fit = true) },
                 catalog.igdbCoverUrl?.let { ArtworkSource(it) },
             ).distinctBy { it.url }
-            val banners = listOfNotNull(banner, header.heroUrl, catalog.nativeHeroUrl, catalog.igdbHeroUrl)
-            HeroBackdrop((banners.map { ArtworkSource(it) } + covers).distinctBy { it.url }, stage.lineOf(header.platform))
-            HeroScrim(stage.background)
+            if (banners.isNotEmpty()) {
+                GameArtwork(banners.map { ArtworkSource(it) }, Modifier.fillMaxHeight().fillMaxWidth(0.72f).align(Alignment.CenterEnd))
+                HeroScrim(stage.surface)
+            }
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 12.dp else 18.dp),
+                    .padding(horizontal = if (compact) 14.dp else 22.dp, vertical = if (heroHeight < 112.dp) 6.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (covers.isNotEmpty() && heroHeight >= 96.dp) {
-                    GameArtwork(covers, Modifier.heightIn(max = if (compact) 100.dp else 155.dp)
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.focusGlow(PillShape, grow = false)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Atrás", tint = stage.text)
+                    }
+                }
+                if (covers.isNotEmpty() && heroHeight >= 92.dp) {
+                    GameArtwork(covers, Modifier.heightIn(max = if (compact) 84.dp else 142.dp)
                         .aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(TileShape))
                 }
                 Column(
@@ -106,16 +117,19 @@ fun DetailHero(
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HeroTitle(header.title, header.logoUrl, compact)
-                        if (header.subtitle.isNotBlank()) {
-                            Text(header.subtitle, style = Logros.type.label, color = stage.textMuted,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        HeroTitle(header.title, header.logoUrl.takeIf { banners.isNotEmpty() && !compact }, compact)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PlatformTag(header.platform, size = 18.dp)
+                            val platform = platformLabel(header.platform)
+                            val consoles = consoleBadges(header.platform, header.subPlatform).joinToString(" · ") { it.label }
+                            Text(listOf(platform, consoles).filter { it.isNotBlank() }.joinToString(" · "), style = Logros.type.label,
+                                color = stage.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         val activity = listOfNotNull(
                             header.playtimeText?.let { "$it de juego" },
                             header.lastPlayedText?.let { "Última partida $it" },
                         ).joinToString(" · ")
-                        if (activity.isNotEmpty() && heroHeight >= 118.dp) {
+                        if (activity.isNotEmpty() && heroHeight >= 112.dp) {
                             Text(activity, style = Logros.type.label, color = stage.textMuted,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -125,15 +139,16 @@ fun DetailHero(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PlatformTag(header.platform)
-                        header.percent?.let { pct -> Pill("${pct.roundToInt()}%", emphasis = PillEmphasis.ACCENT) }
-                        if (header.total.total > 0) Pill("${header.total.earned}/${header.totalText}")
-                        header.hardcore?.takeIf { it.earned > 0 }?.let { Pill("Hardcore ${it.earned}/${it.total}") }
-                        header.pointsText?.let { Pill(it) }
+                        header.percent?.let { pct ->
+                            Text("${pct.roundToInt()}%", style = Logros.type.title, color = stage.accentLine)
+                        }
+                        if (header.total.total > 0) HeroStat("${header.total.earned}/${header.totalText}")
+                        header.hardcore?.takeIf { it.earned > 0 }?.let { HeroStat("Hardcore ${it.earned}/${it.total}") }
+                        header.pointsText?.let { HeroStat(it) }
                         HeroTierCounts(header.earnedByTier)
-                        header.rank?.let { Pill(it.name) }
-                        header.completionText?.let { Pill(it) }
-                        header.secondaryCompletionText?.let { Pill(it) }
+                        header.rank?.let { HeroStat(it.name) }
+                        header.completionText?.let { HeroStat(it) }
+                        header.secondaryCompletionText?.let { HeroStat(it) }
                     }
                 }
             }
@@ -142,21 +157,8 @@ fun DetailHero(
 }
 
 @Composable
-private fun BoxScope.HeroBackdrop(sources: List<ArtworkSource>, fill: Color) {
-    Box(
-        Modifier.matchParentSize().drawBehind {
-            drawRect(
-                Brush.radialGradient(
-                    0f to fill.copy(alpha = 0.75f),
-                    0.5f to fill.copy(alpha = 0.28f),
-                    1f to fill.copy(alpha = 0f),
-                    center = Offset(size.width * 0.8f, size.height * 0.1f),
-                    radius = size.width * 0.6f,
-                ),
-            )
-        },
-    )
-    GameArtwork(sources, Modifier.fillMaxHeight().fillMaxWidth(0.75f).align(Alignment.CenterEnd))
+private fun HeroStat(value: String) {
+    Text(value, style = Logros.type.label, color = Logros.palette.textMuted, maxLines = 1)
 }
 
 @Composable

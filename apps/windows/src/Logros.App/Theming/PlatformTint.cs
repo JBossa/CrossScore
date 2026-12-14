@@ -12,8 +12,22 @@ public static class PlatformTint
         DependencyProperty.RegisterAttached("Platform", typeof(object), typeof(PlatformTint),
             new PropertyMetadata(null, CambióPlataforma));
 
+    public static readonly DependencyProperty CompletedProperty =
+        DependencyProperty.RegisterAttached("Completed", typeof(bool), typeof(PlatformTint),
+            new PropertyMetadata(false, CambióCompletado));
+
     public static object? GetPlatform(DependencyObject objeto) => objeto.GetValue(PlatformProperty);
     public static void SetPlatform(DependencyObject objeto, object? plataforma) => objeto.SetValue(PlatformProperty, plataforma);
+    public static bool GetCompleted(DependencyObject objeto) => (bool)objeto.GetValue(CompletedProperty);
+    public static void SetCompleted(DependencyObject objeto, bool completado) => objeto.SetValue(CompletedProperty, completado);
+
+    internal static Brush CompletionBrush => (Brush)Application.Current.Resources["DegradadoCompletado"];
+
+    internal static void SetProgress(FrameworkElement elemento, Platform plataforma, bool completado)
+    {
+        SetPlatform(elemento, plataforma);
+        SetCompleted(elemento, completado);
+    }
 
     internal static SolidColorBrush BrushFor(Platform plataforma, ElementTheme tema) =>
         new(ThemeApplier.ColorArgb(StatsFormat.PlatformColor(plataforma, tema == ElementTheme.Dark)));
@@ -31,12 +45,18 @@ public static class PlatformTint
         }
     }
 
+    private static void CambióCompletado(DependencyObject objeto, DependencyPropertyChangedEventArgs cambio)
+    {
+        if (objeto is FrameworkElement elemento)
+            Aplicar(elemento, null);
+    }
+
     private static void Aplicar(FrameworkElement elemento, object? args)
     {
         if (GetPlatform(elemento) is not Platform plataforma)
             return;
 
-        var pincel = BrushFor(plataforma, elemento.ActualTheme);
+        var pincel = GetCompleted(elemento) ? CompletionBrush : BrushFor(plataforma, elemento.ActualTheme);
         if (elemento is Control control)
             control.Foreground = pincel;
         else if (elemento is IconElement icono)

@@ -18,6 +18,12 @@ public sealed partial class CoverImage : UserControl
         DependencyProperty.Register(nameof(ImageStretch), typeof(Stretch), typeof(CoverImage),
             new PropertyMetadata(Stretch.UniformToFill));
 
+    public static readonly DependencyProperty IsCompletedProperty =
+        DependencyProperty.Register(nameof(IsCompleted), typeof(bool), typeof(CoverImage), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty SealSizeProperty =
+        DependencyProperty.Register(nameof(SealSize), typeof(double), typeof(CoverImage), new PropertyMetadata(36.0));
+
     private BitmapImage? _imagen;
     private Uri[] _orígenes = [];
     private int _siguienteOrigen;
@@ -31,7 +37,12 @@ public sealed partial class CoverImage : UserControl
             ActualizarTamaño();
             MostrarSiDecodificada();
         };
-        SizeChanged += (_, _) => ActualizarTamaño();
+        SizeChanged += (_, _) =>
+        {
+            ActualizarTamaño();
+            // Un tercio del ancho, entre 20 y 36 px: en la miniatura de 56 px de la lista no tapa media portada.
+            SealSize = Math.Clamp(ActualWidth / 3, 20, 36);
+        };
         Imagen.ImageOpened += (_, _) => MostrarSiDecodificada();
     }
 
@@ -55,6 +66,18 @@ public sealed partial class CoverImage : UserControl
     {
         get => (Stretch)GetValue(ImageStretchProperty);
         set => SetValue(ImageStretchProperty, value);
+    }
+
+    public bool IsCompleted
+    {
+        get => (bool)GetValue(IsCompletedProperty);
+        set => SetValue(IsCompletedProperty, value);
+    }
+
+    public double SealSize
+    {
+        get => (double)GetValue(SealSizeProperty);
+        private set => SetValue(SealSizeProperty, value);
     }
 
     private static void AlCambiarUrl(DependencyObject objeto, DependencyPropertyChangedEventArgs args) =>

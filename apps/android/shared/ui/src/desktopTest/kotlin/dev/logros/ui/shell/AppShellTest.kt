@@ -1,5 +1,7 @@
 package dev.logros.ui.shell
 
+import dev.logros.ui.design.GlowHaloWidth
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -223,7 +225,7 @@ class AppShellTest {
         fixed.forEach { onNodeWithTag(it).assertIsDisplayed() }
 
         val viewport = onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        val halo = with(density) { 8.dp.toPx() }
+        val halo = with(density) { GlowHaloWidth.toPx() }
         fun assertWholeHalo(tag: String) {
             if (tag !in scrolled) return
             val b = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -291,6 +293,27 @@ class AppShellTest {
         }
         onNodeWithText("contenido").assertIsDisplayed()
         onNodeWithText("Pestañas").assertIsDisplayed()
+    }
+
+    /** El buscador global flota en el área de contenido y no ocupa espacio en la barra lateral. */
+    @Test fun floatingSearchButtonSitsOutsideSidebarAndTriggersSearch() = runDesktopComposeUiTest(960, 540) {
+        var searches = 0
+        setContent {
+            LogrosTheme {
+                AppShell(
+                    section = Section.HOME, enabled = all, onSection = {}, profiles = profiles,
+                    currentProfile = null, onProfile = {}, onAddProfile = {}, sync = synced, onSync = {},
+                    hints = emptyList(), onSearch = { searches++ },
+                ) { Text("contenido") }
+            }
+        }
+        val searchNode = onNodeWithTag(GLOBAL_SEARCH_TAG).assertIsDisplayed()
+        val sidebarBounds = onNodeWithTag(sidebarTag(Section.HOME)).fetchSemanticsNode().boundsInRoot
+        val searchBounds = searchNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(searchBounds.left > sidebarBounds.right, "la lupa debería flotar fuera de la barra lateral")
+        searchNode.performClick()
+        waitForIdle()
+        assertEquals(1, searches)
     }
 
     private fun ComposeUiTest.waitFocused(tag: String) =

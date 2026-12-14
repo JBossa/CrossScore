@@ -131,14 +131,17 @@ class HomeViewModel(
      * L1/R1: el destacado anterior ([by] = -1) o el siguiente (+1), sin dar la vuelta. Si la lista encogió, se cuenta
      * desde el último que queda.
      */
-    fun stepFeatured(by: Int, wrap: Boolean = false) {
+    fun stepFeatured(by: Int) {
         val ui = state.value ?: return
         val list = ui.featured
         if (list.isEmpty()) return
         val current = selectedFeaturedKey.value?.let { k -> list.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
             ?: ui.featuredIndex.coerceIn(0, list.lastIndex)
-        val next = if (wrap) (current + by).mod(list.size) else (current + by).coerceIn(0, list.lastIndex)
-        selectedFeaturedKey.value = list[next].key
+        selectFeatured(list[(current + by).coerceIn(0, list.lastIndex)].key)
+    }
+
+    fun selectFeatured(key: GameKey) {
+        selectedFeaturedKey.value = key
     }
 
     /** Vuelve al primer destacado (el Inicio empieza de nuevo). */

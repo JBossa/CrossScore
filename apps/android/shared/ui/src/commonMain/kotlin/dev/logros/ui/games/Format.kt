@@ -12,6 +12,7 @@ import dev.logros.ui.sync.awardLabel
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 private const val UNKNOWN_DATE_TEXT = "Fecha desconocida"
@@ -104,7 +105,13 @@ enum class CompletionKind { PLATINUM, FULL, RA_COMPLETED, RA_MASTERED, ALL }
 
 data class Completion(val kind: CompletionKind, val firstAt: Instant, val doneAt: Instant)
 
-data class CompletionTexts(val row: String?, val primary: String?, val secondary: String?, val primaryCompletion: Completion?)
+data class CompletionTexts(
+    val row: String?,
+    val primary: String?,
+    val secondary: String?,
+    val primaryCompletion: Completion?,
+    val secondaryCompletion: Completion? = null,
+)
 
 fun completion(
     base: Progress,
@@ -164,8 +171,8 @@ fun completions(
     val completadoTotal = fullCompletion(platform, base, dlc, raAward, firstUnlockAt, lastUnlockAt)
     if (completadoTotal != null && (dlc.total > 0 || completadoBase?.kind != CompletionKind.PLATINUM)) {
         val textoTotal = completionText(completadoTotal)
-        val textoPlatino = completadoBase?.takeIf { it.kind == CompletionKind.PLATINUM }?.let(::completionText)
-        return CompletionTexts(textoTotal, textoTotal, textoPlatino, completadoTotal)
+        val platino = completadoBase?.takeIf { it.kind == CompletionKind.PLATINUM }
+        return CompletionTexts(textoTotal, textoTotal, platino?.let(::completionText), completadoTotal, platino)
     }
 
     val textoBase = completadoBase?.let(::completionText)
@@ -179,3 +186,17 @@ internal fun completionLabel(kind: CompletionKind): String = when (kind) {
     CompletionKind.RA_MASTERED -> awardLabel(RaAwardKind.MASTERED)
     CompletionKind.ALL -> "Completado"
 }
+
+internal fun paceText(datedCount: Int, activeSpan: Duration?): String? {
+    if (datedCount < 2 || activeSpan == null || activeSpan <= Duration.ZERO) return null
+    val spanDays = (activeSpan.inWholeHours / 24.0).coerceAtLeast(1.0)
+    val perDay = datedCount / spanDays
+    return if (perDay >= 1.0) "${formatOneDecimal(perDay)} / día" else "${formatOneDecimal(perDay * 7.0)} / sem."
+}
+
+internal fun activeSpanForDisplay(activeSpanText: String?, primaryCompletion: Completion?): String? =
+    activeSpanText?.takeUnless { span ->
+        primaryCompletion?.let { completion ->
+            completion.kind == CompletionKind.ALL || formatDurationEs(completion.doneAt - completion.firstAt) == span
+        } == true
+    }
