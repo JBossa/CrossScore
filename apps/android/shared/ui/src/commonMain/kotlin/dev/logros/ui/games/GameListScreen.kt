@@ -1,7 +1,7 @@
 package dev.logros.ui.games
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +84,8 @@ import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
 import dev.logros.ui.games.parts.LibraryGameCard
+import dev.logros.ui.games.parts.SHOWCASE_EXTRA_HEIGHT
+import dev.logros.ui.games.parts.ShowcaseCard
 import dev.logros.ui.games.parts.SortMenu
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
@@ -95,7 +98,9 @@ import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
 import dev.logros.ui.theme.paletteFor
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.max
 import kotlinx.coroutines.delay
 
@@ -161,7 +166,6 @@ private val CoverMinWidth = 150.dp
 
 /** Alto del pie de una portada (título, barra y «<plataforma> · <p>%»), para saber si cabe entera en la vista. */
 private val CoverFooterHeight = 112.dp
-private val ShowcaseFooterHeight = 80.dp
 
 private val ColumnGap = 16.dp
 private val RowGap = 18.dp
@@ -220,7 +224,7 @@ fun GameListScreen(
         val progress = remember { Animatable(0f) }
         LaunchedEffect(rows.isNotEmpty()) {
             if (rows.isNotEmpty() && progress.value < 1f) {
-                progress.animateTo(1f, tween(durationMillis = 360, easing = LinearOutSlowInEasing))
+                progress.animateTo(1f, tween(durationMillis = SWING_MS, easing = LinearEasing))
             }
         }
         progress
@@ -335,7 +339,7 @@ fun GameListScreen(
             .then(restorer.rootModifier),
     ) {
         val density = LocalDensity.current
-        val footerHeight = if (showcase) ShowcaseFooterHeight else CoverFooterHeight
+        val footerHeight = if (showcase) SHOWCASE_EXTRA_HEIGHT else CoverFooterHeight
         val shape = with(density) {
             coverGrid(constraints.maxWidth - 2 * EdgeRoom.roundToPx(), constraints.maxHeight, footerHeight)
         }
@@ -512,16 +516,15 @@ fun GameListScreen(
             itemsIndexed(rows, key = { _, row -> cardKey(row.key) }, contentType = { _, _ -> CARD_TYPE }) { index, row ->
                 val requester = cardRequester(row.key)
                 val reveal = if (entrance != null && index < columns * 2) Modifier.graphicsLayer {
-                    val delay = if (index < columns) 0f else 0.18f
-                    val visibility = ((entrance.value - delay) / (1f - delay)).coerceIn(0f, 1f)
-                    alpha = 0.2f + visibility * 0.8f
-                    translationY = (1f - visibility) * 12.dp.toPx()
+                    // Las obras se cuelgan una tras otra: bajan y se balancean sobre su clavo hasta quedarse quietas.
+                    val start = (index % columns) * 0.06f + (index / columns) * 0.12f
+                    val t = ((entrance.value - start) / (1f - start)).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    rotationZ = swingAngle(t)
+                    alpha = (t * 3f).coerceAtMost(1f)
+                    translationY = -(1f - t) * (1f - t) * (1f - t) * 18.dp.toPx()
                 } else Modifier
-                LibraryGameCard(
-                    row = row,
-                    onClick = { onOpen(row.key) },
-                    showcase = showcase,
-                    modifier = Modifier
+                val cardModifier = Modifier
                         .testTag(gameRowTag(row.key))
                         .focusRequester(requester)
                         .onFocusChanged {
@@ -531,8 +534,12 @@ fun GameListScreen(
                             }
                         }
                         .bringIntoViewWithHalo(top = if (index < columns) firstRowTop else HaloRoom, bottom = HaloRoom)
-                        .then(reveal),
-                ) { row.rank?.let { RankBadge(it) } }
+                        .then(reveal)
+                if (showcase) {
+                    ShowcaseCard(row, onClick = { onOpen(row.key) }, modifier = cardModifier)
+                } else {
+                    LibraryGameCard(row = row, onClick = { onOpen(row.key) }, modifier = cardModifier) { row.rank?.let { RankBadge(it) } }
+                }
                 if (initial.pending == row.key) {
                     // La portada ya está compuesta y enlazada a su FocusRequester: se pide el foco una sola vez.
                     LaunchedEffect(row.key) {
@@ -547,6 +554,12 @@ fun GameListScreen(
 }
 
 private const val TOP_KEY = "top"
+
+/** Lo que dura la entrada de la Vitrina: el balanceo de la última obra que se cuelga. */
+private const val SWING_MS = 1400
+
+/** Ángulo (grados) de una obra recién colgada en el instante [t] (0..1): un vaivén que se amortigua hasta 0. */
+internal fun swingAngle(t: Float): Float = -7f * (1f - t) * cos(2.5f * PI.toFloat() * t)
 private const val EMPTY_KEY = "empty"
 private const val CARD_TYPE = "card"
 private const val FIRST_ID = "first"
