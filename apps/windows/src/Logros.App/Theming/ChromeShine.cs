@@ -34,8 +34,8 @@ public static class ChromeShine
     /// <summary>Nombre de la referencia a la fase en las expresiones; la fase es su escalar <c>Fase</c> (0..1).</summary>
     internal const string Referencia = "brillo";
 
-    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(3600);
-    private const float FracciónDelBarrido = 1600f / 3600f;
+    private static readonly TimeSpan Periodo = TimeSpan.FromMilliseconds(2600);
+    private const float FracciónDelBarrido = 1000f / 2600f;
 
     // La franja va en diagonal (25° bajo la horizontal) y mide 2,5 veces el ancho; se repite, así que moverla un
     // periodo entero la deja igual y el ciclo vuelve a empezar sin salto.

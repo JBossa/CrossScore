@@ -95,8 +95,8 @@ fun foilLayers(isDark: Boolean, width: Float, phase: Float, originX: Float = 0f,
     return listOf(base, sheen)
 }
 
-private const val SHINE_PERIOD_MS = 3600L
-private const val SHINE_SWEEP_MS = 1600L
+private const val SHINE_PERIOD_MS = 2600L
+private const val SHINE_SWEEP_MS = 1000L
 
 /** Dónde va la franja en el instante [timeMs]: cruza en [SHINE_SWEEP_MS] y descansa el resto del periodo. */
 internal fun shinePhase(timeMs: Long): Float {
