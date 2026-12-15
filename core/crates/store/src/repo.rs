@@ -21,9 +21,16 @@ use crate::types::{
 };
 
 const SELECT_GAMES_WITH_PROGRESS: &str = r#"
+WITH unlock_agg AS (
+    SELECT platform, game_id, MAX(unlocked_at) AS last_unlock_at
+    FROM unlock
+    WHERE unlocked_at > 0 AND (?1 IS NULL OR platform = ?1)
+    GROUP BY platform, game_id
+)
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
-    g.last_played_at, g.playtime_minutes, g.last_activity_at,
+    g.last_played_at, g.playtime_minutes,
+    COALESCE(MAX(g.last_activity_at, ua.last_unlock_at), g.last_activity_at, ua.last_unlock_at) AS effective_activity_at,
     g.detail_synced_at, g.summary_earned, g.summary_total,
     r.kind AS award_kind, r.at AS award_at,
     (SELECT COUNT(*) FROM achievement a
@@ -38,8 +45,9 @@ SELECT
         WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.tier = 'PLATINUM') AS platinum_earned
 FROM game g
 LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
+LEFT JOIN unlock_agg ua ON ua.platform = g.platform AND ua.game_id = g.external_id
 WHERE (?1 IS NULL OR g.platform = ?1)
-ORDER BY g.last_activity_at DESC, g.title ASC
+ORDER BY effective_activity_at DESC, g.title ASC
 LIMIT ?2
 "#;
 
@@ -90,7 +98,8 @@ unlock_agg AS (
 )
 SELECT
     g.platform, g.external_id, g.title, g.cover_url, g.icon_url, g.sub_platform,
-    g.last_played_at, g.playtime_minutes, g.last_activity_at,
+    g.last_played_at, g.playtime_minutes,
+    COALESCE(MAX(g.last_activity_at, ua.last_unlock_at), g.last_activity_at, ua.last_unlock_at) AS effective_activity_at,
     g.detail_synced_at, g.summary_earned, g.summary_total,
     r.kind AS award_kind, r.at AS award_at,
     COALESCE(aa.base_total, 0) AS base_total,
@@ -116,7 +125,7 @@ LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
 LEFT JOIN ach_agg aa ON aa.platform = g.platform AND aa.game_id = g.external_id
 LEFT JOIN grp_agg ga ON ga.platform = g.platform AND ga.game_id = g.external_id
 LEFT JOIN unlock_agg ua ON ua.platform = g.platform AND ua.game_id = g.external_id
-ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC
+ORDER BY effective_activity_at DESC, g.title ASC
 "#;
 
 const SELECT_GAME_GROUP_PROGRESS: &str = r#"
@@ -547,7 +556,7 @@ impl Store {
         Ok(out)
     }
 
-    /// Juegos con progreso base, ordenados por `last_activity_at DESC, title ASC`.
+    /// Juegos con progreso base, ordenados por la actividad más reciente entre la plataforma y los desbloqueos con fecha.
     pub fn games(
         &self,
         platform: Option<Platform>,
@@ -634,7 +643,7 @@ impl Store {
         Ok(out)
     }
 
-    /// Lista completa de juegos ordenada por `last_activity_at DESC` (nulos al final), luego `title ASC`.
+    /// Lista completa con el mismo orden de actividad que [`Store::games`].
     pub fn game_list(&self) -> Result<Vec<GameListEntry>, StoreError> {
         let mut conn = self.lock_conn();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;

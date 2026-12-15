@@ -100,9 +100,16 @@ impl Store {
         let before = art_retry_cutoff(now, retry_not_found_after);
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(&format!(
-            "{ART_GAME_SELECT}
+            "WITH unlock_agg AS (
+                 SELECT platform, game_id, MAX(unlocked_at) AS last_unlock_at
+                 FROM unlock
+                 WHERE unlocked_at > 0
+                 GROUP BY platform, game_id
+             )
+             {ART_GAME_SELECT}
+             LEFT JOIN unlock_agg ua ON ua.platform = g.platform AND ua.game_id = g.external_id
              WHERE {ART_PENDING}
-             ORDER BY (g.last_activity_at IS NULL), g.last_activity_at DESC,
+             ORDER BY COALESCE(MAX(g.last_activity_at, ua.last_unlock_at), g.last_activity_at, ua.last_unlock_at) DESC,
                       (g.last_played_at IS NULL), g.last_played_at DESC
              LIMIT ?2"
         ))?;
