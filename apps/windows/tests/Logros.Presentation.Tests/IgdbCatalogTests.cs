@@ -115,8 +115,13 @@ public sealed class IgdbCatalogTests
                 return """{"access_token":"test-access","expires_in":3600}""";
 
             Assert.Equal("/v4/games", request.RequestUri.AbsolutePath);
-            Assert.Contains("search \"Portal 2\"", body);
             Assert.Contains("external_games.external_game_source,external_games.uid", body);
+            if (body.Contains("where name ~", StringComparison.Ordinal))
+            {
+                Assert.Contains("where name ~ *\"Portal\"* & name ~ *\"2\"*;", body);
+                return "[]";
+            }
+            Assert.Contains("search \"Portal 2\"", body);
             return """
                 [{"id":25,"name":"Portal 2","slug":"portal-2","first_release_date":1303171200,
                 "platforms":[{"name":"PC (Microsoft Windows)"},{"name":"PlayStation 3"}],
@@ -132,6 +137,113 @@ public sealed class IgdbCatalogTests
         Assert.Equal("2011", game.Year);
         Assert.Equal("https://store.steampowered.com/app/620/", game.SteamPage?.AbsoluteUri);
         Assert.Equal("https://www.igdb.com/games/portal-2", game.IgdbPage?.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("ratche", """where name ~ *"ratche"*;""")]
+    [InlineData("atchet", """where name ~ *"atchet"*;""")]
+    [InlineData("RaTcHeT  cla", """where name ~ *"RaTcHeT"* & name ~ *"cla"*;""")]
+    public async Task ElBacklogEncuentraFragmentosEnCualquierOrden(string consulta, string filtro)
+    {
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Assert.Equal("/v4/games", request.RequestUri.AbsolutePath);
+            if (body.StartsWith("search ", StringComparison.Ordinal))
+            {
+                Assert.DoesNotContain("sort ", body);
+                return "[]";
+            }
+            Assert.Contains(filtro, body);
+            return """[{"id":1,"name":"Ratchet & Clank"},{"id":2,"name":"Clank & Ratchet"}]""";
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        var juegos = await igdb.SearchBacklogAsync(consulta, token);
+
+        Assert.Equal([1L, 2L], juegos.Select(juego => juego.Id).OrderBy(id => id));
+    }
+
+    [Fact]
+    public async Task ElBacklogCombinaResultadosYOrdenaPorPrefijoYVotos()
+    {
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            Assert.Contains("total_rating_count", body);
+            if (body.StartsWith("search ", StringComparison.Ordinal))
+                return """[{"id":6,"name":"Nombre localizado"},{"id":4,"name":"Super Ratchet","total_rating_count":90}]""";
+
+            Assert.Contains("""where name ~ *"ratche"*;""", body);
+            return """
+                [{"id":5,"name":"Xratchet","total_rating_count":200},
+                 {"id":4,"name":"Super Ratchet","total_rating_count":90},
+                 {"id":3,"name":"Bonus: Ratchet","total_rating_count":100},
+                 {"id":2,"name":"Ratchet sin votos"},
+                 {"id":1,"name":"Ratchet & Clank","total_rating_count":10}]
+                """;
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        var juegos = await igdb.SearchBacklogAsync("ratche", token);
+
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L], juegos.Select(juego => juego.Id));
+    }
+
+    [Fact]
+    public async Task ElBacklogEscapaTextoYConservaLaBusquedaDeSimbolos()
+    {
+        var consultas = new List<string>();
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            consultas.Add(body);
+            return "[]";
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        Assert.Empty(await igdb.SearchBacklogAsync(" \t ", token));
+        Assert.Empty(consultas);
+        Assert.Empty(await igdb.SearchBacklogAsync("*%_!", token));
+        Assert.Contains("""search "*%_!";""", Assert.Single(consultas));
+        consultas.Clear();
+
+        Assert.Empty(await igdb.SearchBacklogAsync("""A\"*%_;""", token));
+
+        Assert.Equal(2, consultas.Count);
+        Assert.Contains(consultas, cuerpo => cuerpo.Contains("""search "A\\\"*%_;";""", StringComparison.Ordinal));
+        Assert.Contains(consultas, cuerpo => cuerpo.Contains("""where name ~ *"A\\\\\"\\*\\%\\_;"*;""", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ElBacklogPropagaElErrorDeLaConsultaParcial()
+    {
+        using var http = new HttpClient(new Reply((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/oauth2/token")
+                return """{"access_token":"test-access","expires_in":3600}""";
+
+            if (body.Contains("where name ~", StringComparison.Ordinal))
+                throw new HttpRequestException("Error de IGDB");
+            return "[]";
+        }));
+        var igdb = new IgdbCatalog(new MemorySecretStore(), http);
+        var token = TestContext.Current.CancellationToken;
+        await igdb.ConnectAsync("test-client", "test-secret", token);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => igdb.SearchBacklogAsync("ratche", token));
     }
 
     [Fact]

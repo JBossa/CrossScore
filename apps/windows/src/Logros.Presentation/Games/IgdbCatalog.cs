@@ -32,7 +32,7 @@ public sealed class IgdbCatalog
     private const string GuideHintsFields =
         "fields platforms.name,platforms.abbreviation,external_games.external_game_source,external_games.uid;";
     private const string BacklogFields =
-        "fields name,slug,first_release_date,platforms.name,cover.image_id,external_games.external_game_source,external_games.uid;";
+        "fields name,slug,first_release_date,platforms.name,cover.image_id,external_games.external_game_source,external_games.uid,total_rating_count;";
     private const string BacklogDetailsFields =
         "fields name,slug,first_release_date,platforms.name,summary,genres.name,cover.image_id," +
         "artworks.image_id,screenshots.image_id,involved_companies.company.name,involved_companies.developer," +
@@ -223,6 +223,19 @@ public sealed class IgdbCatalog
     public async Task<IReadOnlyList<BacklogTitle>> SearchBacklogAsync(string title, CancellationToken cancellationToken)
     {
         var games = await SearchGamesAsync(title, BacklogFields, cancellationToken).ConfigureAwait(false);
+        if (title?.Any(char.IsLetterOrDigit) == true)
+        {
+            var fragmentos = title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var texto = string.Join(' ', fragmentos);
+            var filtro = string.Join(" & ", fragmentos.Select(fragmento => $"name ~ *\"{EscaparPatrón(fragmento)}\"*"));
+            var parciales = await QueryAsync<GameResult>("games", $"{BacklogFields} where {filtro}; limit 15;",
+                cancellationToken).ConfigureAwait(false);
+            games = games.Concat(parciales.Where(juego => juego.Id > 0 && !string.IsNullOrWhiteSpace(juego.Name)))
+                .DistinctBy(juego => juego.Id)
+                .OrderByDescending(juego => RelevanciaBacklog(juego.Name!, texto, fragmentos))
+                .ThenByDescending(juego => juego.TotalVotos)
+                .ToArray();
+        }
         return games.Select(game =>
         {
             if (game.Id > 0)
@@ -288,10 +301,27 @@ public sealed class IgdbCatalog
             return [];
 
         var clean = string.Join(" ", title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        var escaped = clean.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        var escaped = EscaparLiteral(clean);
         var games = await QueryAsync<GameResult>("games", $"search \"{escaped}\"; {fields} limit 15;",
             cancellationToken).ConfigureAwait(false);
         return games.Where(game => game.Id > 0 && !string.IsNullOrWhiteSpace(game.Name)).ToArray();
+    }
+
+    private static string EscaparLiteral(string texto) => texto.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+    // Primero escapa el patrón y luego el literal de APICalypse.
+    private static string EscaparPatrón(string texto) =>
+        EscaparLiteral(texto.Replace("\\", "\\\\").Replace("*", "\\*").Replace("%", "\\%").Replace("_", "\\_"));
+
+    private static int RelevanciaBacklog(string título, string texto, string[] fragmentos)
+    {
+        if (título.StartsWith(texto, StringComparison.OrdinalIgnoreCase))
+            return 3;
+        if (fragmentos.All(fragmento => Enumerable.Range(0, título.Length).Any(índice =>
+            (índice == 0 || !char.IsLetterOrDigit(título[índice - 1])) &&
+            título.AsSpan(índice).StartsWith(fragmento, StringComparison.OrdinalIgnoreCase))))
+            return 2;
+        return fragmentos.All(fragmento => título.Contains(fragmento, StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
     }
 
     private async Task<T[]> QueryAsync<T>(string endpoint, string query, CancellationToken cancellationToken)
@@ -471,5 +501,6 @@ public sealed class IgdbCatalog
         [property: JsonPropertyName("artworks")] MediaResult[]? Artworks,
         [property: JsonPropertyName("screenshots")] MediaResult[]? Screenshots,
         [property: JsonPropertyName("external_games")] ExternalLink[]? ExternalGames,
-        [property: JsonPropertyName("slug")] string? Slug);
+        [property: JsonPropertyName("slug")] string? Slug,
+        [property: JsonPropertyName("total_rating_count")] long? TotalVotos);
 }

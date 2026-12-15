@@ -451,7 +451,8 @@ public sealed class GameGuidesTests
         await igdb.ConnectAsync("client", "secret", token);
 
         var searchResult = Assert.Single(await igdb.SearchBacklogAsync("Dark Souls", token));
-        Assert.Equal(1, Volatile.Read(ref igdbQueries));
+        var consultasDeBúsqueda = Volatile.Read(ref igdbQueries);
+        Assert.Equal(2, consultasDeBúsqueda);
 
         using var guidesHttp = new HttpClient(new StubHandler(request =>
             throw new InvalidOperationException($"No store call expected, got: {request.RequestUri}")));
@@ -462,7 +463,7 @@ public sealed class GameGuidesTests
         var guides = await catalog.GetBacklogGuidesAsync(stripped, cancellationToken: token);
         Assert.Equal(211420u, guides.Steam?.AppId);
         Assert.NotNull(guides.PsnProfiles);
-        Assert.Equal(1, Volatile.Read(ref igdbQueries));
+        Assert.Equal(consultasDeBúsqueda, Volatile.Read(ref igdbQueries));
     }
 
     private static HttpResponseMessage Json(string body) =>
