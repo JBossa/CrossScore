@@ -129,6 +129,13 @@
                     <ItemsWrapGrid Orientation="Horizontal" ItemWidth="176" ItemHeight="336" />
                 </ItemsPanelTemplate>
             </GridView.ItemsPanel>
+            <GridView.Resources>
+                <!-- La carta ya reacciona al puntero (CardHover): sin el rectángulo gris del contenedor detrás. -->
+                <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPressed" Color="Transparent" />
+            </GridView.Resources>
             <GridView.ItemContainerStyle>
                 <Style TargetType="GridViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -139,35 +146,49 @@
             </GridView.ItemContainerStyle>
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="juegos:GameRowUi">
-                    <Grid ToolTipService.ToolTip="{x:Bind vistas:GamesPage.EtiquetasAdicionales(Title, CompletionText, PlaytimeText, DlcText)}">
-                        <!-- Como una carta: el contenido va hacia dentro del marco de foil, con un canto oscuro. -->
-                        <Border Margin="4" CornerRadius="6" BorderThickness="1" BorderBrush="#59000000"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                            <Grid RowDefinitions="*,76" CornerRadius="5">
-                                <Grid CornerRadius="5,5,0,0">
-                                    <controles:CoverImage Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}" />
-                                    <controles:CompletionSeal Width="36" Height="36" Margin="5"
-                                                              HorizontalAlignment="Left" VerticalAlignment="Bottom" />
-                                </Grid>
-                                <Grid Grid.Row="1" Padding="10,8" RowDefinitions="*,Auto" RowSpacing="4">
-                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                        <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   tema:PlatformTint.Platform="{x:Bind Platform}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind ProgressText}"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <!-- El exterior recibe el puntero y la carta de dentro se inclina hacia él (CardHover). -->
+                    <Grid Background="Transparent" tema:CardHover.IsEnabled="True"
+                          ToolTipService.ToolTip="{x:Bind vistas:GamesPage.EtiquetasAdicionales(Title, CompletionText, PlaytimeText, DlcText)}">
+                        <Grid>
+                            <!-- Como una carta: el contenido va hacia dentro del marco de foil, con un canto oscuro. -->
+                            <Border Margin="4" CornerRadius="6" BorderThickness="1" BorderBrush="#59000000"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                <Grid RowDefinitions="*,76" CornerRadius="5">
+                                    <Grid CornerRadius="5,5,0,0">
+                                        <controles:CoverImage Url="{x:Bind CoverArtUrl}" FallbackUrl="{x:Bind CoverUrl}" />
+                                        <controles:CompletionSeal Width="36" Height="36" Margin="5"
+                                                                  HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+                                    </Grid>
+                                    <Grid Grid.Row="1" Padding="10,8" RowDefinitions="*,Auto" RowSpacing="4">
+                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       tema:PlatformTint.Platform="{x:Bind Platform}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind ProgressText}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </Grid>
                                     </Grid>
                                 </Grid>
-                            </Grid>
-                        </Border>
-                        <!-- El marco de foil, grueso como el borde de una carta, y encima el holograma que la barre
-                             entera con sus destellos. -->
-                        <Border CornerRadius="10" BorderThickness="4" tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
-                        <Border CornerRadius="10" tema:ChromeShine.Kind="Holo" IsHitTestVisible="False" />
-                        <controles:FoilSparkles />
+                            </Border>
+                            <!-- El marco de foil, grueso como el borde de una carta, y encima el holograma que la barre
+                                 entera con sus destellos. -->
+                            <Border CornerRadius="10" BorderThickness="4" tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                            <Border CornerRadius="10" tema:ChromeShine.Kind="Holo" IsHitTestVisible="False" />
+                            <controles:FoilSparkles />
+                            <!-- El reflejo de luz que sigue al cursor. -->
+                            <Border CornerRadius="10" Opacity="0" IsHitTestVisible="False" tema:CardHover.Glare="True">
+                                <Border.Background>
+                                    <RadialGradientBrush RadiusX="0.6" RadiusY="0.4">
+                                        <GradientStop Color="#38FFFFFF" Offset="0" />
+                                        <GradientStop Color="#12FFFFFF" Offset="0.4" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </RadialGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </DataTemplate>
             </GridView.ItemTemplate>
