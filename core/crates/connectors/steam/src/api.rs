@@ -433,8 +433,13 @@ impl SteamApi {
                 let stats: SteamPlayerStatsEnvelope = decode(&reply.body)?;
                 Ok(Some(stats.playerstats))
             }
-            401 | 403 => Err(private_profile()),
-            _ if reply.body.to_ascii_lowercase().contains("not public") => Err(private_profile()),
+            // Steam responde 403 «Profile is not public» a algunos juegos prestados aunque el
+            // perfil sea público. GetOwnedGames ya detecta el perfil privado antes de pedir
+            // detalles, así que aquí es un fallo de este juego: se omite y no tumba Steam.
+            status @ (401 | 403) => Err(unexpected_status(status)),
+            status if reply.body.to_ascii_lowercase().contains("not public") => {
+                Err(unexpected_status(status))
+            }
             400 if has_no_stats_error(&reply.body) => Ok(None),
             status => Err(unexpected_status(status)),
         }

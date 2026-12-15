@@ -211,16 +211,23 @@ async fn no_stats_game_gives_empty_detail() {
     assert!(detail.unlocks.is_empty());
 }
 
+/// Steam responde 403 «Profile is not public» a algunos juegos prestados (p. ej. Golf With
+/// Your Friends) aunque el perfil sea público. El perfil privado ya lo detecta GetOwnedGames
+/// antes de pedir detalles, así que aquí es un fallo de ese juego: se omite, no tumba Steam.
 #[tokio::test]
-async fn private_player_achievements_is_unauthorized() {
-    let (c, _) = connector(|endpoint| {
-        (endpoint == PLAYER)
-            .then(|| MockReply::new(403, fixture("steam/player_achievements_private.json")))
-    });
-    assert_eq!(
-        c.fetch_game_detail(&portal()).await.unwrap_err(),
-        ConnectorError::Unauthorized(STEAM_PRIVATE_MESSAGE.into())
-    );
+async fn forbidden_player_achievements_is_game_error() {
+    for body in [
+        fixture("steam/player_achievements_private.json"),
+        String::new(),
+    ] {
+        let (c, _) = connector(move |endpoint| {
+            (endpoint == PLAYER).then(|| MockReply::new(403, body.clone()))
+        });
+        assert!(matches!(
+            c.fetch_game_detail(&portal()).await.unwrap_err(),
+            ConnectorError::Unexpected(_)
+        ));
+    }
 }
 
 #[tokio::test]
