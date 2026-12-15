@@ -1,0 +1,14 @@
+{
+  "response": {
+    "total_count": 1,
+    "games": [
+      {
+        "appid": 4108000,
+        "name": "Machine Party",
+        "playtime_forever": 127,
+        "playtime_2weeks": 127,
+        "img_icon_url": "abc"
+      }
+    ]
+  }
+}

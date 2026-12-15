@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use logros_http::json::{
     JsonObject, decode_lenient_or_unexpected, deserialize_lenient_string, deserialize_objects,
     deserialize_optional_object, lenient_f64, lenient_i64,
@@ -6,6 +8,8 @@ use logros_http::{ApiClient, HttpRequest};
 use logros_model::ConnectorError;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
+
+use crate::borrowed::BorrowedProgress;
 
 const STEAM_API_BASE: &str = "https://api.steampowered.com/";
 const STEAM_SERVICE: &str = "Steam";
@@ -101,6 +105,9 @@ pub(super) struct SteamOwnedGameDto {
     pub rtime_last_played: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub img_icon_url: Option<String>,
+    #[allow(dead_code, reason = "Se usará al recorrer las bibliotecas de amigos")]
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub has_community_visible_stats: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -110,18 +117,59 @@ struct SteamRecentDto {
 }
 
 #[derive(Deserialize)]
+#[allow(
+    dead_code,
+    reason = "Los campos nuevos se usarán para listar juegos recientes"
+)]
 pub(super) struct SteamRecentGameDto {
-    #[serde(rename = "appid", default, deserialize_with = "lenient_i64")]
-    _app_id: Option<i64>,
-    #[serde(
-        rename = "name",
-        default,
-        deserialize_with = "deserialize_lenient_string"
-    )]
-    _name: Option<String>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    pub appid: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
+    pub name: Option<String>,
     #[serde(default, deserialize_with = "lenient_i64")]
     pub playtime_2weeks: Option<i64>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    pub playtime_forever: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
+    pub img_icon_url: Option<String>,
 }
+
+#[derive(Deserialize)]
+struct SteamFriendsEnvelope {
+    #[serde(default, deserialize_with = "deserialize_optional_object")]
+    friendslist: Option<SteamFriendsDto>,
+}
+
+#[derive(Deserialize)]
+struct SteamFriendsDto {
+    #[serde(default, deserialize_with = "deserialize_objects")]
+    friends: Vec<SteamFriendDto>,
+}
+
+#[derive(Deserialize)]
+struct SteamFriendDto {
+    #[serde(default, deserialize_with = "deserialize_lenient_string")]
+    steamid: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct SteamTopGamesDto {
+    #[serde(default, deserialize_with = "deserialize_optional_objects")]
+    games: Option<Vec<SteamTopGameDto>>,
+}
+
+#[derive(Deserialize)]
+struct SteamTopGameDto {
+    #[serde(default, deserialize_with = "lenient_i64")]
+    appid: Option<i64>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    total_achievements: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_optional_objects")]
+    achievements: Option<Vec<SteamTopAchievementDto>>,
+}
+
+#[derive(Deserialize)]
+struct SteamTopAchievementDto {}
 
 #[derive(Deserialize)]
 struct SteamSchemaEnvelope {
@@ -219,6 +267,23 @@ fn deserialize_optional_objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Ok(objects.map(|objects| objects.into_iter().map(|object| object.0).collect()))
 }
 
+fn lenient_bool<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Valor {
+        Booleano(bool),
+        Entero(i64),
+        Otro(serde::de::IgnoredAny),
+    }
+
+    Ok(match Valor::deserialize(deserializer)? {
+        Valor::Booleano(valor) => Some(valor),
+        Valor::Entero(0) => Some(false),
+        Valor::Entero(1) => Some(true),
+        _ => None,
+    })
+}
+
 pub(super) struct SteamApi {
     http: ApiClient,
     api_key: String,
@@ -236,7 +301,7 @@ impl SteamApi {
         let request = self
             .request("ISteamUser/ResolveVanityURL/v1/")
             .query("vanityurl", vanity);
-        let reply: SteamResponse<_> = self.get(request, true).await?;
+        let reply: SteamResponse<_> = self.get(request, Some(STEAM_INVALID_KEY_MESSAGE)).await?;
         Ok(reply.response)
     }
 
@@ -247,7 +312,8 @@ impl SteamApi {
         let request = self
             .request("ISteamUser/GetPlayerSummaries/v2/")
             .query("steamids", steam_id);
-        let reply: SteamResponse<SteamPlayersDto> = self.get(request, true).await?;
+        let reply: SteamResponse<SteamPlayersDto> =
+            self.get(request, Some(STEAM_INVALID_KEY_MESSAGE)).await?;
         Ok(reply.response.players.into_iter().next())
     }
 
@@ -255,7 +321,7 @@ impl SteamApi {
         let request = self
             .request("IPlayerService/GetBadges/v1/")
             .query("steamid", steam_id);
-        let reply: SteamResponse<_> = self.get(request, false).await?;
+        let reply: SteamResponse<_> = self.get(request, None).await?;
         Ok(reply.response)
     }
 
@@ -263,7 +329,7 @@ impl SteamApi {
         let request = self
             .request("IPlayerService/GetProfileItemsEquipped/v1/")
             .query("steamid", steam_id);
-        let reply: SteamResponse<_> = self.get(request, false).await?;
+        let reply: SteamResponse<_> = self.get(request, None).await?;
         Ok(reply.response)
     }
 
@@ -274,7 +340,7 @@ impl SteamApi {
         let request = self
             .request("IPlayerService/GetRecentlyPlayedGames/v1/")
             .query("steamid", steam_id);
-        let reply: SteamResponse<SteamRecentDto> = self.get(request, false).await?;
+        let reply: SteamResponse<SteamRecentDto> = self.get(request, None).await?;
         Ok(reply.response.games.unwrap_or_default())
     }
 
@@ -287,7 +353,7 @@ impl SteamApi {
             .query("steamid", steam_id)
             .query("include_appinfo", "1")
             .query("include_played_free_games", "1");
-        let reply: SteamResponse<SteamOwnedDto> = self.get(request, false).await?;
+        let reply: SteamResponse<SteamOwnedDto> = self.get(request, None).await?;
         let owned = reply.response;
         if owned.games.is_none() && owned.game_count.is_none() {
             return Err(private_profile());
@@ -295,12 +361,70 @@ impl SteamApi {
         Ok(owned.games.unwrap_or_default())
     }
 
+    #[allow(dead_code, reason = "Se usará al recorrer las bibliotecas de amigos")]
+    pub(super) async fn friend_ids(&self, steam_id: &str) -> Result<Vec<String>, ConnectorError> {
+        let request = self
+            .request("ISteamUser/GetFriendList/v1/")
+            .query("steamid", steam_id)
+            .query("relationship", "friend");
+        let reply: SteamFriendsEnvelope = self.get(request, Some(STEAM_PRIVATE_MESSAGE)).await?;
+        Ok(reply
+            .friendslist
+            .into_iter()
+            .flat_map(|lista| lista.friends)
+            .filter_map(|amigo| amigo.steamid)
+            .collect())
+    }
+
+    #[allow(
+        dead_code,
+        reason = "Se usará al consultar el progreso de los prestados"
+    )]
+    pub(super) async fn top_achievements(
+        &self,
+        steam_id: &str,
+        app_ids: &[i64],
+    ) -> Result<HashMap<i64, BorrowedProgress>, ConnectorError> {
+        let mut progreso = HashMap::new();
+        for lote in app_ids.chunks(100) {
+            let mut request = self
+                .request("IPlayerService/GetTopAchievementsForGames/v1/")
+                .query("steamid", steam_id)
+                .query("max_achievements", "10000");
+            for (indice, app_id) in lote.iter().enumerate() {
+                request = request.query(format!("appids[{indice}]"), app_id.to_string());
+            }
+            let reply: SteamResponse<SteamTopGamesDto> =
+                self.get(request, Some(STEAM_PRIVATE_MESSAGE)).await?;
+            progreso.extend(
+                reply
+                    .response
+                    .games
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|juego| {
+                        let app_id = juego.appid?;
+                        let total = juego.total_achievements.filter(|&total| total > 0)?;
+                        let desbloqueados = juego.achievements.as_ref().map_or(0, Vec::len);
+                        Some((
+                            app_id,
+                            BorrowedProgress {
+                                earned: i32::try_from(desbloqueados).unwrap_or(i32::MAX),
+                                total: i32::try_from(total).unwrap_or(i32::MAX),
+                            },
+                        ))
+                    }),
+            );
+        }
+        Ok(progreso)
+    }
+
     pub async fn schema(&self, app_id: &str) -> Result<SteamSchemaGameDto, ConnectorError> {
         let request = self
             .request("ISteamUserStats/GetSchemaForGame/v2/")
             .query("appid", app_id)
             .query("l", "spanish");
-        let reply: SteamSchemaEnvelope = self.get(request, false).await?;
+        let reply: SteamSchemaEnvelope = self.get(request, None).await?;
         Ok(reply.game)
     }
 
@@ -333,7 +457,7 @@ impl SteamApi {
         let request = self
             .request("ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/")
             .query("gameid", app_id);
-        let reply: SteamPercentagesEnvelope = self.get(request, false).await?;
+        let reply: SteamPercentagesEnvelope = self.get(request, None).await?;
         Ok(reply.achievementpercentages.achievements)
     }
 
@@ -345,13 +469,13 @@ impl SteamApi {
     async fn get<T: DeserializeOwned>(
         &self,
         request: HttpRequest,
-        auth_is_key: bool,
+        mensaje_no_autorizado: Option<&str>,
     ) -> Result<T, ConnectorError> {
         let reply = self.http.send(STEAM_SERVICE, request).await?;
         match reply.status {
-            401 | 403 if auth_is_key => Err(ConnectorError::Unauthorized(
-                STEAM_INVALID_KEY_MESSAGE.into(),
-            )),
+            401 | 403 => Err(mensaje_no_autorizado
+                .map(|mensaje| ConnectorError::Unauthorized(mensaje.into()))
+                .unwrap_or_else(|| unexpected_status(reply.status))),
             200..=299 => decode(&reply.body),
             status => Err(unexpected_status(status)),
         }
@@ -383,3 +507,7 @@ pub(super) fn private_profile() -> ConnectorError {
 pub(super) fn profile_not_found() -> ConnectorError {
     ConnectorError::Unauthorized(STEAM_NOT_FOUND_MESSAGE.into())
 }
+
+#[cfg(test)]
+#[path = "api/pruebas_prestados.rs"]
+mod pruebas_prestados;
