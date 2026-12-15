@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +91,8 @@ fun CoverCard(
     Column(
         modifier
             .focusGlow(TileShape)
-            .then(if (completed) Modifier.background(p.surface, TileShape).completionBorder(TileShape) else Modifier.glass(TileShape))
+            .then(if (completed) Modifier.background(p.surface, TileShape).completionBorder(TileShape)
+                .semantics { contentDescription = "Completado" } else Modifier.glass(TileShape))
             .clip(TileShape)
             // Sin el velo de Material (gris, fuera de la paleta): el foco ya lo marca focusGlow.
             .clickable(interactionSource = null, indication = null, onClick = onClick),
@@ -128,7 +131,7 @@ fun CoverCard(
                 color = (platform ?: captionPlatform)?.let(p::lineOf) ?: p.accentLine,
                 height = CoverProgressHeight,
                 trackColor = p.track,
-                completed = completed,
+                foil = completed,
             )
             Spacer(Modifier.height(if (compact) CompactFooterGap else CoverCaptionGap))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

@@ -13,9 +13,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.Progress
+import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.games.Completion
+import dev.logros.ui.games.AchievementDetailSource
 import dev.logros.ui.games.CompletionKind
 import dev.logros.ui.games.GameLibraryEdition
 import dev.logros.ui.games.GameProgressSegment
@@ -42,7 +44,8 @@ class CompanionScreenTest {
         recent = emptyList(),
         alerts = emptyList(),
         activity = (1..6).map {
-            ActivityRowUi("unlock-$it", game, "Desbloqueo $it", null, "Juego · PSN", null, "hace 1 h")
+            val logro = AchievementDetailSource(AchievementKey(game, "$it"), "Desbloqueo $it", "Juego")
+            ActivityRowUi("unlock-$it", game, logro.nombre, null, "Juego · PSN", null, "hace 1 h", logro)
         },
         platforms = listOf(PlatformSummaryUi(Platform.PSN, "Jugador", null, "PSN", 0.6f)),
     )

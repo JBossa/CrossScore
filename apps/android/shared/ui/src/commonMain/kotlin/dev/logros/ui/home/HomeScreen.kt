@@ -67,6 +67,8 @@ import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.widenBy
+import dev.logros.ui.games.parts.AchievementDetailHost
+import dev.logros.ui.games.parts.AchievementDetailSelection
 import dev.logros.ui.home.parts.ActivityList
 import dev.logros.ui.home.parts.FEATURED_HEIGHT_FRACTION
 import dev.logros.ui.home.parts.FeaturedHero
@@ -198,6 +200,7 @@ fun HomeScreen(
     val ui by vm.state.collectAsState()
     val restorer = rememberFocusRestorer(focus)
     val recentState = rememberLazyListState()
+    var logro by remember { mutableStateOf<AchievementDetailSelection?>(null) }
     // Alto medido del bloque de arriba (destacado y tarjeta de progreso); null hasta la primera medida.
     var topBlockHeight by remember { mutableStateOf<Int?>(null) }
     // Los estados se leen aquí y no dentro de BoxWithConstraints (una subcomposición): leídos solo ahí, a veces la
@@ -279,12 +282,16 @@ fun HomeScreen(
             HomeContent(
                 u, featuredIndex, maxWidth, maxHeight, progressStop == true, { topBlockHeight = it },
                 focusables, recentState, cache, onOpenProfile, onOpenGame, onOpenStats, vm::selectFeatured,
+                onOpenAchievement = { fila ->
+                    if (logro == null) logro = AchievementDetailSelection(fila.logro, restorer.requester(activityId(fila)))
+                },
                 showProgress = !companionActive,
                 compactLandscape = compactLandscape,
                 progressAfterRecent = progressAfterRecent,
             )
         }
     }
+    AchievementDetailHost(logro, vm.leerDetalle, { logro = null }, onOpenGame)
 }
 
 /** Memoria de la primera sincronización: si había destacado en la última lista y qué se enfocó por defecto sin él. */
@@ -323,6 +330,7 @@ private fun HomeContent(
     onOpenGame: (GameKey) -> Unit,
     onOpenStats: (() -> Unit)?,
     onSelectFeatured: (GameKey) -> Unit,
+    onOpenAchievement: (ActivityRowUi) -> Unit,
     showProgress: Boolean,
     compactLandscape: Boolean,
     progressAfterRecent: Boolean,
@@ -468,7 +476,7 @@ private fun HomeContent(
         }
         if (showProgress && progressAfterRecent) progress()
         val activity = @Composable { mod: Modifier ->
-            if (u.activity.isNotEmpty()) ActivitySection(u.activity, focusables, onOpenGame, mod)
+            if (u.activity.isNotEmpty()) ActivitySection(u.activity, focusables, onOpenAchievement, mod)
         }
         val right = @Composable { mod: Modifier, matchHeight: Boolean ->
             Column(
@@ -599,14 +607,14 @@ private fun RecentSection(
 private fun ActivitySection(
     rows: List<ActivityRowUi>,
     focusables: Focusables,
-    onOpenGame: (GameKey) -> Unit,
+    onOpenAchievement: (ActivityRowUi) -> Unit,
     modifier: Modifier,
 ) {
     GlassPanel(modifier) {
         SectionTitle(HOME_ACTIVITY_TITLE, Modifier.padding(bottom = 8.dp))
         ActivityList(
             rows,
-            onOpen = { onOpenGame(it.key) },
+            onOpen = onOpenAchievement,
             rowModifier = { i ->
                 Modifier
                     .testTag(homeActivityTag(i))

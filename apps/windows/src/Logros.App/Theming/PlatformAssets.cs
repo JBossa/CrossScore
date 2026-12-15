@@ -23,6 +23,9 @@ internal static class PlatformAssets
 
     internal static Uri PowerPyxLogo() => Ruta("powerpyx");
 
+    internal static Uri LogoVitrina(Platform plataforma) =>
+        plataforma == Platform.Psn ? Ruta("playstation_vitrina") : Logo(plataforma);
+
     internal static BitmapImage CompletionBadge(Platform plataforma)
     {
         if (plataforma == Platform.Psn)

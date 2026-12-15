@@ -25,7 +25,8 @@ public sealed record FeaturedUi(
     bool IsCompleted = false);
 
 public sealed record ActivityRowUi(
-    string Id, GameKey Key, string Name, string? IconUrl, string GameAndPlatform, string? PointsText, string AgoText);
+    string Id, GameKey Key, string Name, string? IconUrl, string GameAndPlatform, string? PointsText, string AgoText,
+    AchievementDetailSource Logro);
 
 public sealed record PlatformSummaryUi(Platform Platform, string Username, string? AvatarUrl, string Line, float Completion);
 
@@ -221,12 +222,13 @@ public static class HomeLogic
         return logros.Take(ActivityLimit).Select(logro =>
         {
             var plataforma = logro.Game.Platform;
-            var clave = Invariant($"{plataforma.ToString().ToUpperInvariant()}:{logro.Game.ExternalId}:{logro.Name}:{logro.AtMs}");
+            var clave = Invariant($"{plataforma.ToString().ToUpperInvariant()}:{logro.Game.ExternalId}:{logro.Key.ExternalId}:{logro.AtMs}");
             var veces = vistas[clave] = vistas.GetValueOrDefault(clave) + 1;
             return new ActivityRowUi(
                 veces == 1 ? clave : Invariant($"{clave}#{veces}"), logro.Game, logro.Name, logro.IconUrl,
                 $"{logro.GameTitle} · {Labels.PlatformLabel(plataforma)}",
-                PointsText(plataforma, logro.Tier, logro.Points), $"hace {ShellLogic.SyncAgo(logro.AtMs, ahora)}");
+                PointsText(plataforma, logro.Tier, logro.Points), $"hace {ShellLogic.SyncAgo(logro.AtMs, ahora)}",
+                new AchievementDetailSource(logro.Key, logro.Name, logro.GameTitle, logro.IconUrl, logro.Tier, logro.Points, logro.AtMs));
         }).ToArray();
     }
 

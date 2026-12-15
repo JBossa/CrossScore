@@ -23,8 +23,11 @@ internal sealed class ThemeApplier : IDisposable
         _raíz = raíz;
         _apariencia = apariencia;
         _barraDeTítulo = barraDeTítulo;
-        _claro = new PincelesDeAcento(raíz.Resources, "Light");
-        _oscuro = new PincelesDeAcento(raíz.Resources, "Dark");
+        // Los diálogos y menús se dibujan fuera de la raíz: el acento les llega por los recursos de la aplicación.
+        var emergentes = new ResourceDictionary();
+        _claro = new PincelesDeAcento("Light", raíz.Resources, emergentes);
+        _oscuro = new PincelesDeAcento("Dark", raíz.Resources, emergentes);
+        Application.Current.Resources.MergedDictionaries.Add(emergentes);
         apariencia.Changed += Aplicar;
         Aplicar();
     }
@@ -89,7 +92,13 @@ internal sealed class ThemeApplier : IDisposable
         private readonly SolidColorBrush _puntero = new();
         private readonly SolidColorBrush _presionado = new();
 
-        public PincelesDeAcento(ResourceDictionary recursos, string tema)
+        public PincelesDeAcento(string tema, params ResourceDictionary[] destinos)
+        {
+            foreach (var recursos in destinos)
+                Registrar(recursos, tema);
+        }
+
+        private void Registrar(ResourceDictionary recursos, string tema)
         {
             // Los controles ya cargados conservan sus pinceles de plantilla. Actualizarlos conserva sus estados visuales.
             // Alto contraste conserva el diccionario del sistema.

@@ -1,4 +1,5 @@
 // Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/components/ProgressRing.kt.
+using Logros.App.Theming;
 using Logros.Presentation.Sync;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,6 +14,10 @@ public sealed partial class ProgressRing : UserControl
         DependencyProperty.Register(nameof(Percent), typeof(double), typeof(ProgressRing),
             new PropertyMetadata(double.NaN, AlCambiarPorcentaje));
 
+    public static readonly DependencyProperty IsChromeProperty =
+        DependencyProperty.Register(nameof(IsChrome), typeof(bool), typeof(ProgressRing),
+            new PropertyMetadata(false, AlCambiarPorcentaje));
+
     public ProgressRing()
     {
         InitializeComponent();
@@ -25,6 +30,13 @@ public sealed partial class ProgressRing : UserControl
         set => SetValue(PercentProperty, value);
     }
 
+    /// <summary>El arco es de foil en vez del color de <c>Foreground</c>: el completado medio de todas las plataformas.</summary>
+    public bool IsChrome
+    {
+        get => (bool)GetValue(IsChromeProperty);
+        set => SetValue(IsChromeProperty, value);
+    }
+
     private static void AlCambiarPorcentaje(DependencyObject objeto, DependencyPropertyChangedEventArgs args) =>
         ((ProgressRing)objeto).Dibujar();
 
@@ -32,9 +44,14 @@ public sealed partial class ProgressRing : UserControl
     {
         var valor = double.IsFinite(Percent) ? Math.Clamp(Percent, 0, 100) : (double?)null;
         Etiqueta.Text = SyncTexts.PercentLabel(valor);
-        Completo.Visibility = valor == 100 ? Visibility.Visible : Visibility.Collapsed;
+        Etiqueta.Style = (Style)(IsChrome ? Resources["EtiquetaCromada"] : Application.Current.Resources["BodyStrongTextBlockStyle"]);
+        var cromado = IsChrome && valor > 0;
+        Cromo.Visibility = cromado ? Visibility.Visible : Visibility.Collapsed;
+        ChromeShine.SetFraction(Cromo, (valor ?? 0) / 100);
+        ChromeShine.SetKind(Cromo, cromado ? "Ring" : null);
+        Completo.Visibility = valor == 100 && !cromado ? Visibility.Visible : Visibility.Collapsed;
         Arco.Data = null;
-        if (valor is not (> 0 and < 100))
+        if (cromado || valor is not (> 0 and < 100))
             return;
 
         const double centro = 36;

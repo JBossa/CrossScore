@@ -2,6 +2,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Logros.Core.Ffi;
+using Logros.Presentation.Common;
 using Logros.Presentation.Games;
 using Xunit;
 using static Logros.Presentation.Games.GameListLogic;
@@ -109,6 +110,77 @@ public class GameListLogicTests
     {
         GameListEntry[] juegos = [Entrada("beta"), Entrada("Alfa"), Entrada("charlie")];
         Assert.Equal(["Alfa", "beta", "charlie"], Títulos(ApplyQuery(juegos, new GameListQuery(Sort: GameSort.Alpha))));
+    }
+
+    [Theory]
+    [InlineData(Platform.Psn)]
+    [InlineData(Platform.Steam)]
+    [InlineData(Platform.RetroAchievements)]
+    [InlineData(Platform.Xbox)]
+    public void VitrinaConservaPlataformaYOrdenDeLosSubsets(Platform plataforma)
+    {
+        var juego = Entrada("Juego", new(10, 10), new(3, 3), 3, plataforma);
+        GameGroupProgress[] grupos =
+        [
+            new(juego.Game.Key, "0", "Base", true, new(10, 10), null),
+            new(juego.Game.Key, "1", "Zeta", false, new(1, 1), null),
+            new(juego.Game.Key, "2", "Alfa", false, new(1, 1), null),
+            new(juego.Game.Key, "3", "Beta", false, new(1, 1), null),
+        ];
+
+        var fila = ToRowUi(juego, groups: grupos, useGlobalProgress: true);
+        Assert.Equal(plataforma, fila.Platform);
+        Assert.Equal($"Juego · Completado en {Labels.PlatformLabel(plataforma)} · Subsets completados: Zeta, Alfa, Beta",
+            fila.DescripcionVitrina);
+        Assert.Equal(["Zeta", "Alfa", "Beta"], fila.SellosDeVitrina(3).Visibles.Select(subset => subset.Title));
+        var (visibles, restantes) = fila.SellosDeVitrina(2);
+        Assert.Equal("Zeta", Assert.Single(visibles).Title);
+        Assert.Equal(2, restantes);
+    }
+
+    [Fact]
+    public void PodioCuentaJuegosCompletosYSubsetsDeTodasLasPlataformas()
+    {
+        // Base completa con un DLC a medias y otro hecho: suma un subset, pero el juego no está al 100 %.
+        var conDlcAMedias = Entrada("Con un DLC a medias", new(10, 10), new(1, 4), 2, Platform.Psn);
+        var completo = Entrada("Completo", new(5, 5), new(2, 2), 1, Platform.Psn);
+        var aMedias = Entrada("A medias", new(1, 5), new(2, 2), 1, Platform.Psn);
+        var otra = Entrada("Otra", new(3, 3), new(0, 0), 0, Platform.Steam);
+        GameGroupProgress Grupo(GameListEntry juego, string id, Progress progreso) =>
+            new(juego.Game.Key, id, id, id == "0", progreso, null);
+        var grupos = new[]
+        {
+            Grupo(conDlcAMedias, "0", new(10, 10)), Grupo(conDlcAMedias, "1", new(1, 1)), Grupo(conDlcAMedias, "2", new(0, 3)),
+            Grupo(completo, "0", new(5, 5)), Grupo(completo, "1", new(2, 2)),
+            Grupo(aMedias, "0", new(1, 5)), Grupo(aMedias, "1", new(2, 2)),
+        }.GroupBy(grupo => grupo.Game).ToDictionary(grupo => grupo.Key, grupo => grupo.ToArray());
+        GameListEntry[] juegos = [conDlcAMedias, completo, aMedias, otra];
+
+        Assert.Equal(new PodioUi(Juegos: 2, Subsets: 3), Podio(juegos, grupos));
+        Assert.True(Podio([], grupos).Vacío);
+    }
+
+    [Fact]
+    public void VitrinaReservaElUltimoEspacioParaLosSubsetsRestantes()
+    {
+        var juego = Entrada("Juego", new(10, 10), new(8, 8), 8);
+        var grupos = Enumerable.Range(1, 8)
+            .Select(número => new GameGroupProgress(juego.Game.Key, $"{número}", $"Subset {número}", false, new(1, 1), null))
+            .Prepend(new(juego.Game.Key, "0", "Base", true, new(10, 10), null)).ToArray();
+        var fila = ToRowUi(juego, groups: grupos, useGlobalProgress: true);
+        Assert.Empty(fila.SellosDeVitrina(0).Visibles);
+        Assert.Equal(0, fila.SellosDeVitrina(0).Restantes);
+        Assert.Empty(fila.SellosDeVitrina(1).Visibles);
+        Assert.Equal(8, fila.SellosDeVitrina(1).Restantes);
+        Assert.Equal(5, fila.SellosDeVitrina(6).Visibles.Count);
+        Assert.Equal(3, fila.SellosDeVitrina(6).Restantes);
+
+        var resumen = ToRowUi(juego, useGlobalProgress: true);
+        Assert.Equal("8 subsets", Assert.Single(resumen.SellosDeVitrina(6).Visibles).Title);
+        Assert.Equal(0, resumen.SellosDeVitrina(6).Restantes);
+        var sinSubsets = ToRowUi(juego with { Dlc = new(0, 0), DlcGroups = 0 }, useGlobalProgress: true);
+        Assert.Empty(sinSubsets.SellosDeVitrina(6).Visibles);
+        Assert.Equal(0, sinSubsets.SellosDeVitrina(6).Restantes);
     }
 
     [Fact]

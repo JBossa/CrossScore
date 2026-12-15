@@ -1,0 +1,43 @@
+<ContentDialog x:Class="Logros.App.Views.AchievementDetailDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:controles="using:Logros.App.Controls"
+               Style="{StaticResource DefaultContentDialogStyle}"
+               Title="Detalle del logro" PrimaryButtonText="Ver juego" CloseButtonText="Cerrar" DefaultButton="Close"
+               Opened="AlAbrir" Closing="AlCerrar" PreviewKeyDown="AlPulsarTecla">
+    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <!-- Ancho fijo (DialogSize.FormWidth): el diálogo no cambia de tamaño al llegar la descripción. -->
+        <StackPanel Width="460" Spacing="16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <controles:CoverImage x:Name="Icono" Width="76" Height="76" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="Nombre" Grid.Column="1" VerticalAlignment="Center"
+                           Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+            </Grid>
+            <TextBlock x:Name="Descripción" TextWrapping="Wrap" />
+            <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controles:CoverImage x:Name="Portada" Width="48" Height="64" AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                        <TextBlock x:Name="Juego" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Image x:Name="Logo" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock x:Name="Plataforma" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <StackPanel x:Name="Metadatos" Spacing="6" Visibility="Collapsed">
+                <TextBlock x:Name="Rareza" TextWrapping="Wrap" />
+                <StackPanel x:Name="Tipo" Orientation="Horizontal" Spacing="6">
+                    <Image x:Name="Trofeo" Width="18" Height="18" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock x:Name="NombreTrofeo" />
+                </StackPanel>
+                <TextBlock x:Name="Puntos" TextWrapping="Wrap" />
+                <TextBlock x:Name="Grupo" TextWrapping="Wrap" />
+                <TextBlock x:Name="Fecha" TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

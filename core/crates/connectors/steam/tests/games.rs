@@ -75,7 +75,7 @@ async fn owned_games_skips_never_played() {
     assert_eq!(
         portal2.game.icon_url.as_deref(),
         Some(
-            "https://media.steampowered.com/steamcommunity/public/images/apps/620/2e478fc6874d06ae5baf0d147f6f21203291aa02.jpg"
+            "https://shared.akamai.steamstatic.com/community_assets/images/apps/620/2e478fc6874d06ae5baf0d147f6f21203291aa02.jpg"
         )
     );
     assert_eq!(portal2.game.playtime_minutes, Some(1234));
@@ -133,7 +133,7 @@ async fn maps_detail_with_rarity_and_unlocks() {
     assert_eq!(first.description, "Sobrevive al viaje en contenedor");
     assert_eq!(
         first.icon_url.as_deref(),
-        Some("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/abc.jpg")
+        Some("https://shared.akamai.steamstatic.com/community_assets/images/apps/620/abc.jpg")
     );
     assert_eq!(first.global_rarity_percent, Some(12.5));
     assert_eq!(detail.achievements[1].global_rarity_percent, Some(3.25));
@@ -392,4 +392,128 @@ async fn no_stats_json_with_achievement_schema_gives_no_unlocks() {
     let detail = c.fetch_game_detail(&portal()).await.unwrap();
     assert_eq!(detail.achievements.len(), 3);
     assert!(detail.unlocks.is_empty());
+}
+
+#[tokio::test]
+async fn normalizes_legacy_steam_achievement_icon_urls() {
+    let target = "https://shared.akamai.steamstatic.com/community_assets/images/apps/";
+    let cases = [
+        (
+            "STEAMCDN_HTTPS",
+            "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/9b06aa60b5d6174f11a9700e0c53d5307d595586.jpg",
+            Some(format!(
+                "{target}4108000/9b06aa60b5d6174f11a9700e0c53d5307d595586.jpg"
+            )),
+        ),
+        (
+            "STEAMCDN_HTTP",
+            "http://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/h1.jpg",
+            Some(format!("{target}4108000/h1.jpg")),
+        ),
+        (
+            "AKAMAI_HTTPS",
+            "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/a1.jpg",
+            Some(format!("{target}620/a1.jpg")),
+        ),
+        (
+            "AKAMAI_HTTP",
+            "http://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/a2.jpg",
+            Some(format!("{target}620/a2.jpg")),
+        ),
+        (
+            "CLOUDFLARE_HTTPS",
+            "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/620/c1.jpg",
+            Some(format!("{target}620/c1.jpg")),
+        ),
+        (
+            "CLOUDFLARE_HTTP",
+            "http://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/620/c2.jpg",
+            Some(format!("{target}620/c2.jpg")),
+        ),
+        (
+            "MEDIA_HTTPS",
+            "https://media.steampowered.com/steamcommunity/public/images/apps/620/m1.jpg",
+            Some(format!("{target}620/m1.jpg")),
+        ),
+        (
+            "MEDIA_HTTP",
+            "http://media.steampowered.com/steamcommunity/public/images/apps/620/m2.jpg",
+            Some(format!("{target}620/m2.jpg")),
+        ),
+        (
+            "ALREADY_SHARED",
+            "https://shared.akamai.steamstatic.com/community_assets/images/apps/4108000/ya.jpg",
+            Some(format!("{target}4108000/ya.jpg")),
+        ),
+        (
+            "OTHER_HOST",
+            "https://example.com/steamcommunity/public/images/apps/4108000/otro.jpg",
+            Some("https://example.com/steamcommunity/public/images/apps/4108000/otro.jpg".into()),
+        ),
+        (
+            "SPOOFED_HOST",
+            "https://steamcdn-a.akamaihd.net.evil.com/steamcommunity/public/images/apps/4108000/s.jpg",
+            Some(
+                "https://steamcdn-a.akamaihd.net.evil.com/steamcommunity/public/images/apps/4108000/s.jpg"
+                    .into(),
+            ),
+        ),
+        (
+            "OTHER_PATH",
+            "https://cdn.akamai.steamstatic.com/steam/apps/620/header.jpg",
+            Some("https://cdn.akamai.steamstatic.com/steam/apps/620/header.jpg".into()),
+        ),
+        (
+            "OTHER_SCHEME",
+            "ftp://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/f.jpg",
+            Some(
+                "ftp://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/f.jpg"
+                    .into(),
+            ),
+        ),
+        (
+            "EMPTY_SUFFIX",
+            "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/",
+            Some("https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/".into()),
+        ),
+        ("BLANK", "   ", None),
+    ];
+
+    let achievements_json: Vec<serde_json::Value> = cases
+        .iter()
+        .map(|(name, icon, _)| {
+            serde_json::json!({
+                "name": name,
+                "displayName": name,
+                "hidden": 0,
+                "icon": icon,
+            })
+        })
+        .collect();
+    let schema_body = serde_json::json!({
+        "game": {
+            "gameName": "Machine Party",
+            "availableGameStats": {
+                "achievements": achievements_json,
+            }
+        }
+    })
+    .to_string();
+
+    let (c, _) = connector(move |endpoint| {
+        (endpoint == SCHEMA).then(|| MockReply::new(200, schema_body.clone()))
+    });
+    let detail = c
+        .fetch_game_detail(&GameKey {
+            platform: Platform::Steam,
+            external_id: "4108000".into(),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(detail.achievements.len(), cases.len());
+    for ((name, _, expected), achievement) in cases.iter().zip(&detail.achievements) {
+        assert_eq!(achievement.key.external_id, *name);
+        assert_eq!(achievement.icon_url, *expected, "caso {name}");
+    }
 }

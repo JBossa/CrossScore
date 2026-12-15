@@ -82,10 +82,52 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
             if (_cerrado || !ReferenceEquals(resultado.Selección, _selección))
                 return;
 
+            // La sincronización avisa por cada juego que guarda. Publicar un informe idéntico haría
+            // que la página recreara todos sus gráficos y parpadeara.
+            if (Report is { } actual && MismoInforme(actual, resultado.Informe))
+                return;
+
             Report = resultado.Informe;
             OnPropertyChanged(nameof(Report));
         }
     }
+
+    // Los records comparan sus arrays por referencia: primero se comparan por contenido y después
+    // se igualan para que `==` cubra el resto de los campos.
+    private static bool MismoInforme(StatsReport a, StatsReport b) =>
+        a.GamesByCategory.SequenceEqual(b.GamesByCategory) &&
+        a.UnlocksByPlatform.SequenceEqual(b.UnlocksByPlatform) &&
+        a.CompletionBuckets.SequenceEqual(b.CompletionBuckets) &&
+        a.Ranks.SequenceEqual(b.Ranks) &&
+        a.MonthlyActivity.SequenceEqual(b.MonthlyActivity) &&
+        a.CumulativeProgression.SequenceEqual(b.CumulativeProgression) &&
+        a.Highlights.RarestUnlocks.SequenceEqual(b.Highlights.RarestUnlocks) &&
+        a.Rarity.Slices.SequenceEqual(b.Rarity.Slices) &&
+        a.PlatformBreakdown.PsnTrophies.SequenceEqual(b.PlatformBreakdown.PsnTrophies) &&
+        a.PlatformBreakdown.RaAwards.SequenceEqual(b.PlatformBreakdown.RaAwards) &&
+        MismaEvolución(a.PsnLevelTimeline, b.PsnLevelTimeline) &&
+        a with
+        {
+            GamesByCategory = b.GamesByCategory,
+            UnlocksByPlatform = b.UnlocksByPlatform,
+            CompletionBuckets = b.CompletionBuckets,
+            Ranks = b.Ranks,
+            MonthlyActivity = b.MonthlyActivity,
+            CumulativeProgression = b.CumulativeProgression,
+            Highlights = a.Highlights with { RarestUnlocks = b.Highlights.RarestUnlocks },
+            Rarity = a.Rarity with { Slices = b.Rarity.Slices },
+            PlatformBreakdown = a.PlatformBreakdown with
+            {
+                PsnTrophies = b.PlatformBreakdown.PsnTrophies,
+                RaAwards = b.PlatformBreakdown.RaAwards,
+            },
+            PsnLevelTimeline = b.PsnLevelTimeline,
+        } == b;
+
+    private static bool MismaEvolución(PsnLevelTimeline? a, PsnLevelTimeline? b) =>
+        a is null || b is null
+            ? a is null && b is null
+            : a.Milestones.SequenceEqual(b.Milestones) && a with { Milestones = b.Milestones } == b;
 
     private void AplicarPlataformas(Platform[] plataformas)
     {

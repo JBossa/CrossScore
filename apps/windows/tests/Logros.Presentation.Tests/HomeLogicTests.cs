@@ -436,13 +436,14 @@ public class HomeLogicTests
         var clave = new GameKey(Platform.Xbox, "x");
         var ui = BuildHomeUi([Cuenta(Platform.Psn, "Juan")], [],
             new Dictionary<Platform, long>(), new Dictionary<Platform, SyncError>(), Ahora,
-            unlocks: [new(clave, "Halo", "Logro", "i", null, 50, Ahora - 120_000)]);
+            unlocks: [new(clave, "Halo", "Logro", "i", null, 50, Ahora - 120_000, new(clave, "id-logro"))]);
         Assert.Equal("Hola, Juan", ui.Greeting);
         var fila = Assert.Single(ui.Activity);
         Assert.Equal("+50 G", fila.PointsText);
         Assert.Equal("hace 2 min", fila.AgoText);
         Assert.Equal("Halo · Xbox", fila.GameAndPlatform);
-        Assert.Equal("XBOX:x:Logro:999880000", fila.Id);
+        Assert.Equal("XBOX:x:id-logro:999880000", fila.Id);
+        Assert.Equal(new AchievementKey(clave, "id-logro"), fila.Logro.Clave);
     }
 
     [Fact]
@@ -450,20 +451,22 @@ public class HomeLogicTests
     {
         var clave = new GameKey(Platform.Psn, "g");
         var fecha = Ahora - 60_000;
-        RecentUnlock repetido = new(clave, "Juego", "Mismo", null, Tier.Bronze, null, fecha);
+        var steam = new GameKey(Platform.Steam, "g");
+        RecentUnlock repetido = new(clave, "Juego", "Mismo", null, Tier.Bronze, null, fecha, new(clave, "id1"));
         var ui = BuildHomeUi([], [], new Dictionary<Platform, long>(), new Dictionary<Platform, SyncError>(), Ahora,
             unlocks:
             [
-                repetido, repetido, repetido with { Name = "Otro", Tier = Tier.Silver },
-                repetido with { Game = new(Platform.Steam, "g"), Tier = null },
+                repetido, repetido, repetido with { Key = new(clave, "id2"), Tier = Tier.Silver },
+                repetido with { Game = steam, Key = new(steam, "id1"), Tier = null },
                 repetido, repetido, repetido,
             ]);
         var ids = ui.Activity.Select(fila => fila.Id).ToArray();
         Assert.Equal(6, ActivityLimit);
         Assert.Equal(ActivityLimit, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
-        Assert.Equal("PSN:g:Mismo:999940000", ids[0]);
-        Assert.Equal("PSN:g:Mismo:999940000#2", ids[1]);
+        Assert.Equal("PSN:g:id1:999940000", ids[0]);
+        Assert.Equal("PSN:g:id1:999940000#2", ids[1]);
+        Assert.Equal("PSN:g:id2:999940000", ids[2]);
     }
 
     private static HomeUi Construir(IReadOnlyList<Account>? cuentas = null, IReadOnlyList<GameListEntry>? juegos = null,

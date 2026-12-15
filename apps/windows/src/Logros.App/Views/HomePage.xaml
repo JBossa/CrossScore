@@ -7,7 +7,8 @@
       xmlns:controles="using:Logros.App.Controls"
       xmlns:inicio="using:Logros.Presentation.Home"
       xmlns:tema="using:Logros.App.Theming"
-      xmlns:comun="using:Logros.Presentation.Common">
+      xmlns:comun="using:Logros.Presentation.Common"
+      xmlns:vistas="using:Logros.App.Views">
     <Page.Resources>
         <ResourceDictionary>
         <ResourceDictionary.ThemeDictionaries>
@@ -158,7 +159,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <StackPanel Spacing="2">
-                                <controles:ProgressRing x:Name="Media" Width="52" Height="52" HorizontalAlignment="Left" />
+                                <controles:ProgressRing x:Name="Media" IsChrome="True" Width="52" Height="52" HorizontalAlignment="Left" />
                                 <TextBlock Text="Completado medio" Style="{StaticResource Secundario}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
@@ -223,7 +224,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="inicio:ActivityRowUi">
                                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        Margin="0,0,0,4" Tag="{x:Bind}" Click="AlAbrirJuego">
+                                        Margin="0,0,0,4" Tag="{x:Bind}" Click="AlAbrirLogro">
                                     <Grid ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -249,27 +250,39 @@
                 <StackPanel Spacing="8">
                     <TextBlock Text="Resumen por plataforma" Style="{StaticResource Sección}" />
                     <ItemsControl x:Name="Plataformas">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><controles:EqualColumnsPanel MinColumnWidth="160" Spacing="12" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="inicio:PlatformSummaryUi">
-                                <Button Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        Tag="{x:Bind Platform}" Click="AlAbrirPerfil">
-                                    <Grid ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controles:CoverImage Url="{x:Bind AvatarUrl}" Width="42" Height="42" />
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{x:Bind Username}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind Line}" Style="{StaticResource Secundario}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" HorizontalAlignment="Right"
-                                                       tema:PlatformTint.Platform="{x:Bind Platform}" />
-                                            <ProgressBar Maximum="1" Value="{x:Bind Completion}" MinWidth="56"
-                                                         tema:PlatformTint.Platform="{x:Bind Platform}" />
-                                        </StackPanel>
+                                <Button HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Padding="12,16,12,14" CornerRadius="8"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                        Tag="{x:Bind Platform}" Click="AlAbrirPerfil"
+                                        AutomationProperties.Name="{x:Bind vistas:HomePage.DescribirPlataforma(Platform, Username, Line)}">
+                                    <!-- La barra va al pie: la fila intermedia absorbe la altura de la tarjeta más alta. -->
+                                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                                        <Grid Width="64" Height="64" Margin="0,0,0,8" HorizontalAlignment="Center">
+                                            <Border CornerRadius="32" BorderThickness="2" Padding="2"
+                                                    tema:PlatformTint.Platform="{x:Bind Platform}">
+                                                <PersonPicture Width="56" Height="56" DisplayName="{x:Bind Username}"
+                                                               ProfilePicture="{x:Bind vistas:HomePage.AvatarDe(AvatarUrl)}" />
+                                            </Border>
+                                            <Border Width="24" Height="24" CornerRadius="6" Margin="0,0,-5,-3"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                                                <Image Source="{x:Bind vistas:HomePage.LogoDe(Platform)}" Width="16" Height="16" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Grid.Row="1" Text="{x:Bind comun:Labels.PlatformLabel(Platform)}" TextAlignment="Center"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   tema:PlatformTint.Platform="{x:Bind Platform}" />
+                                        <TextBlock Grid.Row="2" Text="{x:Bind Username}" TextAlignment="Center" TextWrapping="NoWrap"
+                                                   TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Grid.Row="3" Text="{x:Bind Line}" TextAlignment="Center" MaxLines="2"
+                                                   TextTrimming="CharacterEllipsis" Style="{StaticResource Secundario}" />
+                                        <ProgressBar Grid.Row="5" Margin="0,12,0,0" Maximum="1" Value="{x:Bind Completion}"
+                                                     tema:PlatformTint.Platform="{x:Bind Platform}"
+                                                     AutomationProperties.Name="Completado medio" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>

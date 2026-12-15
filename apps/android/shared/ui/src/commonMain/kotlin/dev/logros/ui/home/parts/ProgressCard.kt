@@ -102,8 +102,9 @@ private fun StatsPanel(kpis: HomeKpis, labelBelowRing: Boolean, compact: Boolean
                 label = null,
                 trackColor = p.track,
                 cap = StrokeCap.Round,
+                foil = true,
             )
-            Text(kpis.meanCompletion, style = t.number.copy(fontSize = 19.sp), color = p.text, maxLines = 1)
+            Text(kpis.meanCompletion, style = t.number.copy(fontSize = if (compact) 15.sp else 19.sp), color = p.text, maxLines = 1)
         }
     }
     if (compact) {

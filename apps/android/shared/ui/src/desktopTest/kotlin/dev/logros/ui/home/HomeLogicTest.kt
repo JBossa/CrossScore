@@ -1,5 +1,7 @@
 package dev.logros.ui.home
 
+import dev.logros.core.model.AchievementKey
+
 import dev.logros.core.art.GameArt
 import dev.logros.core.metrics.Progress
 import dev.logros.core.model.Account
@@ -406,34 +408,39 @@ class HomeLogicTest {
     fun greetingAndActivity() {
         assertNull(build().greeting)
         val key = GameKey(Platform.XBOX, "x")
+        val logro = AchievementKey(key, "id-logro")
         val ui = buildHomeUi(
             listOf(account(Platform.PSN, "Juan")), emptyList(), emptyMap(), emptyMap(), now,
-            unlocks = listOf(RecentUnlock(key, "Halo", "Logro", "i", null, 50, now - 120.seconds)),
+            unlocks = listOf(RecentUnlock(key, "Halo", "Logro", "i", null, 50, now - 120.seconds, logro)),
         )
         assertEquals("Hola, Juan", ui.greeting)
         val row = ui.activity.single()
         assertEquals("+50 G", row.pointsText)
         assertEquals("hace 2 min", row.agoText)
         assertEquals("Halo · Xbox", row.gameAndPlatform)
-        assertEquals("XBOX:x:Logro:${(now - 120.seconds).toEpochMilliseconds()}", row.id)
+        assertEquals("XBOX:x:id-logro:${(now - 120.seconds).toEpochMilliseconds()}", row.id)
+        assertEquals(logro, row.logro.clave)
     }
 
     /** Cada fila de actividad tiene un id propio (clave de las listas), aunque coincidan juego, nombre y hora. */
     @Test
     fun activityIdsAreUnique() {
         val key = GameKey(Platform.PSN, "g")
+        val steam = GameKey(Platform.STEAM, "g")
         val at = now - 60.seconds
+        val repetido = RecentUnlock(key, "Juego", "Mismo", null, Tier.BRONZE, null, at, AchievementKey(key, "id1"))
         val ui = buildHomeUi(
             emptyList(), emptyList(), emptyMap(), emptyMap(), now,
             unlocks = listOf(
-                RecentUnlock(key, "Juego", "Mismo", null, Tier.BRONZE, null, at),
-                RecentUnlock(key, "Juego", "Mismo", null, Tier.BRONZE, null, at),
-                RecentUnlock(key, "Juego", "Otro", null, Tier.SILVER, null, at),
-                RecentUnlock(GameKey(Platform.STEAM, "g"), "Juego", "Mismo", null, null, null, at),
+                repetido, repetido,
+                repetido.copy(key = AchievementKey(key, "id2"), tier = Tier.SILVER),
+                repetido.copy(game = steam, key = AchievementKey(steam, "id1"), tier = null),
             ),
         )
         val ids = ui.activity.map { it.id }
         assertEquals(ids.size, ids.toSet().size, "ids repetidos: $ids")
-        assertEquals("PSN:g:Mismo:${at.toEpochMilliseconds()}", ids[0])
+        assertEquals("PSN:g:id1:${at.toEpochMilliseconds()}", ids[0])
+        assertEquals("PSN:g:id1:${at.toEpochMilliseconds()}#2", ids[1])
+        assertEquals("PSN:g:id2:${at.toEpochMilliseconds()}", ids[2])
     }
 }

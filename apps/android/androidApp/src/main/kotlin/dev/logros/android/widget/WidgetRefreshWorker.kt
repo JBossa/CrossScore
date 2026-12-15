@@ -125,10 +125,14 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
             }
             setViewVisibility(R.id.widget_sync, if (kind != HomeWidget.BACKLOG && data.target != Dest.Settings) View.VISIBLE else View.GONE)
             setOnClickPendingIntent(R.id.widget_sync, widgetSync(context, kind))
-            setViewVisibility(R.id.widget_progress, if (data.progress != null) View.VISIBLE else View.GONE)
+            // El completado medio global va cromado; RemoteViews no cambia el dibujo de una barra, así que hay dos.
+            val bar = if (kind == HomeWidget.STATS) R.id.widget_progress_chrome else R.id.widget_progress
+            setViewVisibility(R.id.widget_progress, View.GONE)
+            setViewVisibility(R.id.widget_progress_chrome, View.GONE)
             data.progress?.let {
-                setProgressBar(R.id.widget_progress, 10_000, (it * 100).toInt().coerceIn(0, 10_000), false)
-                setContentDescription(R.id.widget_progress, "Progreso: ${percentLabel(it)}")
+                setViewVisibility(bar, View.VISIBLE)
+                setProgressBar(bar, 10_000, (it * 100).toInt().coerceIn(0, 10_000), false)
+                setContentDescription(bar, "Progreso: ${percentLabel(it)}")
             }
             removeAllViews(R.id.widget_rows)
             for (row in rows) {

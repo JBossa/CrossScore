@@ -196,7 +196,7 @@ private fun OverviewMetrics(home: HomeUi) {
                 modifier = Modifier.padding(top = 5.dp, bottom = 10.dp),
             )
             home.kpis.meanPercent?.let {
-                ProgressBar((it / 100).toFloat().coerceIn(0f, 1f), color = stage.accentLine, trackColor = stage.track)
+                ProgressBar((it / 100).toFloat().coerceIn(0f, 1f), color = stage.accentLine, trackColor = stage.track, foil = true)
             }
         }
     }

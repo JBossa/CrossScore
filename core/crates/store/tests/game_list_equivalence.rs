@@ -1,10 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Pruebas de equivalencia exacta para [`Store::game_list`].
 //!
-//! Conserva la consulta original con subconsultas correlacionadas como
-//! referencia (`SELECT_GAME_LIST_REFERENCE`) y verifica fila a fila que la
-//! implementación optimizada produce resultados idénticos tanto sobre un
-//! conjunto sintético variado como sobre todos los casos borde.
+//! Usa la consulta con subconsultas correlacionadas como referencia
+//! (`SELECT_GAME_LIST_REFERENCE`) y calcula la actividad efectiva en Rust.
+//! Verifica fila a fila la implementación optimizada tanto sobre un conjunto
+//! sintético variado como sobre todos los casos borde.
 
 use std::collections::BTreeMap;
 
@@ -83,7 +83,6 @@ SELECT
         WHERE a.platform = g.platform AND a.game_id = g.external_id AND a.global_rarity_percent IS NOT NULL) AS mean_rarity
 FROM game g
 LEFT JOIN ra_award r ON r.platform = g.platform AND r.game_id = g.external_id
-ORDER BY g.last_activity_at IS NULL, g.last_activity_at DESC, g.title ASC
 "#;
 
 fn ts(ms: i64) -> Timestamp {
@@ -204,14 +203,20 @@ fn query_game_list_reference(conn: &Connection) -> Vec<GameListEntry> {
                 ra_award,
                 // La consulta de referencia no lee los premios de los subsets.
                 subset_ra_awards: Vec::new(),
-                last_activity_at: opt_ts(last_activity_at),
+                last_activity_at: opt_ts(last_activity_at.max(last_unlock_at)),
                 rare_earned: i32::try_from(rare_earned).unwrap(),
                 mean_rarity,
             })
         })
         .unwrap();
 
-    rows.collect::<Result<Vec<_>, _>>().unwrap()
+    let mut entries = rows.collect::<Result<Vec<_>, _>>().unwrap();
+    entries.sort_by(|a, b| {
+        b.last_activity_at
+            .cmp(&a.last_activity_at)
+            .then_with(|| a.game.title.cmp(&b.game.title))
+    });
+    entries
 }
 
 fn assert_game_lists_equivalent(actual: &[GameListEntry], expected: &[GameListEntry]) {

@@ -92,7 +92,33 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         revision.value++
     }
 
-    suspend fun searchBacklog(title: String): List<CatalogGame> = search(title, BACKLOG_FIELDS)
+    suspend fun searchBacklog(title: String): List<CatalogGame> {
+        val fragmentos = title.split(ESPACIOS_BACKLOG).filter(String::isNotEmpty)
+        if (fragmentos.isEmpty()) return emptyList()
+        val texto = fragmentos.joinToString(" ")
+        return requests.withLock {
+            val originales = query("games", "search \"${escaparLiteral(texto)}\"; $BACKLOG_FIELDS limit 15;")
+            val juegos = if (texto.none(Char::isLetterOrDigit)) {
+                originales.mapNotNull { it.toGame() }
+            } else {
+                val filtro = fragmentos.joinToString(" & ") { "name ~ *\"${escaparPatron(it)}\"*" }
+                // IGDB no ordena las coincidencias parciales por relevancia: pide de más y elige aquí las mejores.
+                val parciales = query("games", "$BACKLOG_FIELDS where $filtro; limit 100;")
+                (originales + parciales).mapNotNull { datos ->
+                    datos.toGame()?.let { it to datos["total_rating_count"].integer() }
+                }.distinctBy { (juego, _) -> juego.id }
+                    .sortedWith(
+                        compareByDescending<Pair<CatalogGame, Long?>> { (juego, _) ->
+                            relevanciaBacklog(juego.title, texto, fragmentos)
+                        }.thenByDescending { (_, votos) -> votos },
+                    )
+                    .take(MAX_BACKLOG_RESULTS)
+                    .map { (juego, _) -> juego }
+            }
+            for (juego in juegos) guideHintsCache[juego.id] = juego.toGuideHints()
+            juegos
+        }
+    }
 
     suspend fun getBacklogDetails(igdbId: Long): CatalogGame? = requests.withLock {
         if (igdbId <= 0) return null
@@ -122,8 +148,6 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
             hasXboxAchievementPlatform = platformNames.any(GameGuideRules::isXboxAchievementPlatform),
         ).also { guideHintsCache[igdbId] = it }
     }
-
-    suspend fun search(title: String): List<CatalogGame> = search(title, GAME_FIELDS)
 
     suspend fun findBestMatch(key: GameKey, title: String, subPlatform: String?): CatalogGame? {
         val steamId = key.externalId.toUIntOrNull()?.takeIf { it > 0u && key.platform == Platform.STEAM }
@@ -162,17 +186,15 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         return best?.first
     }
 
-    private suspend fun search(title: String, fields: String): List<CatalogGame> {
+    suspend fun search(title: String): List<CatalogGame> {
         val clean = title.trim().replace(WHITESPACE, " ")
         if (clean.isEmpty()) return emptyList()
-        val escaped = clean.replace("\\", "\\\\").replace("\"", "\\\"")
+        val escaped = escaparLiteral(clean)
         return requests.withLock {
-            query("games", "search \"$escaped\"; $fields limit 15;")
+            query("games", "search \"$escaped\"; $GAME_FIELDS limit 15;")
                 .mapNotNull { it.toGame() }
                 .also { games ->
-                    if (fields == GAME_FIELDS || fields == BACKLOG_FIELDS) {
-                        for (game in games) guideHintsCache[game.id] = game.toGuideHints()
-                    }
+                    for (game in games) guideHintsCache[game.id] = game.toGuideHints()
                 }
         }
     }
@@ -232,8 +254,9 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
 
     private companion object {
         const val CREDENTIAL_KEY = "catalog/igdb"
+        const val MAX_BACKLOG_RESULTS = 30
         const val BACKLOG_FIELDS = "fields name,slug,first_release_date,platforms.name,cover.image_id," +
-            "external_games.external_game_source,external_games.uid;"
+            "external_games.external_game_source,external_games.uid,total_rating_count;"
         const val GAME_FIELDS = "fields name,slug,alternative_names.name,first_release_date,platforms.name," +
             "platforms.abbreviation,summary,genres.name,cover.image_id,artworks.image_id,screenshots.image_id," +
             "involved_companies.company.name,involved_companies.developer,involved_companies.publisher," +
@@ -241,11 +264,29 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
         const val GUIDE_HINTS_FIELDS = "fields platforms.name,platforms.abbreviation," +
             "external_games.external_game_source,external_games.uid;"
         val WHITESPACE = Regex("\\s+")
+        val ESPACIOS_BACKLOG = Regex("[\\s\\p{Z}\\u0085]+")
         val GAME_OF_THE_YEAR_SUFFIX = Regex(
             "(?:\\s*[-–—:]\\s*|\\s+)\\(?(?:edici[oó]n (?:del )?juego del a[ñn]o|game of the year edition|goty(?: edition)?)\\)?\\s*$",
             RegexOption.IGNORE_CASE,
         )
     }
+}
+
+private fun escaparLiteral(texto: String): String = texto.replace("\\", "\\\\").replace("\"", "\\\"")
+
+// Primero escapa el patrón y luego el literal de APICalypse.
+private fun escaparPatron(texto: String): String =
+    escaparLiteral(texto.replace("\\", "\\\\").replace("*", "\\*").replace("%", "\\%").replace("_", "\\_"))
+
+private fun relevanciaBacklog(titulo: String, texto: String, fragmentos: List<String>): Int {
+    if (titulo.startsWith(texto, ignoreCase = true)) return 3
+    if (fragmentos.all { fragmento ->
+        titulo.indices.any { indice ->
+            (indice == 0 || !titulo[indice - 1].isLetterOrDigit()) &&
+                titulo.startsWith(fragmento, indice, ignoreCase = true)
+        }
+    }) return 2
+    return if (fragmentos.all { titulo.contains(it, ignoreCase = true) }) 1 else 0
 }
 
 internal fun JsonElement?.string(): String? = (this as? JsonPrimitive)

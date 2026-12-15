@@ -317,6 +317,28 @@ async fn skips_unchanged_games() {
 }
 
 #[tokio::test]
+async fn activity_below_the_stored_millisecond_does_not_refetch_detail() {
+    // Xbox envía fechas con décimas de microsegundo y la BD guarda milisegundos.
+    let store = Arc::new(new_store());
+    let mut initial = default_summaries(Platform::Xbox, 1);
+    for s in &mut initial {
+        s.last_activity_at = Some(ts(5_000_000) + Duration::from_nanos(463_900));
+    }
+    let c = FakeConnector::new(Platform::Xbox, initial);
+    for expected in [vec!["1"], Vec::new()] {
+        c.clear_detail_calls();
+        make_engine(
+            Arc::clone(&store) as _,
+            vec![Arc::clone(&c) as _],
+            FakeClock::fixed(),
+        )
+        .sync_all()
+        .await;
+        assert_eq!(c.detail_calls(), expected);
+    }
+}
+
+#[tokio::test]
 async fn refetches_when_activity_advances() {
     let store = Arc::new(new_store());
     let c = FakeConnector::new(

@@ -150,7 +150,7 @@
                                         HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}">
                                     <Border Style="{StaticResource Tarjeta}">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                            <controles:ProgressRing x:Name="AnilloCompletado" Width="54" Height="54" />
+                                            <controles:ProgressRing x:Name="AnilloCompletado" IsChrome="True" Width="54" Height="54" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                 <TextBlock Text="Completado medio" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                                 <TextBlock x:Name="StatsIniciados" Style="{StaticResource Secundario}" />

@@ -340,7 +340,7 @@ private fun Progress(item: FeaturedUi) {
                 color = p.lineOf(item.platform),
                 height = 3.dp,
                 trackColor = p.track,
-                completed = item.completed,
+                foil = item.completed,
             )
         }
     }

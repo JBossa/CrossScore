@@ -12,8 +12,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -40,12 +50,24 @@ fun PadButton(
         PadButtonStyle.OUTLINED -> ButtonDefaults.outlinedShape
         PadButtonStyle.TEXT -> ButtonDefaults.textShape
     }
+    val click = { if (active) onClick() }
+    var pulsado by remember { mutableStateOf(false) }
     // Halo antes que la opacidad: el foco se ve entero aunque el botón esté atenuado.
     val m = modifier
+        .onFocusChanged { if (!it.isFocused) pulsado = false }
+        .onPreviewKeyEvent { evento ->
+            // Los diálogos pueden recibir A directamente de su ventana. Solo cuenta si se pulsó estando aquí.
+            if (evento.key != Key.ButtonA) return@onPreviewKeyEvent false
+            if (evento.type == KeyEventType.KeyDown) pulsado = true
+            else if (evento.type == KeyEventType.KeyUp && pulsado) {
+                pulsado = false
+                click()
+            }
+            true
+        }
         .focusHalo(shape)
         .alpha(if (active) 1f else 0.38f)
         .then(if (active) Modifier else Modifier.semantics { disabled() })
-    val click = { if (active) onClick() }
     val colors = padButtonColors(style)
     // Sin el margen táctil mínimo: el halo queda pegado al botón visible.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {

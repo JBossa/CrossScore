@@ -192,6 +192,7 @@ pub struct RecentUnlock {
     pub tier: Option<Tier>,
     pub points: Option<i32>,
     pub at: Timestamp,
+    pub key: AchievementKey,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

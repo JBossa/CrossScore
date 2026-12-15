@@ -11,6 +11,7 @@ import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.UnlockStatRow
+import dev.logros.ui.games.lectorDeDetalle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,8 @@ class StatsViewModel(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     artRepo: GameArtRepository? = null,
 ) {
+    internal val leerDetalle = lectorDeDetalle(repo, artRepo)
+
     private val _selectedPlatform = MutableStateFlow<Platform?>(null)
     val selectedPlatform: StateFlow<Platform?> = _selectedPlatform.asStateFlow()
 

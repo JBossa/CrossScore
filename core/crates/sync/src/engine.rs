@@ -823,8 +823,12 @@ fn needs_detail(
     if state.synced_at.is_none() {
         return true;
     }
+    // La BD guarda milisegundos y Xbox envía fechas más finas: sin igualar la precisión, la misma
+    // actividad parecería siempre posterior y cada sincronización volvería a pedir todo el detalle.
     if let Some(act) = summary.last_activity_at
-        && state.activity_at.is_none_or(|prev| act > prev)
+        && state
+            .activity_at
+            .is_none_or(|prev| act.timestamp_millis() > prev.timestamp_millis())
     {
         return true;
     }

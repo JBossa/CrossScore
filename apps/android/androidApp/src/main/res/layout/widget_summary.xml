@@ -88,6 +88,15 @@
         android:progressTint="#A7C8FF"
         android:visibility="gone" />
 
+    <ProgressBar
+        android:id="@+id/widget_progress_chrome"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="3dp"
+        android:progressDrawable="@drawable/widget_progress_chrome"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/widget_rows"
         android:layout_width="match_parent"

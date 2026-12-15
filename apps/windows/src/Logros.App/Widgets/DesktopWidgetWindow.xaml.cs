@@ -324,9 +324,6 @@ public sealed partial class DesktopWidgetWindow : Window
             return;
 
         var resumen = informe.Highlights;
-        var oscuro = Raíz.ActualTheme == ElementTheme.Dark;
-        var color = StatsFormat.AccentLine(oscuro, _servicios.Appearance.Accent);
-        AnilloCompletado.Foreground = new SolidColorBrush(ThemeApplier.ColorArgb(color));
         AnilloCompletado.Percent = resumen.MeanCompletion ?? double.NaN;
         StatsIniciados.Text = $"{StatsFormat.FormatLongThousands(resumen.StartedGames)} de {StatsFormat.FormatLongThousands(resumen.TotalGames)} iniciados";
         var días = resumen.LongestStreakDays == 1 ? "1 día" : Invariant($"{resumen.LongestStreakDays} días");

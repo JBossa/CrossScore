@@ -1,6 +1,7 @@
 package dev.logros.ui.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,20 +20,42 @@ import dev.logros.ui.theme.Logros
 
 fun platformTagTestTag(platform: Platform): String = "platform-tag-${platform.name}"
 
-/** Logotipo monocromático, con soporte neutro solo cuando se superpone al arte. */
+/** Logotipo de plataforma. En la Vitrina va a color sobre una placa oscura. */
 @Composable
-fun PlatformTag(platform: Platform, modifier: Modifier = Modifier, size: Dp = 22.dp, onArtwork: Boolean = false) {
+fun PlatformTag(
+    platform: Platform,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    onArtwork: Boolean = false,
+    enVitrina: Boolean = false,
+) {
     val p = Logros.palette
-    val description = platformLabel(platform)
-    val backdrop = if (onArtwork) Modifier.background(Color(0xED191F22), RoundedCornerShape(5.dp)) else Modifier
+    val colorDePlataforma = when (platform) {
+        Platform.PSN -> Color(0xFF72ACFF)
+        Platform.STEAM -> Color(0xFF7BCBEE)
+        Platform.RETROACHIEVEMENTS -> Color(0xFFF5B95A)
+        Platform.XBOX -> Color(0xFF78CF73)
+    }
+    val forma = RoundedCornerShape(if (enVitrina) 6.dp else 5.dp)
+    val backdrop = when {
+        enVitrina -> Modifier.background(Color(0xFF171B23), forma).border(1.dp, colorDePlataforma.copy(alpha = 0.55f), forma)
+        onArtwork -> Modifier.background(Color(0xED191F22), forma)
+        else -> Modifier
+    }
     Box(
         modifier
             .testTag(platformTagTestTag(platform))
             .size(size)
             .then(backdrop)
-            .semantics { contentDescription = description },
+            .then(if (enVitrina) Modifier else Modifier.semantics { contentDescription = platformLabel(platform) }),
         contentAlignment = Alignment.Center,
     ) {
-        PlatformLogo(platform, Modifier.size(size * if (onArtwork) 0.7f else 0.88f), tint = if (onArtwork) Color.White else p.text)
+        val tinta = when {
+            enVitrina && platform == Platform.RETROACHIEVEMENTS -> null
+            enVitrina -> colorDePlataforma
+            onArtwork -> Color.White
+            else -> p.text
+        }
+        PlatformLogo(platform, Modifier.size(size * if (enVitrina || onArtwork) 0.7f else 0.88f), tint = tinta)
     }
 }

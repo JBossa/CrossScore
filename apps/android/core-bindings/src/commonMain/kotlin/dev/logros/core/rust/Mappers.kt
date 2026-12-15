@@ -415,6 +415,7 @@ internal fun FfiRecentUnlock.toDomain(): RecentUnlock = RecentUnlock(
     tier = tier?.toDomain(),
     points = points,
     at = atMs.toInstant(),
+    key = key.toDomain(),
 )
 
 internal fun FfiDatabaseStats.toDomain(): DatabaseStats = DatabaseStats(

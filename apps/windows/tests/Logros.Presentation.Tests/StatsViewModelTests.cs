@@ -93,6 +93,30 @@ public sealed class StatsViewModelTests
         Assert.Equal(1, diciembre.Completions);
     }
 
+    [Fact]
+    public async Task Resaving_a_game_without_changes_does_not_publish_the_report_again()
+    {
+        using var host = TestCores.OpenTemp();
+        await SembrarTresPlataformas(host);
+        using var vm = Crear(host);
+        var inicial = await Informe(vm, r => r.Highlights.TotalGames == 3);
+        var publicaciones = 0;
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.Report))
+                Interlocked.Increment(ref publicaciones);
+        };
+
+        // Así escribe la sincronización: guarda de nuevo cada juego aunque nada haya cambiado.
+        await SembrarTresPlataformas(host);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.Equal(0, Volatile.Read(ref publicaciones));
+        Assert.Same(inicial, vm.Report);
+
+        await host.WriteAsync(core => core.ClearPlatform(Platform.Steam));
+        await Informe(vm, r => r.Highlights.TotalGames == 2);
+    }
+
     private static StatsViewModel Crear(CoreHost host, TimeZoneInfo? zona = null)
     {
         var tiempo = new FakeTimeProvider();

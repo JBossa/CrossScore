@@ -1205,6 +1205,113 @@ fn game_list_orders_by_activity_with_nulls_last() {
     assert_eq!(activities, vec![Some(t3()), Some(t2()), None]);
 }
 
+fn store_with_effective_activity_cases() -> Store {
+    let store = Store::open_in_memory().unwrap();
+    for (id, activity_at, unlocked_at) in [
+        ("borrowed", None, ts(4_000_000)),
+        ("newer-unlock", Some(t1()), t3()),
+        ("newer-activity", Some(t2()), t1()),
+        ("undated", None, UNKNOWN_UNLOCK_TIME),
+    ] {
+        let key = key(id, Platform::Steam);
+        let mut game = game_from_key(&key);
+        game.last_played_at = activity_at;
+        store
+            .save_game_summary(&game, None, activity_at, None)
+            .unwrap();
+        let achievement = ach(&key, "1", None, BASE_GROUP_ID);
+        store
+            .save_game_detail(&GameDetailWrite {
+                metadata: None,
+                game: &game,
+                groups: &[AchievementGroup {
+                    game: key,
+                    group_id: BASE_GROUP_ID.into(),
+                    name: "Base".into(),
+                    is_base: true,
+                }],
+                unlocks: &[Unlock {
+                    achievement: achievement.key.clone(),
+                    unlocked_at,
+                    hardcore_at: None,
+                }],
+                achievements: &[achievement],
+                synced_at: ts(5_000_000),
+                activity_at,
+                summary_counts: None,
+                summary_earned: None,
+                group_awards: &BTreeMap::new(),
+            })
+            .unwrap();
+    }
+    store
+        .save_game_summary(
+            &game_from_key(&key("no-data", Platform::Steam)),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    store
+}
+
+#[test]
+fn game_list_orders_by_effective_activity() {
+    let store = store_with_effective_activity_cases();
+    let rows = store.game_list().unwrap();
+    let activity: Vec<_> = rows
+        .iter()
+        .map(|row| (row.game.key.external_id.as_str(), row.last_activity_at))
+        .collect();
+    assert_eq!(
+        activity,
+        [
+            ("borrowed", Some(ts(4_000_000))),
+            ("newer-unlock", Some(t3())),
+            ("newer-activity", Some(t2())),
+            ("no-data", None),
+            ("undated", None),
+        ]
+    );
+    assert_eq!(rows[0].game.last_played_at, None);
+    assert_eq!(rows[1].game.last_played_at, Some(t1()));
+    let states = store.detail_states(Platform::Steam).unwrap();
+    assert_eq!(states[&rows[0].game.key].activity_at, None);
+    assert_eq!(states[&rows[1].game.key].activity_at, Some(t1()));
+}
+
+#[test]
+fn games_limits_by_effective_activity() {
+    let store = store_with_effective_activity_cases();
+    let rows = store.games(Some(Platform::Steam), Some(2)).unwrap();
+    let activity: Vec<_> = rows
+        .iter()
+        .map(|row| (row.game.key.external_id.as_str(), row.last_activity_at))
+        .collect();
+    assert_eq!(
+        activity,
+        [
+            ("borrowed", Some(ts(4_000_000))),
+            ("newer-unlock", Some(t3()))
+        ]
+    );
+    assert_eq!(rows[0].game.last_played_at, None);
+    assert_eq!(rows[1].game.last_played_at, Some(t1()));
+}
+
+#[test]
+fn games_needing_art_limits_by_effective_activity() {
+    let store = store_with_effective_activity_cases();
+    let rows = store
+        .games_needing_art(ts(5_000_000), logros_store::ART_RETRY_NOT_FOUND, 3)
+        .unwrap();
+    let ids: Vec<_> = rows
+        .iter()
+        .map(|row| row.key.external_id.as_str())
+        .collect();
+    assert_eq!(ids, ["borrowed", "newer-unlock", "newer-activity"]);
+}
+
 #[test]
 fn game_detail_returns_groups_achievements_and_unlocks() {
     let store = Store::open_in_memory().unwrap();

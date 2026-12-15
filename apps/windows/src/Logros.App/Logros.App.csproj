@@ -25,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\crossscore.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\sello_completado.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Plataformas\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Consolas\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -110,6 +110,13 @@ fn recent_unlocks_are_newest_first_across_platforms() {
         ["Hades", "Astro", "Hades"]
     );
     assert_eq!(
+        r.iter()
+            .map(|u| u.key.external_id.as_str())
+            .collect::<Vec<_>>(),
+        ["b", "c", "a"]
+    );
+    assert!(r.iter().all(|u| u.key.game == u.game));
+    assert_eq!(
         r.iter().map(|u| u.at).collect::<Vec<_>>(),
         [t3(), t2(), t1()]
     );

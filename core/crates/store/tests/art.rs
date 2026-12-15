@@ -411,7 +411,7 @@ fn migration_from_version_3_keeps_data() {
         .unwrap();
     }
     let _store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 9);
+    assert_eq!(SCHEMA_VERSION, 10);
     assert_eq!(
         count(
             &path,
@@ -484,21 +484,11 @@ fn migration_from_version_4_keeps_art_rows() {
 fn migration_8_to_9_keeps_art_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("logros.db");
+    drop(Store::open(&path).unwrap());
     {
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "CREATE TABLE game_art (
-                 platform TEXT NOT NULL,
-                 game_id TEXT NOT NULL,
-                 sgdb_id INTEGER,
-                 hero_url TEXT,
-                 logo_url TEXT,
-                 portrait_url TEXT,
-                 fetched_at INTEGER NOT NULL,
-                 found INTEGER NOT NULL,
-                 portrait_thumb_url TEXT,
-                 PRIMARY KEY (platform, game_id)
-             );
+            "ALTER TABLE game_art DROP COLUMN search_title;
              INSERT INTO game_art VALUES ('STEAM', '1', 7, 'h', 'l', 'p', 1, 1, 'pt');
              PRAGMA user_version = 8;",
         )
@@ -510,7 +500,10 @@ fn migration_8_to_9_keeps_art_rows() {
         store.found_art().unwrap(),
         BTreeMap::from([(game(Platform::Steam, "1").key, some_art())])
     );
-    assert_eq!(count(&path, "PRAGMA user_version"), 9);
+    assert_eq!(
+        count(&path, "PRAGMA user_version"),
+        i64::from(SCHEMA_VERSION)
+    );
     assert_eq!(
         count(
             &path,

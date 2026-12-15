@@ -86,6 +86,8 @@ internal sealed class AppServices : IDisposable
     public HomeViewModel CreateHome() => new(_host, _ui, _reloj);
     public GameListViewModel CreateGameList(bool hallOfFame = false) => new(_host, _ui, _reloj, hallOfFame);
     public GameDetailViewModel CreateGameDetail(GameKey clave) => new(_host, _ui, _reloj, clave, memory: _memoriaDeJuegos);
+    public Task<(GameDetailData? Datos, GameArt? Arte)> ReadGameDetailAsync(GameKey clave) =>
+        _host.ReadAsync(core => (core.GameDetail(clave), core.FoundArt().FirstOrDefault(entrada => entrada.Key == clave)?.Art));
     public Task SaveGameBannerAsync(GameKey key, string? url) =>
         _host.WriteAsync(core => core.PutSetting(GameDetailViewModel.BannerSetting(key), url));
     public ProfileViewModel CreateProfile(Platform plataforma) => new(_host, _ui, _reloj, plataforma);

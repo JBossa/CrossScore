@@ -153,6 +153,7 @@ public sealed partial class StatsPage : Page, IDisposable
 
         uint? colorDePlataforma = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : null;
         var colorDeSerie = colorDePlataforma ?? AccentLine(Oscuro, Acento);
+        CompletadoMedio.IsChrome = datos.Filter is null;
         CompletadoMedio.Foreground = GráficoAcumulado.Foreground = Pincel(colorDeSerie);
         if (colorDePlataforma is { } color)
             FiltroDePlataforma.Foreground = Pincel(color);
@@ -430,10 +431,25 @@ public sealed partial class StatsPage : Page, IDisposable
         };
         Grid.SetColumn(marcaDeRareza, 2);
         fila.Children.Add(marcaDeRareza);
-        return Enlace(dato.Key.Game, fila, $"{dato.AchievementName} · {dato.GameTitle} · {NombrePlataforma(plataforma)} · {porcentaje.Text} · {rareza}");
+        var logro = new AchievementDetailSource(dato.Key, dato.AchievementName, dato.GameTitle, dato.IconUrl,
+            FechaMs: dato.UnlockedAtMs, Rareza: dato.RarityPercent);
+        var botón = BotónDeEstadística(fila, $"{dato.AchievementName} · {dato.GameTitle} · {NombrePlataforma(plataforma)} · {porcentaje.Text} · {rareza}");
+        botón.Click += async (_, _) =>
+        {
+            if (_visita is { } visita)
+                await visita.OpenAchievement(logro, botón);
+        };
+        return botón;
     }
 
     private Button Enlace(GameKey clave, FrameworkElement contenido, string nombre)
+    {
+        var botón = BotónDeEstadística(contenido, nombre);
+        botón.Click += (_, _) => _visita?.Navigator.Push(new Dest.GameDetail(clave));
+        return botón;
+    }
+
+    private Button BotónDeEstadística(FrameworkElement contenido, string nombre)
     {
         var botón = new Button
         {
@@ -441,7 +457,6 @@ public sealed partial class StatsPage : Page, IDisposable
             Style = (Style)Resources["EnlaceDeEstadística"],
         };
         AutomationProperties.SetName(botón, nombre);
-        botón.Click += (_, _) => _visita?.Navigator.Push(new Dest.GameDetail(clave));
         return botón;
     }
 

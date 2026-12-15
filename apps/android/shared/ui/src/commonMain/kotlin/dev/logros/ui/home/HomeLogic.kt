@@ -10,6 +10,7 @@ import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.Tier
 import dev.logros.data.repo.RecentUnlock
+import dev.logros.ui.games.AchievementDetailSource
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
@@ -68,6 +69,7 @@ data class ActivityRowUi(
     val gameAndPlatform: String,
     val pointsText: String?,
     val agoText: String,
+    val logro: AchievementDetailSource,
 )
 
 data class PlatformSummaryUi(
@@ -205,13 +207,12 @@ fun nextGoal(games: List<GameListEntry>, art: Map<GameKey, GameArt>): NextGoalUi
 }
 
 /**
- * Filas de actividad. El id une plataforma, juego, nombre del logro y hora (`PSN:123:Nombre:1700000000000`); si aun así
- * se repite (mismo nombre a la misma hora en el mismo juego), lleva detrás `#2`, `#3`...
+ * El id une plataforma, juego, clave del logro y hora; si se repite, lleva detrás `#2`, `#3`...
  */
 private fun activityRows(unlocks: List<RecentUnlock>, now: Instant): List<ActivityRowUi> {
     val seen = mutableMapOf<String, Int>()
     return unlocks.map { u ->
-        val base = "${u.game.platform.name}:${u.game.externalId}:${u.name}:${u.at.toEpochMilliseconds()}"
+        val base = "${u.game.platform.name}:${u.game.externalId}:${u.key.externalId}:${u.at.toEpochMilliseconds()}"
         val n = (seen[base] ?: 0) + 1
         seen[base] = n
         ActivityRowUi(
@@ -222,6 +223,7 @@ private fun activityRows(unlocks: List<RecentUnlock>, now: Instant): List<Activi
             gameAndPlatform = "${u.gameTitle} · ${platformLabel(u.game.platform)}",
             pointsText = pointsText(u.game.platform, u.tier, u.points),
             agoText = "hace ${syncAgo(u.at, now)}",
+            logro = AchievementDetailSource(u.key, u.name, u.gameTitle, u.iconUrl, u.tier, u.points, u.at),
         )
     }
 }

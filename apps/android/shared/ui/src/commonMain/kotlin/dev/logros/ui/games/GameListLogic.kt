@@ -71,7 +71,24 @@ data class GameRowUi(
     val heroUrl: String? = null,
     /** Aplica el sello y el acabado de foil de completado. */
     val completed: Boolean = false,
-)
+) {
+    private fun subsetsCompletados() = progressSegments.filter { !it.isBase && it.completed }
+
+    internal fun descripcionVitrina(): String {
+        val descripcion = "$title · Completado en ${platformLabel(platform)}"
+        val subsets = subsetsCompletados().joinToString(", ") { it.name }
+        return if (subsets.isEmpty()) descripcion else "$descripcion · Subsets completados: $subsets"
+    }
+
+    internal fun sellosDeVitrina(espacios: Int): SellosVitrina {
+        if (espacios <= 0) return SellosVitrina(emptyList(), 0)
+        val subsets = subsetsCompletados()
+        return if (subsets.size <= espacios) SellosVitrina(subsets, 0)
+        else SellosVitrina(subsets.take(espacios - 1), subsets.size - espacios + 1)
+    }
+}
+
+internal data class SellosVitrina(val visibles: List<GameProgressSegment>, val restantes: Int)
 
 data class GameLibraryEdition(val key: GameKey, val console: String?, val playtimeText: String?)
 
@@ -144,6 +161,21 @@ private fun GameListEntry.globalProgress(): Progress =
 
 private fun GameListEntry.hasAllAchievements(): Boolean =
     globalProgress().let { it.total > 0 && it.earned == it.total }
+
+/**
+ * Los dos escalones del podio de la Vitrina, sumando todas las plataformas: [juegos] con todos sus logros (los que se
+ * ven en la Vitrina sin filtrar) y [subsets] completados, aunque a su juego todavía le falte algo.
+ */
+data class PodioUi(val juegos: Int, val subsets: Int) {
+    val vacio: Boolean get() = juegos == 0 && subsets == 0
+}
+
+internal fun podio(entries: List<GameListEntry>) = PodioUi(
+    juegos = entries.count { it.hasAllAchievements() },
+    subsets = entries.sumOf { juego ->
+        juego.groupProgress.count { !it.isBase && GameProgressSegment(it.name, false, it.progress, it.raAward).completed }
+    },
+)
 
 fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEntry> {
     val byPlatform = if (q.platform == null) entries else entries.filter { it.game.key.platform == q.platform }
