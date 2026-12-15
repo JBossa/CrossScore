@@ -22,6 +22,7 @@ public sealed partial class GameDetailPage
     private const string CargandoIgdb = "Cargando información de IGDB…";
     private const string ErrorAlConsultarIgdb = "No se pudieron consultar los datos de IGDB.";
     private readonly CancellationTokenSource _vidaCatálogo = new();
+    private readonly EstadoArteEditorial _estadoArteEditorial = new();
     private PageVisit? _visita;
     private bool _consultóIgdb;
     private string[] _capturas = [];
@@ -54,7 +55,9 @@ public sealed partial class GameDetailPage
         var conectado = _visita?.Services.Igdb.IsConfigured == true;
         VincularIgdb.Visibility = Mostrar(conectado);
         BannerDeOtroJuego.Visibility = Mostrar(conectado);
-        if (igdb is not null && EstadoEditorial.Text is CargandoIgdb or ErrorAlConsultarIgdb)
+        var limpiarErrorArte = _estadoArteEditorial.DebeLimpiarError(
+            EstadoEditorial.Text, cabecera.CoverArtUrl, cabecera.HeroUrl);
+        if (limpiarErrorArte || (igdb is not null && EstadoEditorial.Text is CargandoIgdb or ErrorAlConsultarIgdb))
             MostrarTexto(EstadoEditorial, null);
         DistribuirVistaGeneral();
 
@@ -207,10 +210,8 @@ public sealed partial class GameDetailPage
 
             await visita.Services.Catalog.SaveManualMatchAsync(clave, coincidencia.Metadata, cancelación);
             fichaGuardada = true;
-            if (cancelación.IsCancellationRequested)
-                return;
-
-            MostrarEstadoEditorial("Buscando portada y banner…");
+            if (!cancelación.IsCancellationRequested)
+                MostrarEstadoEditorial(EstadoArteEditorial.Buscando);
             await visita.Services.Catalog.RefreshArtAsync(clave, coincidencia.Name, cancelación);
             if (!cancelación.IsCancellationRequested)
                 MostrarEstadoEditorial(null);
@@ -218,7 +219,7 @@ public sealed partial class GameDetailPage
         catch (Exception error) when (error is CoreException or OperationCanceledException)
         {
             if (!cancelación.IsCancellationRequested)
-                MostrarEstadoEditorial(fichaGuardada ? "No se pudo actualizar la portada." : "No se pudo guardar la coincidencia de IGDB.");
+                MostrarEstadoEditorial(fichaGuardada ? EstadoArteEditorial.Error : "No se pudo guardar la coincidencia de IGDB.");
         }
         finally
         {

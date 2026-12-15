@@ -275,6 +275,28 @@ public sealed class IgdbCatalogTests
         Assert.DoesNotContain(await host.ReadAsync(core => core.FoundArt()), entry => entry.Key == game.Key);
     }
 
+    [Fact]
+    public async Task LeavingAfterSavingTheManualMatchStillInvalidatesTheOldArt()
+    {
+        using var host = TestCores.OpenTemp();
+        using var pageLifetime = new CancellationTokenSource();
+        var game = Juego(Platform.Psn, "NPWR123", "La ascensión del Ronin");
+        await host.WriteAsync(core =>
+        {
+            core.SaveGameSummary(game, null, 1_000_000, new(1, 5));
+            core.SaveArtFound(game.Key, new GameArt(1, "old-hero", null, "old-cover", null), 1_000_000);
+        });
+        using var loader = new GameCatalogLoader(host, new IgdbCatalog(new MemorySecretStore()), (_, _) => Task.CompletedTask);
+        var metadata = new GameMetadata(42, null, null, [], [], [], [], null, null);
+        await loader.SaveManualMatchAsync(game.Key, metadata, pageLifetime.Token);
+        pageLifetime.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => loader.RefreshArtAsync(game.Key, "Rise of the Ronin", pageLifetime.Token));
+
+        Assert.DoesNotContain(await host.ReadAsync(core => core.FoundArt()), entry => entry.Key == game.Key);
+    }
+
     private sealed class Reply(Func<HttpRequestMessage, string, CancellationToken, Task<string>> respond) : HttpMessageHandler
     {
         public Reply(Func<HttpRequestMessage, string, string> respond)

@@ -9,9 +9,13 @@ public sealed partial class CoreHost
     private const string MensajeErrorVinculacion = "No se pudo validar la cuenta. Inténtalo de nuevo.";
     private const string MensajeErrorDesvinculacion = "No se pudo desvincular la cuenta. Inténtalo de nuevo.";
 
-    public async Task<T> RunCancellableAsync<T>(Func<LogrosCore, CancelToken, T> op, CancellationToken ct = default)
+    public Task<T> RunCancellableAsync<T>(Func<LogrosCore, CancelToken, T> op, CancellationToken ct = default) =>
+        RunCancellableAsync(op, ct, ct);
+
+    private async Task<T> RunCancellableAsync<T>(Func<LogrosCore, CancelToken, T> op, CancellationToken ct,
+        CancellationToken startCancellation)
     {
-        ct.ThrowIfCancellationRequested();
+        startCancellation.ThrowIfCancellationRequested();
         return await EjecutarAsync(core =>
         {
             using var token = new CancelToken();
@@ -25,7 +29,7 @@ public sealed partial class CoreHost
             {
                 throw new OperationCanceledException(ct);
             }
-        }, ct).ConfigureAwait(false);
+        }, startCancellation).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<PlatformSyncOutcome>> SyncAllAsync(CancellationToken ct = default) =>
@@ -44,11 +48,12 @@ public sealed partial class CoreHost
         }, ct);
 
     public Task<bool> RefreshGameArtAsync(GameKey key, string searchTitle, CancellationToken ct = default) =>
+        // Rust guarda el título antes de comprobar la cancelación de la búsqueda.
         RunCancellableAsync((core, token) =>
         {
             try { return core.RefreshGameArt(key, searchTitle, token); }
             finally { RefrescarEstado(core); }
-        }, ct);
+        }, ct, startCancellation: CancellationToken.None);
 
     public Task<LinkResult> LinkRetroAchievementsAsync(string username, string apiKey, CancellationToken ct = default) =>
         VincularAsync((core, token) => core.LinkRetroachievements(username, apiKey, token), ct);
