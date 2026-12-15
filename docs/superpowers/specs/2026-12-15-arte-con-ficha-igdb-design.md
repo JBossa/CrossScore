@@ -51,10 +51,11 @@ portada y banner en SteamGridDB con el nombre de esa ficha.
 
 **Sync / FFI**
 
-- Operación nueva del núcleo, p. ej. `refresh_game_art(key, search_title, cancel)`: guarda el título,
-  ejecuta `ArtSource::find` sobre el juego con ese título y guarda encontrado / no encontrado.
-  Errores de red, límite o clave inválida se devuelven al llamador (no se marca el juego);
-  `Unauthorized` guarda `ArtStatus::InvalidKey` como hace la fase de arte.
+- Operación nueva del núcleo, p. ej. `refresh_game_art(key, search_title, cancel)`: guarda el título
+  **borrando el arte anterior y dejando el juego pendiente**, ejecuta `ArtSource::find` sobre el juego
+  con ese título y guarda encontrado / no encontrado. Errores de red, límite o clave inválida se
+  devuelven al llamador; el juego queda pendiente y la próxima sincronización lo reintenta con el
+  título nuevo. `Unauthorized` guarda `ArtStatus::InvalidKey` como hace la fase de arte.
 - Sin SteamGridDB configurado: guarda el título y termina sin error (lo usará la próxima sincronización).
 - Steam sigue buscando primero por app id; el título solo entra si eso falla (comportamiento actual).
 
