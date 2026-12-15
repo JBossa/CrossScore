@@ -199,7 +199,10 @@ impl LogrosCore {
         Ok(())
     }
 
-    fn run_sync<T>(&self, op: impl FnOnce(&Store) -> Result<T, CoreError>) -> Result<T, CoreError> {
+    pub(crate) fn run_sync<T>(
+        &self,
+        op: impl FnOnce(&Store) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
         self.check_open()?;
         catch_unwind(AssertUnwindSafe(|| op(&self.store))).unwrap_or(Err(CoreError::Unexpected))
     }

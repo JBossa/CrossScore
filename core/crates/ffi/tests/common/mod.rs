@@ -388,11 +388,11 @@ impl PlatformConnector for FakeConnector {
     }
 }
 
-/// Fuente de arte falsa para pruebas de `sync_art_only`.
+/// Fuente de arte falsa para pruebas de sincronización de arte.
 pub struct FakeArtSource {
     find_result: Mutex<Result<Option<GameArt>, ConnectorError>>,
     find_gate: Mutex<Option<(Gate, Gate)>>,
-    calls: AtomicUsize,
+    titles: Mutex<Vec<String>>,
 }
 
 impl FakeArtSource {
@@ -400,7 +400,7 @@ impl FakeArtSource {
         Arc::new(Self {
             find_result: Mutex::new(Ok(None)),
             find_gate: Mutex::new(None),
-            calls: AtomicUsize::new(0),
+            titles: Mutex::new(Vec::new()),
         })
     }
 
@@ -413,14 +413,18 @@ impl FakeArtSource {
     }
 
     pub fn calls(&self) -> usize {
-        self.calls.load(Ordering::Acquire)
+        self.titles.lock().unwrap().len()
+    }
+
+    pub fn titles(&self) -> Vec<String> {
+        self.titles.lock().unwrap().clone()
     }
 }
 
 #[async_trait]
 impl ArtSource for FakeArtSource {
-    async fn find(&self, _game: &Game) -> Result<Option<GameArt>, ConnectorError> {
-        self.calls.fetch_add(1, Ordering::AcqRel);
+    async fn find(&self, game: &Game) -> Result<Option<GameArt>, ConnectorError> {
+        self.titles.lock().unwrap().push(game.title.clone());
         let gate = self.find_gate.lock().unwrap().clone();
         if let Some((entered, release)) = gate {
             entered.open();
