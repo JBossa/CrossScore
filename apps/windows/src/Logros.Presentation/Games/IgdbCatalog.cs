@@ -31,6 +31,7 @@ public sealed class IgdbCatalog
         "involved_companies.publisher,external_games.external_game_source,external_games.uid;";
     private const string GuideHintsFields =
         "fields platforms.name,platforms.abbreviation,external_games.external_game_source,external_games.uid;";
+    private const int MaxBacklogResults = 30;
     private const string BacklogFields =
         "fields name,slug,first_release_date,platforms.name,cover.image_id,external_games.external_game_source,external_games.uid,total_rating_count;";
     private const string BacklogDetailsFields =
@@ -228,12 +229,14 @@ public sealed class IgdbCatalog
             var fragmentos = title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             var texto = string.Join(' ', fragmentos);
             var filtro = string.Join(" & ", fragmentos.Select(fragmento => $"name ~ *\"{EscaparPatrón(fragmento)}\"*"));
-            var parciales = await QueryAsync<GameResult>("games", $"{BacklogFields} where {filtro}; limit 15;",
+            // IGDB no ordena las coincidencias parciales por relevancia: pide de más y elige aquí las mejores.
+            var parciales = await QueryAsync<GameResult>("games", $"{BacklogFields} where {filtro}; limit 100;",
                 cancellationToken).ConfigureAwait(false);
             games = games.Concat(parciales.Where(juego => juego.Id > 0 && !string.IsNullOrWhiteSpace(juego.Name)))
                 .DistinctBy(juego => juego.Id)
                 .OrderByDescending(juego => RelevanciaBacklog(juego.Name!, texto, fragmentos))
                 .ThenByDescending(juego => juego.TotalVotos)
+                .Take(MaxBacklogResults)
                 .ToArray();
         }
         return games.Select(game =>

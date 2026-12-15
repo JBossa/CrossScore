@@ -102,7 +102,8 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
                 originales.mapNotNull { it.toGame() }
             } else {
                 val filtro = fragmentos.joinToString(" & ") { "name ~ *\"${escaparPatron(it)}\"*" }
-                val parciales = query("games", "$BACKLOG_FIELDS where $filtro; limit 15;")
+                // IGDB no ordena las coincidencias parciales por relevancia: pide de más y elige aquí las mejores.
+                val parciales = query("games", "$BACKLOG_FIELDS where $filtro; limit 100;")
                 (originales + parciales).mapNotNull { datos ->
                     datos.toGame()?.let { it to datos["total_rating_count"].integer() }
                 }.distinctBy { (juego, _) -> juego.id }
@@ -111,6 +112,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
                             relevanciaBacklog(juego.title, texto, fragmentos)
                         }.thenByDescending { (_, votos) -> votos },
                     )
+                    .take(MAX_BACKLOG_RESULTS)
                     .map { (juego, _) -> juego }
             }
             for (juego in juegos) guideHintsCache[juego.id] = juego.toGuideHints()
@@ -252,6 +254,7 @@ class IgdbCatalog(http: HttpClient, private val secrets: SecretStore) {
 
     private companion object {
         const val CREDENTIAL_KEY = "catalog/igdb"
+        const val MAX_BACKLOG_RESULTS = 30
         const val BACKLOG_FIELDS = "fields name,slug,first_release_date,platforms.name,cover.image_id," +
             "external_games.external_game_source,external_games.uid,total_rating_count;"
         const val GAME_FIELDS = "fields name,slug,alternative_names.name,first_release_date,platforms.name," +
