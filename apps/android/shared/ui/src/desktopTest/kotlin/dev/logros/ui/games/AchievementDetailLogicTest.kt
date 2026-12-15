@@ -51,7 +51,7 @@ class AchievementDetailLogicTest {
         val origen = AchievementDetailSource(clave, "Logro", "Halo", puntos = 50, fecha = Instant.parse("2023-11-14T22:13:20Z"))
         val modelo = detalleDelLogro(origen, null, TimeZone.UTC)
 
-        assertEquals("Este logro no tiene descripción.", modelo.descripcion)
+        assertEquals("No se pudo cargar la descripción.", modelo.descripcion)
         assertEquals("50 G", modelo.puntos)
         assertEquals("14/11/2023", modelo.fecha)
         assertNull(modelo.rareza)

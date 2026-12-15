@@ -485,7 +485,11 @@ class HomeScreenTest {
                 waitFocused(homeActivityTag(0))
                 press(Key.Enter)
             }
-            onNodeWithText("Ver juego").requestFocus().performKeyInput { pressKey(Key.ButtonA) }
+            // Soltar A sin haberla pulsado en el botón no lo acciona.
+            onNodeWithText("Cerrar").performKeyInput { keyDown(Key.ButtonA) }
+            onNodeWithText("Ver juego").requestFocus().performKeyInput { keyUp(Key.ButtonA) }
+            assertEquals(null, opened)
+            onNodeWithText("Ver juego").performKeyInput { pressKey(Key.ButtonA) }
             assertEquals(gamma, opened)
         }
     }

@@ -41,7 +41,7 @@ public class AchievementDetailLogicTests
         var origen = new AchievementDetailSource(clave, "Logro", "Halo", Puntos: 50, FechaMs: 1_700_000_000_000);
         var modelo = AchievementDetailLogic.Crear(origen, null, TimeZoneInfo.Utc);
 
-        Assert.Equal("Este logro no tiene descripción.", modelo.Descripción);
+        Assert.Equal("No se pudo cargar la descripción.", modelo.Descripción);
         Assert.Equal("50 G", modelo.Puntos);
         Assert.Equal("14/11/2023", modelo.Fecha);
         Assert.Null(modelo.Rareza);

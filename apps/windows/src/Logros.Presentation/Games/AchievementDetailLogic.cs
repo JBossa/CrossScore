@@ -26,7 +26,8 @@ public static class AchievementDetailLogic
             : null;
         return new AchievementDetailUi(
             logro?.Name ?? origen.Nombre,
-            string.IsNullOrWhiteSpace(logro?.Description) ? "Este logro no tiene descripción." : logro.Description,
+            logro is null ? "No se pudo cargar la descripción."
+                : string.IsNullOrWhiteSpace(logro.Description) ? "Este logro no tiene descripción." : logro.Description,
             logro?.IconUrl ?? origen.Icono,
             datos?.Game.Title ?? origen.Juego,
             datos?.Game.CoverUrl,

@@ -45,7 +45,8 @@ internal fun detalleDelLogro(origen: AchievementDetailSource, datos: GameDetailD
     }
     return AchievementDetailUi(
         nombre = logro?.name ?: origen.nombre,
-        descripcion = logro?.description?.takeUnless { it.isBlank() } ?: "Este logro no tiene descripción.",
+        descripcion = logro?.description?.takeUnless { it.isBlank() }
+            ?: if (logro == null) "No se pudo cargar la descripción." else "Este logro no tiene descripción.",
         icono = logro?.iconUrl ?: origen.icono,
         juego = datos?.game?.title ?: origen.juego,
         portada = datos?.game?.coverUrl,
