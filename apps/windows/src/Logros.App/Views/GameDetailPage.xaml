@@ -188,13 +188,8 @@
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuFlyoutItem x:Name="VincularIgdb" Text="Cambiar ficha de IGDB" Click="AlVincularIgdb" />
                                             <MenuFlyoutItem Text="Cambiar banner" Click="AlCambiarBanner" />
-                                            <MenuFlyoutItem x:Name="BannerDeOtroJuego" Text="Buscar banner de otro juego en IGDB"
-                                                            Click="AlCambiarBannerDesdeIgdb" />
                                             <MenuFlyoutItem x:Name="RestablecerBanner" Text="Volver al banner automático"
                                                             Click="AlRestablecerBanner" Visibility="Collapsed" />
-                                            <MenuFlyoutSeparator />
-                                            <MenuFlyoutItem x:Name="EnlazarGuíaPsnProfiles" Text="Enlazar guía de PSNProfiles"
-                                                            Click="AlConfigurarGuíaPsnProfiles" />
                                         </MenuFlyout>
                                     </Button.Flyout>
                                 </Button>

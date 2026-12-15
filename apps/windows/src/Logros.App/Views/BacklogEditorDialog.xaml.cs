@@ -62,7 +62,9 @@ public sealed partial class BacklogEditorDialog : ContentDialog
 
     private async void AlAbrir(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
-        Desplazamiento.MaxHeight = Math.Max(130, XamlRoot.Size.Height - 170);
+        // Tamaño fijo: el diálogo no crece a medida que llegan los logros y las guías (+10 del margen de la barra).
+        Desplazamiento.Width = Controls.DialogSize.FormWidth + 10;
+        Desplazamiento.Height = Controls.DialogSize.ScrollHeight(XamlRoot, 440, 130);
         var cancellation = _closed.Token;
         SecciónGuías.Cargar(_guides, _title, cancellation);
         var biblioteca = ConsultarBibliotecaAsync();

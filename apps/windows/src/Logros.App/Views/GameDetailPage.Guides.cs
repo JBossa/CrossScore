@@ -89,9 +89,11 @@ public sealed partial class GameDetailPage
     private void PintarGuías()
     {
         var personalizado = GameGuideRules.TryNormalizePsnProfilesUrl(_modelo?.CustomPsnProfilesGuideUrl);
-        EnlazarGuíaPsnProfiles.Text = personalizado is not null
-            ? "Editar guía de PSNProfiles"
-            : "Enlazar guía de PSNProfiles";
+        var acciónGuía = personalizado is not null
+            ? "Editar URL directa de PSNProfiles"
+            : "Enlazar URL directa de PSNProfiles";
+        ToolTipService.SetToolTip(EditarGuíaPsnProfiles, acciónGuía);
+        AutomationProperties.SetName(EditarGuíaPsnProfiles, acciónGuía);
 
         var psn = personalizado is not null
             ? new PsnProfilesGuideLink(personalizado, IsCustomDirectUrl: true)
@@ -197,16 +199,18 @@ public sealed partial class GameDetailPage
             Text = "Pega la URL de la guía en psnprofiles.com para abrirla directamente desde esta ficha.",
             Style = (Style)Resources["Secundario"],
         };
+        // El aviso ocupa siempre su espacio para que el diálogo no cambie de alto al escribir.
         var aviso = new TextBlock
         {
             Style = (Style)Resources["Secundario"],
-            Visibility = Visibility.Collapsed,
+            MaxLines = 2,
+            MinHeight = 40,
         };
 
         var diálogo = new ContentDialog
         {
             Title = "Guía de PSNProfiles",
-            Content = new StackPanel { Spacing = 10, Children = { ayuda, campo, aviso } },
+            Content = new StackPanel { Width = Controls.DialogSize.FormWidth, Spacing = 10, Children = { ayuda, campo, aviso } },
             PrimaryButtonText = "Guardar enlace",
             SecondaryButtonText = actual is not null ? "Volver a búsqueda automática" : "",
             CloseButtonText = "Cancelar",
@@ -220,9 +224,9 @@ public sealed partial class GameDetailPage
             var texto = campo.Text.Trim();
             var válida = GameGuideRules.TryNormalizePsnProfilesUrl(texto) is not null;
             diálogo.IsPrimaryButtonEnabled = válida;
-            MostrarTexto(aviso, texto.Length > 0 && !válida
+            aviso.Text = texto.Length > 0 && !válida
                 ? "Usa una dirección válida de psnprofiles.com (por ejemplo, https://psnprofiles.com/guides/35693-…)."
-                : null);
+                : "";
         };
 
         var respuesta = await diálogo.ShowAsync();

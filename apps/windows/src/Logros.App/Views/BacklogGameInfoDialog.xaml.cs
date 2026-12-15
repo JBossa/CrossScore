@@ -45,7 +45,8 @@ public sealed partial class BacklogGameInfoDialog : ContentDialog
         var anchoContenido = Math.Clamp(XamlRoot.Size.Width - 120, 320, 624);
         Contenido.Width = anchoContenido;
         ImagenPrincipal.Height = Math.Clamp(anchoContenido * 9 / 16 * 0.85, 180, 310);
-        Desplazamiento.MaxHeight = Math.Max(180, XamlRoot.Size.Height - 170);
+        // Alto fijo: el diálogo no crece a medida que llegan la descripción, las imágenes y las guías.
+        Desplazamiento.Height = Controls.DialogSize.ScrollHeight(XamlRoot, 620, 180);
 
         SecciónGuías.Cargar(_guides, _title, _closed.Token);
 

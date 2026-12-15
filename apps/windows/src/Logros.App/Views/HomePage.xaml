@@ -194,13 +194,15 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="inicio:RecentTileUi">
+                                    <!-- Todas las tarjetas miden lo mismo: textos de una línea y contenido arriba. -->
                                     <Button Tag="{x:Bind}" Click="AlAbrirJuego" Padding="6" Width="118"
+                                            VerticalAlignment="Stretch" VerticalContentAlignment="Top"
                                             AutomationProperties.Name="{x:Bind AccessibleName}">
                                         <StackPanel Spacing="4">
                                             <controles:CoverImage Url="{x:Bind PortraitUrl}" FallbackUrl="{x:Bind CoverUrl}"
                                                                   Height="128" Width="104" IsCompleted="{x:Bind IsCompleted}" />
-                                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Text="{x:Bind Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                        tema:PlatformTint.Platform="{x:Bind Platform}"
                                                        Style="{StaticResource CaptionTextBlockStyle}" />
                                             <ProgressBar x:Name="ProgresoReciente" x:Load="{x:Bind Percent.HasValue}" Maximum="100"
