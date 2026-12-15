@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use logros_http::Clock;
 use logros_metrics::{is_completed, mean_completion};
 use logros_model::{
-    Account, ConnectorError, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
+    Account, ConnectorError, GameKey, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
 };
 use logros_store::{
     ART_RETRY_NOT_FOUND, ArtStatus, DetailState, GameDetailWrite, GameSummaryRow, ProfileSnapshot,
@@ -209,6 +209,49 @@ impl SyncEngine {
             .and_then(|n| i32::try_from(n).ok())
             .unwrap_or(i32::MAX);
         self.sync_art(limit).await;
+    }
+
+    /// Actualiza el arte de un juego con el título de búsqueda guardado.
+    /// Devuelve `true` cuando encuentra y guarda el arte, y `false` si no lo encuentra,
+    /// falta el juego o la búsqueda no está configurada. La operación es independiente
+    /// de las sesiones de sincronización y conserva el estado de arte si falla la fuente.
+    pub async fn refresh_game_art(&self, key: &GameKey) -> Result<bool, ConnectorError> {
+        let Some(repo) = self.art_repo.as_deref() else {
+            return Ok(false);
+        };
+        let Some(source) = self.sources.art_source().await else {
+            return Ok(false);
+        };
+        let Some(game) = repo.game_for_art(key).map_err(|_| {
+            ConnectorError::Unexpected("No se pudo leer el juego para buscar su arte".to_owned())
+        })?
+        else {
+            return Ok(false);
+        };
+
+        let found = match source.find(&game).await {
+            Ok(found) => found,
+            Err(error) => {
+                if matches!(error, ConnectorError::Unauthorized(_))
+                    && let Some(settings) = &self.settings
+                {
+                    let _ = settings
+                        .put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::InvalidKey.as_str()));
+                }
+                return Err(error);
+            }
+        };
+
+        let now = self.now();
+        let is_found = found.is_some();
+        let saved = match found {
+            Some(art) => repo.save_art_found(key, &art, now),
+            None => repo.save_art_not_found(key, now),
+        };
+        saved.map_err(|_| {
+            ConnectorError::Unexpected("No se pudo guardar el resultado de arte".to_owned())
+        })?;
+        Ok(is_found)
     }
 
     fn stop_requested(&self) -> bool {

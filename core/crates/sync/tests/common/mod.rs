@@ -183,6 +183,7 @@ type ArtSaveFaultFn = Box<dyn Fn(&GameKey) -> bool + Send + Sync>;
 
 struct FakeArtRepoState {
     pending: Vec<Game>,
+    games: BTreeMap<GameKey, Game>,
     asked: Option<(Timestamp, Duration, i32)>,
     found: BTreeMap<GameKey, GameArt>,
     not_found: Vec<GameKey>,
@@ -199,6 +200,10 @@ impl FakeArtRepo {
     pub fn new(pending: Vec<Game>) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new(FakeArtRepoState {
+                games: pending
+                    .iter()
+                    .map(|game| (game.key.clone(), game.clone()))
+                    .collect(),
                 pending,
                 asked: None,
                 found: BTreeMap::new(),
@@ -207,6 +212,14 @@ impl FakeArtRepo {
                 fail_save: None,
             }),
         })
+    }
+
+    pub fn insert_game(&self, game: Game) {
+        self.state
+            .lock()
+            .unwrap()
+            .games
+            .insert(game.key.clone(), game);
     }
 
     pub fn set_fail_on_save(&self, fail: bool) {
@@ -235,6 +248,10 @@ impl FakeArtRepo {
 }
 
 impl ArtRepository for FakeArtRepo {
+    fn game_for_art(&self, key: &GameKey) -> Result<Option<Game>, StoreError> {
+        Ok(self.state.lock().unwrap().games.get(key).cloned())
+    }
+
     fn games_needing_art(
         &self,
         now: Timestamp,
