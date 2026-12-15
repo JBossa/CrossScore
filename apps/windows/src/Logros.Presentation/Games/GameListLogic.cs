@@ -11,7 +11,7 @@ using static System.FormattableString;
 
 namespace Logros.Presentation.Games;
 
-public enum GameSort { Recent, Percent, Alpha, GlobalPending }
+public enum GameSort { Recent, Percent, Alpha }
 
 public enum GameFilter { All, InProgress, Completed, NotStarted }
 
@@ -19,7 +19,7 @@ public sealed record GameListQuery(Platform? Platform = null, GameSort Sort = Ga
 {
     public string Search { get; init; } = "";
     public bool HallOfFame { get; init; }
-    internal bool UsesGlobalProgress => HallOfFame || Sort == GameSort.GlobalPending;
+    internal bool UsesGlobalProgress => HallOfFame;
 }
 
 public sealed record GameProgressSegmentUi(
@@ -82,8 +82,7 @@ public static class GameListLogic
     {
         GameSort.Recent => GameSort.Percent,
         GameSort.Percent => GameSort.Alpha,
-        GameSort.Alpha => GameSort.GlobalPending,
-        GameSort.GlobalPending => GameSort.Recent,
+        GameSort.Alpha => GameSort.Recent,
         _ => throw new ArgumentOutOfRangeException(nameof(sort)),
     };
 
@@ -114,9 +113,6 @@ public static class GameListLogic
         {
             GameSort.Recent => filtradas as IReadOnlyList<GameListEntry> ?? filtradas.ToArray(),
             GameSort.Percent => filtradas.OrderByDescending(entrada => Format.ProgressPercent(TotalProgress(entrada)))
-                .ThenBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
-            GameSort.GlobalPending => filtradas.Where(entrada => !TodosLosLogros(entrada))
-                .OrderByDescending(entrada => Format.ProgressPercent(ProgresoGlobal(entrada)))
                 .ThenBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             GameSort.Alpha => filtradas.OrderBy(TítuloEnMinúsculas, StringComparer.Ordinal).ToArray(),
             _ => throw new ArgumentOutOfRangeException(nameof(q)),

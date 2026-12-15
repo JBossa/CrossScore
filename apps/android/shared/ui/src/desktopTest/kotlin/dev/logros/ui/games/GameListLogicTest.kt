@@ -93,7 +93,7 @@ class GameListLogicTest {
     }
 
     @Test
-    fun hallOfFameAndPendingSortUseAllAchievements() {
+    fun hallOfFameUsesAllAchievements() {
         val master = RaGameAward(RaAwardKind.MASTERED, Instant.fromEpochSeconds(5))
         val partial = entry("Subset pendiente", Progress(10, 10), Progress(2, 30), 2,
             Platform.RETROACHIEVEMENTS, raAward = master)
@@ -105,14 +105,10 @@ class GameListLogicTest {
             raAward = master).copy(hasDetail = false)
         val games = listOf(partial, plainComplete, partialBase, unknown, summaryOnly)
         val hall = GameListQuery(hallOfFame = true)
-        val pending = GameListQuery(sort = GameSort.GLOBAL_PENDING)
 
         assertEquals(listOf(plainComplete), applyQuery(games, hall))
-        assertEquals(listOf(partialBase, partial, summaryOnly, unknown), applyQuery(games, pending))
-        assertEquals(listOf(partialBase, partial, summaryOnly), applyQuery(games, pending.copy(filter = GameFilter.IN_PROGRESS)))
         assertEquals(listOf(allSubsets), applyQuery(listOf(allSubsets, plainComplete),
             hall.copy(platform = Platform.RETROACHIEVEMENTS)))
-        assertEquals(listOf(partialBase, summaryOnly, unknown), applyQuery(games - partial + allSubsets, pending))
         assertEquals(30.0, toRowUi(partial, useGlobalProgress = true).percent)
         assertEquals(false, toRowUi(partial, useGlobalProgress = true).completed)
         assertNull(toRowUi(summaryOnly, useGlobalProgress = true).percent)
@@ -134,8 +130,7 @@ class GameListLogicTest {
     fun sortCycles() {
         assertEquals(GameSort.PERCENT, GameSort.RECENT.next())
         assertEquals(GameSort.ALPHA, GameSort.PERCENT.next())
-        assertEquals(GameSort.GLOBAL_PENDING, GameSort.ALPHA.next())
-        assertEquals(GameSort.RECENT, GameSort.GLOBAL_PENDING.next())
+        assertEquals(GameSort.RECENT, GameSort.ALPHA.next())
     }
 
     @Test

@@ -145,7 +145,6 @@ private fun gameSortLabel(s: GameSort): String = when (s) {
     GameSort.RECENT -> "Reciente"
     GameSort.PERCENT -> "% completado"
     GameSort.ALPHA -> "Alfabético"
-    GameSort.GLOBAL_PENDING -> "% global pendiente"
 }
 
 private fun cardKey(key: GameKey): String = "${key.platform.name}:${key.externalId}"
@@ -502,7 +501,6 @@ fun GameListScreen(
                     val message = when {
                         searching -> "Ningún juego coincide con tu búsqueda."
                         query.hallOfFame && unfiltered -> "Aún no hay juegos con todos sus logros desbloqueados."
-                        query.sort == GameSort.GLOBAL_PENDING -> "No hay juegos pendientes con estos filtros."
                         libraryEmpty -> EMPTY_LIBRARY_TEXT
                         else -> NO_MATCH_TEXT
                     }

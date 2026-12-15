@@ -18,7 +18,7 @@ import dev.logros.ui.sync.platformLabel
 import kotlinx.datetime.TimeZone
 
 enum class GameSort {
-    RECENT, PERCENT, ALPHA, GLOBAL_PENDING;
+    RECENT, PERCENT, ALPHA;
 
     fun next(): GameSort = entries[(ordinal + 1) % entries.size]
 }
@@ -32,7 +32,7 @@ data class GameListQuery(
     val search: String = "",
     val hallOfFame: Boolean = false,
 ) {
-    internal val usesGlobalProgress: Boolean get() = hallOfFame || sort == GameSort.GLOBAL_PENDING
+    internal val usesGlobalProgress: Boolean get() = hallOfFame
 }
 
 data class GameProgressSegment(
@@ -161,14 +161,9 @@ fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEnt
     }
     return when (q.sort) {
         GameSort.RECENT -> matches
-        GameSort.PERCENT, GameSort.GLOBAL_PENDING -> {
-            val pending = q.sort == GameSort.GLOBAL_PENDING
-            val candidates = if (pending) matches.filterNot { it.hasAllAchievements() } else matches
-            candidates.sortedWith(compareByDescending<GameListEntry> {
-                val progress = if (pending) it.globalProgress() else it.totalProgress()
-                progress.percent ?: Double.NEGATIVE_INFINITY
-            }.thenBy { it.game.title.lowercase() })
-        }
+        GameSort.PERCENT -> matches.sortedWith(compareByDescending<GameListEntry> {
+            it.totalProgress().percent ?: Double.NEGATIVE_INFINITY
+        }.thenBy { it.game.title.lowercase() })
         GameSort.ALPHA -> matches.sortedBy { it.game.title.lowercase() }
     }
 }
