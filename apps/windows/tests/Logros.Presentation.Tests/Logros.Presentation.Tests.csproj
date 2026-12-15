@@ -8,5 +8,6 @@
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="..\..\src\Logros.Presentation\Logros.Presentation.csproj" />
     <Compile Include="..\..\src\Logros.App\Composition\SystemSessionEnd.cs" Link="SystemSessionEnd.cs" />
+    <Compile Include="..\..\src\Logros.App\Views\EstadoArteEditorial.cs" Link="EstadoArteEditorial.cs" />
   </ItemGroup>
 </Project>

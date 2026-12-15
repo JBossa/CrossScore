@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use logros_http::Clock;
 use logros_metrics::{is_completed, mean_completion};
 use logros_model::{
-    Account, ConnectorError, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
+    Account, ConnectorError, GameKey, GameSummary, Platform, PlatformConnector, Progress, Timestamp,
 };
 use logros_store::{
     ART_RETRY_NOT_FOUND, ArtStatus, DetailState, GameDetailWrite, GameSummaryRow, ProfileSnapshot,
@@ -211,6 +211,53 @@ impl SyncEngine {
         self.sync_art(limit).await;
     }
 
+    /// Actualiza el arte de un juego con el título de búsqueda guardado.
+    /// Devuelve `true` cuando encuentra y guarda el arte, y `false` si no lo encuentra,
+    /// falta el juego o la búsqueda no está configurada. La operación es independiente
+    /// de las sesiones de sincronización y conserva el estado de arte si falla la fuente.
+    pub async fn refresh_game_art(&self, key: &GameKey) -> Result<bool, ConnectorError> {
+        let Some(repo) = self.art_repo.as_deref() else {
+            return Ok(false);
+        };
+        let Some(source) = self.sources.art_source().await else {
+            return Ok(false);
+        };
+        let Some(game) = repo.game_for_art(key).map_err(|_| {
+            ConnectorError::Unexpected("No se pudo leer el juego para buscar su arte".to_owned())
+        })?
+        else {
+            return Ok(false);
+        };
+
+        let found = match source.find(&game).await {
+            Ok(found) => found,
+            Err(error) => {
+                if matches!(error, ConnectorError::Unauthorized(_)) {
+                    self.set_art_status(ArtStatus::InvalidKey);
+                }
+                return Err(error);
+            }
+        };
+
+        let now = self.now();
+        let is_found = found.is_some();
+        let saved = match found {
+            Some(art) => repo.save_art_found(key, &art, now),
+            None => repo.save_art_not_found(key, now),
+        };
+        saved.map_err(|_| {
+            ConnectorError::Unexpected("No se pudo guardar el resultado de arte".to_owned())
+        })?;
+        self.set_art_status(ArtStatus::Ok);
+        Ok(is_found)
+    }
+
+    fn set_art_status(&self, status: ArtStatus) {
+        if let Some(settings) = &self.settings {
+            let _ = settings.put_setting(ArtStatus::SETTING_KEY, Some(status.as_str()));
+        }
+    }
+
     fn stop_requested(&self) -> bool {
         self.exclusive_requests.load(Ordering::Acquire) > 0
     }
@@ -363,7 +410,7 @@ impl SyncEngine {
     /// Busca el arte de los juegos pendientes, en serie. Un fallo inesperado de un juego lo marca
     /// como fallido (se reintenta a los `ART_RETRY_FAILED`, 1 día) y sigue con el siguiente: un juego
     /// «envenenado» no bloquea a los demás. `ART_MAX_FAILURES_IN_A_ROW` fallos seguidos cortan la
-    /// fase sin marcar el último. `Network`, `RateLimited`, parada exclusiva o fallo al guardar
+    /// fase sin marcar el último. `Network`, `RateLimited`, parada exclusiva o error del repositorio
     /// cortan la fase sin marcar; `Unauthorized` la corta y guarda [`ArtStatus::InvalidKey`].
     /// Nunca afecta a los resultados de las plataformas.
     async fn sync_art(&self, limit: i32) {
@@ -401,43 +448,49 @@ impl SyncEngine {
             };
         });
 
-        for (index, game) in games.iter().enumerate() {
+        for (index, queued) in games.iter().enumerate() {
             if self.stop_requested() {
                 break;
             }
-            match source.find(game).await {
-                Ok(found) => {
-                    failures_in_a_row = 0;
-                    let now = self.now();
-                    let is_found = found.is_some();
-                    let saved = match found {
-                        Some(art) => repo.save_art_found(&game.key, &art, now),
-                        None => repo.save_art_not_found(&game.key, now),
-                    };
-                    if saved.is_err() {
+            let Ok(game) = repo.game_needing_art(&queued.key, self.now(), ART_RETRY_NOT_FOUND)
+            else {
+                break;
+            };
+            if let Some(game) = &game {
+                match source.find(game).await {
+                    Ok(found) => {
+                        failures_in_a_row = 0;
+                        let now = self.now();
+                        let is_found = found.is_some();
+                        let saved = match found {
+                            Some(art) => repo.save_art_found(&game.key, &art, now),
+                            None => repo.save_art_not_found(&game.key, now),
+                        };
+                        if saved.is_err() {
+                            break;
+                        }
+                        if is_found {
+                            found_count += 1;
+                        } else {
+                            not_found_count += 1;
+                        }
+                        any_ok = true;
+                    }
+                    Err(ConnectorError::Unauthorized(_)) => {
+                        invalid_key = true;
                         break;
                     }
-                    if is_found {
-                        found_count += 1;
-                    } else {
-                        not_found_count += 1;
-                    }
-                    any_ok = true;
-                }
-                Err(ConnectorError::Unauthorized(_)) => {
-                    invalid_key = true;
-                    break;
-                }
-                Err(ConnectorError::Network(_) | ConnectorError::RateLimited { .. }) => {
-                    break;
-                }
-                Err(ConnectorError::Unexpected(_)) => {
-                    failures_in_a_row += 1;
-                    if failures_in_a_row >= ART_MAX_FAILURES_IN_A_ROW {
+                    Err(ConnectorError::Network(_) | ConnectorError::RateLimited { .. }) => {
                         break;
                     }
-                    if repo.save_art_failed(&game.key, self.now()).is_err() {
-                        break;
+                    Err(ConnectorError::Unexpected(_)) => {
+                        failures_in_a_row += 1;
+                        if failures_in_a_row >= ART_MAX_FAILURES_IN_A_ROW {
+                            break;
+                        }
+                        if repo.save_art_failed(&game.key, self.now()).is_err() {
+                            break;
+                        }
                     }
                 }
             }
@@ -454,20 +507,19 @@ impl SyncEngine {
                     total,
                 };
             });
-            self.clock.sleep(ART_PACING).await;
+            if game.is_some() {
+                self.clock.sleep(ART_PACING).await;
+            }
         }
 
         self.run_snapshot.send_modify(|snap| {
             snap.art.active = false;
         });
 
-        if let Some(settings) = &self.settings {
-            if invalid_key {
-                let _ = settings
-                    .put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::InvalidKey.as_str()));
-            } else if any_ok {
-                let _ = settings.put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::Ok.as_str()));
-            }
+        if invalid_key {
+            self.set_art_status(ArtStatus::InvalidKey);
+        } else if any_ok {
+            self.set_art_status(ArtStatus::Ok);
         }
         tracing::info!(
             target: "logros_sync",

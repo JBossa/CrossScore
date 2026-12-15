@@ -12,7 +12,7 @@ use crate::cancel::CancelToken;
 use crate::core::LogrosCore;
 use crate::error::CoreError;
 use crate::listener::CoreEvent;
-use crate::types::{PlatformSyncOutcome, SyncState};
+use crate::types::{GameKey, PlatformSyncOutcome, SyncState};
 
 /// Lanza una tarea en el runtime que observa los tres canales `watch` del motor y encola cada
 /// [`SyncState`] en el hilo dedicado de avisos (`EventDispatcher`).
@@ -101,5 +101,21 @@ impl LogrosCore {
         self.run_cancellable(&cancel, async move {
             engine.sync_art_only(limit_usize).await;
         })
+    }
+
+    /// Guarda el título de búsqueda y borra el arte anterior antes de buscar en SteamGridDB.
+    /// Devuelve `true` si encuentra y guarda arte nuevo.
+    pub fn refresh_game_art(
+        &self,
+        key: GameKey,
+        search_title: String,
+        cancel: Arc<CancelToken>,
+    ) -> Result<bool, CoreError> {
+        let key = key.into();
+        self.run_sync(|store| Ok(store.set_art_search_title(&key, Some(&search_title))?))?;
+
+        let engine = Arc::clone(&self.engine);
+        self.run_cancellable(&cancel, async move { engine.refresh_game_art(&key).await })?
+            .map_err(Into::into)
     }
 }

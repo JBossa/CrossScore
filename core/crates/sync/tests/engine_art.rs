@@ -19,7 +19,7 @@ use common::{
 use logros_model::{
     ArtSource, ConnectorError, Game, GameArt, GameKey, Platform, PlatformConnector,
 };
-use logros_store::ArtStatus;
+use logros_store::{ART_RETRY_NOT_FOUND, ArtStatus};
 use logros_sync::{
     ArtRepository, ArtRunProgress, PlatformSyncResult, SettingsWriter, SyncEngine, SyncEngineDeps,
     SyncProgress,
@@ -88,6 +88,156 @@ fn art_source(
 impl ArtSource for FnArtSource {
     async fn find(&self, game: &Game) -> Result<Option<GameArt>, ConnectorError> {
         (self.f)(game)
+    }
+}
+
+#[tokio::test]
+async fn refresh_game_art_saves_found_art_for_that_game() {
+    let repo = FakeArtRepo::new(vec![steam_game("2")]);
+    let mut game = steam_game("1");
+    game.title = "Título de la ficha de IGDB".to_owned();
+    repo.insert_game(game.clone());
+    let source = art_source(move |requested| {
+        assert_eq!(requested, &game);
+        Ok(Some(sample_art()))
+    });
+    let engine = make_art_engine(
+        Some(source),
+        Some(Arc::clone(&repo) as _),
+        None,
+        FakeClock::fixed(),
+    );
+    let progress = engine.subscribe_progress();
+    let snapshot = engine.subscribe_run_snapshot();
+
+    assert_eq!(engine.refresh_game_art(&key("1")).await, Ok(true));
+    assert_eq!(repo.found(), BTreeMap::from([(key("1"), sample_art())]));
+    assert_eq!(repo.asked(), None);
+    assert!(!progress.has_changed().unwrap());
+    assert!(!snapshot.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn refresh_game_art_saves_not_found() {
+    let repo = FakeArtRepo::new(vec![steam_game("1")]);
+    let engine = make_art_engine(
+        Some(art_source(|_| Ok(None))),
+        Some(Arc::clone(&repo) as _),
+        None,
+        FakeClock::fixed(),
+    );
+
+    assert_eq!(engine.refresh_game_art(&key("1")).await, Ok(false));
+    assert_eq!(repo.not_found(), vec![key("1")]);
+}
+
+async fn refresh_game_art_preserves_find_error_without_marking(error: ConnectorError) {
+    let repo = FakeArtRepo::new(vec![steam_game("1")]);
+    let source_error = error.clone();
+    let engine = make_art_engine(
+        Some(art_source(move |_| Err(source_error.clone()))),
+        Some(Arc::clone(&repo) as _),
+        None,
+        FakeClock::fixed(),
+    );
+
+    assert_eq!(engine.refresh_game_art(&key("1")).await, Err(error));
+    assert!(repo.failed().is_empty());
+    assert!(repo.found().is_empty());
+    assert!(repo.not_found().is_empty());
+}
+
+#[tokio::test]
+async fn refresh_game_art_returns_network_error_without_marking() {
+    refresh_game_art_preserves_find_error_without_marking(ConnectorError::Network(
+        "Timeout".to_owned(),
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn refresh_game_art_returns_unexpected_find_error_without_marking() {
+    refresh_game_art_preserves_find_error_without_marking(ConnectorError::Unexpected(
+        "formato".to_owned(),
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn refresh_game_art_unauthorized_stores_invalid_key() {
+    let repo = FakeArtRepo::new(vec![steam_game("1")]);
+    let settings = FakeSettings::new();
+    let error = ConnectorError::Unauthorized("clave".to_owned());
+    let source_error = error.clone();
+    let engine = make_art_engine(
+        Some(art_source(move |_| Err(source_error.clone()))),
+        Some(Arc::clone(&repo) as _),
+        Some(Arc::clone(&settings) as _),
+        FakeClock::fixed(),
+    );
+
+    assert_eq!(engine.refresh_game_art(&key("1")).await, Err(error));
+    assert_eq!(
+        settings.get(ArtStatus::SETTING_KEY).as_deref(),
+        Some(ArtStatus::InvalidKey.as_str())
+    );
+    assert!(repo.failed().is_empty());
+}
+
+#[tokio::test]
+async fn refresh_game_art_success_clears_invalid_key() {
+    for art in [Some(sample_art()), None] {
+        let repo = FakeArtRepo::new(vec![steam_game("1")]);
+        let settings = FakeSettings::new();
+        settings
+            .put_setting(ArtStatus::SETTING_KEY, Some(ArtStatus::InvalidKey.as_str()))
+            .unwrap();
+        let is_found = art.is_some();
+        let engine = make_art_engine(
+            Some(art_source(move |_| Ok(art.clone()))),
+            Some(repo),
+            Some(Arc::clone(&settings) as _),
+            FakeClock::fixed(),
+        );
+
+        assert_eq!(engine.refresh_game_art(&key("1")).await, Ok(is_found));
+        assert_eq!(
+            settings.get(ArtStatus::SETTING_KEY).as_deref(),
+            Some(ArtStatus::Ok.as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn refresh_game_art_without_source_or_game_is_false() {
+    let repo = FakeArtRepo::new(vec![steam_game("1")]);
+    let no_source = make_art_engine(None, Some(repo.clone()), None, FakeClock::fixed());
+    assert_eq!(no_source.refresh_game_art(&key("1")).await, Ok(false));
+
+    let source = art_source(|_| panic!("La fuente no debe buscar un juego ausente"));
+    let no_repo = make_art_engine(Some(source.clone()), None, None, FakeClock::fixed());
+    assert_eq!(no_repo.refresh_game_art(&key("1")).await, Ok(false));
+
+    let no_game = make_art_engine(Some(source), Some(repo), None, FakeClock::fixed());
+    assert_eq!(no_game.refresh_game_art(&key("2")).await, Ok(false));
+}
+
+#[tokio::test]
+async fn refresh_game_art_returns_unexpected_when_saving_fails() {
+    for art in [Some(sample_art()), None] {
+        let repo = FakeArtRepo::new(vec![steam_game("1")]);
+        repo.set_fail_on_save(true);
+        let engine = make_art_engine(
+            Some(art_source(move |_| Ok(art.clone()))),
+            Some(repo),
+            None,
+            FakeClock::fixed(),
+        );
+
+        assert!(matches!(
+            engine.refresh_game_art(&key("1")).await,
+            Err(ConnectorError::Unexpected(_))
+        ));
     }
 }
 
@@ -518,6 +668,58 @@ async fn sync_art_only_downloads_all_pending_without_running_connectors() {
     );
     assert!(!e.run_snapshot().running);
     assert_eq!(settings.get(ArtStatus::SETTING_KEY), Some("OK".to_owned()));
+}
+
+#[tokio::test]
+async fn sync_art_rechecks_games_after_the_queue_was_loaded() {
+    let repo = Arc::new(new_store());
+    let now = ts(10_000_000);
+    for (id, last_activity) in [("1", ts(3)), ("2", ts(2)), ("3", ts(1))] {
+        repo.save_game_summary(&steam_game(id), None, Some(last_activity), None)
+            .unwrap();
+    }
+    let corrected_art = GameArt {
+        sgdb_id: Some(42),
+        ..sample_art()
+    };
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let source = art_source({
+        let repo = Arc::clone(&repo);
+        let calls = Arc::clone(&calls);
+        let corrected_art = corrected_art.clone();
+        move |game| {
+            calls.lock().unwrap().push(game.title.clone());
+            match game.key.external_id.as_str() {
+                "1" => {
+                    repo.set_art_search_title(&key("2"), Some("Ficha 2"))
+                        .unwrap();
+                    repo.save_art_found(&key("2"), &corrected_art, now).unwrap();
+                    repo.set_art_search_title(&key("3"), Some("Ficha 3"))
+                        .unwrap();
+                    Ok(None)
+                }
+                "3" if game.title == "Ficha 3" => Ok(Some(sample_art())),
+                _ => Ok(None),
+            }
+        }
+    });
+    let clock = FakeClock::fixed();
+    let engine = make_art_engine(Some(source), Some(repo.clone()), None, clock.clone());
+
+    engine.sync_art_only(None).await;
+
+    assert_eq!(*calls.lock().unwrap(), ["Game 1", "Ficha 3"]);
+    assert_eq!(
+        repo.found_art().unwrap(),
+        BTreeMap::from([(key("2"), corrected_art), (key("3"), sample_art())])
+    );
+    assert_eq!(clock.sleeps(), [Duration::from_millis(250); 2]);
+    assert_eq!(engine.run_snapshot().art.done, 3);
+    assert!(
+        repo.games_needing_art(now, ART_RETRY_NOT_FOUND, 10)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// Un fallo de `ArtRepository` al guardar termina la fase en silencio, sin marcar ni afectar a plataformas.

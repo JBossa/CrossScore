@@ -28,6 +28,7 @@ public sealed partial class HomePage : Page, IDisposable
     private PageVisit? _visita;
     private HomeViewModel? _modelo;
     private HomeUi? _estado;
+    private const double ProporciónDelBanner = 1920.0 / 620;
     private readonly DispatcherQueueTimer _rotación;
     private XamlRoot? _raíz;
     private readonly bool _animacionesHabilitadas = new UISettings().AnimationsEnabled;
@@ -195,6 +196,9 @@ public sealed partial class HomePage : Page, IDisposable
         var ancho = args.NewSize.Width;
         var compacto = ancho < 320;
         FondoDelDestacado.Width = ancho >= 680 ? Math.Min(1050, ancho * 0.81) : ancho;
+        // El alto del arte sigue la proporción de los banners de SteamGridDB (1920×620): una captura o
+        // un banner de otra proporción se recorta para llenarlo en vez de estirar el carrusel.
+        ArteDeDestacados.Height = FondoDelDestacado.Width / ProporciónDelBanner;
         ArteDeDestacados.Opacity = ancho >= 680 ? 0.92 : 0.55;
         InformaciónDelDestacado.MaxWidth = Math.Max(0, ancho >= 680 ? Math.Min(600, ancho * 0.56) : ancho - 40);
         ProgresoDelDestacado.MaxWidth = InformaciónDelDestacado.MaxWidth;

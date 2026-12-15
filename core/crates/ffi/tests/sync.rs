@@ -18,8 +18,8 @@ use logros_ffi::{
 use logros_http::ApiClient;
 use logros_http::testing::ManualClock;
 use logros_model::{
-    Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, Game, GameArt,
-    GameDetail, GameKey, GameSummary, Platform as ModelPlatform, Unlock,
+    Account, Achievement, AchievementGroup, AchievementKey, BASE_GROUP_ID, ConnectorError, Game,
+    GameArt, GameDetail, GameKey, GameSummary, Platform as ModelPlatform, Unlock,
 };
 use tokio::sync::Notify;
 
@@ -498,6 +498,136 @@ fn sync_art_only_through_facade_fetches_art_with_limit() {
     core.sync_art_only(Some(1), CancelToken::new()).unwrap();
     assert_eq!(factory.art().calls(), 1);
     assert_eq!(core.found_art().unwrap().len(), 1);
+
+    core.shutdown();
+}
+
+fn seed_ronin_game(core: &LogrosCore) -> logros_ffi::GameKey {
+    let key = logros_ffi::GameKey {
+        platform: Platform::Psn,
+        external_id: "1".to_owned(),
+    };
+    core.save_game_summary(
+        logros_ffi::Game {
+            key: key.clone(),
+            title: "La ascensión del Ronin".to_owned(),
+            cover_url: None,
+            icon_url: None,
+            sub_platform: None,
+            last_played_at_ms: None,
+            playtime_minutes: None,
+        },
+        None,
+        Some(1_700_000_000_000),
+        None,
+    )
+    .unwrap();
+    key
+}
+
+fn seed_previous_art(core: &LogrosCore, key: &logros_ffi::GameKey) {
+    core.save_art_found(
+        key.clone(),
+        logros_ffi::GameArt {
+            sgdb_id: Some(7),
+            hero_url: Some("https://cdn.sgdb/old-hero.png".to_owned()),
+            logo_url: None,
+            portrait_url: None,
+            portrait_thumb_url: None,
+        },
+        1_700_000_000_000,
+    )
+    .unwrap();
+}
+
+#[test]
+fn refresh_game_art_searches_with_given_title_and_saves() {
+    let secrets = Arc::new(MemorySecretStore::new());
+    secrets.put(secret_keys::SGDB_API_KEY, "sgdb-key").unwrap();
+    let factory = FakeConnectorFactory::new();
+    factory.art().set_find_result(Ok(Some(GameArt {
+        sgdb_id: Some(42),
+        hero_url: Some("https://cdn.sgdb/hero.png".to_owned()),
+        logo_url: None,
+        portrait_url: None,
+        portrait_thumb_url: None,
+    })));
+    let clock = Arc::new(ManualClock::new(1_700_007_000_000));
+    let (_dir, core, _listener) =
+        open_test_core_with_parts(secrets, Arc::clone(&factory) as _, clock);
+    let key = seed_ronin_game(&core);
+
+    assert_eq!(
+        core.refresh_game_art(
+            key.clone(),
+            "Rise of the Ronin".to_owned(),
+            CancelToken::new()
+        ),
+        Ok(true)
+    );
+    assert_eq!(factory.art().titles(), ["Rise of the Ronin"]);
+    let found = core.found_art().unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].key, key);
+    assert_eq!(
+        found[0].art.hero_url.as_deref(),
+        Some("https://cdn.sgdb/hero.png")
+    );
+
+    core.shutdown();
+}
+
+#[test]
+fn refresh_game_art_clears_previous_art_on_network_error() {
+    let secrets = Arc::new(MemorySecretStore::new());
+    secrets.put(secret_keys::SGDB_API_KEY, "sgdb-key").unwrap();
+    let factory = FakeConnectorFactory::new();
+    factory
+        .art()
+        .set_find_result(Err(ConnectorError::Network("sin conexión".to_owned())));
+    let clock = Arc::new(ManualClock::new(1_700_007_000_000));
+    let (_dir, core, _listener) =
+        open_test_core_with_parts(secrets, Arc::clone(&factory) as _, clock);
+    let key = seed_ronin_game(&core);
+    seed_previous_art(&core, &key);
+
+    assert_eq!(
+        core.refresh_game_art(key, "Rise of the Ronin".to_owned(), CancelToken::new()),
+        Err(CoreError::Network)
+    );
+    assert!(core.found_art().unwrap().is_empty());
+    assert_eq!(factory.art().titles(), ["Rise of the Ronin"]);
+
+    factory.art().set_find_result(Ok(None));
+    core.sync_art_only(None, CancelToken::new()).unwrap();
+    assert_eq!(
+        factory.art().titles(),
+        ["Rise of the Ronin", "Rise of the Ronin"]
+    );
+
+    core.shutdown();
+}
+
+#[test]
+fn refresh_game_art_without_sgdb_key_only_stores_title() {
+    let secrets = Arc::new(MemorySecretStore::new());
+    let factory = FakeConnectorFactory::new();
+    let clock = Arc::new(ManualClock::new(1_700_007_000_000));
+    let (_dir, core, _listener) =
+        open_test_core_with_parts(Arc::clone(&secrets) as _, Arc::clone(&factory) as _, clock);
+    let key = seed_ronin_game(&core);
+    seed_previous_art(&core, &key);
+
+    assert_eq!(
+        core.refresh_game_art(key, "Rise of the Ronin".to_owned(), CancelToken::new()),
+        Ok(false)
+    );
+    assert_eq!(factory.art().calls(), 0);
+    assert!(core.found_art().unwrap().is_empty());
+
+    secrets.put(secret_keys::SGDB_API_KEY, "sgdb-key").unwrap();
+    core.sync_art_only(None, CancelToken::new()).unwrap();
+    assert_eq!(factory.art().titles(), ["Rise of the Ronin"]);
 
     core.shutdown();
 }

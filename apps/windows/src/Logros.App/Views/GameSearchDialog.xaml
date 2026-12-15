@@ -7,7 +7,8 @@
                xmlns:tema="using:Logros.App.Theming"
                xmlns:vistas="using:Logros.App.Views"
                Title="Buscar juegos" CloseButtonText="Cerrar" Opened="AlAbrir">
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <!-- Ancho fijo (DialogSize.FormWidth): el diálogo no cambia de tamaño según los resultados. -->
+    <Grid Width="460" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <TextBox x:Name="Campo" PlaceholderText="Buscar por título…"
                  AutomationProperties.Name="Título del juego" />
         <Grid x:Name="ÁreaDeResultados" Grid.Row="1" Height="280">

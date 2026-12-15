@@ -53,8 +53,19 @@ pub trait SyncRepository: Send + Sync {
     ) -> Result<bool, StoreError>;
 }
 
-/// Operaciones de almacenamiento que usa la fase de arte del motor.
+/// Operaciones de almacenamiento que usa el motor para sincronizar arte.
 pub trait ArtRepository: Send + Sync {
+    /// Devuelve el juego con el título que se usa para buscar su arte.
+    fn game_for_art(&self, key: &GameKey) -> Result<Option<Game>, StoreError>;
+
+    /// Devuelve el juego si sigue cumpliendo el criterio de `games_needing_art`.
+    fn game_needing_art(
+        &self,
+        key: &GameKey,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+    ) -> Result<Option<Game>, StoreError>;
+
     fn games_needing_art(
         &self,
         now: Timestamp,
@@ -124,6 +135,19 @@ impl SyncRepository for Store {
 }
 
 impl ArtRepository for Store {
+    fn game_for_art(&self, key: &GameKey) -> Result<Option<Game>, StoreError> {
+        Store::game_for_art(self, key)
+    }
+
+    fn game_needing_art(
+        &self,
+        key: &GameKey,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+    ) -> Result<Option<Game>, StoreError> {
+        Store::game_needing_art(self, key, now, retry_not_found_after)
+    }
+
     fn games_needing_art(
         &self,
         now: Timestamp,

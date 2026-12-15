@@ -2,6 +2,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
+using Logros.Presentation.Games;
 using Logros.Presentation.Infrastructure;
 
 namespace Logros.Presentation.Home;
@@ -71,11 +72,15 @@ public sealed class HomeViewModel : ObservableObject, IDisposable
     private DatosDeInicio Leer(LogrosCore core)
     {
         var desde = HomeLogic.WeeklySince(Ahora(), _zona);
-        return new(core.Accounts(), core.GameList(), core.SyncStates().ToDictionary(estado => estado.Platform, estado => estado.AtMs),
+        var juegos = core.GameList();
+        // Solo los destacados muestran banner: se leen sus otras fuentes para no depender solo de SteamGridDB.
+        var banners = HomeLogic.FeaturedCandidates(juegos)
+            .ToDictionary(juego => juego.Game.Key, juego => BannerSources.Read(core, juego.Game.Key));
+        return new(core.Accounts(), juegos, core.SyncStates().ToDictionary(estado => estado.Platform, estado => estado.AtMs),
             core.SyncErrors().ToDictionary(error => error.Platform, error => error.Error),
             core.FoundArt().ToDictionary(entrada => entrada.Key, entrada => entrada.Art),
             core.RecentUnlocks(HomeLogic.ActivityLimit), core.UnlockTimesSince(desde), desde,
-            core.UserPreferences().PrimaryPlatform);
+            core.UserPreferences().PrimaryPlatform, banners);
     }
 
     private void Aplicar(DatosDeInicio datos)
@@ -111,7 +116,7 @@ public sealed class HomeViewModel : ObservableObject, IDisposable
     {
         var semanas = HomeLogic.WeeklyCounts(datos.Fechas, ahora, _zona);
         var estado = HomeLogic.BuildHomeUi(datos.Cuentas, datos.Juegos, datos.Sincronizaciones,
-            datos.Errores, ahora, datos.Arte, datos.Recientes, semanas, datos.Principal);
+            datos.Errores, ahora, datos.Arte, datos.Recientes, semanas, datos.Principal, datos.Banners);
         var índice = _destacadoElegido is null ? 0
             : ÍndiceDe(estado.Featured, _destacadoElegido) ?? Math.Min(FeaturedIndex, Math.Max(0, estado.Featured.Count - 1));
         return estado with { FeaturedIndex = índice };
@@ -163,5 +168,6 @@ public sealed class HomeViewModel : ObservableObject, IDisposable
     private sealed record DatosDeInicio(
         Account[] Cuentas, GameListEntry[] Juegos, Dictionary<Platform, long> Sincronizaciones,
         Dictionary<Platform, SyncError> Errores, Dictionary<GameKey, GameArt> Arte,
-        RecentUnlock[] Recientes, long[] Fechas, long Desde, Platform? Principal);
+        RecentUnlock[] Recientes, long[] Fechas, long Desde, Platform? Principal,
+        Dictionary<GameKey, BannerSources> Banners);
 }

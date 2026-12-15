@@ -1,6 +1,7 @@
 // Puerto de apps/android/shared/ui/src/desktopTest/kotlin/dev/logros/ui/home/HomeLogicTest.kt.
 using System.Globalization;
 using Logros.Core.Ffi;
+using Logros.Presentation.Games;
 using Logros.Presentation.Home;
 using Logros.Presentation.Shell;
 using Xunit;
@@ -286,6 +287,39 @@ public class HomeLogicTests
         Assert.Equal("thumb-a", ui.Recent[0].PortraitUrl);
         Assert.Equal(juegos[0].Game.Key, ui.FeaturedKey);
         Assert.Equal(juegos[2].Game.Key, (ui with { FeaturedIndex = 2 }).FeaturedKey);
+    }
+
+    [Fact]
+    public void FeaturedBannerFollowsTheSameOrderAsTheGameDetail()
+    {
+        var juegos = Enumerable.Range(1, 4)
+            .Select(i => Entrada($"g{i}", progreso: new(i, 20), actividad: Ahora - i * 1_000)).ToArray();
+        Dictionary<GameKey, GameArt> arte = new()
+        {
+            [juegos[0].Game.Key] = Arte("sgdb-1"),
+            [juegos[1].Game.Key] = Arte("sgdb-2"),
+            [juegos[2].Game.Key] = Arte("sgdb-3") with { HeroUrl = null },
+        };
+        Dictionary<GameKey, BannerSources> banners = new()
+        {
+            [juegos[1].Game.Key] = new("propio-2", "nativo-2", "igdb-2"),
+            [juegos[2].Game.Key] = new(null, null, "igdb-3"),
+            [juegos[3].Game.Key] = new(null, "nativo-4", "igdb-4"),
+        };
+
+        var ui = BuildHomeUi([], juegos, new Dictionary<Platform, long>(), new Dictionary<Platform, SyncError>(), Ahora, arte,
+            banners: banners);
+
+        Assert.Equal(["sgdb-1", "propio-2", "igdb-3", "nativo-4"], ui.Featured.Select(juego => juego.HeroUrl));
+    }
+
+    [Fact]
+    public void FeaturedCandidatesAreTheFiveMostRecentlyActiveGames()
+    {
+        var juegos = Enumerable.Range(1, 7)
+            .Select(i => Entrada($"g{i}", progreso: new(i, 20), actividad: i == 2 ? null : Ahora - i * 1_000)).ToArray();
+
+        Assert.Equal(["g1", "g3", "g4", "g5", "g6"], FeaturedCandidates(juegos).Select(juego => juego.Game.Title));
     }
 
     [Fact]

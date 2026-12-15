@@ -130,13 +130,15 @@ public static class HomeLogic
         IReadOnlyDictionary<GameKey, GameArt>? art = null,
         IReadOnlyList<RecentUnlock>? unlocks = null,
         IReadOnlyList<int>? weekly = null,
-        Platform? preferredPrimary = null)
+        Platform? preferredPrimary = null,
+        IReadOnlyDictionary<GameKey, BannerSources>? banners = null)
     {
         var ordenadas = CuentasOrdenadas(accounts).ToArray();
         var identidad = MainIdentity(accounts, preferredPrimary);
         var steam = ordenadas.FirstOrDefault(cuenta => cuenta.Platform == Platform.Steam);
         var arte = art ?? FrozenDictionary<GameKey, GameArt>.Empty;
-        var recientes = games.Where(juego => juego.LastActivityAtMs.HasValue).Take(LímiteRecientes).ToArray();
+        var otrosBanners = banners ?? FrozenDictionary<GameKey, BannerSources>.Empty;
+        var recientes = Recientes(games).Take(LímiteRecientes).ToArray();
         return new HomeUi(
             StatusText: Estado(ordenadas.Length, syncStates.Values.Select(fecha => (long?)fecha).Max(), now),
             BackgroundVideoUrl: steam?.NativeStats.GetValueOrDefault("backgroundMp4"),
@@ -145,8 +147,9 @@ public static class HomeLogic
             Recent: recientes.Select(juego => TarjetaReciente(juego, arte.GetValueOrDefault(juego.Game.Key))).ToArray(),
             Alerts: OrdenDePlataformas.Where(errors.ContainsKey)
                 .Select(plataforma => new SyncAlertUi(plataforma, MensajeDeAlerta(plataforma, errors[plataforma]))).ToArray(),
-            Featured: recientes.Take(LímiteDestacados)
-                .Select(juego => Destacado(juego, arte.GetValueOrDefault(juego.Game.Key))).ToArray(),
+            Featured: FeaturedCandidates(recientes)
+                .Select(juego => Destacado(juego, arte.GetValueOrDefault(juego.Game.Key),
+                    otrosBanners.GetValueOrDefault(juego.Game.Key))).ToArray(),
             WeeklyActivity: weekly,
             Activity: FilasDeActividad(unlocks ?? [], now),
             Platforms: ordenadas.Select(cuenta => ResumenDePlataforma(cuenta, games)).ToArray(),
@@ -191,7 +194,14 @@ public static class HomeLogic
             GameListLogic.Completado(entrada));
     }
 
-    private static FeaturedUi Destacado(GameListEntry entrada, GameArt? arte)
+    /// <summary>Juegos del carrusel destacado: los <c>LímiteDestacados</c> con actividad más reciente.</summary>
+    public static IEnumerable<GameListEntry> FeaturedCandidates(IEnumerable<GameListEntry> games) =>
+        Recientes(games).Take(LímiteDestacados);
+
+    private static IEnumerable<GameListEntry> Recientes(IEnumerable<GameListEntry> games) =>
+        games.Where(juego => juego.LastActivityAtMs.HasValue);
+
+    private static FeaturedUi Destacado(GameListEntry entrada, GameArt? arte, BannerSources? banners)
     {
         var juego = entrada.Game;
         var total = GameListLogic.TotalProgress(entrada);
@@ -199,7 +209,9 @@ public static class HomeLogic
         var progreso = total.Total > 0
             ? Invariant($"{SyncTexts.PercentLabel(porcentaje)} · {total.Earned}/{total.Total}")
             : Invariant($"{total.Earned} logros");
-        return new FeaturedUi(juego.Key, juego.Title, juego.Key.Platform, arte?.HeroUrl, arte?.LogoUrl, porcentaje, progreso,
+        // El mismo banner que la ficha del juego, no solo el de SteamGridDB.
+        var banner = banners?.Resolve(arte?.HeroUrl) ?? arte?.HeroUrl;
+        return new FeaturedUi(juego.Key, juego.Title, juego.Key.Platform, banner, arte?.LogoUrl, porcentaje, progreso,
             GameListLogic.Completado(entrada));
     }
 

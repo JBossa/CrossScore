@@ -79,6 +79,9 @@ public sealed class GameCatalogLoader : IDisposable
         }
     }
 
+    public Task<bool> RefreshArtAsync(GameKey key, string searchTitle, CancellationToken cancellationToken) =>
+        _host.RefreshGameArtAsync(key, searchTitle, cancellationToken);
+
     public void Dispose()
     {
         _host.DataChanged -= OnDataChanged;

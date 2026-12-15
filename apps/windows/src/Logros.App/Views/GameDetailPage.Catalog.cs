@@ -19,7 +19,10 @@ namespace Logros.App.Views;
 
 public sealed partial class GameDetailPage
 {
+    private const string CargandoIgdb = "Cargando información de IGDB…";
+    private const string ErrorAlConsultarIgdb = "No se pudieron consultar los datos de IGDB.";
     private readonly CancellationTokenSource _vidaCatálogo = new();
+    private readonly EstadoArteEditorial _estadoArteEditorial = new();
     private PageVisit? _visita;
     private bool _consultóIgdb;
     private string[] _capturas = [];
@@ -51,8 +54,9 @@ public sealed partial class GameDetailPage
         ActualizarConsolas(cabecera);
         var conectado = _visita?.Services.Igdb.IsConfigured == true;
         VincularIgdb.Visibility = Mostrar(conectado);
-        BannerDeOtroJuego.Visibility = Mostrar(conectado);
-        if (igdb is not null)
+        var limpiarErrorArte = _estadoArteEditorial.DebeLimpiarError(
+            EstadoEditorial.Text, cabecera.CoverArtUrl, cabecera.HeroUrl);
+        if (limpiarErrorArte || (igdb is not null && EstadoEditorial.Text is CargandoIgdb or ErrorAlConsultarIgdb))
             MostrarTexto(EstadoEditorial, null);
         DistribuirVistaGeneral();
 
@@ -174,18 +178,18 @@ public sealed partial class GameDetailPage
 
     private async Task CompletarCatálogoAsync(PageVisit visita, GameKey clave, DetailHeader cabecera, CancellationToken cancelación)
     {
-        MostrarEstadoEditorial("Cargando información de IGDB…");
+        MostrarEstadoEditorial(CargandoIgdb);
         try
         {
             await visita.Services.Catalog.GetMetadataAsync(clave, cabecera.Title, cabecera.SubPlatform, cancelación);
-            if (!cancelación.IsCancellationRequested)
+            if (!cancelación.IsCancellationRequested && EstadoEditorial.Text == CargandoIgdb)
                 MostrarEstadoEditorial(null);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException
             or OperationCanceledException or CoreException)
         {
-            if (!cancelación.IsCancellationRequested && _modelo?.IgdbMetadata is null)
-                MostrarEstadoEditorial("No se pudieron consultar los datos de IGDB.");
+            if (!cancelación.IsCancellationRequested && EstadoEditorial.Text == CargandoIgdb && _modelo?.IgdbMetadata is null)
+                MostrarEstadoEditorial(ErrorAlConsultarIgdb);
         }
     }
 
@@ -195,21 +199,31 @@ public sealed partial class GameDetailPage
             return;
 
         var cancelación = _vidaCatálogo.Token;
-        var coincidencia = await ElegirJuegoIgdbAsync(visita.Services.Igdb, estado.Header.Title, cancelación);
-        if (coincidencia is null || cancelación.IsCancellationRequested)
-            return;
-
+        var fichaGuardada = false;
+        VincularIgdb.IsEnabled = false;
         try
         {
+            var coincidencia = await ElegirJuegoIgdbAsync(visita.Services.Igdb, estado.Header.Title, cancelación);
+            if (coincidencia is null || cancelación.IsCancellationRequested)
+                return;
+
             await visita.Services.Catalog.SaveManualMatchAsync(clave, coincidencia.Metadata, cancelación);
+            fichaGuardada = true;
+            if (!cancelación.IsCancellationRequested)
+                MostrarEstadoEditorial(EstadoArteEditorial.Buscando);
+            await visita.Services.Catalog.RefreshArtAsync(clave, coincidencia.Name, cancelación);
             if (!cancelación.IsCancellationRequested)
                 MostrarEstadoEditorial(null);
         }
-        catch (OperationCanceledException) when (cancelación.IsCancellationRequested) { }
-        catch (CoreException)
+        catch (Exception error) when (error is CoreException or OperationCanceledException)
         {
             if (!cancelación.IsCancellationRequested)
-                MostrarEstadoEditorial("No se pudo guardar la coincidencia de IGDB.");
+                MostrarEstadoEditorial(fichaGuardada ? EstadoArteEditorial.Error : "No se pudo guardar la coincidencia de IGDB.");
+        }
+        finally
+        {
+            if (!cancelación.IsCancellationRequested)
+                VincularIgdb.IsEnabled = true;
         }
     }
 
@@ -218,8 +232,9 @@ public sealed partial class GameDetailPage
         if (_modelo?.State is not { } estado)
             return;
 
-        var automático = estado.Header.HeroUrl ?? _modelo.NativeMetadata?.HeroUrl ?? _modelo.IgdbMetadata?.HeroUrl;
-        Arte.Url = _modelo.BannerOverride ?? automático;
+        var fuentes = new BannerSources(_modelo.BannerOverride, _modelo.NativeMetadata?.HeroUrl, _modelo.IgdbMetadata?.HeroUrl);
+        var automático = fuentes.Automatic(estado.Header.HeroUrl);
+        Arte.Url = fuentes.Resolve(estado.Header.HeroUrl);
         Arte.FallbackUrl = _modelo.BannerOverride is not null ? automático
             : PrimeroDistinto(automático, _modelo.NativeMetadata?.HeroUrl, _modelo.IgdbMetadata?.HeroUrl);
         RestablecerBanner.Visibility = Mostrar(_modelo.BannerOverride is not null);
@@ -247,7 +262,7 @@ public sealed partial class GameDetailPage
         var diálogo = new ContentDialog
         {
             Title = "Cambiar banner",
-            Content = new StackPanel { Spacing = 10, Children = { vista, origen, enlace } },
+            Content = new StackPanel { Width = DialogSize.FormWidth, Spacing = 10, Children = { vista, origen, enlace } },
             PrimaryButtonText = "Usar banner",
             CloseButtonText = "Cancelar",
             XamlRoot = XamlRoot,
@@ -274,8 +289,8 @@ public sealed partial class GameDetailPage
 
         void ActualizarSelección()
         {
+            // La vista previa conserva su alto aunque no haya imagen elegida.
             vista.Url = (origen.SelectedItem as ComboBoxItem)?.Tag as string;
-            vista.Visibility = Mostrar(vista.Url is not null);
             diálogo.IsPrimaryButtonEnabled = Elegido() is not null;
         }
     }
@@ -285,20 +300,6 @@ public sealed partial class GameDetailPage
         if (_visita is { Destination: Dest.GameDetail { Key: var clave } } visita)
             await GuardarBannerAsync(visita, clave, null);
     }
-
-    private async void AlCambiarBannerDesdeIgdb(object sender, RoutedEventArgs args)
-    {
-        if (_visita is not { Destination: Dest.GameDetail { Key: var clave } } visita ||
-            _modelo?.State is not { } estado)
-            return;
-
-        var juego = await ElegirJuegoIgdbAsync(visita.Services.Igdb, estado.Header.Title, _vidaCatálogo.Token, soloConBanner: true);
-        if (juego is not null && ImagenDeIgdb(juego) is { } url && _visita == visita)
-            await GuardarBannerAsync(visita, clave, url);
-    }
-
-    private static string? ImagenDeIgdb(IgdbGame juego) =>
-        juego.Metadata.HeroUrl ?? juego.Metadata.Screenshots.FirstOrDefault();
 
     private async Task GuardarBannerAsync(PageVisit visita, GameKey clave, string? url)
     {
@@ -313,8 +314,7 @@ public sealed partial class GameDetailPage
         }
     }
 
-    private async Task<IgdbGame?> ElegirJuegoIgdbAsync(IgdbCatalog igdb, string título, CancellationToken cancelación,
-        bool soloConBanner = false)
+    private async Task<IgdbGame?> ElegirJuegoIgdbAsync(IgdbCatalog igdb, string título, CancellationToken cancelación)
     {
         using var vida = CancellationTokenSource.CreateLinkedTokenSource(cancelación);
         var campo = new TextBox { Header = "Título", Text = título, MaxLength = Math.Max(título.Length, 180) };
@@ -323,12 +323,16 @@ public sealed partial class GameDetailPage
         {
             Header = "Coincidencias", PlaceholderText = "Selecciona la edición", HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var estado = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        // Reserva dos líneas para que el diálogo no cambie de alto al buscar o al no encontrar nada.
+        var estado = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 2, MinHeight = 40 };
         var diálogo = new ContentDialog
         {
-            Title = soloConBanner ? "Buscar otro banner en IGDB" : "Vincular ficha de IGDB",
-            Content = new StackPanel { Spacing = 10, Children = { campo, buscar, resultados, estado } },
-            PrimaryButtonText = soloConBanner ? "Usar su banner" : "Usar esta ficha",
+            Title = "Vincular ficha de IGDB",
+            Content = new StackPanel
+            {
+                Width = DialogSize.FormWidth, Spacing = 10, Children = { campo, buscar, resultados, estado },
+            },
+            PrimaryButtonText = "Usar esta ficha",
             CloseButtonText = "Cancelar",
             IsPrimaryButtonEnabled = false,
             XamlRoot = XamlRoot,
@@ -360,7 +364,7 @@ public sealed partial class GameDetailPage
             {
                 var coincidencias = await igdb.SearchAsync(campo.Text, vida.Token);
                 vida.Token.ThrowIfCancellationRequested();
-                foreach (var juego in coincidencias.Where(juego => !soloConBanner || ImagenDeIgdb(juego) is not null))
+                foreach (var juego in coincidencias)
                     resultados.Items.Add(new ComboBoxItem { Content = Unir(juego.Name, juego.Details), Tag = juego });
                 estado.Text = resultados.Items.Count == 0 ? "No se encontraron coincidencias. Prueba otro título." : "";
             }
