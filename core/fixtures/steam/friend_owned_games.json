@@ -1,0 +1,27 @@
+{
+  "response": {
+    "game_count": 4,
+    "games": [
+      {
+        "appid": 359870,
+        "name": "FINAL FANTASY X/X-2 HD Remaster",
+        "img_icon_url": "def",
+        "has_community_visible_stats": true
+      },
+      {
+        "appid": 4108000,
+        "name": "Machine Party",
+        "has_community_visible_stats": true
+      },
+      {
+        "appid": 620,
+        "name": "Portal 2",
+        "has_community_visible_stats": true
+      },
+      {
+        "appid": 10,
+        "name": "Counter-Strike"
+      }
+    ]
+  }
+}

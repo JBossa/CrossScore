@@ -859,6 +859,7 @@ dependencies = [
  "logros-http",
  "logros-model",
  "serde",
+ "serde_json",
  "tokio",
 ]
 

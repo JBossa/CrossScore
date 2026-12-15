@@ -36,17 +36,7 @@ public sealed partial class FoilSparkles : UserControl
         InitializeComponent();
         foreach (var (_, _, tamaño) in Sitios)
         {
-            var halo = new Ellipse
-            {
-                Fill = new RadialGradientBrush
-                {
-                    GradientStops = { new GradientStop { Offset = 0 }, new GradientStop { Offset = 1, Color = ThemeApplier.ColorArgb(0x00FFFFFF) } },
-                },
-            };
-            var estrella = (Microsoft.UI.Xaml.Shapes.Path)XamlReader.Load(
-                $"<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='{Estrella}' Fill='White' Stretch='Uniform' />");
-            estrella.Width = estrella.Height = tamaño / 2;
-            var destello = new Grid { Width = tamaño, Height = tamaño, Opacity = 0, Children = { halo, estrella } };
+            var (destello, halo) = CrearDestello(tamaño);
             Lienzo.Children.Add(destello);
             _destellos.Add((destello, halo));
         }
@@ -55,6 +45,29 @@ public sealed partial class FoilSparkles : UserControl
         SizeChanged += (_, _) => Colocar();
         ActualThemeChanged += (_, _) => AplicarHalo();
         AplicarHalo();
+    }
+
+    /// <summary>Un destello apagado: una estrella de cuatro puntas sobre su halo, de <paramref name="tamaño"/> de lado.</summary>
+    internal static (Grid Destello, Ellipse Halo) CrearDestello(double tamaño)
+    {
+        var halo = new Ellipse
+        {
+            Fill = new RadialGradientBrush
+            {
+                GradientStops = { new GradientStop { Offset = 0 }, new GradientStop { Offset = 1, Color = ThemeApplier.ColorArgb(0x00FFFFFF) } },
+            },
+        };
+        var estrella = (Microsoft.UI.Xaml.Shapes.Path)XamlReader.Load(
+            $"<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='{Estrella}' Fill='White' Stretch='Uniform' />");
+        estrella.Width = estrella.Height = tamaño / 2;
+        return (new Grid { Width = tamaño, Height = tamaño, Opacity = 0, Children = { halo, estrella } }, halo);
+    }
+
+    /// <summary>Pinta el halo según el tema: en el claro, lila, porque el blanco no se vería sobre el fondo claro.</summary>
+    internal static void PintarHalo(Ellipse halo, ElementTheme tema)
+    {
+        if (halo.Fill is RadialGradientBrush { GradientStops.Count: > 0 } pincel)
+            pincel.GradientStops[0].Color = ThemeApplier.ColorArgb(tema == ElementTheme.Light ? 0xC08F9BFFu : 0xC0FFFFFFu);
     }
 
     private void Montar()
@@ -117,14 +130,9 @@ public sealed partial class FoilSparkles : UserControl
         _fase = null;
     }
 
-    // En el tema claro, un halo lila: el blanco no se vería sobre el fondo claro.
     private void AplicarHalo()
     {
-        var halo = ThemeApplier.ColorArgb(ActualTheme == ElementTheme.Light ? 0xC08F9BFFu : 0xC0FFFFFFu);
         foreach (var (_, elipse) in _destellos)
-        {
-            if (elipse.Fill is RadialGradientBrush { GradientStops.Count: > 0 } pincel)
-                pincel.GradientStops[0].Color = halo;
-        }
+            PintarHalo(elipse, ActualTheme);
     }
 }

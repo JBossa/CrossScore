@@ -15,8 +15,9 @@ pub use logros_connector_psn::{
     PSN_NPSSO_PAGE, PSN_REDIRECT_URI, PSN_WEB_LOGIN, clean_npsso, psn_authorize_url,
     psn_code_from_redirect,
 };
+pub use logros_connector_steam::SteamBorrowedStore;
 pub use secrets::{
-    MemorySecretStore, SecretPsnTitleMap, SecretPsnTokens, SecretStore, SecretStoreError,
-    SecretXboxTokens, secret_keys,
+    MemorySecretStore, SecretPsnTitleMap, SecretPsnTokens, SecretSteamBorrowed, SecretStore,
+    SecretStoreError, SecretXboxTokens, secret_keys,
 };
 pub use sources::SecretSyncSources;

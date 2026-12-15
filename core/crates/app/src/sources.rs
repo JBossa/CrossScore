@@ -5,8 +5,8 @@ use logros_model::{ArtSource, ConnectorError, PlatformConnector};
 use logros_sync::SyncSources;
 
 use crate::{
-    ConnectorFactory, SecretPsnTitleMap, SecretPsnTokens, SecretStore, SecretXboxTokens,
-    secret_keys,
+    ConnectorFactory, SecretPsnTitleMap, SecretPsnTokens, SecretSteamBorrowed, SecretStore,
+    SecretXboxTokens, secret_keys,
 };
 
 const SECRET_STORE_ERROR_DETAIL: &str = "SecretStoreError";
@@ -41,7 +41,8 @@ impl SyncSources for SecretSyncSources {
         let steam_id = self.non_blank_secret(secret_keys::STEAM_ID)?;
         let steam_key = self.non_blank_secret(secret_keys::STEAM_API_KEY)?;
         if let (Some(id), Some(key)) = (steam_id, steam_key) {
-            result.push(self.factory.steam(&id, &key));
+            let prestados = Arc::new(SecretSteamBorrowed(Arc::clone(&self.secrets)));
+            result.push(self.factory.steam(&id, &key, Some(prestados)));
         }
 
         // PSN entra siempre que haya un secreto de tokens no vacío, aunque sea ilegible:

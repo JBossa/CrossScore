@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use logros_app::{
-    ConnectorFactory, HttpConnectorFactory, MemorySecretStore, PsnAuthPort, XboxAuthPort,
+    ConnectorFactory, HttpConnectorFactory, MemorySecretStore, PsnAuthPort, SteamBorrowedStore,
+    XboxAuthPort,
 };
 use logros_connector_psn::{PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_xbox::{XboxDeviceCode, XboxTokenStore, XboxTokens};
@@ -582,7 +583,12 @@ impl ConnectorFactory for FakeConnectorFactory {
         Arc::clone(&self.ra) as Arc<dyn PlatformConnector>
     }
 
-    fn steam(&self, _steam_id: &str, _api_key: &str) -> Arc<dyn PlatformConnector> {
+    fn steam(
+        &self,
+        _steam_id: &str,
+        _api_key: &str,
+        _borrowed: Option<Arc<dyn SteamBorrowedStore>>,
+    ) -> Arc<dyn PlatformConnector> {
         Arc::clone(&self.steam) as Arc<dyn PlatformConnector>
     }
 

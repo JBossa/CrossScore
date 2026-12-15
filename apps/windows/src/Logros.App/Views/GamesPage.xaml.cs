@@ -47,7 +47,7 @@ public sealed partial class GamesPage : Page, IDisposable
         _modelo = modelo;
         foreach (var orden in Enum.GetValues<GameSort>())
         {
-            if (EsHallOfFame && orden is GameSort.Percent or GameSort.GlobalPending)
+            if (EsHallOfFame && orden is GameSort.Percent)
                 continue;
             Orden.Items.Add(new ComboBoxItem { Content = EtiquetaOrden(orden), Tag = orden });
         }
@@ -176,7 +176,6 @@ public sealed partial class GamesPage : Page, IDisposable
         {
             (_, { HallOfFame: true, Platform: null }) => "Aún no hay juegos con todos sus logros desbloqueados.",
             (_, { HallOfFame: true }) => "Aún no hay juegos al 100% en esta plataforma.",
-            (_, { Sort: GameSort.GlobalPending }) => "No hay juegos pendientes con estos filtros.",
             (not null, { Filter: GameFilter.All }) => "Aún no hay juegos sincronizados en esta plataforma.",
             (null, { Platform: null, Filter: GameFilter.All }) => "Aún no hay juegos. Vincula una cuenta en Ajustes.",
             _ => "Ningún juego coincide con este filtro.",
@@ -241,7 +240,6 @@ public sealed partial class GamesPage : Page, IDisposable
         GameSort.Recent => "Reciente",
         GameSort.Percent => "% completado",
         GameSort.Alpha => "Alfabético",
-        GameSort.GlobalPending => "% global pendiente",
         _ => throw new ArgumentOutOfRangeException(nameof(orden)),
     };
 

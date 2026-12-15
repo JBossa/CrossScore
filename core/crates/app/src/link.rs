@@ -112,7 +112,11 @@ fn map_connector_error(err: ConnectorError, unauthorized_fallback: &str) -> Stri
 fn platform_secret_keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::RetroAchievements => &[secret_keys::RA_USERNAME, secret_keys::RA_API_KEY],
-        Platform::Steam => &[secret_keys::STEAM_ID, secret_keys::STEAM_API_KEY],
+        Platform::Steam => &[
+            secret_keys::STEAM_ID,
+            secret_keys::STEAM_API_KEY,
+            secret_keys::STEAM_BORROWED,
+        ],
         Platform::Psn => &[secret_keys::PSN_TOKENS, secret_keys::PSN_TITLE_MAP],
         Platform::Xbox => &[secret_keys::XBOX_TOKENS],
     }
@@ -193,7 +197,7 @@ impl AccountLinker {
                 ));
             }
         };
-        let connector = self.factory.steam(&steam_id, key);
+        let connector = self.factory.steam(&steam_id, key, None);
         let profile = match connector.fetch_profile().await {
             Ok(profile) => profile,
             Err(err) => {

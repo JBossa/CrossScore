@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use logros_app::{ConnectorFactory, PsnAuthPort, SecretStore, SecretStoreError, XboxAuthPort};
+use logros_app::{
+    ConnectorFactory, PsnAuthPort, SecretStore, SecretStoreError, SteamBorrowedStore, XboxAuthPort,
+};
 use logros_connector_psn::{PsnTitleMapStore, PsnTokenStore, PsnTokens};
 use logros_connector_xbox::{XboxDeviceCode, XboxTokenStore, XboxTokens};
 use logros_model::{
@@ -318,11 +320,20 @@ impl XboxAuthPort for FakeXboxAuth {
 /// Registro de cada conector o fuente de arte construido por [`FakeConnectorFactory`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuiltCall {
-    RetroAchievements { username: String, api_key: String },
-    Steam { steam_id: String, api_key: String },
+    RetroAchievements {
+        username: String,
+        api_key: String,
+    },
+    Steam {
+        steam_id: String,
+        api_key: String,
+        borrowed: bool,
+    },
     Psn,
     Xbox,
-    SteamGridDb { api_key: String },
+    SteamGridDb {
+        api_key: String,
+    },
 }
 
 struct FakeFactoryState {
@@ -456,10 +467,16 @@ impl ConnectorFactory for FakeConnectorFactory {
         Arc::clone(&self.ra_connector) as Arc<dyn PlatformConnector>
     }
 
-    fn steam(&self, steam_id: &str, api_key: &str) -> Arc<dyn PlatformConnector> {
+    fn steam(
+        &self,
+        steam_id: &str,
+        api_key: &str,
+        borrowed: Option<Arc<dyn SteamBorrowedStore>>,
+    ) -> Arc<dyn PlatformConnector> {
         self.state.lock().unwrap().calls.push(BuiltCall::Steam {
             steam_id: steam_id.to_owned(),
             api_key: api_key.to_owned(),
+            borrowed: borrowed.is_some(),
         });
         Arc::clone(&self.steam_connector) as Arc<dyn PlatformConnector>
     }

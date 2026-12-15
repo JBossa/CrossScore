@@ -38,6 +38,8 @@ import dev.logros.ui.design.CompletionSeal
 import dev.logros.ui.design.LogrosIcons
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.completionBorder
+import dev.logros.ui.design.lensFlare
+import dev.logros.ui.design.twinkleSparkles
 import dev.logros.ui.design.completionTextColor
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.GameRowUi
@@ -61,7 +63,10 @@ internal fun LibraryGameCard(
     ).distinctBy { it.url }
     OutlinedCard(
         onClick = onClick,
-        modifier = modifier.focusGlow(TileShape).then(if (row.completed) Modifier.completionBorder(TileShape, CardFrame) else Modifier),
+        modifier = modifier.focusGlow(TileShape)
+            // En la Vitrina, al azar y por encima del foil: chispas y el resplandor de una lente.
+            .then(if (showcase && row.completed) Modifier.twinkleSparkles(CardFrame).lensFlare(CardFrame) else Modifier)
+            .then(if (row.completed) Modifier.completionBorder(TileShape, CardFrame) else Modifier),
         shape = TileShape,
         colors = CardDefaults.outlinedCardColors(containerColor = palette.surface, contentColor = palette.text),
         border = BorderStroke(1.dp, if (row.completed) Color.Transparent else palette.border),

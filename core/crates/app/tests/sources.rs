@@ -8,11 +8,12 @@ use std::sync::Arc;
 use common::{BuiltCall, FailingSecretStore, FakeConnectorFactory};
 use logros_app::{
     ConnectorFactory, HttpConnectorFactory, MemorySecretStore, SecretPsnTitleMap, SecretPsnTokens,
-    SecretStore, SecretSyncSources, SecretXboxTokens, secret_keys,
+    SecretSteamBorrowed, SecretStore, SecretSyncSources, SecretXboxTokens, secret_keys,
 };
 use logros_connector_psn::{
     PSN_SESSION_EXPIRED_MESSAGE, PsnTitleMapStore, PsnTokenStore, PsnTokens,
 };
+use logros_connector_steam::{BorrowedCache, BorrowedGame, SteamBorrowedStore};
 use logros_connector_xbox::{XboxTokenStore, XboxTokens};
 use logros_http::testing::{ManualClock, MockReply, MockTransport};
 use logros_http::{ApiClient, TransportError};
@@ -34,6 +35,41 @@ async fn secret_psn_title_map_round_trips() {
         .put(secret_keys::PSN_TITLE_MAP, "json corrupto")
         .unwrap();
     assert!(store.load().await.is_empty());
+}
+
+#[tokio::test]
+async fn secret_steam_borrowed_ida_y_vuelta() {
+    let secretos = Arc::new(MemorySecretStore::new());
+    let almacen = SecretSteamBorrowed(secretos.clone());
+    assert_eq!(almacen.load().await, None);
+    let cache = BorrowedCache {
+        steam_id: "76561198000000000".into(),
+        scanned_at_ms: Some(123),
+        games: vec![BorrowedGame {
+            app_id: 359870,
+            name: Some("FINAL FANTASY X/X-2 HD Remaster".into()),
+            icon_hash: None,
+        }],
+    };
+    almacen.save(cache.clone()).await;
+    let json = secretos.get("steam.borrowed").unwrap().unwrap();
+    assert_eq!(serde_json::from_str::<BorrowedCache>(&json).unwrap(), cache);
+    assert_eq!(SecretSteamBorrowed(secretos).load().await, Some(cache));
+}
+
+#[tokio::test]
+async fn secret_steam_borrowed_ilegible_es_none() {
+    let secretos = Arc::new(MemorySecretStore::new());
+    secretos
+        .put(secret_keys::STEAM_BORROWED, "json corrupto")
+        .unwrap();
+    assert_eq!(SecretSteamBorrowed(secretos).load().await, None);
+    assert_eq!(
+        SecretSteamBorrowed(FailingSecretStore::failing_get())
+            .load()
+            .await,
+        None
+    );
 }
 
 fn with_ra(secrets: &MemorySecretStore) {
@@ -94,6 +130,7 @@ async fn connectors_from_secrets_builds_both_when_linked() {
             BuiltCall::Steam {
                 steam_id: "76561198000000000".into(),
                 api_key: "skey".into(),
+                borrowed: true,
             },
         ],
         factory.calls()
@@ -109,6 +146,50 @@ async fn connectors_from_secrets_builds_both_when_linked() {
         connectors.iter().map(|c| c.platform()).collect::<Vec<_>>()
     );
     assert_eq!(1, factory.calls().len());
+}
+
+#[tokio::test]
+async fn fuentes_http_guardan_el_recorrido_entre_conectores() {
+    let secretos = Arc::new(MemorySecretStore::new());
+    let steam_id = "76561198000000000";
+    with_steam(&secretos, steam_id, "clave");
+    let transporte = MockTransport::new(|peticion| {
+        let url = peticion.url().unwrap();
+        let respuesta = match url.path_segments().unwrap().nth(1).unwrap() {
+            "GetOwnedGames" => r#"{"response":{"game_count":0}}"#,
+            "GetRecentlyPlayedGames" => r#"{"response":{"total_count":0}}"#,
+            "GetFriendList" => r#"{"friendslist":{"friends":[]}}"#,
+            ruta => panic!("ruta inesperada: {ruta}"),
+        };
+        Ok(MockReply::new(200, respuesta))
+    });
+    let fuentes = SecretSyncSources {
+        secrets: secretos.clone(),
+        factory: Arc::new(HttpConnectorFactory::new(
+            ApiClient::new(Arc::new(transporte.clone())),
+            Arc::new(ManualClock::new(123)),
+        )),
+    };
+    for _ in 0..2 {
+        let conectores = fuentes.connectors().await.unwrap();
+        assert!(conectores[0].fetch_games().await.unwrap().is_empty());
+    }
+    assert_eq!(
+        SecretSteamBorrowed(secretos).load().await,
+        Some(BorrowedCache {
+            steam_id: steam_id.into(),
+            scanned_at_ms: Some(123),
+            games: Vec::new(),
+        })
+    );
+    assert_eq!(
+        transporte
+            .requests()
+            .iter()
+            .filter(|peticion| peticion.url().unwrap().path().contains("GetFriendList"))
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
