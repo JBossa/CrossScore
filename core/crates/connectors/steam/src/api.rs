@@ -105,7 +105,6 @@ pub(super) struct SteamOwnedGameDto {
     pub rtime_last_played: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_lenient_string")]
     pub img_icon_url: Option<String>,
-    #[allow(dead_code, reason = "Se usará al recorrer las bibliotecas de amigos")]
     #[serde(default, deserialize_with = "lenient_bool")]
     pub has_community_visible_stats: Option<bool>,
 }
@@ -117,10 +116,6 @@ struct SteamRecentDto {
 }
 
 #[derive(Deserialize)]
-#[allow(
-    dead_code,
-    reason = "Los campos nuevos se usarán para listar juegos recientes"
-)]
 pub(super) struct SteamRecentGameDto {
     #[serde(default, deserialize_with = "lenient_i64")]
     pub appid: Option<i64>,
@@ -340,7 +335,8 @@ impl SteamApi {
         let request = self
             .request("IPlayerService/GetRecentlyPlayedGames/v1/")
             .query("steamid", steam_id);
-        let reply: SteamResponse<SteamRecentDto> = self.get(request, None).await?;
+        let reply: SteamResponse<SteamRecentDto> =
+            self.get(request, Some(STEAM_PRIVATE_MESSAGE)).await?;
         Ok(reply.response.games.unwrap_or_default())
     }
 
@@ -361,7 +357,6 @@ impl SteamApi {
         Ok(owned.games.unwrap_or_default())
     }
 
-    #[allow(dead_code, reason = "Se usará al recorrer las bibliotecas de amigos")]
     pub(super) async fn friend_ids(&self, steam_id: &str) -> Result<Vec<String>, ConnectorError> {
         let request = self
             .request("ISteamUser/GetFriendList/v1/")
@@ -376,10 +371,6 @@ impl SteamApi {
             .collect())
     }
 
-    #[allow(
-        dead_code,
-        reason = "Se usará al consultar el progreso de los prestados"
-    )]
     pub(super) async fn top_achievements(
         &self,
         steam_id: &str,

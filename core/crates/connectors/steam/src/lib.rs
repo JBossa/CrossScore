@@ -11,5 +11,5 @@ pub use api::{STEAM_INVALID_KEY_MESSAGE, STEAM_NOT_FOUND_MESSAGE, STEAM_PRIVATE_
 pub use borrowed::{
     BorrowedCache, BorrowedGame, BorrowedProgress, MemorySteamBorrowedStore, SteamBorrowedStore,
 };
-pub use connector::SteamConnector;
+pub use connector::{BORROWED_RESCAN_MS, SteamConnector};
 pub use id_resolver::resolve_steam_id;

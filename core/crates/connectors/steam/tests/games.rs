@@ -12,6 +12,7 @@ use logros_model::{
 const API_KEY: &str = "SECRETKEY123";
 const STEAM_ID: &str = "76561197960287930";
 const OWNED: &str = "GetOwnedGames";
+const RECENT: &str = "GetRecentlyPlayedGames";
 const SCHEMA: &str = "GetSchemaForGame";
 const PLAYER: &str = "GetPlayerAchievements";
 const GLOBAL: &str = "GetGlobalAchievementPercentagesForApp";
@@ -23,6 +24,9 @@ fn connector(
         let url = request.url().unwrap();
         let endpoint = url.path_segments().unwrap().nth(1).unwrap();
         let reply = override_reply(endpoint).unwrap_or_else(|| {
+            if endpoint == RECENT {
+                return MockReply::new(200, r#"{"response":{"total_count":0}}"#);
+            }
             let file = match endpoint {
                 OWNED => "steam/owned_games.json",
                 SCHEMA => "steam/schema.json",
@@ -90,8 +94,9 @@ async fn owned_games_skips_never_played() {
         .unwrap();
     assert_eq!(tf2.game.icon_url, None);
     let urls = requested_urls(&transport);
-    assert_eq!(urls.len(), 1);
+    assert_eq!(urls.len(), 2);
     assert!(urls[0].contains("include_appinfo=1"));
+    assert!(urls[1].contains(RECENT));
     assert!(urls.iter().all(|url| !url.contains(API_KEY)));
 }
 

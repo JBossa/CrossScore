@@ -9,6 +9,7 @@ use crate::api::{
     SteamBadgesDto, SteamItemsDto, SteamOwnedGameDto, SteamPercentDto, SteamPlayerDto,
     SteamPlayerStatsDto, SteamRecentGameDto, SteamSchemaGameDto,
 };
+use crate::borrowed::BorrowedProgress;
 
 const STEAM_ASSETS_BASE: &str =
     "https://shared.cloudflare.steamstatic.com/community_assets/images/";
@@ -43,33 +44,50 @@ fn icon_url(app_id: &str, hash: Option<String>) -> Option<String> {
 
 impl SteamOwnedGameDto {
     pub fn into_summary(self) -> Option<GameSummary> {
-        let app_id = self.appid?.to_string();
-        let played = seconds_or_none(self.rtime_last_played);
-        Some(GameSummary {
-            metadata: None,
-            game: Game {
-                key: GameKey {
-                    platform: Platform::Steam,
-                    external_id: app_id.clone(),
-                },
-                title: self
-                    .name
-                    .filter(|name| !name.trim().is_empty())
-                    .unwrap_or_else(|| app_id.clone()),
-                cover_url: Some(cover_url(&app_id)),
-                icon_url: icon_url(&app_id, self.img_icon_url),
-                sub_platform: None,
-                last_played_at: played,
-                playtime_minutes: self
-                    .playtime_forever
-                    .map(|minutes| i32::try_from(minutes.max(0)).unwrap_or(i32::MAX)),
+        let mut resumen = borrowed_summary(
+            self.appid?,
+            self.name,
+            self.img_icon_url,
+            self.playtime_forever,
+            None,
+        );
+        let jugado = seconds_or_none(self.rtime_last_played);
+        resumen.game.last_played_at = jugado;
+        resumen.last_activity_at = jugado;
+        Some(resumen)
+    }
+}
+
+pub(super) fn borrowed_summary(
+    app_id: i64,
+    name: Option<String>,
+    icon_hash: Option<String>,
+    playtime_minutes: Option<i64>,
+    progress: Option<BorrowedProgress>,
+) -> GameSummary {
+    let app_id = app_id.to_string();
+    GameSummary {
+        metadata: None,
+        game: Game {
+            key: GameKey {
+                platform: Platform::Steam,
+                external_id: app_id.clone(),
             },
-            earned: None,
-            total: None,
-            last_activity_at: played,
-            ra_award: None,
-            merged_external_ids: Vec::new(),
-        })
+            title: name
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| app_id.clone()),
+            cover_url: Some(cover_url(&app_id)),
+            icon_url: icon_url(&app_id, icon_hash),
+            sub_platform: None,
+            last_played_at: None,
+            playtime_minutes: playtime_minutes
+                .map(|minutes| i32::try_from(minutes.max(0)).unwrap_or(i32::MAX)),
+        },
+        earned: progress.map(|progress| progress.earned),
+        total: progress.map(|progress| progress.total),
+        last_activity_at: None,
+        ra_award: None,
+        merged_external_ids: Vec::new(),
     }
 }
 
