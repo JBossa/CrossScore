@@ -223,6 +223,17 @@ async fn private_player_achievements_is_unauthorized() {
     );
 }
 
+/// Steam responde 403 sin cuerpo a algunos juegos prestados (p. ej. Golf With Your Friends)
+/// aunque el perfil sea público: es un fallo de ese juego, no de la cuenta.
+#[tokio::test]
+async fn forbidden_player_achievements_without_private_body_is_game_error() {
+    let (c, _) = connector(|endpoint| (endpoint == PLAYER).then(|| MockReply::new(403, "")));
+    assert!(matches!(
+        c.fetch_game_detail(&portal()).await.unwrap_err(),
+        ConnectorError::Unexpected(_)
+    ));
+}
+
 #[tokio::test]
 async fn detail_title_comes_from_owned_games() {
     let (c, _) = connector(|_| None);

@@ -433,8 +433,10 @@ impl SteamApi {
                 let stats: SteamPlayerStatsEnvelope = decode(&reply.body)?;
                 Ok(Some(stats.playerstats))
             }
-            401 | 403 => Err(private_profile()),
             _ if reply.body.to_ascii_lowercase().contains("not public") => Err(private_profile()),
+            // Sin «not public», un 401/403 es de este juego (p. ej. un prestado que Steam no deja
+            // leer): GetOwnedGames ya confirmó que el perfil es público, así que se omite el juego.
+            status @ (401 | 403) => Err(unexpected_status(status)),
             400 if has_no_stats_error(&reply.body) => Ok(None),
             status => Err(unexpected_status(status)),
         }
