@@ -2,10 +2,10 @@ package dev.logros.ui.design
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -35,12 +35,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.logros.ui.resources.Res
+import dev.logros.ui.resources.sello_completado
 import dev.logros.ui.theme.Logros
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -456,14 +457,13 @@ fun Modifier.completionFill(shape: Shape): Modifier {
 const val COMPLETION_SEAL_TAG = "completion-seal"
 private val SealInk = Color(0xFF15191C)
 
-/** Sello de «completado» sobre la portada: anillo de foil, con su franja, y una estrella blanca. */
+/** Sello de «completado» sobre la portada: anillo de foil y el disco interior del logo. */
 @Composable
 fun CompletionSeal(modifier: Modifier = Modifier, size: Dp = 28.dp) {
     val shine = rememberCompletionShine()
     Box(
         modifier
             .testTag(COMPLETION_SEAL_TAG)
-            .semantics { contentDescription = "Completado" }
             .size(size)
             .shadow(4.dp, CircleShape)
             .drawBehind {
@@ -473,6 +473,6 @@ fun CompletionSeal(modifier: Modifier = Modifier, size: Dp = 28.dp) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(LogrosIcons.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * (14f / 28f)))
+        Image(painterResource(Res.drawable.sello_completado), null, Modifier.size(size * (22f / 28f)))
     }
 }

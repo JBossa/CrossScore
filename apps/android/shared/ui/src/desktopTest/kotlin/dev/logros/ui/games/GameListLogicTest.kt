@@ -10,6 +10,7 @@ import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.RaGameAward
 import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.GameGroupProgress
+import dev.logros.ui.sync.platformLabel
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,6 +113,44 @@ class GameListLogicTest {
         assertEquals(30.0, toRowUi(partial, useGlobalProgress = true).percent)
         assertEquals(false, toRowUi(partial, useGlobalProgress = true).completed)
         assertNull(toRowUi(summaryOnly, useGlobalProgress = true).percent)
+    }
+
+    @Test
+    fun vitrinaConservaPlataformaYOrdenDeLosSubsets() {
+        for (plataforma in Platform.entries) {
+            val juego = entry("Juego", Progress(10, 10), Progress(3, 3), 3, plataforma).copy(groupProgress = listOf(
+                GameGroupProgress("0", "Base", true, Progress(10, 10)),
+                GameGroupProgress("1", "Zeta", false, Progress(1, 1)),
+                GameGroupProgress("2", "Alfa", false, Progress(1, 1)),
+                GameGroupProgress("3", "Beta", false, Progress(1, 1)),
+            ))
+            val fila = toRowUi(juego, useGlobalProgress = true)
+            assertEquals(plataforma, fila.platform)
+            assertEquals("Juego · Completado en ${platformLabel(plataforma)} · Subsets completados: Zeta, Alfa, Beta", fila.descripcionVitrina())
+            assertEquals(listOf("Zeta", "Alfa", "Beta"), fila.sellosDeVitrina(3).visibles.map { it.name })
+            val (visibles, restantes) = fila.sellosDeVitrina(2)
+            assertEquals(listOf("Zeta"), visibles.map { it.name })
+            assertEquals(2, restantes)
+        }
+    }
+
+    @Test
+    fun vitrinaReservaElUltimoEspacioParaLosSubsetsRestantes() {
+        val resumen = entry("Juego", Progress(10, 10), Progress(8, 8), 8)
+        val grupos = listOf(GameGroupProgress("0", "Base", true, Progress(10, 10))) + (1..8).map { numero ->
+            GameGroupProgress("$numero", "Subset $numero", false, Progress(1, 1))
+        }
+        val fila = toRowUi(resumen.copy(groupProgress = grupos), useGlobalProgress = true)
+        assertEquals(SellosVitrina(emptyList(), 0), fila.sellosDeVitrina(0))
+        assertEquals(SellosVitrina(emptyList(), 8), fila.sellosDeVitrina(1))
+        assertEquals(5, fila.sellosDeVitrina(6).visibles.size)
+        assertEquals(3, fila.sellosDeVitrina(6).restantes)
+
+        val agregado = toRowUi(resumen, useGlobalProgress = true).sellosDeVitrina(6)
+        assertEquals("8 DLC", agregado.visibles.single().name)
+        assertEquals(0, agregado.restantes)
+        val sinSubsets = toRowUi(resumen.copy(dlc = Progress(0, 0), dlcGroups = 0), useGlobalProgress = true)
+        assertEquals(SellosVitrina(emptyList(), 0), sinSubsets.sellosDeVitrina(6))
     }
 
     @Test

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Logros.App.Controls.InsigniasVitrina"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controles="using:Logros.App.Controls"
+    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+    <Grid>
+        <Border x:Name="Placa" Width="32" Height="32" Margin="0,7,7,0" CornerRadius="6" BorderThickness="1"
+                Background="#FF171B23" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+            <BitmapIcon x:Name="Logo" Width="22" Height="22" ShowAsMonochrome="False"
+                        AutomationProperties.AccessibilityView="Raw" />
+        </Border>
+        <StackPanel x:Name="Pila" Margin="4,0,0,3" Spacing="3"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed">
+            <StackPanel x:Name="Sellos" HorizontalAlignment="Center" Spacing="3" Visibility="Collapsed" />
+            <controles:CompletionSeal x:Name="Sello" Width="44" Height="44" />
+        </StackPanel>
+    </Grid>
+</UserControl>

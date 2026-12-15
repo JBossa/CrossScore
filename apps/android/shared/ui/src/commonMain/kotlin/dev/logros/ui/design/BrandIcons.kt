@@ -34,14 +34,14 @@ import dev.logros.ui.theme.paletteFor
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-internal fun PlatformLogo(platform: Platform, modifier: Modifier = Modifier, tint: Color = Logros.palette.text) {
+internal fun PlatformLogo(platform: Platform, modifier: Modifier = Modifier, tint: Color? = Logros.palette.text) {
     val resource = when (platform) {
         Platform.PSN -> Res.drawable.platform_playstation
         Platform.STEAM -> Res.drawable.platform_steam
         Platform.XBOX -> Res.drawable.platform_xbox
         Platform.RETROACHIEVEMENTS -> Res.drawable.platform_retroachievements
     }
-    Image(painterResource(resource), contentDescription = null, modifier = modifier, colorFilter = ColorFilter.tint(tint))
+    Image(painterResource(resource), contentDescription = null, modifier = modifier, colorFilter = tint?.let { ColorFilter.tint(it) })
 }
 
 @Composable

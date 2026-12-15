@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tema="using:Logros.App.Theming"
     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-    <!-- Anillo de foil, con su franja, y una estrella blanca. Escala con su tamaño (36 px con la sombra). -->
+    <!-- Anillo de foil y el disco interior del logo. Escala con su tamaño (36 px con la sombra). -->
     <Viewbox>
         <Grid Width="36" Height="36">
             <Ellipse>
@@ -19,8 +19,8 @@
             </Ellipse>
             <Border Width="28" Height="28" CornerRadius="14" tema:ChromeShine.Kind="Disc" />
             <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource TintaSelloCompletado}">
-                <TextBlock Text="★" FontSize="12" Foreground="White"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="ms-appx:///Assets/sello_completado.png" Stretch="Uniform"
+                       AutomationProperties.AccessibilityView="Raw" />
             </Border>
         </Grid>
     </Viewbox>

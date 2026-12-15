@@ -74,7 +74,30 @@ public sealed record GameRowUi(
     string PlatformCaption,
     GameProgressBarUi? ProgressBar = null,
     string? PlaytimeText = null,
-    bool IsCompleted = false);
+    bool IsCompleted = false)
+{
+    private IEnumerable<GameProgressSegmentUi> SubsetsCompletados =>
+        ProgressBar?.Segments.Where(segmento => !segmento.IsBase && segmento.IsCompleted) ?? [];
+
+    public string DescripcionVitrina
+    {
+        get
+        {
+            var descripción = $"{Title} · Completado en {Labels.PlatformLabel(Platform)}";
+            var subsets = string.Join(", ", SubsetsCompletados.Select(segmento => segmento.Title));
+            return subsets.Length == 0 ? descripción : $"{descripción} · Subsets completados: {subsets}";
+        }
+    }
+
+    public (IReadOnlyList<GameProgressSegmentUi> Visibles, int Restantes) SellosDeVitrina(int espacios)
+    {
+        if (espacios <= 0)
+            return ([], 0);
+
+        var subsets = SubsetsCompletados.ToArray();
+        return subsets.Length <= espacios ? (subsets, 0) : (subsets[..(espacios - 1)], subsets.Length - espacios + 1);
+    }
+}
 
 public static class GameListLogic
 {

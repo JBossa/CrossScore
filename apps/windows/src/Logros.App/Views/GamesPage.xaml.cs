@@ -284,8 +284,15 @@ public sealed partial class GamesPage : Page, IDisposable
 
     private void AlPrepararFila(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (!args.InRecycleQueue && args.Item is GameRowUi juego)
-            AutomationProperties.SetName(args.ItemContainer, juego.IsCompleted ? $"{juego.Title} · Completado" : juego.Title);
+        if (args.InRecycleQueue || args.Item is not GameRowUi juego)
+        {
+            AutomationProperties.SetName(args.ItemContainer, "");
+            return;
+        }
+
+        var nombre = sender == Vitrina ? juego.DescripcionVitrina
+            : juego.IsCompleted ? $"{juego.Title} · Completado" : juego.Title;
+        AutomationProperties.SetName(args.ItemContainer, nombre);
     }
 
     public static string EtiquetasAdicionales(string? puntos, string? completado, string? horas, string? dlc) =>
