@@ -191,6 +191,43 @@ fn found_is_never_retried() {
 }
 
 #[test]
+fn game_needing_art_checks_the_key_and_current_retry_state() {
+    let store = Store::open_in_memory().unwrap();
+    let mut g = game(Platform::Psn, "1");
+    store.save_game_summary(&g, None, None, None).unwrap();
+    let pending = |at| {
+        store
+            .game_needing_art(&g.key, at, ART_RETRY_NOT_FOUND)
+            .unwrap()
+    };
+
+    assert_eq!(pending(now()).as_ref(), Some(&g));
+    store.save_art_found(&g.key, &some_art(), now()).unwrap();
+    assert_eq!(pending(now() + days(31)), None);
+
+    store.save_art_not_found(&g.key, now()).unwrap();
+    let retry_at = now() + days(30);
+    assert_eq!(pending(retry_at), None);
+    assert_eq!(
+        pending(retry_at + TimeDelta::milliseconds(1)).as_ref(),
+        Some(&g)
+    );
+
+    store
+        .set_art_search_title(&g.key, Some("Ficha manual"))
+        .unwrap();
+    g.title = "Ficha manual".into();
+    let epoch = DateTime::<Utc>::from_timestamp_millis(0).unwrap();
+    assert_eq!(pending(epoch).as_ref(), Some(&g));
+    assert_eq!(
+        store
+            .game_needing_art(&game(Platform::Steam, "1").key, now(), ART_RETRY_NOT_FOUND)
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
 fn search_title_replaces_title_in_art_queue() {
     let store = Store::open_in_memory().unwrap();
     let mut g = Game {

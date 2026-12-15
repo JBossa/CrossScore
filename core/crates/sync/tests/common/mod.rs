@@ -7,15 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use logros_http::Clock;
 use logros_model::{
     Account, ArtSource, ConnectorError, Game, GameArt, GameDetail, GameKey, GameSummary, Platform,
     PlatformConnector, Timestamp,
 };
 use logros_store::{
-    DetailState, GameDetailWrite, GameListEntry, GameSummaryRow, ProfileSnapshot, Store,
-    StoreError, SyncError,
+    ART_RETRY_FAILED, ART_RETRY_NOT_FOUND, DetailState, GameDetailWrite, GameListEntry,
+    GameSummaryRow, ProfileSnapshot, Store, StoreError, SyncError,
 };
 use logros_sync::{
     ArtRepository, SettingsWriter, SyncEngine, SyncEngineDeps, SyncRepository, SyncSources,
@@ -182,13 +182,34 @@ impl SyncSources for StaticSources {
 type ArtSaveFaultFn = Box<dyn Fn(&GameKey) -> bool + Send + Sync>;
 
 struct FakeArtRepoState {
-    pending: Vec<Game>,
+    pending: Vec<GameKey>,
     games: BTreeMap<GameKey, Game>,
     asked: Option<(Timestamp, Duration, i32)>,
     found: BTreeMap<GameKey, GameArt>,
+    fetched_without_art: BTreeMap<GameKey, Timestamp>,
     not_found: Vec<GameKey>,
     failed: Vec<GameKey>,
     fail_save: Option<ArtSaveFaultFn>,
+}
+
+impl FakeArtRepoState {
+    fn pending_game(
+        &self,
+        key: &GameKey,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+    ) -> Option<Game> {
+        let delta = TimeDelta::from_std(retry_not_found_after).unwrap();
+        if self.found.contains_key(key)
+            || self
+                .fetched_without_art
+                .get(key)
+                .is_some_and(|&at| at.timestamp_millis() != 0 && at >= now - delta)
+        {
+            return None;
+        }
+        self.games.get(key).cloned()
+    }
 }
 
 /// Repositorio de arte en memoria equivalente a `FakeArtRepo` de `SyncEngineArtTest.kt`.
@@ -204,9 +225,10 @@ impl FakeArtRepo {
                     .iter()
                     .map(|game| (game.key.clone(), game.clone()))
                     .collect(),
-                pending,
+                pending: pending.into_iter().map(|game| game.key).collect(),
                 asked: None,
                 found: BTreeMap::new(),
+                fetched_without_art: BTreeMap::new(),
                 not_found: Vec::new(),
                 failed: Vec::new(),
                 fail_save: None,
@@ -252,6 +274,19 @@ impl ArtRepository for FakeArtRepo {
         Ok(self.state.lock().unwrap().games.get(key).cloned())
     }
 
+    fn game_needing_art(
+        &self,
+        key: &GameKey,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+    ) -> Result<Option<Game>, StoreError> {
+        let s = self.state.lock().unwrap();
+        if !s.pending.contains(key) {
+            return Ok(None);
+        }
+        Ok(s.pending_game(key, now, retry_not_found_after))
+    }
+
     fn games_needing_art(
         &self,
         now: Timestamp,
@@ -261,7 +296,11 @@ impl ArtRepository for FakeArtRepo {
         let mut s = self.state.lock().unwrap();
         s.asked = Some((now, retry_not_found_after, limit));
         let take_n = usize::try_from(limit).unwrap_or(0);
-        Ok(s.pending.iter().take(take_n).cloned().collect())
+        Ok(s.pending
+            .iter()
+            .filter_map(|key| s.pending_game(key, now, retry_not_found_after))
+            .take(take_n)
+            .collect())
     }
 
     fn save_art_found(
@@ -274,24 +313,30 @@ impl ArtRepository for FakeArtRepo {
         if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_found")));
         }
+        s.fetched_without_art.remove(key);
         s.found.insert(key.clone(), art.clone());
         Ok(())
     }
 
-    fn save_art_not_found(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
+    fn save_art_not_found(&self, key: &GameKey, at: Timestamp) -> Result<(), StoreError> {
         let mut s = self.state.lock().unwrap();
         if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_not_found")));
         }
+        s.found.remove(key);
+        s.fetched_without_art.insert(key.clone(), at);
         s.not_found.push(key.clone());
         Ok(())
     }
 
-    fn save_art_failed(&self, key: &GameKey, _at: Timestamp) -> Result<(), StoreError> {
+    fn save_art_failed(&self, key: &GameKey, at: Timestamp) -> Result<(), StoreError> {
         let mut s = self.state.lock().unwrap();
         if s.fail_save.as_ref().is_some_and(|f| f(key)) {
             return Err(StoreError::Io(io::Error::other("save_art_failed")));
         }
+        let delta = TimeDelta::from_std(ART_RETRY_NOT_FOUND - ART_RETRY_FAILED).unwrap();
+        s.found.remove(key);
+        s.fetched_without_art.insert(key.clone(), at - delta);
         s.failed.push(key.clone());
         Ok(())
     }

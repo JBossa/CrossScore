@@ -12,6 +12,17 @@ use crate::notify::ChangeTopic;
 use crate::store::{Store, opt_from_ms, opt_to_i32, parse_enum, to_ms};
 use crate::types::{ART_RETRY_FAILED, ART_RETRY_NOT_FOUND};
 
+const ART_GAME_SELECT: &str =
+    "SELECT g.platform, g.external_id, COALESCE(NULLIF(a.search_title, ''), g.title),
+            g.cover_url, g.icon_url, g.sub_platform, g.last_played_at, g.playtime_minutes
+     FROM game g
+     LEFT JOIN game_art a ON a.platform = g.platform AND a.game_id = g.external_id";
+
+// Un título manual deja fetched_at = 0. Se comprueba aparte para reintentar de inmediato,
+// incluso si el corte del plazo de reintento es cero o anterior.
+const ART_PENDING: &str =
+    "a.platform IS NULL OR (a.found = 0 AND (a.fetched_at = 0 OR a.fetched_at < ?1))";
+
 impl Store {
     /// Solo los juegos con arte encontrado (`found = 1`).
     pub fn found_art(&self) -> Result<BTreeMap<GameKey, GameArt>, StoreError> {
@@ -55,14 +66,27 @@ impl Store {
     /// Devuelve el juego con su título de búsqueda de arte, o `None` si no existe.
     pub fn game_for_art(&self, key: &GameKey) -> Result<Option<Game>, StoreError> {
         let conn = self.lock_conn();
-        let mut stmt = conn.prepare(
-            "SELECT g.platform, g.external_id, COALESCE(NULLIF(a.search_title, ''), g.title), \
-             g.cover_url, g.icon_url, g.sub_platform, g.last_played_at, g.playtime_minutes \
-             FROM game g \
-             LEFT JOIN game_art a ON a.platform = g.platform AND a.game_id = g.external_id \
-             WHERE g.platform = ?1 AND g.external_id = ?2",
-        )?;
+        let mut stmt = conn.prepare_cached(&format!(
+            "{ART_GAME_SELECT} WHERE g.platform = ?1 AND g.external_id = ?2"
+        ))?;
         let mut rows = stmt.query(params![key.platform.as_str(), &key.external_id])?;
+        rows.next()?.map(read_art_game).transpose()
+    }
+
+    /// Devuelve el juego con su título de búsqueda si su arte sigue pendiente.
+    pub fn game_needing_art(
+        &self,
+        key: &GameKey,
+        now: Timestamp,
+        retry_not_found_after: Duration,
+    ) -> Result<Option<Game>, StoreError> {
+        let before = art_retry_cutoff(now, retry_not_found_after);
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare_cached(&format!(
+            "{ART_GAME_SELECT}
+             WHERE g.platform = ?2 AND g.external_id = ?3 AND ({ART_PENDING})"
+        ))?;
+        let mut rows = stmt.query(params![before, key.platform.as_str(), &key.external_id])?;
         rows.next()?.map(read_art_game).transpose()
     }
 
@@ -73,20 +97,15 @@ impl Store {
         retry_not_found_after: Duration,
         limit: i32,
     ) -> Result<Vec<Game>, StoreError> {
-        let delta = TimeDelta::from_std(retry_not_found_after).unwrap_or(TimeDelta::MAX);
-        let before = to_ms(now - delta);
-
+        let before = art_retry_cutoff(now, retry_not_found_after);
         let conn = self.lock_conn();
-        let mut stmt = conn.prepare(
-            "SELECT g.platform, g.external_id, COALESCE(NULLIF(a.search_title, ''), g.title), \
-             g.cover_url, g.icon_url, g.sub_platform, g.last_played_at, g.playtime_minutes \
-             FROM game g \
-             LEFT JOIN game_art a ON a.platform = g.platform AND a.game_id = g.external_id \
-             WHERE a.platform IS NULL OR (a.found = 0 AND (a.fetched_at = 0 OR a.fetched_at < ?1)) \
-             ORDER BY (g.last_activity_at IS NULL), g.last_activity_at DESC, \
-                      (g.last_played_at IS NULL), g.last_played_at DESC \
-             LIMIT ?2",
-        )?;
+        let mut stmt = conn.prepare(&format!(
+            "{ART_GAME_SELECT}
+             WHERE {ART_PENDING}
+             ORDER BY (g.last_activity_at IS NULL), g.last_activity_at DESC,
+                      (g.last_played_at IS NULL), g.last_played_at DESC
+             LIMIT ?2"
+        ))?;
         let mut rows = stmt.query(params![before, i64::from(limit)])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
@@ -176,6 +195,11 @@ impl Store {
         self.notify(&[ChangeTopic::GameArt]);
         Ok(())
     }
+}
+
+fn art_retry_cutoff(now: Timestamp, retry_not_found_after: Duration) -> i64 {
+    let delta = TimeDelta::from_std(retry_not_found_after).unwrap_or(TimeDelta::MAX);
+    to_ms(now - delta)
 }
 
 fn read_art_game(row: &Row<'_>) -> Result<Game, StoreError> {
