@@ -168,20 +168,22 @@ public sealed partial class ProfileActivityRow : UserControl
 
         var subsets = fila.Subsets;
         var visibles = subsets.Count <= _máximoSubsets ? subsets.Count : Math.Max(1, _máximoSubsets - 1);
+        // Se llena de derecha a izquierda: el juego base queda junto al global, en la misma columna en
+        // todas las filas, y los subsets se extienden hacia la izquierda.
         for (var i = 0; i < visibles; i++)
         {
             var subset = subsets[i];
             if (subset.IsBase && fila.BaseCompleted)
-                destino.Children.Add(CrearInsigniaCompletada(subset, PlatformAssets.CompletionBadge(fila.Key.Platform), fila.Key.Platform));
+                destino.Children.Insert(0, CrearInsigniaCompletada(subset, PlatformAssets.CompletionBadge(fila.Key.Platform), fila.Key.Platform));
             else if (!subset.IsBase && SubsetConInsignia(subset, fila.Key.Platform) &&
                      PlatformAssets.SubsetCompletionBadge(fila.Key.Platform) is { } insigniaSubset)
-                destino.Children.Add(CrearInsigniaCompletada(subset, insigniaSubset, fila.Key.Platform));
+                destino.Children.Insert(0, CrearInsigniaCompletada(subset, insigniaSubset, fila.Key.Platform));
             else
-                destino.Children.Add(CrearAnilloSubset(subset, fila.Key.Platform));
+                destino.Children.Insert(0, CrearAnilloSubset(subset, fila.Key.Platform));
         }
 
         if (visibles < subsets.Count)
-            destino.Children.Add(CrearInsigniaRestantes(subsets.Skip(visibles).ToArray()));
+            destino.Children.Insert(0, CrearInsigniaRestantes(subsets.Skip(visibles).ToArray()));
     }
 
     // En RA solo hay insignia si el subset tiene premio (RA no lo otorga a sets de menos de 6 logros);

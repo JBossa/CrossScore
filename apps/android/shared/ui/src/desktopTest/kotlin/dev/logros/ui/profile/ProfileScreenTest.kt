@@ -439,6 +439,14 @@ class ProfileScreenTest {
                 onNodeWithContentDescription("Mini · 1/1 · 100%", useUnmergedTree = true).assertExists()
                 // En 856 dp caben 4 subsets (3 + «+3»).
                 onNodeWithContentDescription("3 subsets adicionales", useUnmergedTree = true).assertExists()
+                // De derecha a izquierda: base junto al global, subsets y, al final, «+3».
+                val positions = listOf(
+                    "Juego base · 1/1 · 100% · Masterizado",
+                    "Bonus · 1/1 · 100% · Masterizado",
+                    "Mini · 1/1 · 100%",
+                    "3 subsets adicionales",
+                ).map { onNodeWithContentDescription(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x }
+                assertEquals(positions.sortedDescending(), positions)
             } finally {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             }

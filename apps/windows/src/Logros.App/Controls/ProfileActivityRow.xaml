@@ -82,7 +82,7 @@
             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"
                     AutomationProperties.AccessibilityView="Raw" />
             <StackPanel x:Name="DesgloseEstrecho" Orientation="Horizontal" Spacing="10"
-                        HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        HorizontalAlignment="Right" VerticalAlignment="Center" />
         </StackPanel>
     </Grid>
 </UserControl>

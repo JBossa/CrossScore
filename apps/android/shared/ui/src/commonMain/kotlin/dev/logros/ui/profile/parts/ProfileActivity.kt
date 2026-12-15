@@ -212,7 +212,7 @@ private fun ActivityItem(
                     row = row,
                     platformLine = platformLine,
                     maxSubsets = maxSubsets,
-                    modifier = Modifier.testTag(profileSubsetBreakdownTag(row.key)),
+                    modifier = Modifier.fillMaxWidth().testTag(profileSubsetBreakdownTag(row.key)),
                 )
             }
         }
@@ -272,21 +272,23 @@ private fun SubsetBreakdownRow(
     val platform = row.key.platform
     val subsets = row.segments
     val visibleCount = if (subsets.size <= maxSubsets) subsets.size else (maxSubsets - 1).coerceAtLeast(1)
+    // De derecha a izquierda: el juego base queda junto al global, en la misma columna en todas las
+    // filas, y los subsets se extienden hacia la izquierda.
     Row(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        subsets.take(visibleCount).forEach { segment ->
+        if (visibleCount < subsets.size) {
+            RemainingSubsetsItem(subsets.drop(visibleCount))
+        }
+        subsets.take(visibleCount).asReversed().forEach { segment ->
             when {
                 segment.isBase && row.baseCompleted -> CompletedSubsetItem(segment, platform, platformLine, subset = false)
                 !segment.isBase && subsetHasBadge(segment, platform) ->
                     CompletedSubsetItem(segment, platform, platformLine, subset = true)
                 else -> SubsetRingItem(segment, platformLine)
             }
-        }
-        if (visibleCount < subsets.size) {
-            RemainingSubsetsItem(subsets.drop(visibleCount))
         }
     }
 }
