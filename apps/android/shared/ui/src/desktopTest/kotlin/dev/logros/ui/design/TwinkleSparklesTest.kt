@@ -1,5 +1,6 @@
 package dev.logros.ui.design
 
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -35,10 +36,25 @@ class LensFlareTest {
 
     @Test
     fun ghostsLieOnBothSidesOfTheDiagonal() {
-        assertEquals(1f, FlareDirection.getDistance(), 1e-5f)
-        assertTrue(FlareDirection.x > 0f && FlareDirection.y > 0f)
+        val direction = flareDirection(40f)
+        assertEquals(1f, direction.getDistance(), 1e-5f)
+        assertTrue(direction.x > 0f && direction.y > 0f)
         assertTrue(FlareGhosts.any { it.first < 0f } && FlareGhosts.any { it.first > 0f })
         // Los grandes, hacia arriba a la izquierda; los pequeños, abajo a la derecha.
         assertTrue(FlareGhosts.filter { it.first < 0f }.minOf { it.second } > FlareGhosts.filter { it.first > 0f }.maxOf { it.second })
+    }
+
+    @Test
+    fun eachFlareTiltsItsOwnWay() {
+        val random = Random(7)
+        val diagonals = List(200) { randomFlareDiagonal(random) }
+        // Dentro del rango o de su reflejo, y de los dos lados.
+        assertTrue(diagonals.all { it in FlareDiagonals || (180f - it) in FlareDiagonals })
+        assertTrue(diagonals.any { it < 90f } && diagonals.any { it > 90f })
+        // Reflejada, la diagonal baja hacia la izquierda.
+        val mirrored = flareDirection(180f - 40f)
+        assertTrue(mirrored.x < 0f && mirrored.y > 0f)
+        assertTrue(FlareSizes.start < 1f && FlareSizes.endInclusive > 1f)
+        assertTrue(FlareDurationsMs.first < FlareDurationsMs.last)
     }
 }

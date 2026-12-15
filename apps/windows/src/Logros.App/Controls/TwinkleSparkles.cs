@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Shapes;
-using Windows.UI.ViewManagement;
 
 namespace Logros.App.Controls;
 
@@ -35,8 +34,6 @@ public sealed partial class TwinkleSparkles : UserControl
     /// </summary>
     internal static readonly (float Izquierda, float Derecha, float Arriba, float Abajo) Zona = (0.12f, 0.88f, 0.06f, 0.72f);
 
-    private static readonly Lazy<bool> AnimacionesHabilitadas = new(() => new UISettings().AnimationsEnabled);
-
     private readonly Canvas _lienzo = new();
     private readonly List<Chispa> _chispas = [];
     private Compositor? _compositor;
@@ -52,15 +49,18 @@ public sealed partial class TwinkleSparkles : UserControl
             _lienzo.Children.Add(destello);
             _chispas.Add(new Chispa(destello, halo));
         }
-        Loaded += (_, _) => Montar();
-        Unloaded += (_, _) => Quitar();
+        VitrinaEffects.Vigilar(this, Montar, Quitar);
+        // Las chispas no pisan el marco de foil de la carta.
+        SizeChanged += (_, _) => Clip = ActualWidth > 8 && ActualHeight > 8
+            ? new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(4, 4, ActualWidth - 8, ActualHeight - 8) }
+            : null;
         ActualThemeChanged += (_, _) => PintarHalos();
         PintarHalos();
     }
 
     private void Montar()
     {
-        if (_compositor is not null || !AnimacionesHabilitadas.Value)
+        if (_compositor is not null || !VitrinaEffects.AnimacionesHabilitadas)
             return;
         _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
         // Un desfase inicial distinto para cada chispa, para que no empiecen juntas.
@@ -72,6 +72,11 @@ public sealed partial class TwinkleSparkles : UserControl
     {
         if (_compositor is not { } compositor)
             return;
+        if (!VitrinaEffects.AnimacionesHabilitadas)
+        {
+            Quitar();
+            return;
+        }
 
         var tamaño = (float)chispa.Destello.Width;
         var ancho = (float)ActualWidth;

@@ -65,7 +65,7 @@ internal fun LibraryGameCard(
         onClick = onClick,
         modifier = modifier.focusGlow(TileShape)
             // En la Vitrina, al azar y por encima del foil: chispas y el resplandor de una lente.
-            .then(if (showcase && row.completed) Modifier.twinkleSparkles().lensFlare(CardFrame) else Modifier)
+            .then(if (showcase && row.completed) Modifier.twinkleSparkles(CardFrame).lensFlare(CardFrame) else Modifier)
             .then(if (row.completed) Modifier.completionBorder(TileShape, CardFrame) else Modifier),
         shape = TileShape,
         colors = CardDefaults.outlinedCardColors(containerColor = palette.surface, contentColor = palette.text),

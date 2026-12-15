@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 using static Logros.App.Theming.ThemeApplier;
 
 namespace Logros.App.Controls;
@@ -17,9 +16,9 @@ namespace Logros.App.Controls;
 /// <summary>
 /// El resplandor de una lente sobre una carta de la Vitrina, como el sol reflejado en una carta brillante: un núcleo
 /// blanco y cálido con rayos en estrella; alrededor, los arcos concéntricos de una lente ojo de pez; y, en la diagonal
-/// de su raya larga, los aros fantasma (grandes a un lado, pequeños al otro). De vez en cuando se enciende en un sitio
-/// al azar, los fantasmas se deslizan un poco por la diagonal y se apaga despacio. Convive con
-/// <see cref="TwinkleSparkles"/>.
+/// de su raya larga, los aros fantasma (grandes a un lado, pequeños al otro). Cada carta va a su ritmo: de vez en cuando
+/// se enciende con sitio, inclinación, tamaño y duración al azar, los fantasmas se deslizan un poco por la diagonal y
+/// se apaga despacio. Convive con <see cref="TwinkleSparkles"/>.
 /// </summary>
 /// <remarks>
 /// Las medidas son fracciones del ancho de la carta (como en Android). Se recorta dentro del marco de foil. Cada
@@ -28,16 +27,25 @@ namespace Logros.App.Controls;
 /// </remarks>
 public sealed partial class LensFlare : UserControl
 {
-    /// <summary>Duración de un resplandor y espera entre dos, en milisegundos.</summary>
-    internal const int Duración = 2200;
+    /// <summary>Duración de un resplandor (al azar en este rango) y espera entre dos, en milisegundos.</summary>
+    internal const int DuraciónMínima = 1800;
+    internal const int DuraciónMáxima = 2600;
     internal const int EsperaMínima = 6000;
     internal const int EsperaMáxima = 16000;
 
     /// <summary>Zona del núcleo, en fracciones del ancho y del alto: sobre la portada, lejos de los bordes.</summary>
     internal static readonly (float Izquierda, float Derecha, float Arriba, float Abajo) Zona = (0.25f, 0.75f, 0.15f, 0.55f);
 
-    /// <summary>Ángulo de la diagonal (la raya larga y los fantasmas), en grados: de arriba a la izquierda hacia abajo a la derecha.</summary>
-    internal const float Diagonal = 40;
+    /// <summary>
+    /// Inclinación de la diagonal (la raya larga y los fantasmas), en grados. Cada resplandor elige una al azar en este
+    /// rango y, la mitad de las veces, la refleja (de arriba a la derecha hacia abajo a la izquierda).
+    /// </summary>
+    internal const float DiagonalMínima = 25;
+    internal const float DiagonalMáxima = 55;
+
+    /// <summary>Tamaño de cada resplandor respecto al de referencia, al azar en este rango.</summary>
+    internal const float TamañoMínimo = 0.8f;
+    internal const float TamañoMáximo = 1.15f;
 
     /// <summary>Los aros fantasma: distancia al núcleo por la diagonal (negativa, hacia arriba a la izquierda) y diámetro.</summary>
     internal static readonly (float Distancia, float Diámetro)[] Fantasmas =
@@ -53,14 +61,14 @@ public sealed partial class LensFlare : UserControl
     /// <summary>Marco de foil de la carta: el resplandor no lo pisa.</summary>
     private const double Marco = 4;
 
-    private static readonly Lazy<bool> AnimacionesHabilitadas = new(() => new UISettings().AnimationsEnabled);
-
     private readonly Canvas _capa = new() { Opacity = 0 };
     private readonly Canvas _fantasmas = new();
     private readonly Grid _núcleo = new();
     private readonly Ellipse[] _aros;
     private Compositor? _compositor;
     private CompositionScopedBatch? _lote;
+    private Size _medida;
+    private readonly List<(RotateTransform Giro, float Desfase)> _rayosInclinados = [];
 
     public LensFlare()
     {
@@ -73,18 +81,34 @@ public sealed partial class LensFlare : UserControl
         _capa.Children.Add(_núcleo);
         Content = _capa;
         ElementCompositionPreview.SetIsTranslationEnabled(_fantasmas, true);
-        Loaded += (_, _) => Montar();
-        Unloaded += (_, _) => Quitar();
-        SizeChanged += (_, _) => Dimensionar();
+        VitrinaEffects.Vigilar(this, Montar, Quitar);
+        SizeChanged += (_, _) => AlCambiarTamaño();
     }
 
     private void Montar()
     {
-        if (_compositor is not null || !AnimacionesHabilitadas.Value)
+        if (_compositor is not null || !VitrinaEffects.AnimacionesHabilitadas)
             return;
         _compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
         Dimensionar();
         Encender(Random.Shared.Next(800, EsperaMáxima));
+    }
+
+    /// <summary>
+    /// Con otro tamaño, la geometría del resplandor en curso ya no vale: se rehace y se empieza un ciclo nuevo, en vez de
+    /// mezclar medidas nuevas con posiciones viejas.
+    /// </summary>
+    private void AlCambiarTamaño()
+    {
+        if (_compositor is null)
+        {
+            Dimensionar();
+            return;
+        }
+        if (_medida == new Size(ActualWidth, ActualHeight))
+            return;
+        Quitar();
+        Montar();
     }
 
     /// <summary>Rehace el resplandor a la escala de la carta y lo recorta dentro del marco.</summary>
@@ -95,19 +119,21 @@ public sealed partial class LensFlare : UserControl
         if (ancho <= 2 * Marco || alto <= 2 * Marco)
             return;
 
+        _medida = new Size(ancho, alto);
         Clip = new RectangleGeometry { Rect = new Rect(Marco, Marco, ancho - 2 * Marco, alto - 2 * Marco) };
         // El núcleo lleva los arcos, así que mide lo que el arco mayor; los rayos se miden sobre el ancho.
         var lado = ancho * Arcos.Max(arco => arco.Diámetro) + 8;
         _núcleo.Width = _núcleo.Height = lado;
         _núcleo.Children.Clear();
+        _rayosInclinados.Clear();
         foreach (var (diámetro, grosor, color) in Arcos)
             _núcleo.Children.Add(ArcoDeOjoDePez(ancho * diámetro, grosor, color));
         _núcleo.Children.Add(Halo(ancho * 0.5));
-        _núcleo.Children.Add(Rayo(ancho * 1.5, 3, Diagonal, 0xFFE6C4, 0xC0));
+        _núcleo.Children.Add(RayoInclinado(ancho * 1.5, 3, 0, 0xFFE6C4, 0xC0));
         _núcleo.Children.Add(Rayo(ancho * 0.95, 1.5, 0, 0xFFFFFF, 0xFF));
         _núcleo.Children.Add(Rayo(ancho * 0.6, 1.5, 90, 0xFFFFFF, 0xFF));
-        _núcleo.Children.Add(Rayo(ancho * 0.36, 1, Diagonal - 90, 0xFFF4E0, 0xC0));
-        _núcleo.Children.Add(Rayo(ancho * 0.3, 1, -Diagonal, 0xFFF4E0, 0x90));
+        _núcleo.Children.Add(RayoInclinado(ancho * 0.36, 1, -90, 0xFFF4E0, 0xC0));
+        _núcleo.Children.Add(RayoInclinado(ancho * 0.3, 1, float.NaN, 0xFFF4E0, 0x90));
         _núcleo.Children.Add(new Ellipse
         {
             Width = ancho * 0.06,
@@ -116,33 +142,62 @@ public sealed partial class LensFlare : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        for (var i = 0; i < _aros.Length; i++)
-            _aros[i].Width = _aros[i].Height = ancho * Fantasmas[i].Diámetro;
     }
 
-    /// <summary>Dirección de la diagonal (vector unitario, con la y hacia abajo).</summary>
-    internal static Vector2 Dirección => new(MathF.Cos(Diagonal * MathF.PI / 180), MathF.Sin(Diagonal * MathF.PI / 180));
+    /// <summary>
+    /// Un rayo que sigue la diagonal de cada resplandor: va a la diagonal más <paramref name="desfase"/> grados, o a su
+    /// reflejo respecto a la horizontal si <paramref name="desfase"/> es <see cref="float.NaN"/>.
+    /// </summary>
+    private Rectangle RayoInclinado(double largo, double grosor, float desfase, uint rgb, uint alfa)
+    {
+        var rayo = Rayo(largo, grosor, 0, rgb, alfa);
+        _rayosInclinados.Add(((RotateTransform)rayo.RenderTransform, desfase));
+        return rayo;
+    }
+
+    /// <summary>Una diagonal al azar, en grados: entre las dos inclinaciones y, la mitad de las veces, reflejada.</summary>
+    internal static float DiagonalAlAzar(Random azar)
+    {
+        var grados = DiagonalMínima + azar.NextSingle() * (DiagonalMáxima - DiagonalMínima);
+        return azar.Next(2) == 0 ? grados : 180 - grados;
+    }
+
+    /// <summary>Dirección de una diagonal de <paramref name="grados"/> (vector unitario, con la y hacia abajo).</summary>
+    internal static Vector2 Dirección(float grados) => new(MathF.Cos(grados * MathF.PI / 180), MathF.Sin(grados * MathF.PI / 180));
 
     private void Encender(int retraso)
     {
         if (_compositor is not { } compositor || _núcleo.Width is not > 0)
             return;
+        if (!VitrinaEffects.AnimacionesHabilitadas)
+        {
+            Quitar();
+            return;
+        }
 
         var ancho = (float)ActualWidth;
         var alto = (float)ActualHeight;
+        // Cada resplandor es distinto: sitio, inclinación, tamaño y duración propios.
         var punto = new Vector2(Azar(Zona.Izquierda, Zona.Derecha) * ancho, Azar(Zona.Arriba, Zona.Abajo) * alto);
+        var diagonal = DiagonalAlAzar(Random.Shared);
+        var dirección = Dirección(diagonal);
+        var tamaño = Azar(TamañoMínimo, TamañoMáximo);
+        foreach (var (giro, desfase) in _rayosInclinados)
+            giro.Angle = float.IsNaN(desfase) ? -diagonal : diagonal + desfase;
+
         var lado = (float)_núcleo.Width;
         Canvas.SetLeft(_núcleo, punto.X - lado / 2);
         Canvas.SetTop(_núcleo, punto.Y - lado / 2);
         for (var i = 0; i < _aros.Length; i++)
         {
-            var sitio = punto + Dirección * (Fantasmas[i].Distancia * ancho);
-            var diámetro = (float)_aros[i].Width;
+            var sitio = punto + dirección * (Fantasmas[i].Distancia * ancho * tamaño);
+            var diámetro = ancho * Fantasmas[i].Diámetro * tamaño;
+            _aros[i].Width = _aros[i].Height = diámetro;
             Canvas.SetLeft(_aros[i], sitio.X - diámetro / 2);
             Canvas.SetTop(_aros[i], sitio.Y - diámetro / 2);
         }
 
-        var duración = TimeSpan.FromMilliseconds(Duración);
+        var duración = TimeSpan.FromMilliseconds(Random.Shared.Next(DuraciónMínima, DuraciónMáxima));
         var demora = TimeSpan.FromMilliseconds(retraso);
         var lote = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
 
@@ -157,14 +212,14 @@ public sealed partial class LensFlare : UserControl
         var núcleo = ElementCompositionPreview.GetElementVisual(_núcleo);
         núcleo.CenterPoint = new Vector3(lado / 2, lado / 2, 0);
         var escala = compositor.CreateVector3KeyFrameAnimation();
-        escala.InsertKeyFrame(0, new Vector3(0.6f, 0.6f, 1));
-        escala.InsertKeyFrame(0.3f, Vector3.One);
-        escala.InsertKeyFrame(1, new Vector3(0.9f, 0.9f, 1));
+        escala.InsertKeyFrame(0, new Vector3(0.6f * tamaño, 0.6f * tamaño, 1));
+        escala.InsertKeyFrame(0.3f, new Vector3(tamaño, tamaño, 1));
+        escala.InsertKeyFrame(1, new Vector3(0.9f * tamaño, 0.9f * tamaño, 1));
         Preparar(escala, duración, demora);
         núcleo.StartAnimation("Scale", escala);
 
         // Los fantasmas se deslizan por la diagonal, como cuando la luz se mueve en la lente.
-        var paso = Dirección * (Deslizamiento * ancho);
+        var paso = dirección * (Deslizamiento * ancho * tamaño);
         var deslizar = compositor.CreateVector3KeyFrameAnimation();
         deslizar.InsertKeyFrame(0, new Vector3(-paso, 0));
         deslizar.InsertKeyFrame(1, new Vector3(paso, 0));
