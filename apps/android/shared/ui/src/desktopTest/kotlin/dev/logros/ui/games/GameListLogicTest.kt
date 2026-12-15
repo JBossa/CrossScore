@@ -135,6 +135,23 @@ class GameListLogicTest {
     }
 
     @Test
+    fun podioCuentaJuegosCompletosYSubsetsDeTodasLasPlataformas() {
+        fun grupo(id: String, progreso: Progress) = GameGroupProgress(id, id, id == "0", progreso)
+        // Base completa con un DLC a medias y otro hecho: suma un subset, pero el juego no está al 100 %.
+        val conDlcAMedias = entry("Con un DLC a medias", Progress(10, 10), Progress(1, 4), 2, Platform.PSN).copy(
+            groupProgress = listOf(grupo("0", Progress(10, 10)), grupo("1", Progress(1, 1)), grupo("2", Progress(0, 3))))
+        val completo = entry("Completo", Progress(5, 5), Progress(2, 2), 1, Platform.PSN).copy(
+            groupProgress = listOf(grupo("0", Progress(5, 5)), grupo("1", Progress(2, 2))))
+        val aMedias = entry("A medias", Progress(1, 5), Progress(2, 2), 1, Platform.PSN).copy(
+            groupProgress = listOf(grupo("0", Progress(1, 5)), grupo("1", Progress(2, 2))))
+        val otra = entry("Otra", Progress(3, 3), Progress(0, 0), 0, Platform.STEAM)
+        val juegos = listOf(conDlcAMedias, completo, aMedias, otra)
+
+        assertEquals(PodioUi(juegos = 2, subsets = 3), podio(juegos))
+        assertEquals(true, podio(emptyList()).vacio)
+    }
+
+    @Test
     fun vitrinaReservaElUltimoEspacioParaLosSubsetsRestantes() {
         val resumen = entry("Juego", Progress(10, 10), Progress(8, 8), 8)
         val grupos = listOf(GameGroupProgress("0", "Base", true, Progress(10, 10))) + (1..8).map { numero ->

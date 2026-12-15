@@ -40,6 +40,8 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
 
     public GameListQuery Query { get; private set; }
     public IReadOnlyList<GameRowUi> Rows { get; private set; } = [];
+    /// <summary>Solo en la Vitrina, y sin filtrar por plataforma. Cambia a la vez que <see cref="Rows"/>.</summary>
+    public PodioUi? Podio { get; private set; }
     public IReadOnlyList<Platform?> PlatformChips { get; private set; } = [null];
     public bool IsLoaded => _juegos is not null && _arte is not null;
 
@@ -167,6 +169,7 @@ public sealed class GameListViewModel : ObservableObject, IDisposable
             .Select(juego => GameListLogic.ToRowUi(juego, _arte.GetValueOrDefault(juego.Game.Key),
                 _grupos.GetValueOrDefault(juego.Game.Key), Query.UsesGlobalProgress))
             .ToArray();
+        Podio = Query.HallOfFame ? GameListLogic.Podio(_juegos, _grupos) : null;
         return true;
     }
 

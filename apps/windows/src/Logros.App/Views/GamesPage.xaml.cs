@@ -11,6 +11,7 @@ using Logros.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI.ViewManagement;
 
@@ -170,6 +171,7 @@ public sealed partial class GamesPage : Page, IDisposable
         GameListLogic.ReconcileRows(_filas, modelo.Rows);
         Cargando.IsActive = false;
         Cargando.Visibility = Visibility.Collapsed;
+        Podio.Mostrar(modelo.Podio);
         Cantidad.Text = _filas.Count == 1 ? "1 juego" : $"{Format.FormatThousands(_filas.Count)} juegos";
         Vacío.Visibility = _filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Vacío.Text = (PlataformaDelPerfil, modelo.Query) switch
@@ -248,9 +250,25 @@ public sealed partial class GamesPage : Page, IDisposable
     private void IrAlInicio() =>
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (_modelo is not null && _filas.Count > 0)
+            if (_modelo is null || _filas.Count == 0)
+                return;
+            // En la Vitrina, arriba del todo está el podio, no la primera carta.
+            if (EsHallOfFame && Desplazamiento(Vitrina) is { } desplazamiento)
+                desplazamiento.ChangeView(null, 0, null);
+            else
                 ListaActiva.ScrollIntoView(_filas[0]);
         });
+
+    private static ScrollViewer? Desplazamiento(DependencyObject raíz)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(raíz); i++)
+        {
+            var hijo = VisualTreeHelper.GetChild(raíz, i);
+            if ((hijo as ScrollViewer ?? Desplazamiento(hijo)) is { } encontrado)
+                return encontrado;
+        }
+        return null;
+    }
 
     private void AlCargarVitrina(object sender, RoutedEventArgs args) => AjustarVitrina();
 

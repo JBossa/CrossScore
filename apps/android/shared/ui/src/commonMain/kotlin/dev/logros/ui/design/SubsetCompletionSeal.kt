@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal val TamañoSelloSubset = 22.dp
@@ -39,9 +40,9 @@ private fun faceta(color: Long, x1: Float, y1: Float, x2: Float, y2: Float) = Co
 }
 
 @Composable
-internal fun SelloSubset(indicador: String? = null) {
+internal fun SelloSubset(indicador: String? = null, tamaño: Dp = TamañoSelloSubset) {
     Box(
-        Modifier.size(TamañoSelloSubset).clearAndSetSemantics {}.drawWithCache {
+        Modifier.size(tamaño).clearAndSetSemantics {}.drawWithCache {
             val cromo = Brush.linearGradient(
                 0f to Color(0xFFF9FCFF), 0.23f to Color(0xFFB7BDC9), 0.46f to Color(0xFF65738D),
                 0.68f to Color(0xFFDDE7F6), 0.86f to Color(0xFFB4AFDA), 1f to Color(0xFF828DA3),
@@ -60,9 +61,9 @@ internal fun SelloSubset(indicador: String? = null) {
         contentAlignment = Alignment.Center,
     ) {
         if (indicador != null) {
-            val tamaño = minOf(9.dp, 24.dp / indicador.length)
+            val letra = minOf(9.dp, 24.dp / indicador.length)
             Text(indicador, color = Color(0xFFF0F3FA), fontWeight = FontWeight.SemiBold,
-                fontSize = with(LocalDensity.current) { tamaño.toSp() }, maxLines = 1, softWrap = false)
+                fontSize = with(LocalDensity.current) { letra.toSp() }, maxLines = 1, softWrap = false)
         }
     }
 }

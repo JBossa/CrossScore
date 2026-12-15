@@ -29,8 +29,8 @@ import kotlinx.datetime.TimeZone
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Filas de la lista junto con la consulta con la que se calcularon. */
-data class GameListing(val query: GameListQuery, val rows: List<GameRowUi>)
+/** Filas de la lista junto con la consulta con la que se calcularon y, en la Vitrina, su podio. */
+data class GameListing(val query: GameListQuery, val rows: List<GameRowUi>, val podio: PodioUi? = null)
 
 /** Lista de juegos: combina lo guardado en el repositorio con plataforma, filtro y orden elegidos. */
 @OptIn(FlowPreview::class)
@@ -87,7 +87,7 @@ class GameListViewModel private constructor(
         combine(entries, art, _query, covers) { rows, artMap, q, coverMap ->
             GameListing(q, applyQuery(rows, q).map {
                 toRowUi(it, artMap[it.game.key], coverMap[it.game.key], q.usesGlobalProgress)
-            })
+            }, if (q.hallOfFame) podio(rows) else null)
         }
             .stateIn(scope, SharingStarted.Eagerly, null)
 

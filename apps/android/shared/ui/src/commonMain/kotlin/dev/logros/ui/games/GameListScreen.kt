@@ -83,6 +83,7 @@ import dev.logros.ui.design.focusGlow
 import dev.logros.ui.design.glass
 import dev.logros.ui.design.widenBy
 import dev.logros.ui.games.parts.LibraryGameCard
+import dev.logros.ui.games.parts.PodioVitrina
 import dev.logros.ui.games.parts.SortMenu
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
@@ -483,6 +484,9 @@ fun GameListScreen(
                                 )
                             }
                         }
+                    }
+                    shown?.podio?.takeUnless { it.vacio }?.let {
+                        PodioVitrina(it, Modifier.padding(top = 16.dp), compacto = viewportDp < 480.dp)
                     }
                 }
             }

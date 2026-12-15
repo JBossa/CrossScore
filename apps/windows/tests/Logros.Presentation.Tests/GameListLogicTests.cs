@@ -139,6 +139,28 @@ public class GameListLogicTests
     }
 
     [Fact]
+    public void PodioCuentaJuegosCompletosYSubsetsDeTodasLasPlataformas()
+    {
+        // Base completa con un DLC a medias y otro hecho: suma un subset, pero el juego no está al 100 %.
+        var conDlcAMedias = Entrada("Con un DLC a medias", new(10, 10), new(1, 4), 2, Platform.Psn);
+        var completo = Entrada("Completo", new(5, 5), new(2, 2), 1, Platform.Psn);
+        var aMedias = Entrada("A medias", new(1, 5), new(2, 2), 1, Platform.Psn);
+        var otra = Entrada("Otra", new(3, 3), new(0, 0), 0, Platform.Steam);
+        GameGroupProgress Grupo(GameListEntry juego, string id, Progress progreso) =>
+            new(juego.Game.Key, id, id, id == "0", progreso, null);
+        var grupos = new[]
+        {
+            Grupo(conDlcAMedias, "0", new(10, 10)), Grupo(conDlcAMedias, "1", new(1, 1)), Grupo(conDlcAMedias, "2", new(0, 3)),
+            Grupo(completo, "0", new(5, 5)), Grupo(completo, "1", new(2, 2)),
+            Grupo(aMedias, "0", new(1, 5)), Grupo(aMedias, "1", new(2, 2)),
+        }.GroupBy(grupo => grupo.Game).ToDictionary(grupo => grupo.Key, grupo => grupo.ToArray());
+        GameListEntry[] juegos = [conDlcAMedias, completo, aMedias, otra];
+
+        Assert.Equal(new PodioUi(Juegos: 2, Subsets: 3), Podio(juegos, grupos));
+        Assert.True(Podio([], grupos).Vacío);
+    }
+
+    [Fact]
     public void VitrinaReservaElUltimoEspacioParaLosSubsetsRestantes()
     {
         var juego = Entrada("Juego", new(10, 10), new(8, 8), 8);

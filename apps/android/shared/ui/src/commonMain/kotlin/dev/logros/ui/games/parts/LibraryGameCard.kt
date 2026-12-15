@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +51,6 @@ import dev.logros.ui.design.twinkleSparkles
 import dev.logros.ui.design.completionTextColor
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.GameRowUi
-import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 
@@ -108,8 +108,10 @@ internal fun LibraryGameCard(
                 Text(row.title, style = Logros.type.body.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        if (showcase) platformLabel(row.platform) else row.platformCaption,
+                    // En la Vitrina la plataforma ya va en la placa de la portada.
+                    if (showcase) Spacer(Modifier.weight(1f))
+                    else Text(
+                        row.platformCaption,
                         Modifier.weight(1f), style = Logros.type.label.copy(fontSize = 11.sp),
                         color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

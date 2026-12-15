@@ -99,6 +99,14 @@ public sealed record GameRowUi(
     }
 }
 
+/// <summary>Los dos escalones del podio de la Vitrina: totales de todas las plataformas.</summary>
+/// <param name="Juegos">Juegos con todos sus logros: los que se ven en la Vitrina sin filtrar.</param>
+/// <param name="Subsets">DLC y subsets completados, aunque a su juego todavía le falte algo.</param>
+public sealed record PodioUi(int Juegos, int Subsets)
+{
+    public bool Vacío => this is { Juegos: 0, Subsets: 0 };
+}
+
 public static class GameListLogic
 {
     public static GameSort Next(this GameSort sort) => sort switch
@@ -141,6 +149,12 @@ public static class GameListLogic
             _ => throw new ArgumentOutOfRangeException(nameof(q)),
         };
     }
+
+    public static PodioUi Podio(IReadOnlyCollection<GameListEntry> juegos,
+        IReadOnlyDictionary<GameKey, GameGroupProgress[]> grupos) => new(
+        juegos.Count(TodosLosLogros),
+        juegos.Sum(juego => grupos.GetValueOrDefault(juego.Game.Key)?
+            .Count(grupo => !grupo.IsBase && SubsetCompletado(grupo.Progress, grupo.RaAward)) ?? 0));
 
     public static IReadOnlyList<Platform?> LinkedPlatformChips(IReadOnlyList<Platform> linked) =>
         [null, .. Enum.GetValues<Platform>().Where(linked.Contains).Select(plataforma => (Platform?)plataforma)];

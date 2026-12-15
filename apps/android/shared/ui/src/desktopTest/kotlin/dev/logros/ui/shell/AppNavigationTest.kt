@@ -650,7 +650,7 @@ class AppNavigationTest {
         }
         runBlocking { repo.saveGameDetail(game, groups, achievements, unlocks, t0 + 1.hours, t0) }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(gameRowTag(key)).fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag(COMPLETION_SEAL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        onNode(hasTestTag(COMPLETION_SEAL_TAG) and hasAnyAncestor(hasTestTag(gameRowTag(key))), useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText("2/2", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag(gameRowTag(alfa)).assertDoesNotExist()
         onNodeWithTag(gameRowTag(key)).performClick()

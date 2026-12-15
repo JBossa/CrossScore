@@ -162,6 +162,21 @@ private fun GameListEntry.globalProgress(): Progress =
 private fun GameListEntry.hasAllAchievements(): Boolean =
     globalProgress().let { it.total > 0 && it.earned == it.total }
 
+/**
+ * Los dos escalones del podio de la Vitrina, sumando todas las plataformas: [juegos] con todos sus logros (los que se
+ * ven en la Vitrina sin filtrar) y [subsets] completados, aunque a su juego todavía le falte algo.
+ */
+data class PodioUi(val juegos: Int, val subsets: Int) {
+    val vacio: Boolean get() = juegos == 0 && subsets == 0
+}
+
+internal fun podio(entries: List<GameListEntry>) = PodioUi(
+    juegos = entries.count { it.hasAllAchievements() },
+    subsets = entries.sumOf { juego ->
+        juego.groupProgress.count { !it.isBase && GameProgressSegment(it.name, false, it.progress, it.raAward).completed }
+    },
+)
+
 fun applyQuery(entries: List<GameListEntry>, q: GameListQuery): List<GameListEntry> {
     val byPlatform = if (q.platform == null) entries else entries.filter { it.game.key.platform == q.platform }
     val completed = if (q.usesGlobalProgress) GameListEntry::hasAllAchievements else GameListEntry::isDone
