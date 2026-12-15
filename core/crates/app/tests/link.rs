@@ -565,7 +565,18 @@ async fn relinking_clears_stale_sync_error() {
 
 #[tokio::test]
 async fn unlink_clears_primary_platform_and_steam_showcase_when_matching() {
-    let Env { store, linker, .. } = setup();
+    let Env {
+        store,
+        linker,
+        secrets,
+        ..
+    } = setup();
+    secrets
+        .put(
+            secret_keys::STEAM_BORROWED,
+            r#"{"steam_id":"765","scanned_at_ms":1,"games":[]}"#,
+        )
+        .unwrap();
     store.set_primary_platform(Some(Platform::Steam)).unwrap();
     store
         .set_steam_showcase(&["620".to_owned(), "400".to_owned()])
@@ -577,6 +588,7 @@ async fn unlink_clears_primary_platform_and_steam_showcase_when_matching() {
         linker.unlink(Platform::RetroAchievements).await
     );
     assert_eq!(Some(Platform::Steam), store.primary_platform().unwrap());
+    assert!(secrets.get(secret_keys::STEAM_BORROWED).unwrap().is_some());
     assert_eq!(
         vec!["620".to_owned(), "400".to_owned()],
         store.steam_showcase_game_ids().unwrap()
@@ -585,6 +597,7 @@ async fn unlink_clears_primary_platform_and_steam_showcase_when_matching() {
     // Desvincular Steam limpia ambos.
     assert_eq!(LinkResult::Ok, linker.unlink(Platform::Steam).await);
     assert_eq!(None, store.primary_platform().unwrap());
+    assert_eq!(None, secrets.get(secret_keys::STEAM_BORROWED).unwrap());
     assert!(store.steam_showcase_game_ids().unwrap().is_empty());
 }
 
@@ -841,6 +854,14 @@ async fn steam_success_saves_steam_id_and_key_and_triggers_sync() {
     assert_eq!(
         vec![("key".to_owned(), "perfil".to_owned())],
         factory.resolve_steam_calls()
+    );
+    assert_eq!(
+        vec![BuiltCall::Steam {
+            steam_id: "765".into(),
+            api_key: "key".into(),
+            borrowed: false,
+        }],
+        factory.calls()
     );
     assert_eq!(
         vec!["fetch_profile", "fetch_games"],
