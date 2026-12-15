@@ -14,10 +14,11 @@ namespace Logros.App.Views;
 public sealed partial class AchievementDetailDialog : ContentDialog
 {
     private readonly AchievementDetailSource _origen;
-    private readonly Func<GameKey, Task<GameDetailData?>> _leer;
+    private readonly Func<GameKey, Task<(GameDetailData? Datos, GameArt? Arte)>> _leer;
     private bool _cerrado;
 
-    internal AchievementDetailDialog(AchievementDetailSource origen, Func<GameKey, Task<GameDetailData?>> leer)
+    internal AchievementDetailDialog(AchievementDetailSource origen,
+        Func<GameKey, Task<(GameDetailData? Datos, GameArt? Arte)>> leer)
     {
         InitializeComponent();
         _origen = origen;
@@ -33,10 +34,10 @@ public sealed partial class AchievementDetailDialog : ContentDialog
     private async void AlAbrir(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
         Desplazamiento.MaxHeight = DialogSize.ScrollHeight(XamlRoot, 480, 100);
-        GameDetailData? datos = null;
+        (GameDetailData? Datos, GameArt? Arte) leído = default;
         try
         {
-            datos = await _leer(_origen.Clave.Game);
+            leído = await _leer(_origen.Clave.Game);
         }
         catch (Exception error)
         {
@@ -44,7 +45,7 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         }
 
         if (!_cerrado)
-            Mostrar(AchievementDetailLogic.Crear(_origen, datos, TimeZoneInfo.Local));
+            Mostrar(AchievementDetailLogic.Crear(_origen, leído.Datos, TimeZoneInfo.Local, leído.Arte));
     }
 
     private void Mostrar(AchievementDetailUi dato)
@@ -54,6 +55,7 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         Descripción.Text = dato.Descripción;
         Juego.Text = dato.Juego;
         Portada.Url = dato.Portada;
+        Portada.FallbackUrl = dato.PortadaAlternativa;
         Plataforma.Text = dato.Plataforma;
         MostrarTexto(Rareza, dato.Rareza);
         Tipo.Visibility = dato.Trofeo.HasValue ? Visibility.Visible : Visibility.Collapsed;

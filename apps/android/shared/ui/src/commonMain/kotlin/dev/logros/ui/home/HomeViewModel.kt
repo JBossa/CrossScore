@@ -10,6 +10,7 @@ import dev.logros.data.repo.GameListEntry
 import dev.logros.data.repo.RecentUnlock
 import dev.logros.data.repo.SyncError
 import dev.logros.data.settings.UserPreferencesRepository
+import dev.logros.ui.games.lectorDeDetalle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -67,7 +68,7 @@ class HomeViewModel(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     prefs: UserPreferencesRepository? = null,
 ) {
-    internal val leerDetalle = repo::observeGameDetail
+    internal val leerDetalle = lectorDeDetalle(repo, artRepo)
 
     // Un solo ticker compartido: el estado, la gráfica y su cota lo leen sin crear cada uno el suyo.
     private val now: Flow<Instant> = flow {

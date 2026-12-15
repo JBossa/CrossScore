@@ -1,10 +1,17 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.model.AchievementKey
+import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.model.Tier
+import dev.logros.data.art.GameArtRepository
+import dev.logros.data.repo.AchievementRepository
 import dev.logros.data.repo.GameDetailData
 import dev.logros.ui.sync.platformLabel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.TimeZone
 import kotlin.time.Instant
 
@@ -25,6 +32,7 @@ internal data class AchievementDetailUi(
     val icono: String?,
     val juego: String,
     val portada: String?,
+    val portadaAlternativa: String?,
     val plataforma: String,
     val rareza: String?,
     val trofeo: Tier?,
@@ -33,7 +41,21 @@ internal data class AchievementDetailUi(
     val fecha: String?,
 )
 
-internal fun detalleDelLogro(origen: AchievementDetailSource, datos: GameDetailData?, zona: TimeZone): AchievementDetailUi {
+/** La ficha guardada de un juego y su arte, si se encontró. */
+internal data class DetalleLeido(val datos: GameDetailData?, val arte: GameArt?)
+
+internal fun lectorDeDetalle(repo: AchievementRepository, artRepo: GameArtRepository?): (GameKey) -> Flow<DetalleLeido> = { clave ->
+    combine(repo.observeGameDetail(clave), artRepo?.observeArt() ?: flowOf(emptyMap())) { datos, arte ->
+        DetalleLeido(datos, arte[clave])
+    }
+}
+
+internal fun detalleDelLogro(
+    origen: AchievementDetailSource,
+    datos: GameDetailData?,
+    zona: TimeZone,
+    arte: GameArt? = null,
+): AchievementDetailUi {
     val logro = datos?.achievements?.firstOrNull { it.key == origen.clave }
     val fecha = datos?.unlocks?.get(origen.clave)?.unlockedAt ?: origen.fecha
     val grupo = datos?.groups?.firstOrNull { !it.isBase && it.groupId == logro?.groupId }
@@ -49,7 +71,8 @@ internal fun detalleDelLogro(origen: AchievementDetailSource, datos: GameDetailD
             ?: if (logro == null) "No se pudo cargar la descripción." else "Este logro no tiene descripción.",
         icono = logro?.iconUrl ?: origen.icono,
         juego = datos?.game?.title ?: origen.juego,
-        portada = datos?.game?.coverUrl,
+        portada = arte?.let { it.portraitThumbUrl ?: it.portraitUrl },
+        portadaAlternativa = datos?.game?.coverUrl,
         plataforma = platformLabel(plataforma),
         rareza = (logro?.globalRarityPercent ?: origen.rareza)?.let(::rarityLabel),
         trofeo = logro?.tier ?: origen.trofeo,

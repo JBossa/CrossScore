@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.logros.core.model.GameKey
-import dev.logros.data.repo.GameDetailData
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.design.BottomSheet
 import dev.logros.ui.design.LogrosIcons
@@ -38,6 +37,7 @@ import dev.logros.ui.design.TrophyTierIcon
 import dev.logros.ui.design.trophyTierColor
 import dev.logros.ui.design.trophyTierLabel
 import dev.logros.ui.games.AchievementDetailSource
+import dev.logros.ui.games.DetalleLeido
 import dev.logros.ui.games.detalleDelLogro
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
@@ -54,7 +54,7 @@ internal data class AchievementDetailSelection(val logro: AchievementDetailSourc
 @Composable
 internal fun AchievementDetailHost(
     seleccion: AchievementDetailSelection?,
-    leerDetalle: (GameKey) -> Flow<GameDetailData?>,
+    leerDetalle: (GameKey) -> Flow<DetalleLeido>,
     onClear: () -> Unit,
     onOpenGame: (GameKey) -> Unit,
     zona: TimeZone = TimeZone.currentSystemDefault(),
@@ -88,18 +88,18 @@ internal fun AchievementDetailHost(
 @Composable
 private fun AchievementDetailSheet(
     origen: AchievementDetailSource,
-    leerDetalle: (GameKey) -> Flow<GameDetailData?>,
+    leerDetalle: (GameKey) -> Flow<DetalleLeido>,
     zona: TimeZone,
     onDismiss: () -> Unit,
     onOpenGame: () -> Unit,
 ) {
-    var datos by remember(origen) { mutableStateOf<GameDetailData?>(null) }
+    var datos by remember(origen) { mutableStateOf<DetalleLeido?>(null) }
     var cargando by remember(origen) { mutableStateOf(true) }
     LaunchedEffect(origen) {
-        datos = leerDetalle(origen.clave.game).catch { emit(null) }.first()
+        datos = leerDetalle(origen.clave.game).catch { emit(DetalleLeido(null, null)) }.first()
         cargando = false
     }
-    val modelo = remember(origen, datos, zona) { detalleDelLogro(origen, datos, zona) }
+    val modelo = remember(origen, datos, zona) { detalleDelLogro(origen, datos?.datos, zona, datos?.arte) }
     val p = Logros.palette
     val plataforma = origen.clave.game.platform
     val color = p.lineOf(plataforma)
@@ -115,7 +115,7 @@ private fun AchievementDetailSheet(
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Miniatura(modelo.icono, LogrosIcons.Trophy, Modifier.size(72.dp))
+            Miniatura(listOf(modelo.icono), LogrosIcons.Trophy, Modifier.size(72.dp))
             Text(modelo.nombre, style = Logros.type.title, color = p.text)
         }
         Text(
@@ -131,7 +131,7 @@ private fun AchievementDetailSheet(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Miniatura(modelo.portada, LogrosIcons.Games, Modifier.size(42.dp, 56.dp))
+            Miniatura(listOf(modelo.portada, modelo.portadaAlternativa), LogrosIcons.Games, Modifier.size(42.dp, 56.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(modelo.juego, style = Logros.type.body, color = p.text)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,9 +155,9 @@ private fun AchievementDetailSheet(
 }
 
 @Composable
-private fun Miniatura(url: String?, icono: ImageVector, modifier: Modifier) {
+private fun Miniatura(urls: List<String?>, icono: ImageVector, modifier: Modifier) {
     val p = Logros.palette
-    val fuentes = remember(url) { listOfNotNull(url?.let(::ArtworkSource)) }
+    val fuentes = remember(urls) { urls.filterNotNull().map { ArtworkSource(it) } }
     GameArtwork(fuentes, modifier.clip(TileShape).background(p.track).border(1.dp, p.border, TileShape)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(icono, contentDescription = null, tint = p.accentLine)

@@ -1,5 +1,6 @@
 package dev.logros.ui.games
 
+import dev.logros.core.art.GameArt
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
 import dev.logros.core.model.AchievementKey
@@ -36,7 +37,9 @@ class AchievementDetailLogicTest {
         assertEquals("2,5% · Ultra raro", modelo.rareza)
         assertEquals("Fecha desconocida", modelo.fecha)
         assertEquals("Expansión", modelo.grupo)
-        assertEquals("portada", modelo.portada)
+        assertNull(modelo.portada)
+        assertEquals("portada", modelo.portadaAlternativa)
+        assertEquals("arte", detalleDelLogro(origen, datos, TimeZone.UTC, GameArt(null, null, null, "arte")).portada)
         assertEquals("icono", modelo.icono)
         assertEquals(Tier.GOLD, modelo.trofeo)
         for (descripcion in listOf("", "  ")) {

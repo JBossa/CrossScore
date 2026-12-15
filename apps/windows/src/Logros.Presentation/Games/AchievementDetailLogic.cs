@@ -8,12 +8,12 @@ public sealed record AchievementDetailSource(
     int? Puntos = null, long? FechaMs = null, double? Rareza = null);
 
 public sealed record AchievementDetailUi(
-    string Nombre, string Descripción, string? Icono, string Juego, string? Portada, string Plataforma,
+    string Nombre, string Descripción, string? Icono, string Juego, string? Portada, string? PortadaAlternativa, string Plataforma,
     string? Rareza, Tier? Trofeo, string? Puntos, string? Grupo, string? Fecha);
 
 public static class AchievementDetailLogic
 {
-    public static AchievementDetailUi Crear(AchievementDetailSource origen, GameDetailData? datos, TimeZoneInfo zona)
+    public static AchievementDetailUi Crear(AchievementDetailSource origen, GameDetailData? datos, TimeZoneInfo zona, GameArt? arte = null)
     {
         var logro = datos?.Achievements.FirstOrDefault(logro => logro.Key == origen.Clave);
         var fecha = datos?.Unlocks.FirstOrDefault(desbloqueo => desbloqueo.Achievement == origen.Clave)?.UnlockedAtMs
@@ -30,6 +30,7 @@ public static class AchievementDetailLogic
                 : string.IsNullOrWhiteSpace(logro.Description) ? "Este logro no tiene descripción." : logro.Description,
             logro?.IconUrl ?? origen.Icono,
             datos?.Game.Title ?? origen.Juego,
+            arte?.PortraitThumbUrl ?? arte?.PortraitUrl,
             datos?.Game.CoverUrl,
             Labels.PlatformLabel(plataforma),
             rareza is double porcentaje ? Format.RarityLabel(porcentaje) : null,

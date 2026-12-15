@@ -29,7 +29,10 @@ public class AchievementDetailLogicTests
         Assert.Equal("2,5% · Ultra raro", modelo.Rareza);
         Assert.Equal("Fecha desconocida", modelo.Fecha);
         Assert.Equal("Expansión", modelo.Grupo);
-        Assert.Equal("portada", modelo.Portada);
+        Assert.Null(modelo.Portada);
+        Assert.Equal("portada", modelo.PortadaAlternativa);
+        Assert.Equal("arte", AchievementDetailLogic.Crear(origen, datos, TimeZoneInfo.Utc,
+            new GameArt(null, null, null, "arte", null)).Portada);
         Assert.Equal("icono", modelo.Icono);
         Assert.Equal(Tier.Gold, modelo.Trofeo);
     }
