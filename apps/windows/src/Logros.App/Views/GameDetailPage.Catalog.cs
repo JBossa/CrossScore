@@ -19,6 +19,8 @@ namespace Logros.App.Views;
 
 public sealed partial class GameDetailPage
 {
+    private const string CargandoIgdb = "Cargando información de IGDB…";
+    private const string ErrorAlConsultarIgdb = "No se pudieron consultar los datos de IGDB.";
     private readonly CancellationTokenSource _vidaCatálogo = new();
     private PageVisit? _visita;
     private bool _consultóIgdb;
@@ -52,7 +54,7 @@ public sealed partial class GameDetailPage
         var conectado = _visita?.Services.Igdb.IsConfigured == true;
         VincularIgdb.Visibility = Mostrar(conectado);
         BannerDeOtroJuego.Visibility = Mostrar(conectado);
-        if (igdb is not null)
+        if (igdb is not null && EstadoEditorial.Text is CargandoIgdb or ErrorAlConsultarIgdb)
             MostrarTexto(EstadoEditorial, null);
         DistribuirVistaGeneral();
 
@@ -174,18 +176,18 @@ public sealed partial class GameDetailPage
 
     private async Task CompletarCatálogoAsync(PageVisit visita, GameKey clave, DetailHeader cabecera, CancellationToken cancelación)
     {
-        MostrarEstadoEditorial("Cargando información de IGDB…");
+        MostrarEstadoEditorial(CargandoIgdb);
         try
         {
             await visita.Services.Catalog.GetMetadataAsync(clave, cabecera.Title, cabecera.SubPlatform, cancelación);
-            if (!cancelación.IsCancellationRequested)
+            if (!cancelación.IsCancellationRequested && EstadoEditorial.Text == CargandoIgdb)
                 MostrarEstadoEditorial(null);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException
             or OperationCanceledException or CoreException)
         {
-            if (!cancelación.IsCancellationRequested && _modelo?.IgdbMetadata is null)
-                MostrarEstadoEditorial("No se pudieron consultar los datos de IGDB.");
+            if (!cancelación.IsCancellationRequested && EstadoEditorial.Text == CargandoIgdb && _modelo?.IgdbMetadata is null)
+                MostrarEstadoEditorial(ErrorAlConsultarIgdb);
         }
     }
 
@@ -195,21 +197,33 @@ public sealed partial class GameDetailPage
             return;
 
         var cancelación = _vidaCatálogo.Token;
-        var coincidencia = await ElegirJuegoIgdbAsync(visita.Services.Igdb, estado.Header.Title, cancelación);
-        if (coincidencia is null || cancelación.IsCancellationRequested)
-            return;
-
+        var fichaGuardada = false;
+        VincularIgdb.IsEnabled = false;
         try
         {
+            var coincidencia = await ElegirJuegoIgdbAsync(visita.Services.Igdb, estado.Header.Title, cancelación);
+            if (coincidencia is null || cancelación.IsCancellationRequested)
+                return;
+
             await visita.Services.Catalog.SaveManualMatchAsync(clave, coincidencia.Metadata, cancelación);
+            fichaGuardada = true;
+            if (cancelación.IsCancellationRequested)
+                return;
+
+            MostrarEstadoEditorial("Buscando portada y banner…");
+            await visita.Services.Catalog.RefreshArtAsync(clave, coincidencia.Name, cancelación);
             if (!cancelación.IsCancellationRequested)
                 MostrarEstadoEditorial(null);
         }
-        catch (OperationCanceledException) when (cancelación.IsCancellationRequested) { }
-        catch (CoreException)
+        catch (Exception error) when (error is CoreException or OperationCanceledException)
         {
             if (!cancelación.IsCancellationRequested)
-                MostrarEstadoEditorial("No se pudo guardar la coincidencia de IGDB.");
+                MostrarEstadoEditorial(fichaGuardada ? "No se pudo actualizar la portada." : "No se pudo guardar la coincidencia de IGDB.");
+        }
+        finally
+        {
+            if (!cancelación.IsCancellationRequested)
+                VincularIgdb.IsEnabled = true;
         }
     }
 

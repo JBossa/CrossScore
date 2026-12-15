@@ -254,6 +254,27 @@ public sealed class IgdbCatalogTests
         Assert.Equal(1, Volatile.Read(ref queries));
     }
 
+    [Fact]
+    public async Task ManualMatchRefreshesArtWithTheIgdbName()
+    {
+        using var host = TestCores.OpenTemp();
+        var token = TestContext.Current.CancellationToken;
+        var game = Juego(Platform.Psn, "NPWR123", "La ascensión del Ronin");
+        var art = new GameArt(1, "old-hero", null, "old-cover", null);
+        await host.WriteAsync(core =>
+        {
+            core.SaveGameSummary(game, null, 1_000_000, new(1, 5));
+            core.SaveArtFound(game.Key, art, 1_000_000);
+        });
+        Assert.Contains(await host.ReadAsync(core => core.FoundArt()), entry => entry.Key == game.Key);
+        var igdb = new IgdbCatalog(new MemorySecretStore());
+        using var loader = new GameCatalogLoader(host, igdb, (_, _) => Task.CompletedTask);
+
+        Assert.False(await loader.RefreshArtAsync(game.Key, "Rise of the Ronin", token));
+
+        Assert.DoesNotContain(await host.ReadAsync(core => core.FoundArt()), entry => entry.Key == game.Key);
+    }
+
     private sealed class Reply(Func<HttpRequestMessage, string, CancellationToken, Task<string>> respond) : HttpMessageHandler
     {
         public Reply(Func<HttpRequestMessage, string, string> respond)

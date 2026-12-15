@@ -43,6 +43,13 @@ public sealed partial class CoreHost
             return true;
         }, ct);
 
+    public Task<bool> RefreshGameArtAsync(GameKey key, string searchTitle, CancellationToken ct = default) =>
+        RunCancellableAsync((core, token) =>
+        {
+            try { return core.RefreshGameArt(key, searchTitle, token); }
+            finally { RefrescarEstado(core); }
+        }, ct);
+
     public Task<LinkResult> LinkRetroAchievementsAsync(string username, string apiKey, CancellationToken ct = default) =>
         VincularAsync((core, token) => core.LinkRetroachievements(username, apiKey, token), ct);
 
