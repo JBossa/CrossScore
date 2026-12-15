@@ -16,6 +16,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
@@ -325,6 +326,15 @@ public sealed partial class HomePage : Page, IDisposable
         else
             navegador.SwitchTo(perfil);
     }
+
+    public static ImageSource LogoDe(Platform plataforma) => new BitmapImage(PlatformAssets.Logo(plataforma));
+
+    // Sin avatar, PersonPicture muestra las iniciales del usuario.
+    public static ImageSource? AvatarDe(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) ? new BitmapImage(uri) : null;
+
+    public static string DescribirPlataforma(Platform plataforma, string usuario, string datos) =>
+        string.Join(" · ", new[] { Labels.PlatformLabel(plataforma), usuario, datos }.Where(texto => texto.Length > 0));
 
     private void AlAbrirAjustes(object sender, RoutedEventArgs args) => _visita?.Navigator.SwitchTo(new Dest.Settings());
 

@@ -66,5 +66,7 @@ public static class PlatformTint
             icono.Foreground = pincel;
         else if (elemento is TextBlock texto)
             texto.Foreground = pincel;
+        else if (elemento is Border borde)
+            borde.BorderBrush = pincel;
     }
 }
