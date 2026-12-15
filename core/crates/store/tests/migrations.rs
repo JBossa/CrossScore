@@ -472,3 +472,243 @@ fn title_whitespace_preserves_nbsp() {
         "A\u{00A0}B C"
     );
 }
+
+#[test]
+fn migrates_v9_rewrites_legacy_steam_icon_urls() {
+    let (_dir, path) = db_file();
+    let (_fresh_dir, fresh) = db_file();
+    drop(Store::open(&path).unwrap());
+
+    let target = "https://shared.akamai.steamstatic.com/community_assets/images/apps/";
+    let cover = "https://cdn.cloudflare.steamstatic.com/steam/apps/4108000/library_600x900.jpg";
+
+    let game_cases = [
+        (
+            "STEAM",
+            "4108000",
+            Some("https://media.steampowered.com/steamcommunity/public/images/apps/4108000/g1.jpg"),
+            Some(format!("{target}4108000/g1.jpg")),
+        ),
+        (
+            "STEAM",
+            "620",
+            Some("http://media.steampowered.com/steamcommunity/public/images/apps/620/g2.jpg"),
+            Some(format!("{target}620/g2.jpg")),
+        ),
+        (
+            "STEAM",
+            "1222680",
+            Some(
+                "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/1222680/g3.jpg",
+            ),
+            Some(format!("{target}1222680/g3.jpg")),
+        ),
+        (
+            "STEAM",
+            "1367590",
+            Some(
+                "https://shared.akamai.steamstatic.com/community_assets/images/apps/1367590/ok.jpg",
+            ),
+            Some(format!("{target}1367590/ok.jpg")),
+        ),
+        (
+            "STEAM",
+            "10",
+            Some("https://example.com/steamcommunity/public/images/apps/10/otro.jpg"),
+            Some("https://example.com/steamcommunity/public/images/apps/10/otro.jpg".into()),
+        ),
+        (
+            "STEAM",
+            "20",
+            Some("https://cdn.akamai.steamstatic.com/steam/apps/20/header.jpg"),
+            Some("https://cdn.akamai.steamstatic.com/steam/apps/20/header.jpg".into()),
+        ),
+        ("STEAM", "30", None, None),
+        (
+            "PSN",
+            "np1",
+            Some(
+                "https://media.steampowered.com/steamcommunity/public/images/apps/99/no_tocar.jpg",
+            ),
+            Some(
+                "https://media.steampowered.com/steamcommunity/public/images/apps/99/no_tocar.jpg"
+                    .into(),
+            ),
+        ),
+    ];
+
+    let ach_cases = [
+        (
+            "STEAM",
+            "4108000",
+            "a1",
+            Some(
+                "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/9b06aa60b5d6174f11a9700e0c53d5307d595586.jpg",
+            ),
+            Some(format!(
+                "{target}4108000/9b06aa60b5d6174f11a9700e0c53d5307d595586.jpg"
+            )),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a2",
+            Some("http://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/4108000/h1.jpg"),
+            Some(format!("{target}4108000/h1.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a3",
+            Some("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/k1.jpg"),
+            Some(format!("{target}620/k1.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a4",
+            Some("http://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/620/k2.jpg"),
+            Some(format!("{target}620/k2.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a5",
+            Some(
+                "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/620/c1.jpg",
+            ),
+            Some(format!("{target}620/c1.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a6",
+            Some(
+                "http://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/620/c2.jpg",
+            ),
+            Some(format!("{target}620/c2.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a7",
+            Some("https://media.steampowered.com/steamcommunity/public/images/apps/620/m1.jpg"),
+            Some(format!("{target}620/m1.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a8",
+            Some("http://media.steampowered.com/steamcommunity/public/images/apps/620/m2.jpg"),
+            Some(format!("{target}620/m2.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a9",
+            Some(
+                "https://shared.akamai.steamstatic.com/community_assets/images/apps/4108000/ya.jpg",
+            ),
+            Some(format!("{target}4108000/ya.jpg")),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a10",
+            Some("https://example.com/steamcommunity/public/images/apps/4108000/otro.jpg"),
+            Some("https://example.com/steamcommunity/public/images/apps/4108000/otro.jpg".into()),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a11",
+            Some("https://steamcdn-a.akamaihd.net/steam/apps/4108000/otra_ruta.jpg"),
+            Some("https://steamcdn-a.akamaihd.net/steam/apps/4108000/otra_ruta.jpg".into()),
+        ),
+        (
+            "STEAM",
+            "4108000",
+            "a12",
+            Some("https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/"),
+            Some("https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/".into()),
+        ),
+        ("STEAM", "4108000", "a13", None, None),
+        (
+            "PSN",
+            "np1",
+            "p1",
+            Some("https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/99/psn.jpg"),
+            Some(
+                "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/99/psn.jpg"
+                    .into(),
+            ),
+        ),
+    ];
+
+    {
+        let conn = Connection::open(&path).unwrap();
+        for &(platform, external_id, icon, _) in &game_cases {
+            conn.execute(
+                "INSERT INTO game(platform, external_id, title, cover_url, icon_url) VALUES (?1, ?2, 't', ?3, ?4)",
+                rusqlite::params![platform, external_id, cover, icon],
+            )
+            .unwrap();
+        }
+        for &(platform, game_id, external_id, icon, _) in &ach_cases {
+            conn.execute(
+                "INSERT INTO achievement(platform, game_id, external_id, group_id, name, description, icon_url, hidden, display_order) \
+                 VALUES (?1, ?2, ?3, 'default', 'n', '', ?4, 0, 0)",
+                rusqlite::params![platform, game_id, external_id, icon],
+            )
+            .unwrap();
+        }
+        conn.execute_batch("PRAGMA user_version = 9;").unwrap();
+    }
+
+    let check_all = |db_path: &Path| {
+        let conn = Connection::open(db_path).unwrap();
+        for &(platform, external_id, _, ref expected) in &game_cases {
+            let (actual_icon, actual_cover): (Option<String>, Option<String>) = conn
+                .query_row(
+                    "SELECT icon_url, cover_url FROM game WHERE platform = ?1 AND external_id = ?2",
+                    rusqlite::params![platform, external_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(&actual_icon, expected, "game {platform}/{external_id}");
+            assert_eq!(actual_cover.as_deref(), Some(cover));
+        }
+        for &(platform, game_id, external_id, _, ref expected) in &ach_cases {
+            let actual_icon: Option<String> = conn
+                .query_row(
+                    "SELECT icon_url FROM achievement WHERE platform = ?1 AND game_id = ?2 AND external_id = ?3",
+                    rusqlite::params![platform, game_id, external_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                &actual_icon, expected,
+                "achievement {platform}/{game_id}/{external_id}"
+            );
+        }
+    };
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(SCHEMA_VERSION, 10);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    drop(store);
+    check_all(&path);
+
+    // Idempotencia: re-ejecutar la migración 9 → 10 no altera ningún registro.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("PRAGMA user_version = 9;")
+        .unwrap();
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    drop(store);
+    check_all(&path);
+
+    drop(Store::open(&fresh).unwrap());
+    assert_eq!(schema_shape(&path), schema_shape(&fresh));
+}

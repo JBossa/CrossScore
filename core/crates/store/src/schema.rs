@@ -11,7 +11,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use crate::error::StoreError;
 
 /// Versión actual del esquema.
-pub const SCHEMA_VERSION: u32 = 9;
+pub const SCHEMA_VERSION: u32 = 10;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -209,6 +209,56 @@ const MIGRATION_8_TO_9: &str = r#"
 ALTER TABLE game_art ADD COLUMN search_title TEXT;
 "#;
 
+/// Reescribe los iconos de juegos y logros de Steam desde los hosts antiguos que devuelven 404
+/// para juegos nuevos hacia el host vigente de `community_assets`.
+const MIGRATION_9_TO_10: &str = r#"
+UPDATE achievement
+SET icon_url = 'https://shared.akamai.steamstatic.com/community_assets/images/apps/'
+    || substr(
+        icon_url,
+        instr(icon_url, '/steamcommunity/public/images/apps/')
+            + length('/steamcommunity/public/images/apps/')
+    )
+WHERE platform = 'STEAM'
+  AND instr(icon_url, '/steamcommunity/public/images/apps/') > 1
+  AND lower(substr(icon_url, 1, instr(icon_url, '/steamcommunity/public/images/apps/') - 1)) IN (
+      'https://steamcdn-a.akamaihd.net',
+      'http://steamcdn-a.akamaihd.net',
+      'https://cdn.akamai.steamstatic.com',
+      'http://cdn.akamai.steamstatic.com',
+      'https://cdn.cloudflare.steamstatic.com',
+      'http://cdn.cloudflare.steamstatic.com',
+      'https://media.steampowered.com',
+      'http://media.steampowered.com'
+  )
+  AND length(icon_url)
+      >= instr(icon_url, '/steamcommunity/public/images/apps/')
+          + length('/steamcommunity/public/images/apps/');
+
+UPDATE game
+SET icon_url = 'https://shared.akamai.steamstatic.com/community_assets/images/apps/'
+    || substr(
+        icon_url,
+        instr(icon_url, '/steamcommunity/public/images/apps/')
+            + length('/steamcommunity/public/images/apps/')
+    )
+WHERE platform = 'STEAM'
+  AND instr(icon_url, '/steamcommunity/public/images/apps/') > 1
+  AND lower(substr(icon_url, 1, instr(icon_url, '/steamcommunity/public/images/apps/') - 1)) IN (
+      'https://steamcdn-a.akamaihd.net',
+      'http://steamcdn-a.akamaihd.net',
+      'https://cdn.akamai.steamstatic.com',
+      'http://cdn.akamai.steamstatic.com',
+      'https://cdn.cloudflare.steamstatic.com',
+      'http://cdn.cloudflare.steamstatic.com',
+      'https://media.steampowered.com',
+      'http://media.steampowered.com'
+  )
+  AND length(icon_url)
+      >= instr(icon_url, '/steamcommunity/public/images/apps/')
+          + length('/steamcommunity/public/images/apps/');
+"#;
+
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, MIGRATION_1_TO_2),
     (2, MIGRATION_2_TO_3),
@@ -218,6 +268,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (6, MIGRATION_6_TO_7),
     (7, MIGRATION_7_TO_8),
     (8, MIGRATION_8_TO_9),
+    (9, MIGRATION_9_TO_10),
 ];
 
 /// Abre un archivo SQLite versionado por `PRAGMA user_version`.

@@ -191,7 +191,7 @@ fn migrates_v7_adds_group_awards_and_resyncs_ra_details() {
     }
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 9);
+    assert_eq!(SCHEMA_VERSION, 10);
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     // RA vuelve a pedir el detalle para descubrir sus subsets; el resto de plataformas no.
     assert_eq!(store.detail_synced_at(&ra("1")).unwrap(), None);

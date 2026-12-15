@@ -14,6 +14,46 @@ use crate::borrowed::BorrowedProgress;
 const STEAM_ASSETS_BASE: &str =
     "https://shared.cloudflare.steamstatic.com/community_assets/images/";
 
+/// Host vigente para iconos de juegos y logros de Steam.
+const STEAM_COMMUNITY_APPS_BASE: &str =
+    "https://shared.akamai.steamstatic.com/community_assets/images/apps/";
+
+const LEGACY_STEAM_APPS_PATH: &str = "steamcommunity/public/images/apps/";
+
+const LEGACY_STEAM_ICON_HOSTS: &[&str] = &[
+    "steamcdn-a.akamaihd.net",
+    "cdn.akamai.steamstatic.com",
+    "cdn.cloudflare.steamstatic.com",
+    "media.steampowered.com",
+];
+
+/// Reescribe los hosts antiguos de iconos de Steam con ruta `/steamcommunity/public/images/apps/`
+/// al host vigente; cualquier otra URL queda intacta.
+fn normalize_icon_url(url: String) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url;
+    };
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return url;
+    }
+    let Some((host, path)) = rest.split_once('/') else {
+        return url;
+    };
+    if !LEGACY_STEAM_ICON_HOSTS
+        .iter()
+        .any(|known| host.eq_ignore_ascii_case(known))
+    {
+        return url;
+    }
+    let Some(suffix) = path.strip_prefix(LEGACY_STEAM_APPS_PATH) else {
+        return url;
+    };
+    if suffix.is_empty() {
+        return url;
+    }
+    format!("{STEAM_COMMUNITY_APPS_BASE}{suffix}")
+}
+
 fn asset(path: Option<String>) -> Option<String> {
     path.filter(|path| !path.trim().is_empty()).map(|path| {
         if path.starts_with("http") {
@@ -35,11 +75,8 @@ fn cover_url(app_id: &str) -> String {
 }
 
 fn icon_url(app_id: &str, hash: Option<String>) -> Option<String> {
-    hash.filter(|hash| !hash.trim().is_empty()).map(|hash| {
-        format!(
-            "https://media.steampowered.com/steamcommunity/public/images/apps/{app_id}/{hash}.jpg"
-        )
-    })
+    hash.filter(|hash| !hash.trim().is_empty())
+        .map(|hash| format!("{STEAM_COMMUNITY_APPS_BASE}{app_id}/{hash}.jpg"))
 }
 
 impl SteamOwnedGameDto {
@@ -123,7 +160,10 @@ pub(super) fn build_steam_detail(
             },
             group_id: BASE_GROUP_ID.into(),
             description: dto.description.unwrap_or_default(),
-            icon_url: dto.icon.filter(|icon| !icon.trim().is_empty()),
+            icon_url: dto
+                .icon
+                .filter(|icon| !icon.trim().is_empty())
+                .map(normalize_icon_url),
             tier: None,
             points: None,
             hidden: dto.hidden == Some(1),

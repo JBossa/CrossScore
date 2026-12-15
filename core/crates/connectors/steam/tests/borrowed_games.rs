@@ -104,7 +104,7 @@ async fn sin_almacen_suma_recientes_no_propios() {
     assert_eq!(reciente.total, None);
     assert_eq!(
         reciente.game.icon_url.as_deref(),
-        Some("https://media.steampowered.com/steamcommunity/public/images/apps/4108000/abc.jpg")
+        Some("https://shared.akamai.steamstatic.com/community_assets/images/apps/4108000/abc.jpg")
     );
     assert_eq!(
         reciente.game.cover_url.as_deref(),
