@@ -232,8 +232,9 @@ public sealed partial class GameDetailPage
         if (_modelo?.State is not { } estado)
             return;
 
-        var automático = estado.Header.HeroUrl ?? _modelo.NativeMetadata?.HeroUrl ?? _modelo.IgdbMetadata?.HeroUrl;
-        Arte.Url = _modelo.BannerOverride ?? automático;
+        var fuentes = new BannerSources(_modelo.BannerOverride, _modelo.NativeMetadata?.HeroUrl, _modelo.IgdbMetadata?.HeroUrl);
+        var automático = fuentes.Automatic(estado.Header.HeroUrl);
+        Arte.Url = fuentes.Resolve(estado.Header.HeroUrl);
         Arte.FallbackUrl = _modelo.BannerOverride is not null ? automático
             : PrimeroDistinto(automático, _modelo.NativeMetadata?.HeroUrl, _modelo.IgdbMetadata?.HeroUrl);
         RestablecerBanner.Visibility = Mostrar(_modelo.BannerOverride is not null);
