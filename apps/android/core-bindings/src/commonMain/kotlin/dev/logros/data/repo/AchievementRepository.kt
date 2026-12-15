@@ -94,6 +94,7 @@ data class RecentUnlock(
     val tier: Tier?,
     val points: Int?,
     val at: Instant,
+    val key: AchievementKey,
 )
 
 enum class SyncErrorKind { UNAUTHORIZED, NETWORK, RATE_LIMITED, UNEXPECTED }

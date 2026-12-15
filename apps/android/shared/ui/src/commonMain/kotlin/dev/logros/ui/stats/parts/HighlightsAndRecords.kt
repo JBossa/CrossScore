@@ -19,12 +19,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.logros.core.metrics.PlatformSpecificBreakdown
+import dev.logros.core.metrics.RareUnlockHighlight
 import dev.logros.core.metrics.StatsHighlights
 import dev.logros.core.metrics.formatDurationEs
 import dev.logros.core.model.GameKey
@@ -154,6 +158,7 @@ private fun KpiTile(label: String, value: String, modifier: Modifier = Modifier)
 fun RecordsCard(
     highlights: StatsHighlights,
     onOpenGame: (GameKey) -> Unit,
+    onOpenAchievement: (RareUnlockHighlight, FocusRequester) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = Logros.palette
@@ -201,15 +206,19 @@ fun RecordsCard(
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 highlights.rarestUnlocks.forEach { rare ->
-                    RecordRow(
-                        badge = rarityLabel(rare.rarityPercent),
-                        title = rare.achievementName,
-                        detail = rare.gameTitle,
-                        platform = rare.key.game.platform,
-                        imageUrl = rare.iconUrl,
-                        fallbackIcon = LogrosIcons.Trophy,
-                        onClick = { onOpenGame(rare.key.game) },
-                    )
+                    key(rare.key) {
+                        val foco = remember { FocusRequester() }
+                        RecordRow(
+                            badge = rarityLabel(rare.rarityPercent),
+                            title = rare.achievementName,
+                            detail = rare.gameTitle,
+                            platform = rare.key.game.platform,
+                            imageUrl = rare.iconUrl,
+                            fallbackIcon = LogrosIcons.Trophy,
+                            modifier = Modifier.focusRequester(foco),
+                            onClick = { onOpenAchievement(rare, foco) },
+                        )
+                    }
                 }
             }
         }
@@ -226,12 +235,13 @@ private fun RecordRow(
     platform: Platform,
     imageUrl: String?,
     fallbackIcon: ImageVector,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val p = Logros.palette
     var imageFailed by remember(imageUrl) { mutableStateOf(false) }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .focusGlow(TileShape, grow = false)
             .clip(TileShape)

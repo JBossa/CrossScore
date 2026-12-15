@@ -45,6 +45,8 @@ class StatsViewModel(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     artRepo: GameArtRepository? = null,
 ) {
+    internal val leerDetalle = repo::observeGameDetail
+
     private val _selectedPlatform = MutableStateFlow<Platform?>(null)
     val selectedPlatform: StateFlow<Platform?> = _selectedPlatform.asStateFlow()
 

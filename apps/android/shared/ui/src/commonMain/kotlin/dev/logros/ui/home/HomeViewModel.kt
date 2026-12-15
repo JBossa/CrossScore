@@ -67,6 +67,8 @@ class HomeViewModel(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     prefs: UserPreferencesRepository? = null,
 ) {
+    internal val leerDetalle = repo::observeGameDetail
+
     // Un solo ticker compartido: el estado, la gráfica y su cota lo leen sin crear cada uno el suyo.
     private val now: Flow<Instant> = flow {
         while (true) {

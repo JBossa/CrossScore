@@ -256,10 +256,13 @@ public sealed partial class MainWindow : Window
     }
 
     private void AlPulsarEscape(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-        args.Handled = _búsqueda is null && _navegador.Back();
+        args.Handled = VolverOCerrarDetalle();
 
     private void AlVolverConTeclado(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-        args.Handled = _búsqueda is null && _navegador.Back();
+        args.Handled = VolverOCerrarDetalle();
+
+    private bool VolverOCerrarDetalle() =>
+        _navegación?.CerrarDetalleDelLogro() == true || _búsqueda is null && _navegador.Back();
 
     private void AlAbrirPanel(NavigationView sender, object args) => ActualizarPanel(true);
     private void AlCerrarPanel(NavigationView sender, NavigationViewPaneClosingEventArgs args) => ActualizarPanel(false);
@@ -274,7 +277,7 @@ public sealed partial class MainWindow : Window
             fila.Detalles.Visibility = _detallesDelPanel;
     }
 
-    private void AlPedirAtrás(NavigationView sender, NavigationViewBackRequestedEventArgs args) => _navegador.Back();
+    private void AlPedirAtrás(NavigationView sender, NavigationViewBackRequestedEventArgs args) => VolverOCerrarDetalle();
 
     private async void AlInvocarElemento(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
@@ -327,7 +330,7 @@ public sealed partial class MainWindow : Window
 
     private async Task AbrirBúsquedaDeJuegosAsync()
     {
-        if (_búsqueda is not null || _servicios is not { } servicios)
+        if (_búsqueda is not null || _navegación?.AchievementDetailOpen == true || _servicios is not { } servicios)
             return;
 
         using var búsqueda = new GameSearchDialog(servicios.CreateGameList())

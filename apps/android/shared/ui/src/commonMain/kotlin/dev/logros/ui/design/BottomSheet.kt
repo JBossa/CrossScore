@@ -52,6 +52,7 @@ fun BottomSheet(
     onDismiss: () -> Unit,
     title: String,
     modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!visible) return
@@ -110,10 +111,12 @@ fun BottomSheet(
                     )
                 }
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().then(if (footer != null) Modifier.weight(1f, fill = false) else Modifier)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     content = content,
                 )
+                footer?.invoke()
             }
         }
     }

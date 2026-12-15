@@ -466,7 +466,7 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun activityRowOpensGame() {
+    @Test fun activityRowOpensAchievementAndRestoresFocusOnEscape() {
         var opened: GameKey? = null
         withScreen(
             prepare = { repo ->
@@ -477,6 +477,15 @@ class HomeScreenTest {
         ) {
             waitFocused(HOME_FEATURED_OPEN_TAG)
             focusAndConfirm(homeActivityTag(0))
+            waitForText("Ver juego")
+            waitForText("d")
+            assertEquals(null, opened)
+            for (atras in listOf(Key.Escape, Key.ButtonB)) {
+                onNodeWithText("Cerrar").assertIsFocused().performKeyInput { pressKey(atras) }
+                waitFocused(homeActivityTag(0))
+                press(Key.Enter)
+            }
+            onNodeWithText("Ver juego").requestFocus().performKeyInput { pressKey(Key.ButtonA) }
             assertEquals(gamma, opened)
         }
     }

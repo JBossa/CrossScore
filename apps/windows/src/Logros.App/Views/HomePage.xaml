@@ -224,7 +224,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="inicio:ActivityRowUi">
                                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        Margin="0,0,0,4" Tag="{x:Bind}" Click="AlAbrirJuego">
+                                        Margin="0,0,0,4" Tag="{x:Bind}" Click="AlAbrirLogro">
                                     <Grid ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />

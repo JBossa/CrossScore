@@ -307,12 +307,17 @@ public sealed partial class HomePage : Page, IDisposable
         {
             FeaturedUi destacado => destacado.Key,
             RecentTileUi reciente => reciente.Key,
-            ActivityRowUi actividad => actividad.Key,
             NextGoalUi objetivo => objetivo.Key,
             _ => null,
         };
         if (clave is not null)
             _visita?.Navigator.Push(new Dest.GameDetail(clave));
+    }
+
+    private async void AlAbrirLogro(object sender, RoutedEventArgs args)
+    {
+        if (_visita is { } visita && sender is Button { Tag: ActivityRowUi fila } botón)
+            await visita.OpenAchievement(fila.Logro, botón);
     }
 
     private void AlAbrirPerfil(object sender, RoutedEventArgs args)

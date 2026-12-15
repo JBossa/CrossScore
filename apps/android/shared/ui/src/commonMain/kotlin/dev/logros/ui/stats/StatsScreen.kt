@@ -16,7 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.PsnLevelMilestone
+import dev.logros.core.metrics.RareUnlockHighlight
 import dev.logros.core.metrics.StatsReport
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
@@ -37,6 +40,9 @@ import dev.logros.ui.design.PillEmphasis
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
+import dev.logros.ui.games.AchievementDetailSource
+import dev.logros.ui.games.parts.AchievementDetailHost
+import dev.logros.ui.games.parts.AchievementDetailSelection
 import dev.logros.ui.input.Hint
 import dev.logros.ui.input.HintAction
 import dev.logros.ui.stats.parts.CategoryDistributionCard
@@ -75,10 +81,12 @@ fun StatsScreen(
     onOpenGame: (GameKey) -> Unit,
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
-    val report by vm.report.collectAsState()
-    val selectedPlatform by vm.selectedPlatform.collectAsState()
-    val availablePlatforms by vm.availablePlatforms.collectAsState()
+    // Lee las emisiones en la pantalla para que la primera carga también recomponga BoxWithConstraints.
+    val current = vm.report.collectAsState().value
+    val selectedPlatform = vm.selectedPlatform.collectAsState().value
+    val availablePlatforms = vm.availablePlatforms.collectAsState().value
     val firstChipFocus = remember { FocusRequester() }
+    var logro by remember { mutableStateOf<AchievementDetailSelection?>(null) }
     InitialFocus(firstChipFocus)
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(STATS_ROOT_TAG)) {
@@ -120,7 +128,6 @@ fun StatsScreen(
                 }
             }
 
-            val current = report
             if (current == null) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
                     Text("Cargando estadísticas…", style = Logros.type.body, color = Logros.palette.textMuted)
@@ -133,19 +140,30 @@ fun StatsScreen(
                 StatsReportBody(
                     report = current,
                     onOpenGame = onOpenGame,
+                    onOpenAchievement = { raro, foco ->
+                        if (logro == null) {
+                            val origen = AchievementDetailSource(
+                                raro.key, raro.achievementName, raro.gameTitle, raro.iconUrl,
+                                fecha = raro.unlockedAt, rareza = raro.rarityPercent,
+                            )
+                            logro = AchievementDetailSelection(origen, foco)
+                        }
+                    },
                     zone = zone,
                     wide = wide,
                 )
             }
         }
     }
+    AchievementDetailHost(logro, vm.leerDetalle, { logro = null }, onOpenGame, zone)
 }
 
-/** Cuerpo reutilizable de gráficas y analíticas (usado por [StatsScreen] y por la pestaña Métricas de [ProfileScreen]). */
+/** Cuerpo de gráficas y analíticas de [StatsScreen]. */
 @Composable
 fun StatsReportBody(
     report: StatsReport,
     onOpenGame: (GameKey) -> Unit,
+    onOpenAchievement: (RareUnlockHighlight, FocusRequester) -> Unit,
     zone: TimeZone = TimeZone.currentSystemDefault(),
     wide: Boolean = true,
     milestoneModifier: (PsnLevelMilestone) -> Modifier = { Modifier },
@@ -191,7 +209,7 @@ fun StatsReportBody(
             PsnTimelineCard(timeline = timeline, zone = zone, onOpenGame = onOpenGame, milestoneModifier = milestoneModifier)
         }
 
-        RecordsCard(report.highlights, onOpenGame = onOpenGame)
+        RecordsCard(report.highlights, onOpenGame = onOpenGame, onOpenAchievement = onOpenAchievement)
     }
 }
 

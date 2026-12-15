@@ -1,5 +1,8 @@
 package dev.logros.ui.home.parts
 
+import dev.logros.core.model.AchievementKey
+import dev.logros.ui.games.AchievementDetailSource
+
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -171,6 +174,7 @@ class HomePartsTest {
         val row = ActivityRowUi(
             id = "STEAM:43110:Superviviente:1", key = key, name = "Superviviente", iconUrl = null,
             gameAndPlatform = "Metro 2033 Redux · Xbox", pointsText = "+50 G", agoText = "hace 10 min",
+            logro = AchievementDetailSource(AchievementKey(key, "id1"), "Superviviente", "Metro 2033 Redux"),
         )
         var opened: ActivityRowUi? = null
         setContent {

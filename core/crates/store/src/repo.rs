@@ -1026,7 +1026,7 @@ impl Store {
     pub fn recent_unlocks(&self, limit: i32) -> Result<Vec<RecentUnlock>, StoreError> {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
-            "SELECT u.platform, u.game_id, g.title AS game_title, a.name, a.icon_url, a.tier, a.points, u.unlocked_at \
+            "SELECT u.platform, u.game_id, g.title AS game_title, a.name, a.icon_url, a.tier, a.points, u.unlocked_at, u.achievement_id \
              FROM unlock u \
              JOIN achievement a ON a.platform = u.platform AND a.game_id = u.game_id AND a.external_id = u.achievement_id \
              JOIN game g ON g.platform = u.platform AND g.external_id = u.game_id \
@@ -1044,17 +1044,33 @@ impl Store {
                 r.get::<_, Option<String>>(5)?,
                 r.get::<_, Option<i64>>(6)?,
                 r.get::<_, i64>(7)?,
+                r.get::<_, String>(8)?,
             ))
         })?;
 
         let mut out = Vec::new();
         for row in rows {
-            let (platform, game_id, game_title, name, icon_url, tier, points, unlocked_at) = row?;
+            let (
+                platform,
+                game_id,
+                game_title,
+                name,
+                icon_url,
+                tier,
+                points,
+                unlocked_at,
+                achievement_id,
+            ) = row?;
+            let game = GameKey {
+                platform: parse_enum(&platform)?,
+                external_id: game_id,
+            };
             out.push(RecentUnlock {
-                game: GameKey {
-                    platform: parse_enum(&platform)?,
-                    external_id: game_id,
+                key: AchievementKey {
+                    game: game.clone(),
+                    external_id: achievement_id,
                 },
+                game,
                 game_title,
                 name,
                 icon_url,

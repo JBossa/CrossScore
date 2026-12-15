@@ -767,6 +767,7 @@ pub struct RecentUnlock {
     pub tier: Option<Tier>,
     pub points: Option<i32>,
     pub at_ms: i64,
+    pub key: AchievementKey,
 }
 
 impl From<store::RecentUnlock> for RecentUnlock {
@@ -779,6 +780,7 @@ impl From<store::RecentUnlock> for RecentUnlock {
             tier: value.tier.map(Into::into),
             points: value.points,
             at_ms: ts_to_ms(value.at),
+            key: value.key.into(),
         }
     }
 }

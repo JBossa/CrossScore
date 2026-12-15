@@ -6,6 +6,7 @@ using Logros.Core.Ffi;
 using Logros.Presentation.Games;
 using Logros.Presentation.Navigation;
 using Logros.Presentation.Shell;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 
@@ -19,6 +20,7 @@ internal sealed class NavigationService : IDisposable
     private Dest? _destino;
     private Section? _sección;
     private bool _mostrarCuentas;
+    private AchievementDetailDialog? _detalleDelLogro;
     private readonly Dictionary<Dest, (GameListQuery? Consulta, GameKey? Selección)> _listas = [];
 
     public NavigationService(Frame frame, Navigator navegador, AppServices servicios)
@@ -46,7 +48,49 @@ internal sealed class NavigationService : IDisposable
     public void Dispose()
     {
         _navegador.Changed -= MostrarDestino;
+        CerrarDetalleDelLogro();
         (_frame.Content as IDisposable)?.Dispose();
+    }
+
+    public bool AchievementDetailOpen => _detalleDelLogro is not null;
+
+    public bool CerrarDetalleDelLogro()
+    {
+        if (_detalleDelLogro is not { } diálogo)
+            return false;
+
+        diálogo.Hide();
+        return true;
+    }
+
+    private async Task AbrirDetalleDelLogroAsync(AchievementDetailSource logro, Button origen)
+    {
+        if (AchievementDetailOpen || origen.XamlRoot is not { } raíz)
+            return;
+
+        var página = _frame.Content;
+        var diálogo = new AchievementDetailDialog(logro, _servicios.ReadGameDetailAsync)
+        {
+            XamlRoot = raíz,
+            RequestedTheme = origen.ActualTheme,
+        };
+        _detalleDelLogro = diálogo;
+        ContentDialogResult respuesta;
+        try
+        {
+            respuesta = await diálogo.ShowAsync();
+        }
+        finally
+        {
+            _detalleDelLogro = null;
+        }
+
+        if (_frame.Content != página)
+            return;
+        if (respuesta == ContentDialogResult.Primary)
+            _navegador.Push(new Dest.GameDetail(logro.Clave.Game));
+        else if (origen.IsLoaded)
+            origen.Focus(FocusState.Programmatic);
     }
 
     private void MostrarDestino()
@@ -55,6 +99,7 @@ internal sealed class NavigationService : IDisposable
         if (!_mostrarCuentas && _destino == destino && _sección == _navegador.Section)
             return;
 
+        CerrarDetalleDelLogro();
         if (_destino is { } anterior && _frame.Content is GamesPage juegos)
             _listas[anterior] = (juegos.Consulta, juegos.Selección);
 
@@ -76,11 +121,12 @@ internal sealed class NavigationService : IDisposable
             _ => typeof(PlaceholderPage),
         };
         var lista = _listas.GetValueOrDefault(destino);
-        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas, OpenAccounts, lista.Consulta, lista.Selección);
+        var visita = new PageVisit(_servicios, _navegador, destino, _mostrarCuentas, OpenAccounts, lista.Consulta, lista.Selección,
+            AbrirDetalleDelLogroAsync);
         _mostrarCuentas = false;
         _frame.Navigate(página, visita, new SuppressNavigationTransitionInfo());
     }
 }
 
 internal sealed record PageVisit(AppServices Services, Navigator Navigator, Dest Destination, bool ShowAccounts,
-    Action OpenAccounts, GameListQuery? GameQuery, GameKey? SelectedGame);
+    Action OpenAccounts, GameListQuery? GameQuery, GameKey? SelectedGame, Func<AchievementDetailSource, Button, Task> OpenAchievement);

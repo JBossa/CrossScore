@@ -53,7 +53,7 @@ class StatsScreenTest {
         runBlocking {
             repo.upsertAccount(Account(Platform.PSN, "p", "JBossa", null, emptyMap()))
             repo.upsertAccount(Account(Platform.STEAM, "s", "JBoss", null, emptyMap()))
-            val p1 = Achievement(AchievementKey(psnGame, "p1"), BASE_GROUP_ID, "Platino Astro", "d", null, Tier.PLATINUM, null, 2.5, false, 1)
+            val p1 = Achievement(AchievementKey(psnGame, "p1"), BASE_GROUP_ID, "Platino Astro", "Consigue todos los trofeos.", null, Tier.PLATINUM, null, 2.5, false, 1)
             val p2 = Achievement(AchievementKey(psnGame, "p2"), BASE_GROUP_ID, "Oro Astro", "d", null, Tier.GOLD, null, 18.0, false, 2)
             repo.saveGameDetail(
                 Game(psnGame, "Astro Bot", null, null, "PS5", null, null),
@@ -94,7 +94,7 @@ class StatsScreenTest {
     }
 
     @Test
-    fun filtersByPlatformSwitchesRangeAndOpensRecordGame() = openTestCore().use { core ->
+    fun filtersByPlatformSwitchesRangeAndOpensRareAchievement() = openTestCore().use { core ->
         val psnGame = seedRepo(core.achievements)
         runComposeUiTest {
             val opened = mutableListOf<GameKey>()
@@ -123,8 +123,12 @@ class StatsScreenTest {
                 }
                 onNodeWithText("Evolución de nivel PSN").performScrollTo().assertIsDisplayed()
 
-                // Clic en el logro más raro abre el juego correspondiente.
                 onNode(hasText("Platino Astro") and hasText("2,5% · Ultra raro")).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText("Consigue todos los trofeos.").fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(emptyList(), opened)
+                onNodeWithText("Ver juego").performClick()
                 assertEquals(listOf(psnGame), opened)
             } finally {
                 runBlocking { scope.coroutineContext.job.cancelAndJoin() }

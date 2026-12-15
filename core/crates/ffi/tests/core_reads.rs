@@ -236,6 +236,7 @@ fn writes_through_facade_are_read_back() {
     let recent = core.recent_unlocks(5).unwrap();
     assert_eq!(recent.len(), 3);
     assert_eq!(recent[0].name, "Explorador");
+    assert_eq!(recent[0].key, desbloqueo_dlc.achievement);
     assert_eq!(recent[0].at_ms, desbloqueo_dlc.unlocked_at_ms);
 
     let times = core.unlock_times_since(1_700_001_999_999).unwrap();
