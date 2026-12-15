@@ -22,11 +22,11 @@ fun ProgressBar(
     color: Color = Logros.palette.accentLine,
     height: Dp = 6.dp,
     trackColor: Color = Logros.palette.track,
-    completed: Boolean = false,
+    foil: Boolean = false,
 ) {
     val shape = RoundedCornerShape(height / 2)
     Box(modifier.fillMaxWidth().height(height).background(trackColor, shape)) {
         val fill = Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f))
-        Box(if (completed) fill.completionFill(shape) else fill.background(color, shape))
+        Box(if (foil) fill.completionFill(shape) else fill.background(color, shape))
     }
 }

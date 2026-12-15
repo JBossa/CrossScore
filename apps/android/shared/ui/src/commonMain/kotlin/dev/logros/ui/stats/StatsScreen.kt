@@ -169,7 +169,7 @@ fun StatsReportBody(
     milestoneModifier: (PsnLevelMilestone) -> Modifier = { Modifier },
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
-        StatsHighlightsCard(report.highlights)
+        StatsHighlightsCard(report.highlights, global = report.filter == null)
 
         if (wide) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SectionGap)) {

@@ -153,6 +153,7 @@ public sealed partial class StatsPage : Page, IDisposable
 
         uint? colorDePlataforma = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : null;
         var colorDeSerie = colorDePlataforma ?? AccentLine(Oscuro, Acento);
+        CompletadoMedio.IsChrome = datos.Filter is null;
         CompletadoMedio.Foreground = GráficoAcumulado.Foreground = Pincel(colorDeSerie);
         if (colorDePlataforma is { } color)
             FiltroDePlataforma.Foreground = Pincel(color);

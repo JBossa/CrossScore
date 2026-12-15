@@ -19,7 +19,8 @@ namespace Logros.App.Theming;
 /// <remarks>
 /// Se pinta con Composition sobre el elemento anfitrión (vacío o encima de su contenido): <c>Fill</c> rellena su
 /// rectángulo redondeado, <c>Stroke</c> traza su borde (grosor de <c>BorderThickness</c>, 2 si no tiene) y <c>Disc</c>
-/// rellena un círculo, siempre con la plata clara (el sello va sobre la portada). <c>Holo</c> es el holograma de una
+/// rellena un círculo, siempre con la plata clara (el sello va sobre la portada). <c>Ring</c> traza un anillo desde
+/// arriba, en el sentido del reloj, hasta <see cref="FractionProperty"/>. <c>Holo</c> es el holograma de una
 /// carta: una franja casi transparente que la barre entera (portada incluida) y en reposo no se ve. La franja de todos sigue una única
 /// fase animada en el hilo del compositor (<see cref="Adquirir"/>), así que brillan a la vez sin cargar la interfaz.
 /// </remarks>
@@ -31,6 +32,14 @@ public static class ChromeShine
 
     public static string? GetKind(DependencyObject objeto) => (string?)objeto.GetValue(KindProperty);
     public static void SetKind(DependencyObject objeto, string? tipo) => objeto.SetValue(KindProperty, tipo);
+
+    /// <summary>Qué parte del anillo (<c>Ring</c>) se traza, de 0 a 1.</summary>
+    public static readonly DependencyProperty FractionProperty =
+        DependencyProperty.RegisterAttached("Fraction", typeof(double), typeof(ChromeShine),
+            new PropertyMetadata(1d, CambióFracción));
+
+    public static double GetFraction(DependencyObject objeto) => (double)objeto.GetValue(FractionProperty);
+    public static void SetFraction(DependencyObject objeto, double fracción) => objeto.SetValue(FractionProperty, fracción);
 
     /// <summary>Nombre de la referencia a la fase en las expresiones; la fase es su escalar <c>Fase</c> (0..1).</summary>
     internal const string Referencia = "brillo";
@@ -95,6 +104,12 @@ public static class ChromeShine
         }
         if (cambio.NewValue is string tipo && tipo.Length > 0)
             Anfitriones.Add(elemento, new Anfitrión(elemento, tipo));
+    }
+
+    private static void CambióFracción(DependencyObject objeto, DependencyPropertyChangedEventArgs cambio)
+    {
+        if (objeto is FrameworkElement elemento && Anfitriones.TryGetValue(elemento, out var anfitrión))
+            anfitrión.Ajustar();
     }
 
     private sealed class Brillo
@@ -247,7 +262,7 @@ public static class ChromeShine
             ElementCompositionPreview.SetElementChildVisual(_elemento, _visual);
         }
 
-        private CompositionGeometry CrearGeometría(Compositor compositor) => _tipo == "Disc"
+        private CompositionGeometry CrearGeometría(Compositor compositor) => _tipo is "Disc" or "Ring"
             ? compositor.CreateEllipseGeometry()
             : compositor.CreateRoundedRectangleGeometry();
 
@@ -286,7 +301,7 @@ public static class ChromeShine
 
         private void Pintar(CompositionSpriteShape forma, CompositionBrush? pincel)
         {
-            if (_tipo == "Stroke")
+            if (_tipo is "Stroke" or "Ring")
             {
                 forma.FillBrush = null;
                 forma.StrokeBrush = pincel;
@@ -298,7 +313,7 @@ public static class ChromeShine
             }
         }
 
-        private void Ajustar()
+        public void Ajustar()
         {
             if (_visual is null || _plata is null || _franja is null)
                 return;
@@ -320,6 +335,14 @@ public static class ChromeShine
                 case CompositionEllipseGeometry elipse:
                     elipse.Center = new Vector2(ancho / 2, alto / 2);
                     elipse.Radius = new Vector2(ancho / 2, alto / 2);
+                    if (_tipo == "Ring")
+                    {
+                        var trazo = GrosorDe(_elemento);
+                        elipse.Radius = new Vector2(Math.Max(0, ancho - trazo) / 2, Math.Max(0, alto - trazo) / 2);
+                        elipse.TrimEnd = (float)Math.Clamp(GetFraction(_elemento), 0, 1);
+                        forma.StrokeThickness = trazo;
+                        forma.StrokeStartCap = forma.StrokeEndCap = CompositionStrokeCap.Round;
+                    }
                     break;
                 case CompositionRoundedRectangleGeometry rectángulo:
                     var radio = (float)RadioDe(_elemento);

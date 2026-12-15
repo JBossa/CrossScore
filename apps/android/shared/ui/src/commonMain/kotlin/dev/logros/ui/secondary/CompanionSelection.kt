@@ -189,7 +189,7 @@ private fun GameProgress(game: GameRowUi, showCompletionText: Boolean, modifier:
                     ProgressRing(
                         subset.progress.percent, size = 27.dp, label = null,
                         color = p.lineOf(game.platform),
-                        completed = subset.completed,
+                        foil = subset.completed,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(subset.name, style = Logros.type.label, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -406,7 +406,7 @@ private fun DetailProgress(detail: DetailUi) {
             Text(percentLabel(percent), style = Logros.type.number, color = line)
             ProgressBar(
                 ((percent ?: 0.0) / 100).toFloat().coerceIn(0f, 1f), color = line, trackColor = p.track,
-                completed = completed,
+                foil = completed,
             )
             CompanionMessage(
                 if (group == null) "${header.total.earned}/${header.total.total}"

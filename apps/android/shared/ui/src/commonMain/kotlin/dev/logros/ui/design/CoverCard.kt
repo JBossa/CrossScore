@@ -131,7 +131,7 @@ fun CoverCard(
                 color = (platform ?: captionPlatform)?.let(p::lineOf) ?: p.accentLine,
                 height = CoverProgressHeight,
                 trackColor = p.track,
-                completed = completed,
+                foil = completed,
             )
             Spacer(Modifier.height(if (compact) CompactFooterGap else CoverCaptionGap))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

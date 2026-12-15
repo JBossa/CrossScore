@@ -159,7 +159,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <StackPanel Spacing="2">
-                                <controles:ProgressRing x:Name="Media" Width="52" Height="52" HorizontalAlignment="Left" />
+                                <controles:ProgressRing x:Name="Media" IsChrome="True" Width="52" Height="52" HorizontalAlignment="Left" />
                                 <TextBlock Text="Completado medio" Style="{StaticResource Secundario}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom">

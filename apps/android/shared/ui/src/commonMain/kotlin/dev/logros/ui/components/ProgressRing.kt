@@ -22,7 +22,8 @@ import dev.logros.ui.design.rememberCompletionShine
 import dev.logros.ui.theme.Logros
 
 /**
- * Anillo de progreso; [percent] en 0..100 o null si no hay logros. Si [completed], el arco es de foil.
+ * Anillo de progreso; [percent] en 0..100 o null si no hay logros. Con [foil], el arco es de foil: lo completado y el
+ * completado medio de todas las plataformas.
  */
 @Composable
 fun ProgressRing(
@@ -35,10 +36,10 @@ fun ProgressRing(
     cap: StrokeCap = StrokeCap.Butt,
     strokeWidth: Dp = size / 8,
     fontSize: TextUnit = (size.value / 4).sp,
-    completed: Boolean = false,
+    foil: Boolean = false,
 ) {
     val isDark = Logros.palette.isDark
-    val shine = if (completed) rememberCompletionShine() else null
+    val shine = if (foil) rememberCompletionShine() else null
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = strokeWidth.toPx()

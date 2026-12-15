@@ -61,11 +61,12 @@ import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
 import dev.logros.ui.theme.TileShape
 
-/** Panel principal de KPIs: anillo de completado medio y métricas clave (juegos, platinos, completados, logros, racha). */
+/** Panel principal de KPIs: anillo de completado medio y métricas clave (juegos, platinos, completados, logros, racha). [global]: de todas las plataformas. */
 @Composable
 fun StatsHighlightsCard(
     highlights: StatsHighlights,
     modifier: Modifier = Modifier,
+    global: Boolean = true,
 ) {
     val p = Logros.palette
     val mean = highlights.meanCompletion
@@ -85,6 +86,7 @@ fun StatsHighlightsCard(
                             label = null,
                             trackColor = p.track,
                             cap = StrokeCap.Round,
+                            foil = global,
                         )
                         Text(
                             percentLabel(mean),

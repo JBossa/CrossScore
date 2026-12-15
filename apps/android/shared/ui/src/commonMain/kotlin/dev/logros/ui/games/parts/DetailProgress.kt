@@ -67,7 +67,7 @@ internal fun ActiveGroupProgress(group: DetailTab, platform: Platform) {
         }
         ProgressBar(
             (group.progress.percent?.div(100) ?: 0.0).toFloat(), color = color, height = 4.dp,
-            completed = group.completed,
+            foil = group.completed,
         )
     }
 }
@@ -97,7 +97,7 @@ internal fun DetailGroupBreakdown(detail: DetailUi, onGroup: (Int) -> Unit) {
                         ProgressRing(
                             tab.progress.percent, size = 42.dp,
                             color = Logros.palette.lineOf(platform),
-                            completed = tab.completed,
+                            foil = tab.completed,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(tab.title, style = Logros.type.body, color = Logros.palette.text)
