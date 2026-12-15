@@ -225,7 +225,7 @@ fn monthly_activity_fills_empty_months_across_year_boundary_ignores_unknown_and_
                 platform: Platform::Psn,
                 external_id: "1".into(),
             },
-            base: Progress::new(10, 10),
+            base: Progress::new(4, 4),
             platinum_at: Some(feb2),
             first_unlock_at: Some(dec),
             ..game("1")
@@ -235,7 +235,7 @@ fn monthly_activity_fills_empty_months_across_year_boundary_ignores_unknown_and_
                 platform: Platform::RetroAchievements,
                 external_id: "2".into(),
             },
-            base: Progress::new(5, 10),
+            base: Progress::new(0, 10),
             ra_award: Some(RaGameAward {
                 kind: RaAwardKind::BeatenHardcore,
                 at: feb1,
@@ -744,4 +744,65 @@ fn year_month_validates_month_range_and_advances_across_years() {
     assert_eq!(ym(2026, 1).next(), ym(2026, 2));
     assert!(ym(2025, 12) < ym(2026, 1));
     assert!(ym(2026, 1) < ym(2026, 2));
+}
+
+#[test]
+fn unlocks_known_only_by_the_game_counter_count_in_the_totals() {
+    // Hay juegos de los que la plataforma solo da el contador (Steam no deja leer el detalle de
+    // algunos prestados): suman en los totales igual que en Inicio, sin fecha ni rareza.
+    let con_detalle = StatGameInput {
+        base: Progress::new(2, 10),
+        ..game("detalle")
+    };
+    let solo_contador = StatGameInput {
+        key: GameKey {
+            platform: Platform::Xbox,
+            external_id: "contador".into(),
+        },
+        base: Progress::new(2, 20),
+        dlc: Progress::new(1, 5),
+        ..game("contador")
+    };
+    let unlocks = vec![
+        StatUnlockInput {
+            global_rarity_percent: Some(3.0),
+            ..unlock("detalle", "a")
+        },
+        StatUnlockInput {
+            unlocked_at: UNKNOWN_UNLOCK_TIME,
+            ..unlock("detalle", "b")
+        },
+    ];
+    let games = [con_detalle, solo_contador];
+
+    let todas = build_stats_report(None, &games, &unlocks, now(), &Utc);
+    assert_eq!(todas.highlights.total_unlocks, 5);
+    assert_eq!(todas.highlights.dated_unlocks, 1);
+    assert_eq!(todas.highlights.undated_unlocks, 4);
+    assert_eq!(todas.rarity.unknown_count, 4);
+    assert_eq!(
+        todas.unlocks_by_platform,
+        vec![
+            DistributionSlice {
+                key: Platform::Xbox,
+                count: 3,
+                fraction: 0.6,
+            },
+            DistributionSlice {
+                key: Platform::Steam,
+                count: 2,
+                fraction: 0.4,
+            },
+        ]
+    );
+    assert_eq!(
+        todas.cumulative_progression,
+        vec![CumulativePoint {
+            month: ym(2026, 3),
+            total_unlocks: 1,
+        }]
+    );
+
+    let steam = build_stats_report(Some(Platform::Steam), &games, &unlocks, now(), &Utc);
+    assert_eq!(steam.highlights.total_unlocks, 2);
 }

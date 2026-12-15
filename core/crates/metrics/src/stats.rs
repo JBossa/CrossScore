@@ -191,6 +191,7 @@ pub struct StatsHighlights {
     /// Juegos completados en base (platino, 100 % base o RA `Completed`/`Mastered`).
     pub platinum_or_full_games: i32,
     pub ra_beaten_games: i32,
+    /// Incluye los que solo constan en el contador del juego; esos van también en `undated_unlocks`.
     pub total_unlocks: i32,
     pub dated_unlocks: i32,
     pub undated_unlocks: i32,
@@ -260,7 +261,13 @@ pub fn build_stats_report<Tz: TimeZone>(
         .copied()
         .filter(|u| u.unlocked_at != UNKNOWN_UNLOCK_TIME)
         .collect();
-    let undated_count = filtered_unlocks.len().saturating_sub(dated_unlocks.len());
+    let sin_detalle = unlocks_without_detail(&filtered_games, &filtered_unlocks);
+    let total_unlocks = count_i32(filtered_unlocks.len()).saturating_add(
+        sin_detalle
+            .values()
+            .fold(0, |suma, n| suma.saturating_add(*n)),
+    );
+    let dated_count = count_i32(dated_unlocks.len());
 
     let monthly_activity = build_monthly_activity(&filtered_games, &dated_unlocks, now, zone);
     let cumulative = build_cumulative_progression(&monthly_activity);
@@ -368,9 +375,9 @@ pub fn build_stats_report<Tz: TimeZone>(
                 })
                 .count(),
         ),
-        total_unlocks: count_i32(filtered_unlocks.len()),
-        dated_unlocks: count_i32(dated_unlocks.len()),
-        undated_unlocks: count_i32(undated_count),
+        total_unlocks,
+        dated_unlocks: dated_count,
+        undated_unlocks: total_unlocks.saturating_sub(dated_count),
         mean_completion: mean_completion(&base_progresses),
         best_month,
         longest_streak_days: longest_streak,
@@ -383,8 +390,8 @@ pub fn build_stats_report<Tz: TimeZone>(
         filter,
         highlights,
         games_by_category: build_games_by_category(filter, &filtered_games),
-        unlocks_by_platform: build_unlocks_by_platform(&filtered_unlocks),
-        rarity: build_rarity_breakdown(&filtered_unlocks),
+        unlocks_by_platform: build_unlocks_by_platform(&filtered_unlocks, &sin_detalle),
+        rarity: build_rarity_breakdown(&filtered_unlocks, &sin_detalle),
         completion_buckets: build_completion_buckets(&filtered_games),
         ranks: build_ranks(&filtered_games),
         monthly_activity,
@@ -396,6 +403,28 @@ pub fn build_stats_report<Tz: TimeZone>(
 
 fn count_i32(n: usize) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+/// Logros ganados que solo constan en el contador del juego, por plataforma: la plataforma no siempre
+/// deja leer su detalle. Cuentan en los totales, sin fecha ni rareza.
+fn unlocks_without_detail(
+    games: &[&StatGameInput],
+    unlocks: &[&StatUnlockInput],
+) -> BTreeMap<Platform, i32> {
+    let mut stored: HashMap<&GameKey, i32> = HashMap::new();
+    for u in unlocks {
+        *stored.entry(&u.key.game).or_insert(0) += 1;
+    }
+    let mut missing: BTreeMap<Platform, i32> = BTreeMap::new();
+    for g in games {
+        let earned = g.base.earned.saturating_add(g.dlc.earned);
+        let pending = earned.saturating_sub(stored.get(&g.key).copied().unwrap_or(0));
+        if pending > 0 {
+            let count = missing.entry(g.key.platform).or_insert(0);
+            *count = count.saturating_add(pending);
+        }
+    }
+    missing
 }
 
 fn is_fully_completed(g: &StatGameInput) -> bool {
@@ -568,15 +597,15 @@ fn build_games_by_category(
         .collect()
 }
 
-fn build_unlocks_by_platform(unlocks: &[&StatUnlockInput]) -> Vec<DistributionSlice<Platform>> {
-    if unlocks.is_empty() {
-        return Vec::new();
-    }
-    let total = unlocks.len() as f64;
-    let mut counts: BTreeMap<Platform, i32> = BTreeMap::new();
+fn build_unlocks_by_platform(
+    unlocks: &[&StatUnlockInput],
+    without_detail: &BTreeMap<Platform, i32>,
+) -> Vec<DistributionSlice<Platform>> {
+    let mut counts = without_detail.clone();
     for u in unlocks {
         *counts.entry(u.key.game.platform).or_insert(0) += 1;
     }
+    let total: f64 = counts.values().copied().map(f64::from).sum();
     let mut entries: Vec<(Platform, i32)> = counts.into_iter().collect();
     entries.sort_by(|(a_platform, a_count), (b_platform, b_count)| {
         b_count
@@ -593,8 +622,11 @@ fn build_unlocks_by_platform(unlocks: &[&StatUnlockInput]) -> Vec<DistributionSl
         .collect()
 }
 
-fn build_rarity_breakdown(unlocks: &[&StatUnlockInput]) -> RarityBreakdown {
-    let mut unknown = 0_i32;
+fn build_rarity_breakdown(
+    unlocks: &[&StatUnlockInput],
+    without_detail: &BTreeMap<Platform, i32>,
+) -> RarityBreakdown {
+    let mut unknown: i32 = without_detail.values().sum();
     let mut counts: BTreeMap<Rarity, i32> = BTreeMap::new();
     let mut known_total = 0_usize;
     for u in unlocks {
