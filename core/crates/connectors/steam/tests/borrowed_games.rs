@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use logros_connector_steam::{
-    BORROWED_RESCAN_MS, BorrowedCache, BorrowedGame, MemorySteamBorrowedStore,
-    STEAM_PRIVATE_MESSAGE, SteamConnector,
+    BORROWED_RESCAN_MS, BorrowedCache, BorrowedGame, MemorySteamBorrowedStore, SteamConnector,
 };
 use logros_http::ApiClient;
 use logros_http::testing::{ManualClock, MockReply, MockTransport, fixture};
-use logros_model::{ConnectorError, GameKey, GameSummary, PlatformConnector};
+use logros_model::{GameKey, GameSummary, PlatformConnector};
 
 const STEAM_ID: &str = "76561197960287930";
 const PRIMER_AMIGO: &str = "76561190000000001";
@@ -200,8 +199,11 @@ async fn fallo_de_lista_de_amigos_no_rompe_steam() {
     assert_eq!(juegos.len(), 3);
     juego(&juegos, "620");
     juego(&juegos, "440");
-    assert_eq!(juego(&juegos, "4108000").earned, None);
-    assert_eq!(almacen.current(), None);
+    // Sin lista de amigos se siguen consultando los recientes no propios.
+    assert_eq!(juego(&juegos, "4108000").total, Some(15));
+    let guardada = almacen.current().unwrap();
+    assert_eq!(guardada.scanned_at_ms, None);
+    assert_eq!(guardada.games.len(), 1);
 }
 
 #[tokio::test]
@@ -212,9 +214,12 @@ async fn fallo_de_lista_de_amigos_conserva_la_cache_previa() {
     let (conector, almacen) = con_almacen(conector, Some(inicial.clone()));
     let juegos = conector.fetch_games().await.unwrap();
     assert_eq!(juegos.len(), 4);
-    assert_eq!(juego(&juegos, "359870").earned, None);
-    assert_eq!(juego(&juegos, "4108000").total, None);
-    assert_eq!(almacen.current(), Some(inicial));
+    // Los prestados ya conocidos se siguen actualizando aunque falle la lista de amigos.
+    assert_eq!(juego(&juegos, "359870").earned, Some(34));
+    assert_eq!(juego(&juegos, "4108000").total, Some(15));
+    let guardada = almacen.current().unwrap();
+    assert_eq!(guardada.scanned_at_ms, inicial.scanned_at_ms);
+    assert_eq!(guardada.games.len(), 2);
 }
 
 #[tokio::test]
@@ -302,15 +307,95 @@ async fn excluye_un_candidato_nuevo_sin_logros_ni_juego_reciente() {
 }
 
 #[tokio::test]
-async fn propaga_el_error_de_privacidad_de_recientes_o_del_lote() {
+async fn un_403_de_recientes_o_del_lote_no_rompe_steam() {
     for ruta in [RECIENTES, LOGROS] {
         let (conector, _) =
             conector(move |endpoint, _| (endpoint == ruta).then(|| MockReply::new(403, "")));
-        let (conector, almacen) = con_almacen(conector, None);
-        assert_eq!(
-            conector.fetch_games().await.unwrap_err(),
-            ConnectorError::Unauthorized(STEAM_PRIVATE_MESSAGE.into())
-        );
-        assert_eq!(almacen.current(), None);
+        let (conector, _) = con_almacen(conector, Some(cache(AHORA)));
+        let juegos = conector.fetch_games().await.unwrap();
+        juego(&juegos, "620");
+        juego(&juegos, "359870");
     }
+}
+
+#[tokio::test]
+async fn el_dia_del_recorrido_tambien_consulta_la_cache() {
+    // La caché tiene un juego que ya no está en ninguna biblioteca de amigo.
+    let (conector, transporte) = conector(|endpoint, _| {
+        (endpoint == LOGROS).then(|| {
+            MockReply::new(
+                200,
+                r#"{"response":{"games":[{"appid":77,"total_achievements":3,"achievements":[{"name":"A"}]}]}}"#,
+            )
+        })
+    });
+    let mut inicial = cache(AHORA - BORROWED_RESCAN_MS);
+    inicial.games = vec![BorrowedGame {
+        app_id: 77,
+        name: Some("Juego antiguo".into()),
+        icon_hash: None,
+    }];
+    let (conector, almacen) = con_almacen(conector, Some(inicial));
+    let juegos = conector.fetch_games().await.unwrap();
+    assert_eq!(juego(&juegos, "77").earned, Some(1));
+    let pedidos: Vec<String> = transporte
+        .requests()
+        .iter()
+        .filter(|peticion| peticion.url().unwrap().path_segments().unwrap().nth(1) == Some(LOGROS))
+        .flat_map(|peticion| {
+            peticion
+                .url()
+                .unwrap()
+                .query_pairs()
+                .filter(|(clave, _)| clave.starts_with("appids["))
+                .map(|(_, valor)| valor.into_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(pedidos.contains(&"77".to_owned()));
+    assert!(
+        almacen
+            .current()
+            .unwrap()
+            .games
+            .iter()
+            .any(|juego| juego.app_id == 77)
+    );
+}
+
+#[tokio::test]
+async fn un_amigo_con_fallo_de_red_deja_pendiente_el_recorrido() {
+    let (conector, _) = conector(|endpoint, cuenta| {
+        (endpoint == PROPIOS && cuenta == Some(PRIMER_AMIGO)).then(|| MockReply::new(429, ""))
+    });
+    let inicial = cache(AHORA - BORROWED_RESCAN_MS);
+    let (conector, almacen) = con_almacen(conector, Some(inicial.clone()));
+    let juegos = conector.fetch_games().await.unwrap();
+    juego(&juegos, "359870");
+    assert_eq!(
+        almacen.current().unwrap().scanned_at_ms,
+        inicial.scanned_at_ms
+    );
+}
+
+#[tokio::test]
+async fn comprado_sin_jugar_con_logros_sigue_en_la_lista() {
+    // 730 está en la biblioteca propia con 0 minutos, pero tiene logros desbloqueados.
+    let (conector, _) = conector(|endpoint, _| {
+        (endpoint == LOGROS).then(|| {
+            MockReply::new(
+                200,
+                r#"{"response":{"games":[{"appid":730,"total_achievements":1,"achievements":[{"name":"A"}]}]}}"#,
+            )
+        })
+    });
+    let mut inicial = cache(AHORA);
+    inicial.games = vec![BorrowedGame {
+        app_id: 730,
+        name: Some("Counter-Strike 2".into()),
+        icon_hash: None,
+    }];
+    let (conector, _) = con_almacen(conector, Some(inicial));
+    let juegos = conector.fetch_games().await.unwrap();
+    assert_eq!(juego(&juegos, "730").earned, Some(1));
 }

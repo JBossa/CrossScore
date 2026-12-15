@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use logros_http::testing::{MockReply, MockTransport, fixture};
 
+use logros_model::ConnectorError;
+
 use super::{SteamApi, SteamOwnedGameDto, decode, private_profile};
 use crate::{
     BorrowedCache, BorrowedGame, BorrowedProgress, MemorySteamBorrowedStore, SteamBorrowedStore,
@@ -48,10 +50,11 @@ async fn friend_ids_acepta_lista_ausente_y_distingue_perfiles_privados() {
             privada.friend_ids(STEAM_ID).await.unwrap_err(),
             private_profile()
         );
-        assert_eq!(
+        // El lote es accesorio: un 401/403 no se presenta como perfil privado.
+        assert!(matches!(
             privada.top_achievements(STEAM_ID, &[1]).await.unwrap_err(),
-            private_profile()
-        );
+            ConnectorError::Unexpected(_)
+        ));
     }
 }
 

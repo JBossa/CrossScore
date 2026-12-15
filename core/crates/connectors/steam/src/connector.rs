@@ -49,14 +49,22 @@ impl SteamConnector {
         }
     }
 
+    /// Devuelve los candidatos y si el recorrido quedó completo. Un amigo privado se salta,
+    /// pero un fallo de red o de límite deja el recorrido pendiente para la próxima vez.
     async fn candidatos_de_amigos(
         &self,
         propios: &HashSet<i64>,
-    ) -> Result<BTreeMap<i64, BorrowedGame>, ConnectorError> {
+    ) -> Result<(BTreeMap<i64, BorrowedGame>, bool), ConnectorError> {
         let mut candidatos = BTreeMap::new();
+        let mut completo = true;
         for amigo in self.api.friend_ids(&self.steam_id).await? {
-            let Ok(biblioteca) = self.api.owned_games(&amigo).await else {
-                continue;
+            let biblioteca = match self.api.owned_games(&amigo).await {
+                Ok(biblioteca) => biblioteca,
+                Err(ConnectorError::Network(_) | ConnectorError::RateLimited { .. }) => {
+                    completo = false;
+                    continue;
+                }
+                Err(_) => continue,
             };
             for juego in biblioteca {
                 let Some(app_id) = juego.appid else { continue };
@@ -72,7 +80,7 @@ impl SteamConnector {
                 }
             }
         }
-        Ok(candidatos)
+        Ok((candidatos, completo))
     }
 
     async fn consultar_prestados(
@@ -93,26 +101,24 @@ impl SteamConnector {
         let mut consultar: BTreeSet<_> = extras.keys().copied().collect();
         for juego in cache.into_iter().flat_map(|cache| cache.games) {
             if !propios.contains(&juego.app_id) {
-                if !toca_recorrer {
-                    consultar.insert(juego.app_id);
-                }
+                consultar.insert(juego.app_id);
                 sumar_prestado(extras, juego);
             }
         }
 
-        let candidatos = if toca_recorrer {
-            let Ok(candidatos) = self.candidatos_de_amigos(propios).await else {
-                // Conservamos la caché y dejamos pendiente el recorrido.
-                return Ok(HashMap::new());
-            };
-            consultar.extend(candidatos.keys().copied());
-            candidatos
+        // Si la lista de amigos falla, se consultan igual los recientes y la caché,
+        // y el recorrido queda pendiente para la próxima sincronización.
+        let (candidatos, recorrido_completo) = if toca_recorrer {
+            self.candidatos_de_amigos(propios)
+                .await
+                .unwrap_or((BTreeMap::new(), false))
         } else {
-            BTreeMap::new()
+            (BTreeMap::new(), false)
         };
+        consultar.extend(candidatos.keys().copied());
         let consultar: Vec<_> = consultar.into_iter().collect();
-        let Some(progreso) = optional(self.api.top_achievements(&self.steam_id, &consultar).await)?
-        else {
+        // La consulta en lote es accesoria: cualquier fallo conserva la caché sin tocarla.
+        let Ok(progreso) = self.api.top_achievements(&self.steam_id, &consultar).await else {
             return Ok(HashMap::new());
         };
 
@@ -128,7 +134,7 @@ impl SteamConnector {
             .almacen
             .save(BorrowedCache {
                 steam_id: self.steam_id.clone(),
-                scanned_at_ms: if toca_recorrer {
+                scanned_at_ms: if recorrido_completo {
                     Some(ahora)
                 } else {
                     ultimo_recorrido
@@ -188,7 +194,6 @@ impl PlatformConnector for SteamConnector {
 
     async fn fetch_games(&self) -> Result<Vec<GameSummary>, ConnectorError> {
         let biblioteca = self.api.owned_games(&self.steam_id).await?;
-        let propios: HashSet<_> = biblioteca.iter().filter_map(|juego| juego.appid).collect();
         let mut summaries: Vec<_> = biblioteca
             .into_iter()
             .filter(|game| {
@@ -197,9 +202,18 @@ impl PlatformConnector for SteamConnector {
             })
             .filter_map(|game| game.into_summary())
             .collect();
+        // Solo cuentan como propios los jugados: uno comprado sin jugar pero con logros
+        // (p. ej. prestado antes) sigue entrando como prestado.
+        let propios: HashSet<i64> = summaries
+            .iter()
+            .filter_map(|summary| summary.game.key.external_id.parse().ok())
+            .collect();
 
-        let recientes =
-            optional(self.api.recently_played(&self.steam_id).await)?.unwrap_or_default();
+        let recientes = self
+            .api
+            .recently_played(&self.steam_id)
+            .await
+            .unwrap_or_default();
         let mut extras = BTreeMap::new();
         let mut minutos = HashMap::new();
         for juego in recientes {

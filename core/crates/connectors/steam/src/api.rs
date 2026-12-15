@@ -335,8 +335,8 @@ impl SteamApi {
         let request = self
             .request("IPlayerService/GetRecentlyPlayedGames/v1/")
             .query("steamid", steam_id);
-        let reply: SteamResponse<SteamRecentDto> =
-            self.get(request, Some(STEAM_PRIVATE_MESSAGE)).await?;
+        // Endpoint accesorio: un 401/403 no significa perfil privado (eso lo decide GetOwnedGames).
+        let reply: SteamResponse<SteamRecentDto> = self.get(request, None).await?;
         Ok(reply.response.games.unwrap_or_default())
     }
 
@@ -385,8 +385,7 @@ impl SteamApi {
             for (indice, app_id) in lote.iter().enumerate() {
                 request = request.query(format!("appids[{indice}]"), app_id.to_string());
             }
-            let reply: SteamResponse<SteamTopGamesDto> =
-                self.get(request, Some(STEAM_PRIVATE_MESSAGE)).await?;
+            let reply: SteamResponse<SteamTopGamesDto> = self.get(request, None).await?;
             progreso.extend(
                 reply
                     .response
