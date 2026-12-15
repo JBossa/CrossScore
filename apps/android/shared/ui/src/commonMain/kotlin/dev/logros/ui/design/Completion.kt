@@ -9,12 +9,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,7 +30,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -36,7 +41,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.logros.ui.theme.Logros
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 /*
  * «Foil»: el acabado de lo completado al 100 %, como el de una carta holográfica. Una base plateada que cruza, cada pocos
@@ -199,6 +208,215 @@ private fun DrawScope.drawSparkle(center: Offset, radius: Float, strength: Float
         close()
     }
     rotate(degrees, center) { drawPath(star, Color.White.copy(alpha = strength)) }
+}
+
+/** Duración de un titileo de [twinkleSparkles] y espera entre dos, en milisegundos. */
+internal const val TWINKLE_MS = 900L
+internal const val TWINKLE_MIN_REST_MS = 700L
+internal const val TWINKLE_MAX_REST_MS = 3200L
+
+/**
+ * Zona donde caen las chispas de [twinkleSparkles], en fracciones del ancho y del alto: dentro del marco y sobre la
+ * portada, sin tapar el título ni la plataforma del pie.
+ */
+internal val TwinkleZoneX = 0.12f..0.88f
+internal val TwinkleZoneY = 0.06f..0.72f
+
+/** Una chispa: dónde está, su tamaño y su avance (0 apagada, 0..1 titilando). */
+private class Twinkle {
+    var x by mutableFloatStateOf(0f)
+    var y by mutableFloatStateOf(0f)
+    var radius by mutableFloatStateOf(6f)
+    var peak by mutableFloatStateOf(1f)
+    var progress by mutableFloatStateOf(0f)
+}
+
+/**
+ * Chispas al azar sobre una carta de la Vitrina: cada una aparece en un sitio y un momento aleatorios, titila y gira un
+ * poco, se apaga y salta a otro sitio. Cada carta lleva su propio azar, así que no titilan a la vez. A diferencia de los
+ * destellos del holograma, no siguen la franja. Se dibujan encima de todo, así que va antes de [completionBorder].
+ * Mientras una chispa espera no pide fotogramas.
+ */
+@Composable
+fun Modifier.twinkleSparkles(count: Int = 5): Modifier {
+    val glow = if (Logros.palette.isDark) Color.White else Color(0xFF8F9BFF)
+    val twinkles = remember(count) { List(count) { Twinkle() } }
+    twinkles.forEach { twinkle ->
+        LaunchedEffect(twinkle) {
+            // Un desfase inicial distinto para cada chispa, para que no empiecen juntas.
+            delay(Random.nextLong(0, TWINKLE_MAX_REST_MS))
+            while (true) {
+                twinkle.x = Random.nextFloat(TwinkleZoneX)
+                twinkle.y = Random.nextFloat(TwinkleZoneY)
+                twinkle.radius = 5f + Random.nextFloat() * 3f
+                twinkle.peak = 0.8f + Random.nextFloat() * 0.4f
+                val start = withInfiniteAnimationFrameMillis { it }
+                do {
+                    val now = withInfiniteAnimationFrameMillis { it }
+                    twinkle.progress = ((now - start).toFloat() / TWINKLE_MS).coerceIn(0f, 1f)
+                } while (twinkle.progress < 1f)
+                twinkle.progress = 0f
+                delay(Random.nextLong(TWINKLE_MIN_REST_MS, TWINKLE_MAX_REST_MS))
+            }
+        }
+    }
+    return drawWithContent {
+        drawContent()
+        twinkles.forEach { twinkle ->
+            val p = twinkle.progress
+            if (p <= 0f || p >= 1f) return@forEach
+            val strength = twinkleStrength(p)
+            val radius = twinkle.radius.dp.toPx() * twinkle.peak * strength
+            drawSparkle(Offset(twinkle.x * size.width, twinkle.y * size.height), radius, strength, p * 90f, glow)
+        }
+    }
+}
+
+/** Brillo de una chispa con avance [progress]: crece hasta un poco antes de la mitad y se apaga. */
+internal fun twinkleStrength(progress: Float): Float = sin(PI * progress.coerceIn(0f, 1f)).toFloat()
+
+private fun Random.nextFloat(range: ClosedFloatingPointRange<Float>): Float =
+    range.start + nextFloat() * (range.endInclusive - range.start)
+
+/** Duración de un resplandor de [lensFlare] y espera entre dos, en milisegundos. */
+internal const val FLARE_MS = 2200L
+internal const val FLARE_MIN_REST_MS = 6000L
+internal const val FLARE_MAX_REST_MS = 16000L
+
+/** Zona del núcleo del resplandor, en fracciones del ancho y del alto: sobre la portada, lejos de los bordes. */
+internal val FlareZoneX = 0.25f..0.75f
+internal val FlareZoneY = 0.15f..0.55f
+
+/** Ángulo de la diagonal (la raya larga y los fantasmas), en grados: de arriba a la izquierda hacia abajo a la derecha. */
+internal const val FLARE_DIAGONAL = 40f
+
+/** Los aros fantasma: distancia al núcleo por la diagonal (negativa, hacia arriba a la izquierda) y diámetro. */
+internal val FlareGhosts = listOf(-0.62f to 0.56f, -0.34f to 0.34f, 0.3f to 0.13f, 0.47f to 0.22f)
+
+/** Los arcos del ojo de pez: diámetro, grosor (dp) y color de cada anillo, del más cálido al más frío. */
+private val FlareArcs = listOf(
+    Triple(0.62f, 3f, Color(0x40FFC27A)), Triple(0.72f, 2f, Color(0x30FF9AB8)),
+    Triple(0.82f, 2.5f, Color(0x2486C8FF)), Triple(0.94f, 4f, Color(0x1CFFD9A0)),
+)
+
+/** Lo que se deslizan los fantasmas por la diagonal durante un resplandor, en fracciones del ancho. */
+private const val FLARE_SLIDE = 0.06f
+
+private val FlareHalo = listOf(
+    0f to Color.White, 0.12f to Color(0xF2FFF4E0), 0.35f to Color(0xB0FFC27A), 0.7f to Color(0x40FF9A50),
+    1f to Color(0x00FF9A50),
+)
+private val FlareGhostFill = listOf(0f to Color(0x14FFE0B8), 0.75f to Color(0x22FFE0B8), 1f to Color(0x38FFE9D0))
+private val FlareGhostRing = Color(0x50FFE9D0)
+
+/** El resplandor: dónde está el núcleo y su avance (0 apagado, 0..1 encendido). */
+private class Flare {
+    var x by mutableFloatStateOf(0.5f)
+    var y by mutableFloatStateOf(0.3f)
+    var progress by mutableFloatStateOf(0f)
+}
+
+/**
+ * El resplandor de una lente sobre una carta de la Vitrina, como el sol reflejado en una carta brillante: un núcleo
+ * blanco y cálido con rayos en estrella; alrededor, los arcos concéntricos de una lente ojo de pez; y, en la diagonal de
+ * su raya larga, los aros fantasma (grandes a un lado, pequeños al otro). De vez en cuando se enciende en un sitio al
+ * azar, los fantasmas se deslizan un poco por la diagonal y se apaga despacio. Las medidas son fracciones del ancho de la
+ * carta, como en Windows. Se recorta dentro del marco de foil ([frame]) y convive con [twinkleSparkles]. Va antes de
+ * [completionBorder].
+ */
+@Composable
+fun Modifier.lensFlare(frame: Dp = 4.dp): Modifier {
+    val flare = remember { Flare() }
+    LaunchedEffect(flare) {
+        delay(Random.nextLong(800, FLARE_MAX_REST_MS))
+        while (true) {
+            flare.x = Random.nextFloat(FlareZoneX)
+            flare.y = Random.nextFloat(FlareZoneY)
+            val start = withInfiniteAnimationFrameMillis { it }
+            do {
+                val now = withInfiniteAnimationFrameMillis { it }
+                flare.progress = ((now - start).toFloat() / FLARE_MS).coerceIn(0f, 1f)
+            } while (flare.progress < 1f)
+            flare.progress = 0f
+            delay(Random.nextLong(FLARE_MIN_REST_MS, FLARE_MAX_REST_MS))
+        }
+    }
+    return drawWithContent {
+        drawContent()
+        val p = flare.progress
+        if (p <= 0f || p >= 1f) return@drawWithContent
+        val inset = frame.toPx()
+        clipRect(inset, inset, size.width - inset, size.height - inset) {
+            drawLensFlare(Offset(flare.x * size.width, flare.y * size.height), p)
+        }
+    }
+}
+
+/** Opacidad del resplandor con avance [progress]: se enciende rápido, se sostiene y se apaga despacio. */
+internal fun flareOpacity(progress: Float): Float = when {
+    progress <= 0f || progress >= 1f -> 0f
+    progress < 0.25f -> progress / 0.25f
+    progress < 0.65f -> 1f - (progress - 0.25f) / 0.4f * 0.1f
+    else -> 0.9f * (1f - (progress - 0.65f) / 0.35f)
+}
+
+/** Escala del núcleo con avance [progress]: crece de 0,6 a 1 y se recoge a 0,9. */
+internal fun flareScale(progress: Float): Float =
+    if (progress < 0.3f) 0.6f + progress / 0.3f * 0.4f else 1f - (progress - 0.3f) / 0.7f * 0.1f
+
+/** Dirección de la diagonal (vector unitario, con la y hacia abajo). */
+internal val FlareDirection = (FLARE_DIAGONAL * PI.toFloat() / 180f).let { Offset(cos(it), sin(it)) }
+
+private fun DrawScope.drawLensFlare(core: Offset, progress: Float) {
+    val alpha = flareOpacity(progress)
+    val w = size.width
+    // Los fantasmas se deslizan por la diagonal, como cuando la luz se mueve en la lente.
+    val slide = FlareDirection * ((progress * 2f - 1f) * FLARE_SLIDE * w)
+    FlareGhosts.forEach { (distance, diameter) ->
+        val at = core + FlareDirection * (distance * w) + slide
+        val radius = w * diameter / 2
+        drawCircle(Brush.radialGradient(*FlareGhostFill.toTypedArray(), center = at, radius = radius), radius, at, alpha)
+        drawCircle(FlareGhostRing, radius, at, alpha, Stroke(1.2.dp.toPx()))
+    }
+    scale(flareScale(progress), core) {
+        FlareArcs.forEach { (diameter, thickness, color) ->
+            drawFisheyeArc(core, w * diameter / 2, thickness.dp.toPx(), color, alpha)
+        }
+        val halo = w * 0.25f
+        drawCircle(Brush.radialGradient(*FlareHalo.toTypedArray(), center = core, radius = halo), halo, core, alpha)
+        drawRay(core, w * 1.5f, 3.dp.toPx(), FLARE_DIAGONAL, Color(0xC0FFE6C4), alpha)
+        drawRay(core, w * 0.95f, 1.5.dp.toPx(), 0f, Color.White, alpha)
+        drawRay(core, w * 0.6f, 1.5.dp.toPx(), 90f, Color.White, alpha)
+        drawRay(core, w * 0.36f, 1.dp.toPx(), FLARE_DIAGONAL - 90f, Color(0xC0FFF4E0), alpha)
+        drawRay(core, w * 0.3f, 1.dp.toPx(), -FLARE_DIAGONAL, Color(0x90FFF4E0), alpha)
+        drawCircle(Color.White, w * 0.03f, core, alpha)
+    }
+}
+
+/**
+ * Un anillo del ojo de pez: se ve solo a los lados del núcleo, como dos paréntesis, porque el trazo se desvanece
+ * arriba y abajo.
+ */
+private fun DrawScope.drawFisheyeArc(center: Offset, radius: Float, thickness: Float, color: Color, alpha: Float) {
+    val clear = color.copy(alpha = 0f)
+    val brush = Brush.horizontalGradient(
+        0f to color, 0.32f to clear, 0.68f to clear, 1f to color,
+        startX = center.x - radius, endX = center.x + radius,
+    )
+    drawCircle(brush, radius, center, alpha, Stroke(thickness))
+}
+
+/** Un rayo fino de [length] que se desvanece hacia las puntas, girado [degrees] alrededor de [center]. */
+private fun DrawScope.drawRay(center: Offset, length: Float, thickness: Float, degrees: Float, color: Color, alpha: Float) {
+    rotate(degrees, center) {
+        val startX = center.x - length / 2
+        drawRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color, color.copy(alpha = 0f)), startX, startX + length),
+            Offset(startX, center.y - thickness / 2),
+            Size(length, thickness),
+            alpha,
+        )
+    }
 }
 
 /** El relleno de foil de una barra completada. */

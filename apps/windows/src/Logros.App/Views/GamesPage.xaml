@@ -178,6 +178,9 @@
                             <Border CornerRadius="10" BorderThickness="4" tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
                             <Border CornerRadius="10" tema:ChromeShine.Kind="Holo" IsHitTestVisible="False" />
                             <controles:FoilSparkles />
+                            <!-- Y, al azar y distintos en cada carta, el resplandor de una lente y chispas. -->
+                            <controles:LensFlare />
+                            <controles:TwinkleSparkles />
                             <!-- El reflejo de luz que sigue al cursor. -->
                             <Border CornerRadius="10" Opacity="0" IsHitTestVisible="False" tema:CardHover.Glare="True">
                                 <Border.Background>
