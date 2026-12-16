@@ -297,16 +297,9 @@
                                     <TextBlock x:Name="ResumenAvance" Style="{StaticResource Secundario}" />
                                     <TextBlock x:Name="SinFechas" Text="Aún no hay desbloqueos con fecha."
                                                Style="{StaticResource Secundario}" />
-                                    <controles:CumulativeChart x:Name="Gráfico" Height="156"
+                                    <controles:CumulativeChart x:Name="Gráfico" ChartHeight="136"
                                                               Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                                                               BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                                    <Grid x:Name="EjeFechas" Margin="42,0,8,0" ColumnDefinitions="*,*,*">
-                                        <TextBlock x:Name="FechaInicial" Style="{StaticResource CaptionTextBlockStyle}" />
-                                        <TextBlock x:Name="FechaCentral" Grid.Column="1" HorizontalAlignment="Center"
-                                                   Style="{StaticResource CaptionTextBlockStyle}" />
-                                        <TextBlock x:Name="FechaFinal" Grid.Column="2" HorizontalAlignment="Right"
-                                                   Style="{StaticResource CaptionTextBlockStyle}" />
-                                    </Grid>
                                 </StackPanel>
                             </Border>
                             <Border x:Name="ColumnaDeLogros" Grid.Row="1" Style="{StaticResource TarjetaMétrica}">

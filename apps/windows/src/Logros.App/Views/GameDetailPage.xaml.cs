@@ -484,12 +484,8 @@ public sealed partial class GameDetailPage : Page, IDisposable
         ResumenAvance.Text = Unir($"{Format.FormatThousands(datos.TotalEarned)} de {Format.FormatThousands(datos.TotalAchievements)} desbloqueados",
             datos.UndatedUnlocks > 0 ? $"{Format.FormatThousands(datos.UndatedUnlocks)} sin fecha" : null);
         Gráfico.SetPoints(estado.Chart, datos.ChartMaxY > 1 ? datos.ChartMaxY : datos.TotalAchievements);
-        Gráfico.Visibility = EjeFechas.Visibility = Mostrar(conFechas);
+        Gráfico.Visibility = Mostrar(conFechas);
         SinFechas.Visibility = Mostrar(!conFechas);
-        var fechaÚnica = estado.Chart.Count == 1;
-        FechaInicial.Text = fechaÚnica ? "" : datos.ChartStartLabel ?? "";
-        FechaCentral.Text = (fechaÚnica ? datos.ChartStartLabel : datos.ChartMidLabel) ?? "";
-        FechaFinal.Text = fechaÚnica ? "" : datos.ChartEndLabel ?? "";
 
         FilasRareza.Children.Clear();
         foreach (var rareza in datos.RarityBreakdown)

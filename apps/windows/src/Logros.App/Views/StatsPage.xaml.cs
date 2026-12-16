@@ -215,13 +215,17 @@ public sealed partial class StatsPage : Page, IDisposable
 
         var puntos = serie.Select(mes => new ChartPoint(mes.Month.Year * 12L + mes.Month.Month, mes.TotalUnlocks)).ToArray();
         var mesesPorPunto = serie.ToDictionary(mes => mes.Month.Year * 12L + mes.Month.Month, mes => mes.Month);
-        GráficoAcumulado.SetSeries(puntos, 0, puntos[^1].Cumulative, EjesAcumulados.Text, punto =>
-        {
-            var meses = Math.Max(1, punto.AtMs - puntos[0].AtMs + 1);
-            return $"{YearMonthFullLabel(mesesPorPunto[punto.AtMs])} · {Cantidad(punto.Cumulative)} acumulados · {Format.FormatOneDecimal(punto.Cumulative / (double)meses)} logros/mes";
-        });
-        InicioAcumulado.Text = YearMonthShortLabel(serie[0].Month);
-        FinAcumulado.Text = serie.Length > 1 ? YearMonthShortLabel(serie[^1].Month) : "";
+        GráficoAcumulado.SetSeries(
+            puntos,
+            0,
+            puntos[^1].Cumulative,
+            EjesAcumulados.Text,
+            (punto, _) =>
+            {
+                var meses = Math.Max(1, punto.AtMs - puntos[0].AtMs + 1);
+                return $"{YearMonthFullLabel(mesesPorPunto[punto.AtMs])} · {Cantidad(punto.Cumulative)} acumulados · {Format.FormatOneDecimal(punto.Cumulative / (double)meses)} logros/mes";
+            },
+            ChartGeometry.FormatYearMonthAxisLabels);
     }
 
     private void AlCambiarPeriodo(object sender, SelectionChangedEventArgs args)
@@ -352,10 +356,18 @@ public sealed partial class StatsPage : Page, IDisposable
         if (hitos.Length >= 2)
         {
             var puntos = hitos.Select(hito => new ChartPoint(hito.AtMs, hito.Level)).ToArray();
-            GráficoPsn.SetSeries(puntos, hitos[0].Level, hitos[^1].Level, "Evolución de nivel PSN",
-                punto => $"{Format.FormatDate(punto.AtMs, _zona)} · Nivel {Cantidad(punto.Cumulative)}");
-            InicioPsn.Text = Format.FormatAxisDate(hitos[0].AtMs, _zona, includeYear: true);
-            FinPsn.Text = Format.FormatAxisDate(hitos[^1].AtMs, _zona, includeYear: true);
+            GráficoPsn.SetSeries(
+                puntos,
+                hitos[0].Level,
+                hitos[^1].Level,
+                "Evolución de nivel PSN",
+                (punto, conHora) =>
+                {
+                    var fecha = conHora ? Format.FormatUnlockTime(punto.AtMs, _zona) : Format.FormatDate(punto.AtMs, _zona);
+                    return $"{fecha} · Nivel {Cantidad(punto.Cumulative)}";
+                },
+                (pts, vp) => ChartGeometry.FormatTimestampAxisLabels(pts, vp, _zona, forceIncludeYear: true, showMid: true),
+                ChartGeometry.IsSubTwoDayWindow);
         }
         ÚltimosNiveles.Children.Clear();
         PanelHitosPsn.Visibility = Mostrar(hitos.Length > 0);
