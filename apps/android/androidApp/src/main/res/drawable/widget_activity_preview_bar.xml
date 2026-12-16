@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 32 de 50: la barra de ejemplo de la vista previa. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="140dp"
+    android:height="6dp"
+    android:viewportWidth="140"
+    android:viewportHeight="6">
+    <path android:fillColor="#FF2C373B" android:pathData="M3,0H137a3,3 0 0,1 0,6H3a3,3 0 0,1 0,-6z" />
+    <path android:fillColor="#FF22D3EE" android:pathData="M3,0H86.6a3,3 0 0,1 0,6H3a3,3 0 0,1 0,-6z" />
+</vector>

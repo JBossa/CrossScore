@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Scale
 import coil3.toBitmap
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.withTimeoutOrNull
@@ -13,11 +14,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 class WidgetImages(private val context: Context, http: HttpClient) {
     private val loader = ImageLoader.Builder(context).components { add(KtorNetworkFetcherFactory(http)) }.build()
 
-    suspend fun thumbnail(url: String?): Bitmap? {
-        if (url == null || !url.startsWith("https://")) return null
-        // Un fallo de red no retrasa la publicación de los datos locales del widget.
-        return withTimeoutOrNull(1_200) {
-            val request = ImageRequest.Builder(context).data(url).size(96, 96).allowHardware(false).build()
+    /**
+     * La imagen para un hueco de [width]×[height] px, o null si no hay o no carga a tiempo: sin red, el widget se publica
+     * igual con los datos locales. Con [fit] cabe entera (un logo); sin él, lo cubre.
+     */
+    suspend fun load(url: String?, width: Int, height: Int, fit: Boolean = false): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val source = url?.trim()?.let { if (it.startsWith("//")) "https:$it" else it } ?: return null
+        if (!source.startsWith("https://")) return null
+        return withTimeoutOrNull(6_000) {
+            val request = ImageRequest.Builder(context).data(source).size(width, height)
+                .scale(if (fit) Scale.FIT else Scale.FILL).allowHardware(false).build()
             loader.execute(request).image?.toBitmap()
         }
     }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La luz del acento en la esquina, como `drawGlow`. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="24dp" />
+    <gradient
+        android:centerX="0"
+        android:centerY="0"
+        android:endColor="#000E7490"
+        android:gradientRadius="85%p"
+        android:startColor="#4D0E7490"
+        android:type="radial" />
+</shape>

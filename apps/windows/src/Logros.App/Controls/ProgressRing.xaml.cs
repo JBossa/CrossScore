@@ -24,6 +24,12 @@ public sealed partial class ProgressRing : UserControl
         Dibujar();
     }
 
+    public bool ShowLabel
+    {
+        get => Etiqueta.Visibility == Visibility.Visible;
+        set => Etiqueta.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public double Percent
     {
         get => (double)GetValue(PercentProperty);

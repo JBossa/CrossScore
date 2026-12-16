@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_showcase_completed_one">Juego al 100\u00A0%</string>
+    <string name="widget_showcase_completed">Juegos al 100\u00A0%</string>
+    <string name="widget_showcase_completed_short">al 100\u00A0%</string>
+    <string name="widget_showcase_empty">Aún no hay juegos al 100\u00A0%</string>
+    <string name="widget_showcase_subsets_one">%1$s subset</string>
+    <string name="widget_showcase_subsets">%1$s subsets</string>
+    <string name="widget_showcase_open">%1$s %2$s. Abrir la vitrina</string>
+    <string name="widget_showcase_game">%1$s, completado en %2$s</string>
+    <string name="widget_showcase_account_one">%1$s, %2$s juego al 100\u00A0%%</string>
+    <string name="widget_showcase_account">%1$s, %2$s juegos al 100\u00A0%%</string>
+    <!-- Datos de ejemplo de la vista previa. -->
+    <string name="widget_showcase_preview_total" translatable="false">104</string>
+    <string name="widget_showcase_preview_subsets">55 subsets</string>
+    <string name="widget_showcase_preview_psn" translatable="false">87</string>
+    <string name="widget_showcase_preview_steam" translatable="false">11</string>
+    <string name="widget_showcase_preview_ra" translatable="false">0</string>
+    <string name="widget_showcase_preview_xbox" translatable="false">6</string>
+</resources>

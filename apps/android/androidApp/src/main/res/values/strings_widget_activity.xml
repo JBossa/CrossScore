@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_activity_preview_title">Tu último juego</string>
+    <string name="widget_activity_preview_progress">32 de 50 trofeos</string>
+</resources>

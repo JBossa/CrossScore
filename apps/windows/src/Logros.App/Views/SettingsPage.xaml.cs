@@ -106,6 +106,7 @@ public sealed partial class SettingsPage : Page, IDisposable
         var app = (App)Application.Current;
         WidgetActividad.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Activity);
         WidgetEstadísticas.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Stats);
+        WidgetVitrina.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Showcase);
         WidgetBacklog.IsChecked = app.IsWidgetOpen(DesktopWidgetKind.Backlog);
     }
 
@@ -114,6 +115,9 @@ public sealed partial class SettingsPage : Page, IDisposable
 
     private void AlCambiarWidgetEstadísticas(object sender, RoutedEventArgs args) =>
         CambiarWidget(DesktopWidgetKind.Stats, WidgetEstadísticas.IsChecked == true);
+
+    private void AlCambiarWidgetVitrina(object sender, RoutedEventArgs args) =>
+        CambiarWidget(DesktopWidgetKind.Showcase, WidgetVitrina.IsChecked == true);
 
     private void AlCambiarWidgetBacklog(object sender, RoutedEventArgs args) =>
         CambiarWidget(DesktopWidgetKind.Backlog, WidgetBacklog.IsChecked == true);

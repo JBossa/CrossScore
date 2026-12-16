@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_backlog_next">Siguiente por jugar</string>
+    <string name="widget_backlog_next_short">Siguiente</string>
+    <string name="widget_backlog_undecided">Plataforma por decidir</string>
+    <string name="widget_backlog_undecided_short">Por decidir</string>
+    <string name="widget_backlog_more">%d juegos más en la cola</string>
+    <string name="widget_backlog_more_short">%d más en la cola</string>
+    <string name="widget_backlog_more_shortest">%d más</string>
+    <string name="widget_backlog_next_description">Siguiente por jugar: %s</string>
+    <string name="widget_backlog_queue_description">Puesto %1$d: %2$s</string>
+    <string name="widget_backlog_preview_title">Tu próximo juego</string>
+    <string name="widget_backlog_preview_position" translatable="false">2</string>
+</resources>

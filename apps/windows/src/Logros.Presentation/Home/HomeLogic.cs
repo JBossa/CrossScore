@@ -165,7 +165,7 @@ public static class HomeLogic
         return hoy.AddDays(-díasDesdeElLunes - (semanas - 1) * 7);
     }
 
-    private static IEnumerable<Account> CuentasOrdenadas(IReadOnlyList<Account> cuentas) =>
+    internal static IEnumerable<Account> CuentasOrdenadas(IReadOnlyList<Account> cuentas) =>
         OrdenDePlataformas.Select(plataforma => cuentas.FirstOrDefault(cuenta => cuenta.Platform == plataforma)).OfType<Account>();
 
     private static string Estado(int cantidad, long? última, long ahora)

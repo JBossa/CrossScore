@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget_preview_moon recortado a 2:3, la proporción de una carátula: así el ancho sale solo del alto que haya. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="160dp"
+    android:height="240dp"
+    android:viewportWidth="160"
+    android:viewportHeight="240">
+    <group android:translateX="-200">
+        <path android:pathData="M0,0h400v240h-400z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="240">
+                    <item android:offset="0" android:color="#FF11242B" />
+                    <item android:offset="1" android:color="#FF0E7490" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFF3EDE6" android:pathData="M238,76a42,42 0 1,0 84,0a42,42 0 1,0 -84,0z" />
+        <path android:fillColor="#8C12161B" android:pathData="M0,178L72,132 136,173 220,115 312,175 400,139V240H0z" />
+        <path android:fillColor="#FF0C0F13" android:pathData="M0,211Q120,168 220,206T400,192V240H0z" />
+    </group>
+</vector>
