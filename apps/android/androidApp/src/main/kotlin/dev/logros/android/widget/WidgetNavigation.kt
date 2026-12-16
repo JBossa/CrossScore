@@ -15,6 +15,7 @@ internal fun widgetLink(context: Context, dest: Dest): PendingIntent {
     val route = Uri.Builder().scheme("crossscore").authority("widget")
     when (dest) {
         Dest.Home -> route.appendPath("home")
+        Dest.HallOfFame -> route.appendPath("showcase")
         Dest.Stats -> route.appendPath("stats")
         is Dest.Backlog -> route.appendPath("backlog")
         Dest.Settings -> route.appendPath("accounts")
@@ -34,6 +35,7 @@ internal fun Intent.widgetDestination(): Dest? {
     val platform = segments.getOrNull(1)?.let { name -> Platform.entries.firstOrNull { it.name == name } }
     return when (segments.firstOrNull()) {
         "home" -> Dest.Home
+        "showcase" -> Dest.HallOfFame
         "stats" -> Dest.Stats
         "backlog" -> Dest.Backlog()
         "accounts" -> Dest.Settings

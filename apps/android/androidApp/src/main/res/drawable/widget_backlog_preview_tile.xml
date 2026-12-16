@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contorno que redondea y da sombra a la carátula de la cola en la vista previa. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#242C30" />
+    <corners android:radius="9dp" />
+</shape>

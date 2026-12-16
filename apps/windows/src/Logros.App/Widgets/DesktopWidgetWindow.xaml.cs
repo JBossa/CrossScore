@@ -11,12 +11,12 @@ using Logros.Presentation.Games;
 using Logros.Presentation.Home;
 using Logros.Presentation.Infrastructure;
 using Logros.Presentation.Shell;
-using Logros.Presentation.Stats;
 using Logros.Presentation.Sync;
 using Logros.Presentation.Widgets;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -39,8 +39,8 @@ public sealed record BacklogWidgetRow(string Rank, string Name, string? CoverUrl
 public sealed partial class DesktopWidgetWindow : Window
 {
     private const int BacklogMaxItems = 6;
-    private const uint WmNcLButtonDown = 0x00A1;
-    private const int HtCaption = 2;
+    private const int SmCxDrag = 68;
+    private const int SmCyDrag = 69;
     private const uint WmNcCalcSize = 0x0083;
     private const uint WmNcDestroy = 0x0082;
     private const uint SwpNoSize = 0x0001;
@@ -65,7 +65,8 @@ public sealed partial class DesktopWidgetWindow : Window
     private DesktopAcrylicController? _acrílico;
     private SystemBackdropConfiguration? _configAcrílico;
     private HomeViewModel? _inicio;
-    private StatsViewModel? _stats;
+    private IDisposable? _vitrina;
+    private WidgetDrag? _arrastre;
     private bool _posicionandoInicial;
     private bool _menúAbierto;
 
@@ -91,7 +92,6 @@ public sealed partial class DesktopWidgetWindow : Window
         AplicarEstiloSinBordesDwm();
         Activated += AlActivarVentana;
         Raíz.ActualThemeChanged += AlCambiarTema;
-        servicios.Appearance.Changed += AlCambiarApariencia;
         servicios.Shell.PropertyChanged += CambióLaBarra;
         AppWindow.Changed += AlCambiarVentana;
         Closed += AlCerrar;
@@ -183,47 +183,14 @@ public sealed partial class DesktopWidgetWindow : Window
 
     private void ColocarVentana(WidgetPlacement placement)
     {
-        var área = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var área = placement is { X: int guardadoX, Y: int guardadoY }
+            ? DisplayArea.GetFromPoint(new PointInt32(guardadoX, guardadoY), DisplayAreaFallback.Nearest).WorkArea
+            : DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var dpi = Math.Max(96u, GetDpiForWindow(WindowNative.GetWindowHandle(this)));
-        int Píxeles(int valor) => (int)Math.Round(valor * dpi / 96d);
-        var margen = Píxeles(16);
-        var (anchoBase, altoBase) = Kind switch
-        {
-            DesktopWidgetKind.Stats => (324, 386),
-            DesktopWidgetKind.Backlog => (312, 344),
-            _ => (324, 380),
-        };
-        var ancho = Math.Min(Píxeles(anchoBase), Math.Max(1, área.Width - 2 * margen));
-        var alto = Math.Min(Píxeles(altoBase), Math.Max(1, área.Height - 2 * margen));
-
-        int x;
-        int y;
-        if (placement is { X: int guardadoX, Y: int guardadoY })
-        {
-            var pantalla = DisplayArea.GetFromPoint(new PointInt32(guardadoX, guardadoY), DisplayAreaFallback.Nearest).WorkArea;
-            (x, y) = WidgetLayoutStore.ClampToArea(guardadoX, guardadoY, ancho, alto,
-                pantalla.X, pantalla.Y, pantalla.Width, pantalla.Height);
-        }
-        else
-        {
-            (x, y) = PosiciónPorDefecto(área, ancho, alto, margen, Píxeles(12));
-        }
-
+        var (x, y, ancho, alto) = WidgetLayoutStore.DefaultBounds(Kind, área.Width, área.Height, dpi);
+        (x, y) = WidgetLayoutStore.ClampToArea(placement.X ?? área.X + x, placement.Y ?? área.Y + y,
+            ancho, alto, área.X, área.Y, área.Width, área.Height);
         AppWindow.MoveAndResize(new RectInt32(x, y, ancho, alto));
-    }
-
-    private (int X, int Y) PosiciónPorDefecto(RectInt32 área, int ancho, int alto, int margen, int separación)
-    {
-        var derecha = área.X + área.Width - ancho - margen;
-        return Kind switch
-        {
-            DesktopWidgetKind.Activity => (derecha, área.Y + margen),
-            DesktopWidgetKind.Stats => área.Height >= alto * 2 + margen * 2 + separación
-                ? (derecha, área.Y + margen + alto + separación)
-                : (Math.Max(área.X + margen, derecha - ancho - separación), área.Y + margen),
-            DesktopWidgetKind.Backlog => (Math.Max(área.X + margen, derecha - ancho - separación), área.Y + margen),
-            _ => (derecha, área.Y + margen),
-        };
     }
 
     private void InicializarContenido()
@@ -239,12 +206,18 @@ public sealed partial class DesktopWidgetWindow : Window
                 break;
 
             case DesktopWidgetKind.Stats:
+                ConfigurarBarraFlotante();
                 VistaEstadísticas.Visibility = Visibility.Visible;
-                _stats = _servicios.CreateStats();
-                _inicio = _servicios.CreateHome();
-                _stats.PropertyChanged += CambiaronDatosStats;
-                _inicio.PropertyChanged += CambiaronDatosStats;
-                ActualizarStats();
+                CargandoStats.IsActive = true;
+                _vitrina = _servicios.ObserveStats(ActualizarEstadísticas);
+                break;
+
+            case DesktopWidgetKind.Showcase:
+                ConfigurarBarraFlotante();
+                VistaVitrina.Visibility = Visibility.Visible;
+                AplicarEstiloVitrina();
+                CargandoVitrina.IsActive = true;
+                _vitrina = _servicios.ObserveShowcase(ActualizarVitrina);
                 break;
 
             case DesktopWidgetKind.Backlog:
@@ -259,12 +232,6 @@ public sealed partial class DesktopWidgetWindow : Window
     {
         if (args.PropertyName == nameof(HomeViewModel.State))
             ActualizarActividad();
-    }
-
-    private void CambiaronDatosStats(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName is nameof(StatsViewModel.Report) or nameof(HomeViewModel.State))
-            ActualizarStats();
     }
 
     private void CambióLaBarra(object? sender, PropertyChangedEventArgs args)
@@ -307,87 +274,111 @@ public sealed partial class DesktopWidgetWindow : Window
         Actividad.Visibility = Mostrar(_logros.Count > 0);
     }
 
-    private void ActualizarStats()
+    private void ConfigurarBarraFlotante()
     {
-        var informe = _stats?.Report;
-        var inicio = _inicio?.State;
-        var cargando = informe is null;
-        var sinCuentas = !cargando && inicio is { Platforms.Count: 0 };
-        var vacío = !cargando && !sinCuentas && informe!.Highlights is { TotalGames: 0, TotalUnlocks: 0 };
+        PanelWidget.VerticalAlignment = VerticalAlignment.Top;
+        PanelWidget.HorizontalAlignment = HorizontalAlignment.Right;
+        PanelWidget.Padding = new Thickness(4);
+        TítuloWidget.Visibility = Visibility.Collapsed;
+        ContenidoDesplazable.Visibility = Visibility.Collapsed;
+    }
 
-        CargandoStats.IsActive = cargando;
-        CargandoStats.Visibility = Mostrar(cargando);
-        VincularStats.Visibility = Mostrar(sinCuentas);
-        SinStats.Visibility = Mostrar(vacío);
-        ContenidoStats.Visibility = Mostrar(!cargando && !sinCuentas && !vacío);
-        if (cargando || sinCuentas || vacío || informe is null)
+    private void ActualizarEstadísticas(ShowcaseWidget vitrina)
+    {
+        CargandoStats.IsActive = false;
+        CargandoStats.Visibility = Visibility.Collapsed;
+        VincularStats.Visibility = Mostrar(vitrina.Accounts.Length == 0);
+        ContenidoStats.Visibility = Mostrar(vitrina.Accounts.Length > 0);
+        AnilloCompletado.Percent = vitrina.MeanCompletion ?? double.NaN;
+        var media = SyncTexts.PercentLabel(vitrina.MeanCompletion);
+        StatsMedia.Text = media.TrimEnd('%');
+        StatsSímbolo.Text = media.EndsWith('%') ? "%" : "";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProgresoGlobal, $"Ver estadísticas, progreso medio global {media}");
+
+        StatsCompletados.Text = Format.FormatThousands(vitrina.Total);
+        UnidadCompletados.Text = vitrina.Total == 1 ? "juego\nal 100 %" : "juegos\nal 100 %";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResumenStats,
+            $"Abrir la vitrina, {StatsCompletados.Text} {UnidadCompletados.Text.Replace('\n', ' ')}");
+        StatsLogros.Text = Format.FormatThousands(vitrina.TotalUnlocks);
+        UnidadLogros.Text = vitrina.TotalUnlocks == 1 ? "logro" : "logros";
+        StatsRacha.Text = Format.FormatThousands(vitrina.LongestStreakDays);
+        UnidadRacha.Text = vitrina.LongestStreakDays == 1 ? "día de racha récord" : "días de racha récord";
+        if (FilasPlataformas.ItemsSource is not ShowcaseAccount[] cuentas || !cuentas.SequenceEqual(vitrina.Accounts))
+            FilasPlataformas.ItemsSource = vitrina.Accounts;
+    }
+
+    private void ActualizarVitrina(ShowcaseWidget vitrina)
+    {
+        CargandoVitrina.IsActive = false;
+        CargandoVitrina.Visibility = Visibility.Collapsed;
+        VincularVitrina.Visibility = Mostrar(vitrina.Accounts.Length == 0);
+        ContenidoVitrina.Visibility = Mostrar(vitrina.Accounts.Length > 0);
+
+        VitrinaTotal.Text = Format.FormatThousands(vitrina.Total);
+        VitrinaUnidad.Text = vitrina.Total == 1 ? "Juego al 100 %" : "Juegos al 100 %";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResumenVitrina,
+            $"Abrir la vitrina, {VitrinaTotal.Text} {VitrinaUnidad.Text}");
+        PíldoraSubsetsVitrina.Visibility = Mostrar(vitrina.Subsets > 0);
+        if (vitrina.Subsets > 0)
+            VitrinaSubsets.Text = vitrina.SubsetsText;
+
+        var recientes = vitrina.Recent;
+        VitrinaSinJuegos.Visibility = Mostrar(recientes.Length == 0);
+        GaleríaVitrina.Visibility = Mostrar(recientes.Length > 0);
+
+        ConfigurarCartaVitrina(CartaVitrina1, PortadaVitrina1, recientes.Length > 0 ? recientes[0] : null);
+        ConfigurarCartaVitrina(CartaVitrina2, PortadaVitrina2, recientes.Length > 1 ? recientes[1] : null);
+        ConfigurarCartaVitrina(CartaVitrina3, PortadaVitrina3, recientes.Length > 2 ? recientes[2] : null);
+
+        // Con 2 portadas se forma un par equilibrado; con 3, un tríptico simétrico alrededor de la #1.
+        TransformCarta1.TranslateX = recientes.Length == 2 ? 26 : 0;
+        TransformCarta2.TranslateX = recientes.Length == 2 ? -42 : -69;
+        TransformCarta2.Rotation = recientes.Length == 2 ? -5 : -6;
+        TransformCarta3.TranslateX = 69;
+        TransformCarta3.Rotation = 6;
+
+        if (PlataformasVitrina.ItemsSource is not ShowcaseAccount[] cuentas || !cuentas.SequenceEqual(vitrina.Accounts))
+            PlataformasVitrina.ItemsSource = vitrina.Accounts;
+    }
+
+    private static void ConfigurarCartaVitrina(Button botón, Controls.CoverImage portada, ShowcaseGame? juego)
+    {
+        botón.Visibility = Mostrar(juego is not null);
+        if (juego is null)
             return;
 
-        var resumen = informe.Highlights;
-        AnilloCompletado.Percent = resumen.MeanCompletion ?? double.NaN;
-        StatsIniciados.Text = $"{StatsFormat.FormatLongThousands(resumen.StartedGames)} de {StatsFormat.FormatLongThousands(resumen.TotalGames)} iniciados";
-        var días = resumen.LongestStreakDays == 1 ? "1 día" : Invariant($"{resumen.LongestStreakDays} días");
-        StatsResumenRacha.Text = $"Mejor racha · {días}";
-        StatsLogros.Text = StatsFormat.FormatLongThousands(resumen.TotalUnlocks);
-        StatsPlatinos.Text = StatsFormat.FormatLongThousands(resumen.PlatinumOrFullGames);
-        StatsCompletados.Text = StatsFormat.FormatLongThousands(resumen.CompletedGames);
-        StatsRacha.Text = días;
+        botón.Tag = juego.Key;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botón, juego.Description);
+        ToolTipService.SetToolTip(botón, juego.Description);
+        portada.SetSources(juego.PortraitUrl, juego.CoverUrl);
+    }
 
-        FilasPlataformas.Children.Clear();
-        var plataformas = inicio?.Platforms ?? [];
-        foreach (var plataforma in plataformas)
-        {
-            var botón = new Button
-            {
-                Tag = plataforma.Platform,
-                Padding = new Thickness(4, 4, 4, 4),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
-            };
-            var fila = new Grid
-            {
-                ColumnSpacing = 8,
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Auto },
-                    new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
-                    new ColumnDefinition { Width = GridLength.Auto },
-                },
-            };
-            var logo = new Image
-            {
-                Source = new BitmapImage(PlatformAssets.Logo(plataforma.Platform)),
-                Width = 16,
-                Height = 16,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var nombre = new TextBlock
-            {
-                Text = $"{BacklogPlatforms.Label(plataforma.Platform)} · {plataforma.Line}",
-                Style = (Style)Raíz.Resources["Secundario"],
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                TextWrapping = TextWrapping.NoWrap,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var porcentaje = new TextBlock
-            {
-                Text = SyncTexts.PercentLabel(plataforma.Completion * 100d),
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            PlatformTint.SetPlatform(porcentaje, plataforma.Platform);
-            Grid.SetColumn(nombre, 1);
-            Grid.SetColumn(porcentaje, 2);
-            fila.Children.Add(logo);
-            fila.Children.Add(nombre);
-            fila.Children.Add(porcentaje);
-            botón.Content = fila;
-            botón.Click += AlAbrirPlataforma;
-            FilasPlataformas.Children.Add(botón);
-        }
-        TarjetaPlataformas.Visibility = Mostrar(plataformas.Count > 0);
+    public static ImageSource? AvatarCuenta(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = 44, UriSource = uri }
+            : null;
+
+    public static Uri LogoCuenta(Platform plataforma) => PlatformAssets.LogoVitrina(plataforma);
+    public static bool LogoMonocromo(Platform plataforma) => plataforma is Platform.Psn or Platform.Xbox;
+    public static double OpacidadConteo(int completados) => completados > 0 ? 1.0 : 0.6;
+
+    private void AplicarEstiloVitrina()
+    {
+        var oscuro = Raíz.ActualTheme == ElementTheme.Dark;
+        ReflejoRepisaInicio.Color = ThemeApplier.ColorArgb(oscuro ? 0x3ADAE6F4u : 0x284B5565u);
+        ReflejoRepisaFin.Color = ThemeApplier.ColorArgb(oscuro ? 0x00DAE6F4u : 0x004B5565u);
+        RepisaVitrinaBorde.Color = ThemeApplier.ColorArgb(oscuro ? 0x52DCE4F0u : 0x446B7280u);
+        RepisaVitrinaBorde2.Color = ThemeApplier.ColorArgb(oscuro ? 0x52DCE4F0u : 0x446B7280u);
+        RepisaVitrinaCentro.Color = ThemeApplier.ColorArgb(oscuro ? 0xC8F0F4FAu : 0x904B5565u);
+
+        var sombraAla = new SolidColorBrush(ThemeApplier.ColorArgb(oscuro ? 0x44000000u : 0x16000000u));
+        SombraCarta2.Background = sombraAla;
+        SombraCarta3.Background = sombraAla;
+        var veloAla = new SolidColorBrush(ThemeApplier.ColorArgb(oscuro ? 0x22000000u : 0x0A000000u));
+        VeloCarta2.Background = veloAla;
+        VeloCarta3.Background = veloAla;
+        SombraCarta1Exterior.Background = new SolidColorBrush(ThemeApplier.ColorArgb(oscuro ? 0x44000000u : 0x10000000u));
+        SombraCarta1Interior.Background = new SolidColorBrush(ThemeApplier.ColorArgb(oscuro ? 0x5C000000u : 0x1C000000u));
     }
 
     private async Task CargarBacklogAsync()
@@ -447,19 +438,13 @@ public sealed partial class DesktopWidgetWindow : Window
         if (_configAcrílico is not null)
             _configAcrílico.Theme = TemaDelFondo(Raíz.ActualTheme);
         AplicarEstiloSinBordesDwm();
-        if (Kind == DesktopWidgetKind.Stats)
-            ActualizarStats();
-    }
-
-    private void AlCambiarApariencia()
-    {
-        if (Kind == DesktopWidgetKind.Stats)
-            DispatcherQueue.TryEnqueue(ActualizarStats);
+        if (Kind == DesktopWidgetKind.Showcase)
+            AplicarEstiloVitrina();
     }
 
     private async void AlCambiarVentana(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (_posicionandoInicial || !args.DidPositionChange)
+        if (_posicionandoInicial || _arrastre is not null || !args.DidPositionChange)
             return;
 
         if (!await _guardarPosición.WaitAsync(_vida.Token))
@@ -489,15 +474,57 @@ public sealed partial class DesktopWidgetWindow : Window
             Controles.Opacity = 0.35;
     }
 
-    private void AlArrastrar(object sender, PointerRoutedEventArgs args)
+    private void AlIniciarArrastre(object sender, PointerRoutedEventArgs args)
     {
-        if (!args.GetCurrentPoint(Raíz).Properties.IsLeftButtonPressed ||
-            EsInteractivo(args.OriginalSource as DependencyObject))
+        if (_arrastre is not null || !args.GetCurrentPoint(Raíz).Properties.IsLeftButtonPressed ||
+            EsInteractivo(args.OriginalSource as DependencyObject) || !Raíz.CapturePointer(args.Pointer))
             return;
 
-        var hwnd = WindowNative.GetWindowHandle(this);
-        _ = ReleaseCapture();
-        _ = SendMessage(hwnd, WmNcLButtonDown, (nint)HtCaption, 0);
+        var ventana = AppWindow.Position;
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        _arrastre = new WidgetDrag(args.Pointer.PointerId, (ventana.X, ventana.Y), PunteroEnPantalla(args),
+            GetSystemMetricsForDpi(SmCxDrag, dpi), GetSystemMetricsForDpi(SmCyDrag, dpi));
+    }
+
+    private (int X, int Y) PunteroEnPantalla(PointerRoutedEventArgs args)
+    {
+        // El origen de XAML cambia al mover la ventana. Usa píxeles de pantalla para evitar saltos.
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && GetCursorPos(out var cursor))
+            return (cursor.X, cursor.Y);
+
+        var punto = args.GetCurrentPoint(Raíz).Position;
+        var escala = Raíz.XamlRoot.RasterizationScale;
+        var origen = AppWindow.Position;
+        return (origen.X + (int)Math.Round(punto.X * escala), origen.Y + (int)Math.Round(punto.Y * escala));
+    }
+
+    private void AlMoverPuntero(object sender, PointerRoutedEventArgs args)
+    {
+        if (_arrastre is not { } arrastre || arrastre.PointerId != args.Pointer.PointerId)
+            return;
+
+        if (!args.GetCurrentPoint(Raíz).Properties.IsLeftButtonPressed)
+        {
+            AlTerminarArrastre(sender, args);
+            return;
+        }
+
+        if (arrastre.MoveTo(PunteroEnPantalla(args)) is { } destino)
+        {
+            args.Handled = true;
+            AppWindow.Move(new PointInt32(destino.X, destino.Y));
+        }
+    }
+
+    private void AlTerminarArrastre(object sender, PointerRoutedEventArgs args)
+    {
+        if (_arrastre is not { } arrastre || arrastre.PointerId != args.Pointer.PointerId)
+            return;
+
+        _arrastre = null;
+        Raíz.ReleasePointerCapture(args.Pointer);
+        if (arrastre.HasMoved)
+            _ = GuardarUbicaciónAsync();
     }
 
     private void AlAbrirMenú(object sender, RoutedEventArgs args)
@@ -527,6 +554,18 @@ public sealed partial class DesktopWidgetWindow : Window
             menú.Items.Add(item);
         }
         menú.Items.Add(new MenuFlyoutSeparator());
+        if (Kind == DesktopWidgetKind.Stats)
+        {
+            var estadísticas = new MenuFlyoutItem { Text = "Ver estadísticas" };
+            estadísticas.Click += (_, _) => _principal.OpenWidgetStats();
+            menú.Items.Add(estadísticas);
+        }
+        else if (Kind == DesktopWidgetKind.Showcase)
+        {
+            var vitrina = new MenuFlyoutItem { Text = "Abrir vitrina" };
+            vitrina.Click += (_, _) => _principal.OpenWidgetShowcase();
+            menú.Items.Add(vitrina);
+        }
         var abrir = new MenuFlyoutItem { Text = "Abrir CrossScore" };
         abrir.Click += (_, _) => _principal.TraerAlFrente();
         menú.Items.Add(abrir);
@@ -558,6 +597,9 @@ public sealed partial class DesktopWidgetWindow : Window
             case DesktopWidgetKind.Stats:
                 _principal.OpenWidgetStats();
                 break;
+            case DesktopWidgetKind.Showcase:
+                _principal.OpenWidgetShowcase();
+                break;
             case DesktopWidgetKind.Backlog:
                 _principal.OpenWidgetBacklog();
                 break;
@@ -579,6 +621,7 @@ public sealed partial class DesktopWidgetWindow : Window
             _principal.OpenWidgetProfile(plataforma);
     }
 
+    private void AlAbrirVitrina(object sender, RoutedEventArgs args) => _principal.OpenWidgetShowcase();
     private void AlAbrirStats(object sender, RoutedEventArgs args) => _principal.OpenWidgetStats();
     private void AlAbrirBacklog(object sender, RoutedEventArgs args) => _principal.OpenWidgetBacklog();
     private void AlVincular(object sender, RoutedEventArgs args) => _principal.OpenWidgetAccounts();
@@ -600,28 +643,22 @@ public sealed partial class DesktopWidgetWindow : Window
 
     private void AlCerrar(object sender, WindowEventArgs args)
     {
+        _arrastre = null;
         _vida.Cancel();
         _guardarPosición.Dispose();
         _vida.Dispose();
         AppWindow.Changed -= AlCambiarVentana;
         Activated -= AlActivarVentana;
         Raíz.ActualThemeChanged -= AlCambiarTema;
-        _servicios.Appearance.Changed -= AlCambiarApariencia;
         _servicios.Shell.PropertyChanged -= CambióLaBarra;
         _servicios.Backlog.Changed -= AlCambiarBacklog;
         if (_inicio is not null)
         {
             _inicio.PropertyChanged -= CambiaronDatosActividad;
-            _inicio.PropertyChanged -= CambiaronDatosStats;
             _inicio.Dispose();
             _inicio = null;
         }
-        if (_stats is not null)
-        {
-            _stats.PropertyChanged -= CambiaronDatosStats;
-            _stats.Dispose();
-            _stats = null;
-        }
+        _vitrina?.Dispose();
         _acrílico?.Dispose();
         _acrílico = null;
         _configAcrílico = null;
@@ -667,10 +704,10 @@ public sealed partial class DesktopWidgetWindow : Window
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ReleaseCapture();
+    private static extern bool GetCursorPos(out PointInt32 point);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern nint SendMessage(nint hWnd, uint msg, nint wParam, nint lParam);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);

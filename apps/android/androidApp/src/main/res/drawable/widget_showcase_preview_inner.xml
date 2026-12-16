@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Contorno interior concéntrico con widget_showcase_preview_foil (9dp - 1.5dp). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#242C30" />
+    <corners android:radius="7.5dp" />
+</shape>

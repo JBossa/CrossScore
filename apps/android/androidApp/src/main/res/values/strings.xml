@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">CrossScore</string>
-    <string name="widget_activity">Actividad de CrossScore</string>
-    <string name="widget_stats">Estadísticas de CrossScore</string>
-    <string name="widget_backlog">Backlog de CrossScore</string>
+    <string name="widget_activity">Actividad</string>
+    <string name="widget_stats">Estadísticas</string>
+    <string name="widget_showcase">Vitrina</string>
+    <string name="widget_backlog">Backlog</string>
     <string name="widget_sync">Sincronizar</string>
     <string name="widget_sync_queued">Sincronización programada</string>
+    <string name="widget_activity_description">Tu último juego y tus últimos trofeos</string>
+    <string name="widget_stats_description">Juegos al 100 %, progreso global y por plataforma</string>
+    <string name="widget_showcase_description">Juegos al 100 %, últimas portadas y desglose por plataforma</string>
+    <string name="widget_backlog_description">Lo siguiente por jugar</string>
+    <string name="widget_loading">Cargando…</string>
 </resources>

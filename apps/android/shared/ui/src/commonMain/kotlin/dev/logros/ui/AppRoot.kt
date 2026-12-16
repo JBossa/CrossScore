@@ -382,6 +382,7 @@ fun AppContent(
         val target = widgetDestination ?: return@LaunchedEffect
         when (target) {
             Dest.Home -> select(Section.HOME)
+            Dest.HallOfFame -> select(Section.HALL_OF_FAME)
             Dest.Stats -> select(Section.STATS)
             is Dest.Backlog -> {
                 backlogViewModel.value.selectTab(BacklogTab.LIST)

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hueco mediano muy estrecho: carátula 2:3 arriba en el fondo y texto a ancho completo debajo. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToOutline="true"
+    android:layoutDirection="ltr">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <include layout="@layout/widget_backlog_text" />
+
+    <!-- Zona pulsable sobre la carátula superior; su alto es el relleno superior que pone BacklogWidget.kt. -->
+    <FrameLayout
+        android:id="@+id/widget_backlog_cover"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</FrameLayout>

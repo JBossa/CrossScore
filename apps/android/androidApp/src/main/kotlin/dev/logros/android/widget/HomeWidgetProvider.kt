@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -17,6 +18,7 @@ import dev.logros.ui.settings.HomeWidget
 
 class ActivityWidgetProvider : HomeWidgetProvider()
 class StatsWidgetProvider : HomeWidgetProvider()
+class ShowcaseWidgetProvider : HomeWidgetProvider()
 class BacklogWidgetProvider : HomeWidgetProvider()
 
 abstract class HomeWidgetProvider : AppWidgetProvider() {
@@ -51,6 +53,7 @@ internal fun HomeWidget.provider(context: Context): ComponentName = ComponentNam
     when (this) {
         HomeWidget.ACTIVITY -> ActivityWidgetProvider::class.java
         HomeWidget.STATS -> StatsWidgetProvider::class.java
+        HomeWidget.SHOWCASE -> ShowcaseWidgetProvider::class.java
         HomeWidget.BACKLOG -> BacklogWidgetProvider::class.java
     },
 )
@@ -59,7 +62,16 @@ internal fun pinHomeWidget(context: Context, widget: HomeWidget): Boolean {
     val manager = AppWidgetManager.getInstance(context)
     if (!manager.isRequestPinAppWidgetSupported) return false
     return try {
-        manager.requestPinAppWidget(widget.provider(context), null, null)
+        val layout = when (widget) {
+            HomeWidget.ACTIVITY -> R.layout.widget_preview_activity
+            HomeWidget.STATS -> R.layout.widget_preview_stats
+            HomeWidget.SHOWCASE -> R.layout.widget_preview_showcase
+            HomeWidget.BACKLOG -> R.layout.widget_preview_backlog
+        }
+        val extras = Bundle().apply {
+            putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, RemoteViews(context.packageName, layout))
+        }
+        manager.requestPinAppWidget(widget.provider(context), extras, null)
     } catch (_: IllegalStateException) {
         false
     }
@@ -67,7 +79,7 @@ internal fun pinHomeWidget(context: Context, widget: HomeWidget): Boolean {
 
 internal fun scheduleWidgetRefresh(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
-    if (HomeWidget.entries.none { manager.getAppWidgetIds(it.provider(context)).isNotEmpty() }) return
+    if (!previewsDue(context) && HomeWidget.entries.none { manager.getAppWidgetIds(it.provider(context)).isNotEmpty() }) return
     WorkManager.getInstance(context).enqueueUniqueWork(
         "crossscore-widgets",
         ExistingWorkPolicy.REPLACE,

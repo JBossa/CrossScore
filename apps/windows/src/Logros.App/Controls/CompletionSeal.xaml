@@ -19,8 +19,12 @@
             </Ellipse>
             <Border Width="28" Height="28" CornerRadius="14" tema:ChromeShine.Kind="Disc" />
             <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource TintaSelloCompletado}">
-                <Image Source="ms-appx:///Assets/sello_completado.png" Stretch="Uniform"
-                       AutomationProperties.AccessibilityView="Raw" />
+                <Image Stretch="Uniform" AutomationProperties.AccessibilityView="Raw">
+                    <!-- El Viewbox también amplía el sello en la Vitrina y el widget. -->
+                    <Image.Source>
+                        <BitmapImage UriSource="ms-appx:///Assets/sello_completado.png" DecodePixelWidth="144" />
+                    </Image.Source>
+                </Image>
             </Border>
         </Grid>
     </Viewbox>

@@ -56,8 +56,10 @@
                     <StackPanel Spacing="6">
                         <CheckBox x:Name="WidgetActividad" Content="Actividad reciente · Juego en curso y últimos logros"
                                   Click="AlCambiarWidgetActividad" />
-                        <CheckBox x:Name="WidgetEstadísticas" Content="Estadísticas generales · Completado medio, logros y plataformas"
+                        <CheckBox x:Name="WidgetEstadísticas" Content="Estadísticas generales · Juegos al 100 %, progreso global y por plataforma"
                                   Click="AlCambiarWidgetEstadísticas" />
+                        <CheckBox x:Name="WidgetVitrina" Content="Vitrina · Juegos al 100 %, últimas portadas y desglose por plataforma"
+                                  Click="AlCambiarWidgetVitrina" />
                         <CheckBox x:Name="WidgetBacklog" Content="Mi backlog · Tus próximos juegos por prioridad"
                                   Click="AlCambiarWidgetBacklog" />
                     </StackPanel>

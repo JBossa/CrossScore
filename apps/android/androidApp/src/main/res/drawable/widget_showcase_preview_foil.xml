@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marco de foil para las portadas de la vista previa de la Vitrina. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="9dp" />
+    <gradient
+        android:angle="315"
+        android:centerColor="#8BDDF8"
+        android:endColor="#F4DD83"
+        android:startColor="#F594D8" />
+</shape>

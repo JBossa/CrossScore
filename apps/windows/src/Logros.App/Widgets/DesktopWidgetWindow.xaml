@@ -4,22 +4,19 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controles="using:Logros.App.Controls"
     xmlns:inicio="using:Logros.Presentation.Home"
+    xmlns:tema="using:Logros.App.Theming"
+    xmlns:vitrina="using:Logros.Presentation.Widgets"
     xmlns:widgets="using:Logros.App.Widgets"
     Title="CrossScore · Widget">
     <Grid x:Name="Raíz" Language="es" Background="Transparent"
           PointerEntered="AlEntrarPuntero" PointerExited="AlSalirPuntero"
-          PointerPressed="AlArrastrar" RightTapped="AlMostrarMenúContextual">
+          PointerPressed="AlIniciarArrastre" PointerMoved="AlMoverPuntero"
+          PointerReleased="AlTerminarArrastre" PointerCanceled="AlTerminarArrastre"
+          PointerCaptureLost="AlTerminarArrastre" RightTapped="AlMostrarMenúContextual">
         <Grid.Resources>
             <Style x:Key="Tarjeta" TargetType="Border">
                 <Setter Property="Padding" Value="10" />
                 <Setter Property="CornerRadius" Value="10" />
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-            </Style>
-            <Style x:Key="MiniTarjeta" TargetType="Border">
-                <Setter Property="Padding" Value="10,8" />
-                <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
@@ -35,7 +32,267 @@
             </Style>
         </Grid.Resources>
 
-        <Grid Padding="12,8,12,12" RowDefinitions="Auto,*" RowSpacing="8">
+        <!-- La franja superior queda libre para arrastrar la ventana y usar los controles. -->
+        <Grid x:Name="VistaEstadísticas" Visibility="Collapsed">
+            <ProgressRing x:Name="CargandoStats" Width="24" Height="24" IsActive="False"
+                          AutomationProperties.Name="Cargando estadísticas" />
+            <Button x:Name="VincularStats" Content="Vincular una cuenta" Click="AlVincular"
+                    HorizontalAlignment="Center" Visibility="Collapsed" />
+
+            <Viewbox x:Name="ContenidoStats" Visibility="Collapsed">
+                <Grid Width="428" Height="256" RowDefinitions="150,*">
+                    <Grid ColumnDefinitions="150,*">
+                        <Button x:Name="ProgresoGlobal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Margin="6,8,0,0" Padding="0" CornerRadius="62" Click="AlAbrirStats"
+                                Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Progreso medio global · Ver estadísticas">
+                            <Grid Width="124" Height="124">
+                                <controles:ProgressRing x:Name="AnilloCompletado" ShowLabel="False">
+                                    <controles:ProgressRing.Foreground>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0.9,1">
+                                            <GradientStop Offset="0" Color="#A8BAC5" />
+                                            <GradientStop Offset="0.23" Color="#F399D5" />
+                                            <GradientStop Offset="0.36" Color="#B19AFA" />
+                                            <GradientStop Offset="0.49" Color="#86DDFB" />
+                                            <GradientStop Offset="0.62" Color="#9EE8BB" />
+                                            <GradientStop Offset="0.74" Color="#F5DF88" />
+                                            <GradientStop Offset="1" Color="#E6E8F3" />
+                                        </LinearGradientBrush>
+                                    </controles:ProgressRing.Foreground>
+                                </controles:ProgressRing>
+                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="29" FontWeight="Bold">
+                                    <Run x:Name="StatsMedia" /><Run x:Name="StatsSímbolo" FontSize="16" />
+                                </TextBlock>
+                            </Grid>
+                        </Button>
+                        <StackPanel Grid.Column="1" Margin="0,26,14,0" VerticalAlignment="Center" Spacing="6">
+                            <Button x:Name="ResumenStats" Click="AlAbrirVitrina" HorizontalAlignment="Center"
+                                    Style="{StaticResource SubtleButtonStyle}" CornerRadius="12" Padding="0"
+                                    ToolTipService.ToolTip="Abrir la vitrina">
+                                <Viewbox MaxWidth="258" StretchDirection="DownOnly">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controles:CompletionSeal Width="74" Height="74" />
+                                        <TextBlock x:Name="StatsCompletados" FontSize="48" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="UnidadCompletados" FontSize="18" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Margin="3,4,4,0" />
+                                    </StackPanel>
+                                </Viewbox>
+                            </Button>
+                            <Viewbox MaxWidth="258" HorizontalAlignment="Center" StretchDirection="DownOnly">
+                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="14">
+                                    <Run x:Name="StatsLogros" FontWeight="Bold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <Run x:Name="UnidadLogros" />
+                                    <Run Text="  ·  " />
+                                    <Run x:Name="StatsRacha" FontWeight="Bold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <Run x:Name="UnidadRacha" />
+                                </TextBlock>
+                            </Viewbox>
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl x:Name="FilasPlataformas" Grid.Row="1" Margin="6,0,6,8" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><controles:EqualColumnsPanel MinColumnWidth="72" Spacing="0" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vitrina:ShowcaseAccount">
+                                <Button Style="{StaticResource SubtleButtonStyle}" CornerRadius="10" Padding="8,3"
+                                        HorizontalAlignment="Center" Click="AlAbrirPlataforma" Tag="{x:Bind Platform}"
+                                        AutomationProperties.Name="{x:Bind Description}" ToolTipService.ToolTip="{x:Bind Description}">
+                                    <StackPanel Spacing="3">
+                                        <Grid Width="64" Height="64">
+                                            <controles:ProgressRing ShowLabel="False" tema:PlatformTint.Platform="{x:Bind Platform}"
+                                                                    Percent="{x:Bind Percent}" />
+                                            <PersonPicture Width="44" Height="44" DisplayName="{x:Bind Username}"
+                                                           ProfilePicture="{x:Bind widgets:DesktopWidgetWindow.AvatarCuenta(AvatarUrl)}" />
+                                        </Grid>
+                                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="5">
+                                            <BitmapIcon Width="16" Height="16" UriSource="{x:Bind widgets:DesktopWidgetWindow.LogoCuenta(Platform)}"
+                                                        ShowAsMonochrome="{x:Bind widgets:DesktopWidgetWindow.LogoMonocromo(Platform)}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Bind PercentText}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Viewbox>
+        </Grid>
+
+        <Grid x:Name="VistaVitrina" Visibility="Collapsed">
+            <ProgressRing x:Name="CargandoVitrina" Width="24" Height="24" IsActive="False"
+                          AutomationProperties.Name="Cargando vitrina" />
+            <Button x:Name="VincularVitrina" Content="Vincular una cuenta" Click="AlVincular"
+                    HorizontalAlignment="Center" Visibility="Collapsed" />
+
+            <Viewbox x:Name="ContenidoVitrina" Visibility="Collapsed">
+                <Grid Width="428" Height="256" RowDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="164,*">
+                        <Grid Padding="14,12,4,4">
+                            <Button x:Name="ResumenVitrina" Click="AlAbrirVitrina" HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" Margin="0,8,0,0" Padding="8,4" CornerRadius="12"
+                                    Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Abrir la vitrina">
+                                <StackPanel Spacing="1" HorizontalAlignment="Center">
+                                    <Viewbox MaxWidth="136" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                                        <TextBlock x:Name="VitrinaTotal" FontSize="56" LineHeight="56" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" />
+                                    </Viewbox>
+                                    <TextBlock x:Name="VitrinaUnidad" FontSize="13.5" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Border x:Name="PíldoraSubsetsVitrina" HorizontalAlignment="Center" Margin="0,7,0,0"
+                                            CornerRadius="9" Padding="8,2" BorderThickness="1"
+                                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <Border Width="6" Height="6" CornerRadius="3" tema:ChromeShine.Kind="Disc"
+                                                    VerticalAlignment="Center" />
+                                            <TextBlock x:Name="VitrinaSubsets" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <Grid Grid.Column="1" Margin="0,24,14,15" VerticalAlignment="Bottom">
+                            <StackPanel x:Name="VitrinaSinJuegos" Spacing="6" HorizontalAlignment="Center"
+                                        VerticalAlignment="Center" Margin="0,0,0,22" Visibility="Collapsed">
+                                <controles:CompletionSeal Width="38" Height="38" Opacity="0.45" />
+                                <TextBlock Text="Aún no hay juegos al 100 %" Style="{StaticResource Secundario}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- Tríptico de coleccionista: la portada más reciente al frente y las siguientes en abanico. -->
+                            <Grid x:Name="GaleríaVitrina" Width="244" Height="134" HorizontalAlignment="Center"
+                                  VerticalAlignment="Bottom">
+                                <Ellipse Width="206" Height="12" VerticalAlignment="Bottom" Margin="0,0,0,0"
+                                         IsHitTestVisible="False">
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+                                            <GradientStop x:Name="ReflejoRepisaInicio" Offset="0" />
+                                            <GradientStop x:Name="ReflejoRepisaFin" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                                <Border Height="2" CornerRadius="1" VerticalAlignment="Bottom" Margin="12,0,12,4"
+                                        IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                            <GradientStop Color="#00FFFFFF" Offset="0" />
+                                            <GradientStop x:Name="RepisaVitrinaBorde" Offset="0.22" />
+                                            <GradientStop x:Name="RepisaVitrinaCentro" Offset="0.5" />
+                                            <GradientStop x:Name="RepisaVitrinaBorde2" Offset="0.78" />
+                                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+
+                                <Button x:Name="CartaVitrina2" Canvas.ZIndex="1" Click="AlAbrirJuego" Padding="0"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10"
+                                        CornerRadius="8" Style="{StaticResource SubtleButtonStyle}"
+                                        RenderTransformOrigin="0.5,0.9" Visibility="Collapsed">
+                                    <Button.RenderTransform>
+                                        <CompositeTransform x:Name="TransformCarta2" TranslateX="-64" Rotation="-6" />
+                                    </Button.RenderTransform>
+                                    <Grid>
+                                        <Border x:Name="SombraCarta2" Margin="-2,4,-2,-4" CornerRadius="10"
+                                                IsHitTestVisible="False" />
+                                        <Grid Width="70" Height="102" CornerRadius="8">
+                                            <controles:CoverImage x:Name="PortadaVitrina2" />
+                                            <Border x:Name="VeloCarta2" IsHitTestVisible="False" />
+                                            <Border CornerRadius="8" BorderThickness="1.5"
+                                                    tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                                        </Grid>
+                                    </Grid>
+                                </Button>
+
+                                <Button x:Name="CartaVitrina3" Canvas.ZIndex="1" Click="AlAbrirJuego" Padding="0"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10"
+                                        CornerRadius="8" Style="{StaticResource SubtleButtonStyle}"
+                                        RenderTransformOrigin="0.5,0.9" Visibility="Collapsed">
+                                    <Button.RenderTransform>
+                                        <CompositeTransform x:Name="TransformCarta3" TranslateX="64" Rotation="6" />
+                                    </Button.RenderTransform>
+                                    <Grid>
+                                        <Border x:Name="SombraCarta3" Margin="-2,4,-2,-4" CornerRadius="10"
+                                                IsHitTestVisible="False" />
+                                        <Grid Width="70" Height="102" CornerRadius="8">
+                                            <controles:CoverImage x:Name="PortadaVitrina3" />
+                                            <Border x:Name="VeloCarta3" IsHitTestVisible="False" />
+                                            <Border CornerRadius="8" BorderThickness="1.5"
+                                                    tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                                        </Grid>
+                                    </Grid>
+                                </Button>
+
+                                <Button x:Name="CartaVitrina1" Canvas.ZIndex="3" Click="AlAbrirJuego" Padding="0"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7"
+                                        CornerRadius="9" Style="{StaticResource SubtleButtonStyle}"
+                                        Visibility="Collapsed">
+                                    <Button.RenderTransform>
+                                        <CompositeTransform x:Name="TransformCarta1" />
+                                    </Button.RenderTransform>
+                                    <Grid>
+                                        <Border x:Name="SombraCarta1Exterior" Margin="-4,5,-4,-4" CornerRadius="12"
+                                                IsHitTestVisible="False" />
+                                        <Border x:Name="SombraCarta1Interior" Margin="-2,3,-2,-2" CornerRadius="10"
+                                                IsHitTestVisible="False" />
+                                        <Grid Width="82" Height="120" CornerRadius="9">
+                                            <controles:CoverImage x:Name="PortadaVitrina1" />
+                                            <Border CornerRadius="9" BorderThickness="2"
+                                                    tema:ChromeShine.Kind="Stroke" IsHitTestVisible="False" />
+                                            <Border CornerRadius="9" tema:ChromeShine.Kind="Holo"
+                                                    IsHitTestVisible="False" />
+                                            <controles:FoilSparkles />
+                                        </Grid>
+                                    </Grid>
+                                </Button>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Bandeja translúcida inferior con las plataformas vinculadas. -->
+                    <Border x:Name="BandejaPlataformasVitrina" Grid.Row="1" Margin="12,4,12,10"
+                            CornerRadius="12" BorderThickness="1" Padding="6,4"
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <ItemsControl x:Name="PlataformasVitrina" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><controles:EqualColumnsPanel MinColumnWidth="78" Spacing="2" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vitrina:ShowcaseAccount">
+                                    <Button Style="{StaticResource SubtleButtonStyle}" CornerRadius="10" Padding="6,3"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Click="AlAbrirPlataforma" Tag="{x:Bind Platform}"
+                                            AutomationProperties.Name="{x:Bind ShowcaseDescription}"
+                                            ToolTipService.ToolTip="{x:Bind ShowcaseDescription}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Border Width="34" Height="34" CornerRadius="17" BorderThickness="2" Padding="1.5"
+                                                    VerticalAlignment="Center" tema:PlatformTint.Platform="{x:Bind Platform}">
+                                                <PersonPicture Width="28" Height="28" DisplayName="{x:Bind Username}"
+                                                               ProfilePicture="{x:Bind widgets:DesktopWidgetWindow.AvatarCuenta(AvatarUrl)}" />
+                                            </Border>
+                                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                <BitmapIcon Width="15" Height="15" UriSource="{x:Bind widgets:DesktopWidgetWindow.LogoCuenta(Platform)}"
+                                                            ShowAsMonochrome="{x:Bind widgets:DesktopWidgetWindow.LogoMonocromo(Platform)}"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock FontSize="15" FontWeight="Bold" Text="{x:Bind CompletedText}"
+                                                           Opacity="{x:Bind widgets:DesktopWidgetWindow.OpacidadConteo(Completed)}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </Grid>
+            </Viewbox>
+        </Grid>
+
+        <Grid x:Name="PanelWidget" Padding="12,8,12,12" RowDefinitions="Auto,*" RowSpacing="8">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" DoubleTapped="AlAbrirSección">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                         <Ellipse x:Name="PuntoSync" Width="7" Height="7" VerticalAlignment="Center" />
@@ -63,7 +320,7 @@
                     </StackPanel>
                 </Grid>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
+                <ScrollViewer x:Name="ContenidoDesplazable" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
                               HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
                     <Grid Padding="0,0,2,0">
                         <!-- Widget 1: Actividad reciente -->
@@ -134,67 +391,6 @@
                                     </ItemsControl>
                                 </StackPanel>
                             </Border>
-                        </StackPanel>
-
-                        <!-- Widget 2: Estadísticas generales -->
-                        <StackPanel x:Name="VistaEstadísticas" Spacing="8" Visibility="Collapsed">
-                            <ProgressRing x:Name="CargandoStats" IsActive="True" Width="22" Height="22"
-                                          AutomationProperties.Name="Cargando estadísticas" HorizontalAlignment="Left" />
-                            <Button x:Name="VincularStats" Content="Vincular una cuenta" Click="AlVincular"
-                                    Visibility="Collapsed" />
-                            <TextBlock x:Name="SinStats" Text="Aún no hay estadísticas registradas." Visibility="Collapsed"
-                                       Style="{StaticResource Secundario}" />
-
-                            <StackPanel x:Name="ContenidoStats" Spacing="8" Visibility="Collapsed">
-                                <Button Click="AlAbrirStats" Padding="0" HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}">
-                                    <Border Style="{StaticResource Tarjeta}">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                            <controles:ProgressRing x:Name="AnilloCompletado" IsChrome="True" Width="54" Height="54" />
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                                <TextBlock Text="Completado medio" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock x:Name="StatsIniciados" Style="{StaticResource Secundario}" />
-                                                <TextBlock x:Name="StatsResumenRacha" Style="{StaticResource Secundario}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </Button>
-
-                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-                                    <Border Style="{StaticResource MiniTarjeta}">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Logros" Style="{StaticResource Secundario}" />
-                                            <TextBlock x:Name="StatsLogros" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="1" Style="{StaticResource MiniTarjeta}">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Platinos / 100%" Style="{StaticResource Secundario}" />
-                                            <TextBlock x:Name="StatsPlatinos" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Row="1" Style="{StaticResource MiniTarjeta}">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Completados" Style="{StaticResource Secundario}" />
-                                            <TextBlock x:Name="StatsCompletados" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource MiniTarjeta}">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Mejor racha" Style="{StaticResource Secundario}" />
-                                            <TextBlock x:Name="StatsRacha" Style="{StaticResource SubtitleTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-
-                                <Border x:Name="TarjetaPlataformas" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="Plataformas" Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <StackPanel x:Name="FilasPlataformas" Spacing="4" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
                         </StackPanel>
 
                         <!-- Widget 3: Mi backlog -->

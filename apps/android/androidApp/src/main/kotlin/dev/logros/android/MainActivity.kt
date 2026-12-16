@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import dev.logros.core.log.AppLog
 import dev.logros.android.widget.pinHomeWidget
+import dev.logros.android.widget.previewsDue
+import dev.logros.android.widget.scheduleWidgetRefresh
 import dev.logros.android.widget.widgetDestination
 import dev.logros.ui.AppRoot
 import dev.logros.ui.secondary.CompanionSettings
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         secondaryDisplay.start()
+        if (previewsDue(this)) scheduleWidgetRefresh(this)
         val crashed = AppLog.beginSession()
         if (firstStartDone.compareAndSet(false, true) && crashed) {
             crashNoticeState.value = true

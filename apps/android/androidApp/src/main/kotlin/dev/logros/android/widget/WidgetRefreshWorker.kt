@@ -1,33 +1,38 @@
 package dev.logros.android.widget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.view.View
+import android.os.Build
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.logros.android.R
 import dev.logros.core.log.AppLog
-import dev.logros.core.metrics.StatsHighlights
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.settings.SettingsStore
 import dev.logros.ui.backlog.BacklogStore
-import dev.logros.ui.home.HomeUi
 import dev.logros.ui.home.buildHomeUi
 import dev.logros.ui.media.WidgetImages
 import dev.logros.ui.nav.Dest
+import dev.logros.ui.settings.AppearanceRepository
 import dev.logros.ui.settings.HomeWidget
 import dev.logros.ui.stats.StatsViewModel
-import dev.logros.ui.sync.percentLabel
-import dev.logros.ui.sync.platformLabel
+import dev.logros.ui.theme.LogrosPalette
+import dev.logros.ui.widget.WIDGET_QUEUE
+import dev.logros.ui.widget.WIDGET_UNLOCKS
+import dev.logros.ui.widget.activityWidgetData
+import dev.logros.ui.widget.backlogWidgetData
+import dev.logros.ui.widget.showcaseWidgetData
+import dev.logros.ui.widget.statsWidgetData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -36,178 +41,174 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 
+/** Dibuja un widget en un hueco concreto. */
+private typealias WidgetRenderer = suspend (WidgetScene) -> RemoteViews
+
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val repo: AchievementRepository by inject()
     private val art: GameArtRepository by inject()
     private val images: WidgetImages by inject()
     private val backlogStore: BacklogStore by inject()
+    private val settings: SettingsStore by inject()
 
     override suspend fun doWork(): Result {
         val manager = AppWidgetManager.getInstance(applicationContext)
         val installed = HomeWidget.entries.associateWith { manager.getAppWidgetIds(it.provider(applicationContext)) }
-            .filterValues { it.isNotEmpty() }
-        if (installed.isEmpty()) return Result.success()
-
-        val workerContext = currentCoroutineContext()
-        val scope = CoroutineScope(workerContext + SupervisorJob(workerContext[Job]))
-        return try {
-            val home = if (installed.keys.any { it != HomeWidget.BACKLOG }) {
-                buildHomeUi(
-                    accounts = repo.observeAccounts().first(),
-                    games = repo.observeGameList().first(),
-                    syncStates = emptyMap(),
-                    errors = emptyMap(),
-                    now = Clock.System.now(),
-                    art = if (HomeWidget.ACTIVITY in installed) art.observeArt().first() else emptyMap(),
-                    unlocks = if (HomeWidget.ACTIVITY in installed) repo.observeRecentUnlocks(3).first() else emptyList(),
-                )
-            } else null
-            var retryStats = false
+        var pending = false
+        try {
+            val palette = appearancePalette(applicationContext, AppearanceRepository(settings).appearance.first())
             for ((kind, ids) in installed) {
-                val summary = when (kind) {
-                    HomeWidget.ACTIVITY -> activity(requireNotNull(home))
-                    HomeWidget.STATS -> {
-                        val activeHome = requireNotNull(home)
-                        if (activeHome.platforms.isEmpty()) linkAccounts()
-                        else {
-                            val report = withTimeoutOrNull(15_000) {
-                                StatsViewModel(repo, scope).report.filterNotNull().first()
-                            }
-                            if (report == null) {
-                                retryStats = true
-                                continue
-                            }
-                            stats(activeHome, report.highlights)
+                val previews = previewDue(applicationContext, kind)
+                if (ids.isEmpty() && !previews) continue
+                // Un widget que falla no deja sin actualizar a los demás.
+                try {
+                    val renderer = renderer(kind)
+                    if (renderer == null) {
+                        pending = true
+                        continue
+                    }
+                    for (id in ids) {
+                        val (landscape, portrait) = widgetBoxes(manager.getAppWidgetOptions(id))
+                        val views = renderer(scene(landscape, palette))
+                        manager.updateAppWidget(
+                            id, if (portrait == landscape) views else RemoteViews(views, renderer(scene(portrait, palette))),
+                        )
+                    }
+                    if (previews && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                        val box = if (kind == HomeWidget.STATS || kind == HomeWidget.SHOWCASE) STATS_PREVIEW_BOX else PREVIEW_BOX
+                        val preview = renderer(scene(box, palette))
+                        val provider = kind.provider(applicationContext)
+                        val category = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+                        // Sin datos se conserva la muestra ilustrada del selector.
+                        if (preview.layoutId == R.layout.widget_message) {
+                            manager.removeWidgetPreview(provider, category)
+                        } else if (!manager.setWidgetPreview(provider, category, preview)) {
+                            // Si Android limita la publicación, no se reenvían los otros dos widgets.
+                            continue
+                        }
+                        applicationContext.getSharedPreferences(PREVIEW_PREFS, Context.MODE_PRIVATE).edit {
+                            putLong(kind.name, System.currentTimeMillis())
                         }
                     }
-                    HomeWidget.BACKLOG -> backlog()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    pending = true
+                    AppLog.error("widget", "No se pudo actualizar el widget ${kind.title}", e)
                 }
-                for (id in ids) {
-                    val minHeight = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    manager.updateAppWidget(id, render(kind, summary, minHeight))
-                }
-            }
-            when {
-                !retryStats -> Result.success()
-                runAttemptCount < 2 -> Result.retry()
-                else -> Result.failure()
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            pending = true
             AppLog.error("widget", "No se pudieron actualizar los widgets de inicio", e)
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+        return when {
+            !pending -> Result.success()
+            runAttemptCount < 2 -> Result.retry()
+            else -> Result.failure()
+        }
+    }
+
+    private fun scene(box: WidgetBox, palette: LogrosPalette) = WidgetScene(applicationContext, box, palette, images)
+
+    /** Lee los datos una vez y devuelve cómo dibujarlos; null si aún no están listos. */
+    private suspend fun renderer(kind: HomeWidget): WidgetRenderer? = when (kind) {
+        HomeWidget.ACTIVITY -> {
+            val data = activityWidgetData(
+                repo.observeGameList().first(), art.observeArt().first(),
+                repo.observeRecentUnlocks(WIDGET_UNLOCKS).first(), Clock.System.now(),
+            )
+            when {
+                data != null -> ({ renderActivity(it, data) })
+                repo.observeAccounts().first().isEmpty() -> linkAccount
+                else -> message("Sin actividad reciente", "Aquí verás el último juego que juegues", Dest.Home)
+            }
+        }
+        HomeWidget.STATS -> {
+            val games = repo.observeGameList().first()
+            val home = buildHomeUi(
+                accounts = repo.observeAccounts().first(), games = games,
+                syncStates = emptyMap(), errors = emptyMap(), now = Clock.System.now(),
+            )
+            if (home.platforms.isEmpty()) linkAccount
+            else highlights()?.let { stats ->
+                val data = statsWidgetData(home.platforms, stats, games)
+                ({ renderStats(it, data) })
+            }
+        }
+        HomeWidget.SHOWCASE -> {
+            val games = repo.observeGameList(includeGroupProgress = true).first()
+            val home = buildHomeUi(
+                accounts = repo.observeAccounts().first(), games = games,
+                syncStates = emptyMap(), errors = emptyMap(), now = Clock.System.now(),
+            )
+            if (home.platforms.isEmpty()) linkAccount
+            else {
+                val data = showcaseWidgetData(home.platforms, games, art.observeArt().first())
+                ({ renderShowcase(it, data) })
+            }
+        }
+        HomeWidget.BACKLOG -> {
+            val entries = backlogStore.entries.first()
+            val needsArt = entries.take(WIDGET_QUEUE + 1).any { it.trackedKey != null && it.game.coverUrl.isNullOrBlank() }
+            val data = backlogWidgetData(entries, if (needsArt) art.observeArt().first() else emptyMap())
+            if (data != null) ({ renderBacklog(it, data) })
+            else message("Tu backlog está vacío", "Agrega lo próximo que quieras jugar", Dest.Backlog())
+        }
+    }
+
+    private suspend fun highlights() = currentCoroutineContext().let { context ->
+        val scope = CoroutineScope(context + SupervisorJob(context[Job]))
+        try {
+            withTimeoutOrNull(15_000) { StatsViewModel(repo, scope).report.filterNotNull().first() }?.highlights
         } finally {
             scope.cancel()
         }
     }
 
-    private suspend fun render(kind: HomeWidget, data: WidgetSummary, minHeight: Int): RemoteViews = coroutineScope {
-        val context = applicationContext
-        val pkg = context.packageName
-        val link = widgetLink(context, data.target)
-        val rowCount = if (minHeight <= 0) 2 else ((minHeight - 85) / 42).coerceIn(0, 6)
-        val rows = data.rows.take(rowCount)
-        val thumbnails = (listOf(data.imageUrl) + rows.map { it.imageUrl }).filterNotNull().distinct()
-            .map { url -> async { url to images.thumbnail(url) } }.awaitAll().toMap()
-        RemoteViews(pkg, R.layout.widget_summary).apply {
-            setTextViewText(R.id.widget_title, "CrossScore · ${kind.title}")
-            setTextViewText(R.id.widget_headline, data.headline)
-            setTextViewText(R.id.widget_caption, data.caption)
-            setViewVisibility(R.id.widget_caption, if (data.caption.isEmpty()) View.GONE else View.VISIBLE)
-            setOnClickPendingIntent(R.id.widget_root, link)
-            setOnClickPendingIntent(R.id.widget_headline, widgetLink(context, data.headlineTarget ?: data.target))
-            val cover = thumbnails[data.imageUrl]
-            setViewVisibility(R.id.widget_cover, if (cover == null) View.GONE else View.VISIBLE)
-            cover?.let {
-                setImageViewBitmap(R.id.widget_cover, it)
-                setOnClickPendingIntent(R.id.widget_cover, widgetLink(context, data.headlineTarget ?: data.target))
-            }
-            setViewVisibility(R.id.widget_sync, if (kind != HomeWidget.BACKLOG && data.target != Dest.Settings) View.VISIBLE else View.GONE)
-            setOnClickPendingIntent(R.id.widget_sync, widgetSync(context, kind))
-            // El completado medio global va cromado; RemoteViews no cambia el dibujo de una barra, así que hay dos.
-            val bar = if (kind == HomeWidget.STATS) R.id.widget_progress_chrome else R.id.widget_progress
-            setViewVisibility(R.id.widget_progress, View.GONE)
-            setViewVisibility(R.id.widget_progress_chrome, View.GONE)
-            data.progress?.let {
-                setViewVisibility(bar, View.VISIBLE)
-                setProgressBar(bar, 10_000, (it * 100).toInt().coerceIn(0, 10_000), false)
-                setContentDescription(bar, "Progreso: ${percentLabel(it)}")
-            }
-            removeAllViews(R.id.widget_rows)
-            for (row in rows) {
-                val item = RemoteViews(pkg, R.layout.widget_row).apply {
-                    setTextViewText(R.id.widget_row_name, row.name)
-                    setTextViewText(R.id.widget_row_caption, row.caption)
-                    setViewVisibility(R.id.widget_row_caption, if (row.caption.isEmpty()) View.GONE else View.VISIBLE)
-                    thumbnails[row.imageUrl]?.let {
-                        setImageViewBitmap(R.id.widget_row_image, it)
-                        setViewVisibility(R.id.widget_row_image, View.VISIBLE)
-                    }
-                    setOnClickPendingIntent(R.id.widget_row, widgetLink(context, row.target))
-                }
-                addView(R.id.widget_rows, item)
-            }
+    private val linkAccount = message("Vincula una cuenta", "Abre Ajustes para empezar", Dest.Settings)
+
+    private fun message(title: String, caption: String, target: Dest): WidgetRenderer = { scene ->
+        scene.views(R.layout.widget_message).apply {
+            setImageViewBitmap(R.id.widget_bg, scene.card(scene.palette.surface.toArgb()) { w, h ->
+                scene.drawGlow(this, w, h)
+                scene.drawBorder(this, w, h)
+            })
+            setTextViewText(R.id.widget_title, title)
+            setTextColor(R.id.widget_title, scene.palette.text.toArgb())
+            setTextViewText(R.id.widget_caption, caption)
+            setTextColor(R.id.widget_caption, scene.palette.textMuted.toArgb())
+            show(R.id.widget_caption, scene.box.height >= 120 && scene.box.width >= 200)
+            setOnClickPendingIntent(android.R.id.background, scene.link(target))
         }
-    }
-
-    private fun activity(home: HomeUi): WidgetSummary {
-        if (home.platforms.isEmpty()) return linkAccounts()
-        val feature = home.featured.firstOrNull()
-        val goal = home.nextGoal?.takeUnless { it.key == feature?.key }
-        return WidgetSummary(
-            target = Dest.Home,
-            headline = feature?.title ?: "Sin actividad reciente",
-            headlineTarget = feature?.key?.let { Dest.GameDetail(it) },
-            caption = feature?.let { "${platformLabel(it.platform)} · ${it.progressText}" }.orEmpty(),
-            progress = feature?.percent,
-            imageUrl = home.recent.firstOrNull { it.key == feature?.key }?.let { it.portraitUrl ?: it.coverUrl },
-            rows = buildList {
-                if (goal != null) add(WidgetRow("Próxima meta", goal.text, Dest.GameDetail(goal.key), goal.portraitUrl))
-                home.activity.forEach { item ->
-                    add(WidgetRow(item.name, item.gameAndPlatform, Dest.GameDetail(item.key), item.iconUrl))
-                }
-            },
-        )
-    }
-
-    private fun stats(home: HomeUi, stats: StatsHighlights): WidgetSummary = WidgetSummary(
-        target = Dest.Stats,
-        headline = "${stats.totalUnlocks} logros · ${stats.completedGames} juegos al 100 %",
-        caption = "${stats.startedGames} de ${stats.totalGames} iniciados · Racha de ${stats.longestStreakDays} días",
-        progress = stats.meanCompletion,
-        rows = home.platforms.map {
-            WidgetRow(platformLabel(it.platform), "${it.line} · ${percentLabel(it.completion * 100.0)}", Dest.Profile(it.platform), it.avatarUrl)
-        },
-    )
-
-    private fun linkAccounts() = WidgetSummary(Dest.Settings, "Vincula una cuenta", "Abre Ajustes para empezar")
-
-    private suspend fun backlog(): WidgetSummary {
-        val target = Dest.Backlog()
-        val plan = backlogStore.nextToPlay()
-        val next = plan.rows.firstOrNull()
-            ?: return WidgetSummary(target, "Tu backlog está vacío", "Abre CrossScore para agregar juegos")
-        return WidgetSummary(
-            target = target,
-            headline = next.name,
-            caption = "Siguiente por jugar · ${next.platformText}",
-            imageUrl = next.coverUrl,
-            rows = plan.rows.drop(1).map { row ->
-                WidgetRow("${row.rank}. ${row.name}", row.platformText, target, row.coverUrl)
-            } + listOfNotNull(plan.moreText?.let { WidgetRow(it, "", target) }),
-        )
     }
 }
 
-private data class WidgetSummary(
-    val target: Dest,
-    val headline: String,
-    val caption: String = "",
-    val headlineTarget: Dest? = null,
-    val progress: Double? = null,
-    val imageUrl: String? = null,
-    val rows: List<WidgetRow> = emptyList(),
-)
+private val PREVIEW_BOX = WidgetBox(406, 238)
+private val STATS_PREVIEW_BOX = WidgetBox(430, 258)
+private const val PREVIEW_PREFS = "widgets"
+private const val PREVIEW_EVERY_MS = 24 * 60 * 60 * 1000L
 
-private data class WidgetRow(val name: String, val caption: String, val target: Dest, val imageUrl: String? = null)
+/** Desde Android 15 el selector enseña el widget con los datos del usuario; se renueva una vez al día. */
+internal fun previewsDue(context: Context): Boolean = HomeWidget.entries.any { previewDue(context, it) }
+
+private fun previewDue(context: Context, kind: HomeWidget): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+    val last = context.getSharedPreferences(PREVIEW_PREFS, Context.MODE_PRIVATE).getLong(kind.name, 0)
+    return System.currentTimeMillis() - last !in 0..PREVIEW_EVERY_MS
+}
+
+/** Al desvincular una cuenta no se conserva su avatar ni sus juegos en el selector. */
+internal fun invalidateWidgetPreviews(context: Context, vararg kinds: HomeWidget) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+    context.getSharedPreferences(PREVIEW_PREFS, Context.MODE_PRIVATE).edit { kinds.forEach { remove(it.name) } }
+    val manager = AppWidgetManager.getInstance(context)
+    for (kind in kinds) {
+        try {
+            manager.removeWidgetPreview(kind.provider(context), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+        } catch (e: RuntimeException) {
+            AppLog.error("widget", "No se pudo retirar la vista previa de ${kind.title}", e)
+        }
+    }
+}

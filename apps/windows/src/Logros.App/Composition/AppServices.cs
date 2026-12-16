@@ -92,6 +92,10 @@ internal sealed class AppServices : IDisposable
         _host.WriteAsync(core => core.PutSetting(GameDetailViewModel.BannerSetting(key), url));
     public ProfileViewModel CreateProfile(Platform plataforma) => new(_host, _ui, _reloj, plataforma);
     public StatsViewModel CreateStats() => new(_host, _ui, _reloj);
+    public LiveReload<ShowcaseWidget> ObserveStats(Action<ShowcaseWidget> update) => new(_host, _ui,
+        new[] { DataTopic.Accounts, DataTopic.Games, DataTopic.Achievements }, core => ShowcaseWidget.Read(core, _reloj), update);
+    public LiveReload<ShowcaseWidget> ObserveShowcase(Action<ShowcaseWidget> update) => new(_host, _ui,
+        new[] { DataTopic.Accounts, DataTopic.Games, DataTopic.Achievements, DataTopic.GameArt }, ShowcaseWidget.ReadShowcase, update);
     public RaLinkViewModel CreateRaLink(Func<Task> alVincular) => new(_host, alVincular);
     public SteamLinkViewModel CreateSteamLink(Func<Task> alVincular) => new(_host, alVincular);
     public PsnLinkViewModel CreatePsnLink(Func<Task> alVincular) => new(_host, alVincular);

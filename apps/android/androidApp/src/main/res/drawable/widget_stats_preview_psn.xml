@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Anillo de una cuenta en la vista previa. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="54dp"
+    android:height="54dp"
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <path
+        android:pathData="M27,2a25,25 0 1,1 0,50a25,25 0 1,1 0,-50"
+        android:strokeColor="#FF2C373B"
+        android:strokeWidth="4" />
+    <path
+        android:pathData="M27,2a25,25 0 1,1 0,50a25,25 0 1,1 0,-50"
+        android:strokeColor="#FF4F86F7"
+        android:strokeLineCap="round"
+        android:strokeWidth="4"
+        android:trimPathEnd="0.8" />
+</vector>

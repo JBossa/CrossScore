@@ -162,6 +162,12 @@ public sealed partial class MainWindow : Window
         TraerAlFrente();
     }
 
+    internal void OpenWidgetShowcase()
+    {
+        _navegador.SwitchTo(new Dest.HallOfFame());
+        TraerAlFrente();
+    }
+
     internal void OpenWidgetStats()
     {
         _navegador.SelectSection(Section.Stats, () => new Dest.Stats());

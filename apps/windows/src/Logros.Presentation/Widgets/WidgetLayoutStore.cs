@@ -10,6 +10,7 @@ public enum DesktopWidgetKind
 {
     Activity,
     Stats,
+    Showcase,
     Backlog,
 }
 
@@ -19,6 +20,7 @@ public static class DesktopWidgetKinds
     [
         DesktopWidgetKind.Activity,
         DesktopWidgetKind.Stats,
+        DesktopWidgetKind.Showcase,
         DesktopWidgetKind.Backlog,
     ];
 
@@ -26,6 +28,7 @@ public static class DesktopWidgetKinds
     {
         DesktopWidgetKind.Activity => "Actividad reciente",
         DesktopWidgetKind.Stats => "Estadísticas generales",
+        DesktopWidgetKind.Showcase => "Vitrina",
         DesktopWidgetKind.Backlog => "Mi backlog",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -34,6 +37,7 @@ public static class DesktopWidgetKinds
     {
         DesktopWidgetKind.Activity => "Actividad",
         DesktopWidgetKind.Stats => "Estadísticas",
+        DesktopWidgetKind.Showcase => "Vitrina",
         DesktopWidgetKind.Backlog => "Backlog",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -81,6 +85,79 @@ public sealed class WidgetLayoutStore(CoreHost host)
         };
         return state with { Placements = placements };
     });
+
+    public static (int X, int Y, int Width, int Height) DefaultBounds(DesktopWidgetKind kind,
+        int areaWidth, int areaHeight, uint dpi)
+    {
+        int Px(int value) => (int)Math.Round(value * dpi / 96d);
+        const int activityWidth = 324, activityHeight = 380, backlogWidth = 312;
+        const int statsWidth = 430, statsHeight = 258;
+        const int showcaseWidth = 430, showcaseHeight = 258;
+        var (width, height) = kind switch
+        {
+            DesktopWidgetKind.Stats => (statsWidth, statsHeight),
+            DesktopWidgetKind.Showcase => (showcaseWidth, showcaseHeight),
+            DesktopWidgetKind.Backlog => (backlogWidth, 344),
+            _ => (activityWidth, activityHeight),
+        };
+        var margin = Px(16);
+        var gap = Px(12);
+        width = Math.Min(Px(width), Math.Max(1, areaWidth - 2 * margin));
+        height = Math.Min(Px(height), Math.Max(1, areaHeight - 2 * margin));
+        var x = areaWidth - margin - width;
+        var y = margin;
+        if (kind == DesktopWidgetKind.Backlog)
+            x -= Px(activityWidth) + gap;
+        if (kind == DesktopWidgetKind.Stats)
+        {
+            // Debajo de Actividad cuando cabe, a la izquierda del backlog en pantallas bajas.
+            if (areaHeight >= Px(activityHeight) + gap + height + 2 * margin)
+                y += Px(activityHeight) + gap;
+            else
+            {
+                // Ajusta el anillo y los perfiles juntos cuando hay que alinear los tres widgets.
+                var right = areaWidth - margin - Px(activityWidth) - Px(backlogWidth) - 2 * gap;
+                width = Math.Min(width, Math.Max(Px(activityWidth), right - margin));
+                height = Math.Min(height, (int)Math.Round(width * (double)statsHeight / statsWidth));
+                x = right - width;
+            }
+        }
+        if (kind == DesktopWidgetKind.Showcase)
+        {
+            var stats = DefaultBounds(DesktopWidgetKind.Stats, areaWidth, areaHeight, dpi);
+            if (stats.Y > margin)
+            {
+                // Estadísticas va debajo de Actividad: la Vitrina se coloca a su izquierda, debajo del backlog.
+                y = stats.Y;
+                var right = stats.X - gap;
+                if (right - width >= margin)
+                {
+                    x = right - width;
+                }
+                else
+                {
+                    width = Math.Min(width, Math.Max(Px(activityWidth), right - margin));
+                    height = Math.Min(height, (int)Math.Round(width * (double)showcaseHeight / showcaseWidth));
+                    x = right - width;
+                }
+            }
+            else
+            {
+                // Estadísticas va a la izquierda del backlog: la Vitrina se coloca debajo de Estadísticas.
+                var right = stats.X + stats.Width;
+                if (right - width < margin)
+                {
+                    width = Math.Min(width, Math.Max(Px(activityWidth), right - margin));
+                    height = Math.Min(height, (int)Math.Round(width * (double)showcaseHeight / showcaseWidth));
+                }
+                x = right - width;
+                y = stats.Y + stats.Height + gap;
+                if (y + height > areaHeight - margin)
+                    y = Math.Max(margin, areaHeight - margin - height);
+            }
+        }
+        return (Math.Max(0, x), y, width, height);
+    }
 
     public static (int X, int Y) ClampToArea(int x, int y, int width, int height,
         int areaX, int areaY, int areaWidth, int areaHeight)

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_stats_mean">%1$d %% de completado medio</string>
+    <string name="widget_stats_mean_none">Sin completado medio todavía</string>
+    <string name="widget_stats_mean_caption">completado\nmedio</string>
+    <string name="widget_stats_unlock">%1$s logro</string>
+    <string name="widget_stats_unlocks">%1$s logros</string>
+    <string name="widget_stats_completed_one">juego\nal 100\u00A0%</string>
+    <string name="widget_stats_completed">juegos\nal 100\u00A0%</string>
+    <string name="widget_stats_completed_short">al 100\u00A0%</string>
+    <string name="widget_stats_open_showcase">%1$s %2$s. Abrir la vitrina</string>
+    <string name="widget_stats_streak_one">%1$s día de racha récord</string>
+    <string name="widget_stats_streak">%1$s días de racha récord</string>
+    <string name="widget_stats_streak_short">%1$s días de racha</string>
+    <string name="widget_stats_started_one">%1$s de %2$s iniciado</string>
+    <string name="widget_stats_started">%1$s de %2$s iniciados</string>
+    <!-- Plataforma y completado: «PSN, 73 % completado». -->
+    <string name="widget_stats_account">%1$s, %2$d %% completado</string>
+    <!-- Datos de ejemplo de la vista previa. -->
+    <string name="widget_stats_preview_mean">60</string>
+    <string name="widget_stats_preview_percent_sign" translatable="false">%</string>
+    <string name="widget_stats_preview_total">104</string>
+    <string name="widget_stats_preview_unlocks"><b><font color="#EAF0F2">6.306</font></b> logros</string>
+    <string name="widget_stats_preview_streak"><b><font color="#EAF0F2">12</font></b> días de racha récord</string>
+    <string name="widget_stats_preview_psn">80\u00A0%</string>
+    <string name="widget_stats_preview_steam">65\u00A0%</string>
+    <string name="widget_stats_preview_ra">45\u00A0%</string>
+    <string name="widget_stats_preview_xbox">55\u00A0%</string>
+</resources>

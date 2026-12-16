@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Tarjeta oscura de la paleta: mientras carga y en las vistas previas. El fondo real se dibuja con el tema elegido. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#141C2C" />
-    <stroke android:width="1dp" android:color="#35435A" />
-    <corners android:radius="18dp" />
+    <solid android:color="#191F22" />
+    <stroke android:width="1dp" android:color="#344045" />
+    <corners android:radius="24dp" />
 </shape>
