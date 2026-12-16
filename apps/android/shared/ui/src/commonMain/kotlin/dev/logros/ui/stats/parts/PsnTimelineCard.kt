@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,8 @@ import dev.logros.core.metrics.PsnLevelTimeline
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.ui.components.ProgressBar
+import dev.logros.ui.components.formatTimestampAxisLabels
+import dev.logros.ui.components.isSubTwoDayWindow
 import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
@@ -27,10 +30,14 @@ import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.formatAxisDate
 import dev.logros.ui.games.formatDate
 import dev.logros.ui.games.formatThousands
+import dev.logros.ui.games.formatUnlockTime
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
 import kotlinx.datetime.TimeZone
 import kotlin.math.roundToInt
+import kotlin.time.Instant
+
+internal const val PSN_CHART_TAG = "stats-psn-chart"
 
 /** Evolución histórica del nivel de trofeos de PlayStation con curva temporal e hitos recientes. */
 @Composable
@@ -98,9 +105,20 @@ fun PsnTimelineCard(
                 }
             }
             InteractiveTrendChart(
-                points, "Evolución de nivel PSN por fecha", psnLine,
-                modifier = Modifier.padding(top = 12.dp),
+                points,
+                "Evolución de nivel PSN por fecha",
+                psnLine,
+                modifier = Modifier.padding(top = 12.dp).testTag(PSN_CHART_TAG),
                 minimum = points.first().value,
+                axisLabelsFor = { times, vp ->
+                    formatTimestampAxisLabels(times, vp, zone, forceIncludeYear = true, showMid = true)
+                },
+                detailFor = { pt, showTime ->
+                    val instant = Instant.fromEpochMilliseconds(pt.time)
+                    val date = if (showTime) formatUnlockTime(instant, zone) else formatDate(instant, zone)
+                    "$date · Nivel ${formatThousands(pt.value)}"
+                },
+                isSubTwoDay = ::isSubTwoDayWindow,
             )
         } else {
             Text(

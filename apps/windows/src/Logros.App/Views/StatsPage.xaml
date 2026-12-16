@@ -134,14 +134,9 @@
                             <TextBlock x:Name="SinFechas" Text="Sin desbloqueos con fecha para graficar."
                                        Style="{StaticResource Secundario}" />
                             <StackPanel x:Name="SerieAcumulada" Spacing="6">
-                                <controles:CumulativeChart x:Name="GráficoAcumulado" Height="144"
+                                <controles:CumulativeChart x:Name="GráficoAcumulado" ChartHeight="124"
                                     Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                                <Grid Margin="42,0,8,0" ColumnDefinitions="*,*">
-                                    <TextBlock x:Name="InicioAcumulado" Style="{StaticResource Secundario}" />
-                                    <TextBlock x:Name="FinAcumulado" Grid.Column="1" TextAlignment="Right"
-                                               Style="{StaticResource Secundario}" />
-                                </Grid>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -206,13 +201,8 @@
                                 </Grid>
                                 <ProgressBar x:Name="ProgresoPsn" Maximum="100" AutomationProperties.Name="Progreso del nivel de PlayStation" />
                                 <StackPanel x:Name="SeriePsn" Spacing="6">
-                                    <controles:CumulativeChart x:Name="GráficoPsn" Height="180"
+                                    <controles:CumulativeChart x:Name="GráficoPsn" ChartHeight="160"
                                                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                                    <Grid Margin="42,0,8,0" ColumnDefinitions="*,*">
-                                        <TextBlock x:Name="InicioPsn" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="FinPsn" Grid.Column="1" TextAlignment="Right"
-                                                   Style="{StaticResource Secundario}" />
-                                    </Grid>
                                 </StackPanel>
                                 <TextBlock x:Name="SinSeriePsn" Text="Aún faltan niveles con fecha para mostrar la evolución."
                                            Style="{StaticResource Secundario}" />
