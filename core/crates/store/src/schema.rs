@@ -11,7 +11,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use crate::error::StoreError;
 
 /// Versión actual del esquema.
-pub const SCHEMA_VERSION: u32 = 10;
+pub const SCHEMA_VERSION: u32 = 11;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -259,6 +259,104 @@ WHERE platform = 'STEAM'
           + length('/steamcommunity/public/images/apps/');
 "#;
 
+/// Normaliza las URLs de imágenes de Xbox (HTTPS y hosts SSL vigentes) y vuelve a pedir el
+/// detalle de los juegos de Xbox con logros sin icono (p. ej. catálogo legado de Xbox 360).
+const MIGRATION_10_TO_11: &str = r#"
+UPDATE game
+SET cover_url = CASE
+    WHEN lower(cover_url) LIKE 'http://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(cover_url, length('http://images-eds.xboxlive.com/') + 1)
+    WHEN lower(cover_url) LIKE 'https://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(cover_url, length('https://images-eds.xboxlive.com/') + 1)
+    WHEN lower(cover_url) LIKE 'http://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(cover_url, length('http://image.xboxlive.com/') + 1)
+    WHEN lower(cover_url) LIKE 'https://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(cover_url, length('https://image.xboxlive.com/') + 1)
+    WHEN lower(cover_url) LIKE 'http://%'
+        THEN 'https://' || substr(cover_url, length('http://') + 1)
+    ELSE cover_url
+END,
+icon_url = CASE
+    WHEN lower(icon_url) LIKE 'http://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(icon_url, length('http://images-eds.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'https://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(icon_url, length('https://images-eds.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'http://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(icon_url, length('http://image.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'https://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(icon_url, length('https://image.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'http://%'
+        THEN 'https://' || substr(icon_url, length('http://') + 1)
+    ELSE icon_url
+END
+WHERE platform = 'XBOX'
+  AND (
+      lower(cover_url) LIKE 'http://%'
+      OR lower(cover_url) LIKE 'https://images-eds.xboxlive.com/%'
+      OR lower(cover_url) LIKE 'https://image.xboxlive.com/%'
+      OR lower(icon_url) LIKE 'http://%'
+      OR lower(icon_url) LIKE 'https://images-eds.xboxlive.com/%'
+      OR lower(icon_url) LIKE 'https://image.xboxlive.com/%'
+  );
+
+UPDATE achievement
+SET icon_url = CASE
+    WHEN lower(icon_url) LIKE 'http://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(icon_url, length('http://images-eds.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'https://images-eds.xboxlive.com/%'
+        THEN 'https://images-eds-ssl.xboxlive.com/' || substr(icon_url, length('https://images-eds.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'http://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(icon_url, length('http://image.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'https://image.xboxlive.com/%'
+        THEN 'https://image-ssl.xboxlive.com/' || substr(icon_url, length('https://image.xboxlive.com/') + 1)
+    WHEN lower(icon_url) LIKE 'http://%'
+        THEN 'https://' || substr(icon_url, length('http://') + 1)
+    ELSE icon_url
+END
+WHERE platform = 'XBOX'
+  AND (
+      lower(icon_url) LIKE 'http://%'
+      OR lower(icon_url) LIKE 'https://images-eds.xboxlive.com/%'
+      OR lower(icon_url) LIKE 'https://image.xboxlive.com/%'
+  );
+
+UPDATE game_metadata
+SET payload = replace(
+    replace(
+        replace(
+            replace(
+                payload,
+                'https://images-eds.xboxlive.com/',
+                'https://images-eds-ssl.xboxlive.com/'
+            ),
+            'http://images-eds.xboxlive.com/',
+            'https://images-eds-ssl.xboxlive.com/'
+        ),
+        'https://image.xboxlive.com/',
+        'https://image-ssl.xboxlive.com/'
+    ),
+    'http://image.xboxlive.com/',
+    'https://image-ssl.xboxlive.com/'
+)
+WHERE platform = 'XBOX'
+  AND source = 'native'
+  AND (
+      payload LIKE '%://images-eds.xboxlive.com/%'
+      OR payload LIKE '%://image.xboxlive.com/%'
+  );
+
+UPDATE game
+SET detail_synced_at = NULL
+WHERE platform = 'XBOX'
+  AND EXISTS (
+      SELECT 1
+      FROM achievement a
+      WHERE a.platform = game.platform
+        AND a.game_id = game.external_id
+        AND (a.icon_url IS NULL OR trim(a.icon_url) = '')
+  );
+"#;
+
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, MIGRATION_1_TO_2),
     (2, MIGRATION_2_TO_3),
@@ -269,6 +367,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (7, MIGRATION_7_TO_8),
     (8, MIGRATION_8_TO_9),
     (9, MIGRATION_9_TO_10),
+    (10, MIGRATION_10_TO_11),
 ];
 
 /// Abre un archivo SQLite versionado por `PRAGMA user_version`.

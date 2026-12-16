@@ -191,10 +191,14 @@ pub(super) struct Rarity {
 #[serde(rename_all = "camelCase")]
 pub(super) struct LegacyAchievement {
     pub id: Option<Int>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    pub title_id: Option<i64>,
     pub name: Option<Text>,
     pub description: Option<Text>,
     pub locked_description: Option<Text>,
     pub gamerscore: Option<Int>,
+    #[serde(default, deserialize_with = "lenient_i64")]
+    pub image_id: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_lenient_bool")]
     pub is_secret: bool,
     pub time_unlocked: Option<Text>,

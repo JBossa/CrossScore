@@ -11,6 +11,8 @@ use logros_model::{
 use crate::api::{LegacyAchievement, ModernAchievement, ProfileUser, Text, Title};
 use crate::auth::unexpected;
 
+const XBOX_360_IMAGE_BASE: &str = "https://image-ssl.xboxlive.com/global/t.";
+
 pub(super) fn build_xbox_account(
     user: ProfileUser,
     xuid: String,
@@ -39,7 +41,7 @@ pub(super) fn build_xbox_account(
         platform: Platform::Xbox,
         external_id,
         username: setting("Gamertag").ok_or_else(unexpected)?,
-        avatar_url: setting("GameDisplayPicRaw"),
+        avatar_url: setting("GameDisplayPicRaw").and_then(|url| normalize_xbox_image_url(&url)),
         native_stats,
     })
 }
@@ -75,6 +77,45 @@ fn non_blank(value: &str) -> bool {
     !value.trim().is_empty()
 }
 
+/// Normaliza URLs de imágenes de Xbox a HTTPS y reescribe los hosts antiguos sin SSL
+/// (`images-eds.xboxlive.com`, `image.xboxlive.com`) a sus equivalentes TLS vigentes.
+fn normalize_xbox_image_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let boundary = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(boundary);
+    if authority.is_empty() {
+        return None;
+    }
+    let normalized_authority = if authority.eq_ignore_ascii_case("images-eds.xboxlive.com") {
+        "images-eds-ssl.xboxlive.com"
+    } else if authority.eq_ignore_ascii_case("image.xboxlive.com") {
+        "image-ssl.xboxlive.com"
+    } else {
+        authority
+    };
+    Some(format!("https://{normalized_authority}{tail}"))
+}
+
+fn valid_360_id(raw: Option<i64>) -> Option<u32> {
+    raw.and_then(|value| u32::try_from(value).ok())
+        .filter(|&value| value > 0)
+}
+
+fn parse_360_id(raw: &str) -> Option<u32> {
+    raw.trim().parse::<u32>().ok().filter(|&value| value > 0)
+}
+
+fn legacy_achievement_icon_url(title_id: Option<u32>, image_id: Option<u32>) -> Option<String> {
+    let (title_id, image_id) = (title_id?, image_id?);
+    Some(format!(
+        "{XBOX_360_IMAGE_BASE}{title_id:08x}/ach/0/{image_id:x}"
+    ))
+}
+
 fn parse_xbox_instant(value: &str) -> Option<Timestamp> {
     DateTime::parse_from_rfc3339(value)
         .ok()
@@ -108,19 +149,13 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
         .name
         .filter(|name| non_blank(&name.0))
         .map_or_else(|| id.clone(), |name| name.0);
-    let image = title.display_image.map(|image| image.0);
     let images = title.images.unwrap_or_default();
     let media = |kind: &'static str| {
         images
             .iter()
             .filter(move |image| text_ref(&image.kind) == Some(kind))
             .filter_map(|image| text_ref(&image.url))
-            .filter_map(|url| {
-                let url = url.trim();
-                url.strip_prefix("http://")
-                    .map(|path| format!("https://{path}"))
-                    .or_else(|| url.starts_with("https://").then(|| url.to_owned()))
-            })
+            .filter_map(normalize_xbox_image_url)
     };
     let mut seen = HashSet::new();
     let metadata = GameMetadata {
@@ -132,6 +167,11 @@ pub(super) fn map_xbox_game(title: Title) -> Option<(GameSummary, TitleInfo)> {
         hero_url: media("SuperHeroArt").chain(media("TitledHeroArt")).next(),
         ..GameMetadata::default()
     };
+    let image = title
+        .display_image
+        .as_ref()
+        .and_then(|image| normalize_xbox_image_url(&image.0))
+        .or_else(|| metadata.cover_url.clone());
     let game = Game {
         key: GameKey {
             platform: Platform::Xbox,
@@ -214,8 +254,11 @@ pub(super) fn build_modern_detail(game: Game, list: Vec<ModernAchievement>) -> G
             name: dto.name.map(|name| name.0).unwrap_or_default(),
             description: achievement_description(dto.description, dto.locked_description),
             icon_url: dto.media_assets.into_iter().find_map(|asset| {
-                if text_ref(&asset.kind) == Some("Icon") {
-                    asset.url.filter(|url| non_blank(&url.0)).map(|url| url.0)
+                if text_ref(&asset.kind).is_some_and(|kind| kind.eq_ignore_ascii_case("Icon")) {
+                    asset
+                        .url
+                        .as_ref()
+                        .and_then(|url| normalize_xbox_image_url(&url.0))
                 } else {
                     None
                 }
@@ -244,9 +287,10 @@ pub(super) fn build_360_detail(
     earned: Vec<LegacyAchievement>,
 ) -> GameDetail {
     let mut detail = base_detail(game);
+    let fallback_title_id = parse_360_id(&detail.game.key.external_id);
     let earned_by_id: HashMap<_, _> = earned
         .into_iter()
-        .filter_map(|dto| Some((dto.id?, dto.time_unlocked)))
+        .filter_map(|dto| Some((dto.id?, dto)))
         .collect();
     for (index, dto) in all.into_iter().enumerate() {
         let Some(id) = dto.id else {
@@ -256,20 +300,26 @@ pub(super) fn build_360_detail(
             game: detail.game.key.clone(),
             external_id: id.0.to_string(),
         };
+        let earned_dto = earned_by_id.get(&id);
         // Aunque «todos» traiga timeUnlocked, el estado sale de la lista de ganados.
-        if let Some(time) = earned_by_id.get(&id) {
+        if let Some(earned_dto) = earned_dto {
             detail.unlocks.push(Unlock {
                 achievement: key.clone(),
-                unlocked_at: unlock_time(text_ref(time)),
+                unlocked_at: unlock_time(text_ref(&earned_dto.time_unlocked)),
                 hardcore_at: None,
             });
         }
+        let title_id = valid_360_id(dto.title_id)
+            .or_else(|| earned_dto.and_then(|item| valid_360_id(item.title_id)))
+            .or(fallback_title_id);
+        let image_id = valid_360_id(dto.image_id)
+            .or_else(|| earned_dto.and_then(|item| valid_360_id(item.image_id)));
         detail.achievements.push(Achievement {
             key,
             group_id: BASE_GROUP_ID.into(),
             name: dto.name.map(|name| name.0).unwrap_or_default(),
             description: achievement_description(dto.description, dto.locked_description),
-            icon_url: None,
+            icon_url: legacy_achievement_icon_url(title_id, image_id),
             tier: None,
             points: dto.gamerscore.map(|score| score.0),
             global_rarity_percent: None,
@@ -282,12 +332,75 @@ pub(super) fn build_360_detail(
 
 #[cfg(test)]
 mod tests {
-    use super::xbox_device_names;
+    use super::{
+        legacy_achievement_icon_url, normalize_xbox_image_url, parse_360_id, valid_360_id,
+        xbox_device_names,
+    };
 
     #[test]
     fn device_names_translate_and_dedupe() {
         let devices = ["Win32", "PC", "iOS", "Android", "Mobile"];
         assert_eq!(xbox_device_names(devices).as_deref(), Some("PC, Móvil"));
         assert_eq!(xbox_device_names([]), None);
+    }
+
+    #[test]
+    fn normalizes_xbox_image_urls_and_ssl_hosts() {
+        assert_eq!(
+            normalize_xbox_image_url("http://store-images.s-microsoft.com/image/apps.123")
+                .as_deref(),
+            Some("https://store-images.s-microsoft.com/image/apps.123")
+        );
+        assert_eq!(
+            normalize_xbox_image_url("http://images-eds.xboxlive.com/image?url=abc").as_deref(),
+            Some("https://images-eds-ssl.xboxlive.com/image?url=abc")
+        );
+        assert_eq!(
+            normalize_xbox_image_url("https://images-eds.xboxlive.com/image?url=abc").as_deref(),
+            Some("https://images-eds-ssl.xboxlive.com/image?url=abc")
+        );
+        assert_eq!(
+            normalize_xbox_image_url("HTTP://IMAGE.XBOXLIVE.COM/global/t.43430817/ach/0/20")
+                .as_deref(),
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/20")
+        );
+        assert_eq!(
+            normalize_xbox_image_url("https://image.xboxlive.com/global/t.43430817/ach/0/20")
+                .as_deref(),
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/20")
+        );
+        assert_eq!(normalize_xbox_image_url("   "), None);
+        assert_eq!(normalize_xbox_image_url("ftp://example.com/a.png"), None);
+        assert_eq!(normalize_xbox_image_url("https:///sin-host"), None);
+    }
+
+    #[test]
+    fn builds_legacy_360_icon_urls_in_hex() {
+        assert_eq!(
+            legacy_achievement_icon_url(parse_360_id("1128466455"), valid_360_id(Some(32)))
+                .as_deref(),
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/20")
+        );
+        assert_eq!(
+            legacy_achievement_icon_url(valid_360_id(Some(0x0012_abcd)), valid_360_id(Some(10)))
+                .as_deref(),
+            Some("https://image-ssl.xboxlive.com/global/t.0012abcd/ach/0/a")
+        );
+        assert_eq!(
+            legacy_achievement_icon_url(
+                valid_360_id(Some(i64::from(u32::MAX))),
+                valid_360_id(Some(0x8000_0001))
+            )
+            .as_deref(),
+            Some("https://image-ssl.xboxlive.com/global/t.ffffffff/ach/0/80000001")
+        );
+        assert_eq!(
+            legacy_achievement_icon_url(valid_360_id(Some(1128466455)), valid_360_id(Some(0))),
+            None
+        );
+        assert_eq!(
+            legacy_achievement_icon_url(valid_360_id(Some(1128466455)), valid_360_id(Some(-5))),
+            None
+        );
     }
 }

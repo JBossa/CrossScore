@@ -694,7 +694,7 @@ fn migrates_v9_rewrites_legacy_steam_icon_urls() {
     };
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 10);
+    assert_eq!(SCHEMA_VERSION, 11);
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     drop(store);
     check_all(&path);
@@ -703,6 +703,182 @@ fn migrates_v9_rewrites_legacy_steam_icon_urls() {
     Connection::open(&path)
         .unwrap()
         .execute_batch("PRAGMA user_version = 9;")
+        .unwrap();
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    drop(store);
+    check_all(&path);
+
+    drop(Store::open(&fresh).unwrap());
+    assert_eq!(schema_shape(&path), schema_shape(&fresh));
+}
+
+#[test]
+fn migrates_v10_normalizes_xbox_urls_and_resyncs_missing_icons() {
+    let (_dir, path) = db_file();
+    let (_fresh_dir, fresh) = db_file();
+    drop(Store::open(&path).unwrap());
+
+    {
+        let conn = Connection::open(&path).unwrap();
+        // Juego legado de Xbox (como Asura's Wrath): logros sin icono y portada en HTTP.
+        conn.execute(
+            "INSERT INTO game(platform, external_id, title, cover_url, icon_url, detail_synced_at) \
+             VALUES ('XBOX', '1128466455', 'ASURA''S WRATH', \
+                     'http://store-images.s-microsoft.com/image/apps.12003', \
+                     'http://store-images.s-microsoft.com/image/apps.12003', 5000)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO achievement(platform, game_id, external_id, group_id, name, description, icon_url, hidden, display_order) \
+             VALUES ('XBOX', '1128466455', '1', 'default', 'Like a Fish', '', NULL, 0, 0)",
+            [],
+        )
+        .unwrap();
+
+        // Juego Xbox con host antiguo `images-eds` y metadatos nativos rotos por HTTPS sin `-ssl`.
+        conn.execute(
+            "INSERT INTO game(platform, external_id, title, cover_url, icon_url, detail_synced_at) \
+             VALUES ('XBOX', '1195776867', 'Modern Combat 5', \
+                     'http://images-eds.xboxlive.com/image?url=mc5', \
+                     'https://images-eds.xboxlive.com/image?url=mc5', 6000)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO achievement(platform, game_id, external_id, group_id, name, description, icon_url, hidden, display_order) \
+             VALUES ('XBOX', '1195776867', '1', 'default', 'A1', '', '   ', 0, 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_metadata(platform, game_id, source, payload) \
+             VALUES ('XBOX', '1195776867', 'native', \
+                     '{\"cover_url\":\"https://images-eds.xboxlive.com/image?url=box\",\"hero_url\":\"http://image.xboxlive.com/global/t.47461b63/h\"}')",
+            [],
+        )
+        .unwrap();
+
+        // Juego moderno de Xbox cuyos logros ya tienen icono: no debe perder `detail_synced_at`.
+        conn.execute(
+            "INSERT INTO game(platform, external_id, title, cover_url, icon_url, detail_synced_at) \
+             VALUES ('XBOX', '2030093255', 'Forza Horizon 5', \
+                     'http://image.xboxlive.com/global/t.forza/cover', \
+                     'https://image.xboxlive.com/global/t.forza/icon', 7000)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO achievement(platform, game_id, external_id, group_id, name, description, icon_url, hidden, display_order) \
+             VALUES ('XBOX', '2030093255', '1', 'default', 'Ok', '', \
+                     'http://images-eds.xboxlive.com/image?url=ok-icon', 0, 0)",
+            [],
+        )
+        .unwrap();
+
+        // Otra plataforma con HTTP y logro sin icono: la migración de Xbox no debe tocarla.
+        conn.execute(
+            "INSERT INTO game(platform, external_id, title, cover_url, icon_url, detail_synced_at) \
+             VALUES ('STEAM', '620', 'Portal 2', 'http://example.com/c.jpg', 'http://example.com/i.jpg', 8000)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO achievement(platform, game_id, external_id, group_id, name, description, icon_url, hidden, display_order) \
+             VALUES ('STEAM', '620', 'a1', 'default', 'P1', '', NULL, 0, 0)",
+            [],
+        )
+        .unwrap();
+
+        conn.execute_batch("PRAGMA user_version = 10;").unwrap();
+    }
+
+    let check_all = |db_path: &Path| {
+        let conn = Connection::open(db_path).unwrap();
+        let row = |platform: &str, id: &str| {
+            conn.query_row(
+                "SELECT cover_url, icon_url, detail_synced_at FROM game WHERE platform = ?1 AND external_id = ?2",
+                rusqlite::params![platform, id],
+                |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<i64>>(2)?,
+                    ))
+                },
+            )
+            .unwrap()
+        };
+
+        assert_eq!(
+            row("XBOX", "1128466455"),
+            (
+                Some("https://store-images.s-microsoft.com/image/apps.12003".into()),
+                Some("https://store-images.s-microsoft.com/image/apps.12003".into()),
+                None,
+            )
+        );
+        assert_eq!(
+            row("XBOX", "1195776867"),
+            (
+                Some("https://images-eds-ssl.xboxlive.com/image?url=mc5".into()),
+                Some("https://images-eds-ssl.xboxlive.com/image?url=mc5".into()),
+                None,
+            )
+        );
+        assert_eq!(
+            row("XBOX", "2030093255"),
+            (
+                Some("https://image-ssl.xboxlive.com/global/t.forza/cover".into()),
+                Some("https://image-ssl.xboxlive.com/global/t.forza/icon".into()),
+                Some(7000),
+            )
+        );
+        assert_eq!(
+            row("STEAM", "620"),
+            (
+                Some("http://example.com/c.jpg".into()),
+                Some("http://example.com/i.jpg".into()),
+                Some(8000),
+            )
+        );
+
+        let forza_ach_icon: Option<String> = conn
+            .query_row(
+                "SELECT icon_url FROM achievement WHERE platform = 'XBOX' AND game_id = '2030093255' AND external_id = '1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            forza_ach_icon.as_deref(),
+            Some("https://images-eds-ssl.xboxlive.com/image?url=ok-icon")
+        );
+
+        let mc5_meta: String = conn
+            .query_row(
+                "SELECT payload FROM game_metadata WHERE platform = 'XBOX' AND game_id = '1195776867' AND source = 'native'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            mc5_meta,
+            r#"{"cover_url":"https://images-eds-ssl.xboxlive.com/image?url=box","hero_url":"https://image-ssl.xboxlive.com/global/t.47461b63/h"}"#
+        );
+    };
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(SCHEMA_VERSION, 11);
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    drop(store);
+    check_all(&path);
+
+    // Idempotencia: re-ejecutar la migración 10 → 11 conserva exactamente el mismo estado.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("PRAGMA user_version = 10;")
         .unwrap();
     let store = Store::open(&path).unwrap();
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
