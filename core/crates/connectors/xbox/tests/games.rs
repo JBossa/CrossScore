@@ -136,7 +136,14 @@ async fn maps_summary_with_devices_and_counts() {
     );
     assert_eq!(forza.game.last_played_at, forza.last_activity_at);
     assert_eq!(forza.game.cover_url, forza.game.icon_url);
-    assert!(forza.game.cover_url.as_deref().unwrap().starts_with("http"));
+    assert!(
+        forza
+            .game
+            .cover_url
+            .as_deref()
+            .unwrap()
+            .starts_with("https://")
+    );
     let media = forza.metadata.as_ref().unwrap();
     assert!(media.cover_url.as_deref().unwrap().starts_with("https://"));
     assert!(media.hero_url.as_deref().unwrap().starts_with("https://"));
@@ -536,7 +543,18 @@ async fn xbox360_detail_joins_all_and_earned() {
             .all(|req| req.header_value("x-xbl-contract-version") == Some("1"))
     );
     assert_eq!(requests.len(), 2);
-    assert_eq!(d.achievements[0].icon_url, None);
+    assert_eq!(
+        d.achievements
+            .iter()
+            .map(|a| a.icon_url.as_deref())
+            .collect::<Vec<_>>(),
+        [
+            Some("https://image-ssl.xboxlive.com/global/t.454108cf/ach/0/1"),
+            Some("https://image-ssl.xboxlive.com/global/t.454108cf/ach/0/2"),
+            Some("https://image-ssl.xboxlive.com/global/t.454108cf/ach/0/8"),
+            Some("https://image-ssl.xboxlive.com/global/t.454108cf/ach/0/9"),
+        ]
+    );
     assert_eq!(d.achievements[0].points, Some(5));
     assert_eq!(d.achievements[0].name, "Slaughter at Acre");
     assert_eq!(unlocked_ids(&d), HashSet::from(["1", "2"]));
@@ -557,6 +575,177 @@ async fn xbox360_detail_joins_all_and_earned() {
             .map(|a| a.display_order)
             .collect::<Vec<_>>(),
         [0, 1, 2, 3]
+    );
+}
+
+#[tokio::test]
+async fn xbox360_icon_urls_format_hex_and_handle_fallbacks() {
+    const ASURA: &str = "1128466455";
+    let (c, _) = connector(|req| {
+        if title_history(req) {
+            return MockReply::new(
+                200,
+                json!({
+                    "titles": [{
+                        "titleId": ASURA,
+                        "name": "ASURA'S WRATH",
+                        "type": "Game",
+                        "devices": ["Xbox360", "XboxOne", "XboxSeries"],
+                        "displayImage": "http://store-images.s-microsoft.com/image/apps.12003.asura",
+                        "achievement": {
+                            "currentAchievements": 2,
+                            "totalAchievements": 4,
+                            "totalGamerscore": 1000,
+                            "sourceVersion": 1
+                        }
+                    }]
+                })
+                .to_string(),
+            );
+        }
+        let url = req.url().unwrap();
+        if url.path().ends_with("/titleachievements") {
+            MockReply::new(
+                200,
+                json!({
+                    "achievements": [
+                        { "id": 1, "titleId": 1128466455, "name": "Like a Fish", "gamerscore": 15, "imageId": 32, "isSecret": false },
+                        { "id": 2, "name": "Sin titleId en logro", "gamerscore": 15, "imageId": "42", "isSecret": false },
+                        { "id": 3, "titleId": 1128466455, "name": "Imagen en ganados", "gamerscore": 20, "imageId": 0, "isSecret": true },
+                        { "id": 4, "titleId": 1128466455, "name": "Sin imagen", "gamerscore": 10, "imageId": 0, "isSecret": false }
+                    ]
+                })
+                .to_string(),
+            )
+        } else {
+            MockReply::new(
+                200,
+                json!({
+                    "achievements": [
+                        { "id": 1, "titleId": 1128466455, "imageId": 32, "timeUnlocked": "2023-06-01T22:43:00.0000000Z" },
+                        { "id": 3, "titleId": 1128466455, "imageId": 58, "timeUnlocked": "2023-06-01T22:38:00.0000000Z" }
+                    ]
+                })
+                .to_string(),
+            )
+        }
+    });
+
+    let games = c.fetch_games().await.unwrap();
+    assert_eq!(
+        games[0].game.cover_url.as_deref(),
+        Some("https://store-images.s-microsoft.com/image/apps.12003.asura")
+    );
+    let detail = c.fetch_game_detail(&game(ASURA)).await.unwrap();
+    assert_eq!(
+        detail
+            .achievements
+            .iter()
+            .map(|a| a.icon_url.as_deref())
+            .collect::<Vec<_>>(),
+        [
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/20"),
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/2a"),
+            Some("https://image-ssl.xboxlive.com/global/t.43430817/ach/0/3a"),
+            None,
+        ]
+    );
+}
+
+#[tokio::test]
+async fn normalizes_xbox_game_and_modern_achievement_image_urls() {
+    let (c, _) = connector(|req| {
+        if title_history(req) {
+            MockReply::new(
+                200,
+                json!({
+                    "titles": [
+                        {
+                            "titleId": "1195776867",
+                            "name": "Modern Combat 5",
+                            "type": "Game",
+                            "devices": ["XboxOne"],
+                            "displayImage": "http://images-eds.xboxlive.com/image?url=cover-mc5",
+                            "images": [
+                                { "url": "http://images-eds.xboxlive.com/image?url=box-mc5", "type": "BoxArt" },
+                                { "url": "http://image.xboxlive.com/global/t.47461b63/hero", "type": "SuperHeroArt" },
+                                { "url": "http://store-images.microsoft.com/image/apps.shot1", "type": "Screenshot" }
+                            ],
+                            "achievement": { "sourceVersion": 2, "totalAchievements": 1 }
+                        },
+                        {
+                            "titleId": "1195776868",
+                            "name": "Solo metadata",
+                            "type": "Game",
+                            "devices": ["PC"],
+                            "displayImage": "   ",
+                            "images": [
+                                { "url": "http://images-eds.xboxlive.com/image?url=poster-fallback", "type": "Poster" }
+                            ],
+                            "achievement": { "sourceVersion": 2, "totalAchievements": 1 }
+                        }
+                    ]
+                })
+                .to_string(),
+            )
+        } else if solicitud_de_minutos(req) {
+            MockReply::new(200, json!({ "statlistscollection": [] }).to_string())
+        } else {
+            MockReply::new(
+                200,
+                json!({
+                    "achievements": [{
+                        "id": "1",
+                        "name": "Logro",
+                        "progressState": "NotStarted",
+                        "mediaAssets": [{
+                            "type": "Icon",
+                            "url": "http://images-eds.xboxlive.com/image?url=ach-icon"
+                        }]
+                    }]
+                })
+                .to_string(),
+            )
+        }
+    });
+
+    let games = c.fetch_games().await.unwrap();
+    let mc5 = games
+        .iter()
+        .find(|s| s.game.key.external_id == "1195776867")
+        .unwrap();
+    assert_eq!(
+        mc5.game.cover_url.as_deref(),
+        Some("https://images-eds-ssl.xboxlive.com/image?url=cover-mc5")
+    );
+    assert_eq!(mc5.game.icon_url, mc5.game.cover_url);
+    let media = mc5.metadata.as_ref().unwrap();
+    assert_eq!(
+        media.cover_url.as_deref(),
+        Some("https://images-eds-ssl.xboxlive.com/image?url=box-mc5")
+    );
+    assert_eq!(
+        media.hero_url.as_deref(),
+        Some("https://image-ssl.xboxlive.com/global/t.47461b63/hero")
+    );
+    assert_eq!(
+        media.screenshots,
+        vec!["https://store-images.microsoft.com/image/apps.shot1"]
+    );
+
+    let fallback = games
+        .iter()
+        .find(|s| s.game.key.external_id == "1195776868")
+        .unwrap();
+    assert_eq!(
+        fallback.game.cover_url.as_deref(),
+        Some("https://images-eds-ssl.xboxlive.com/image?url=poster-fallback")
+    );
+
+    let detail = c.fetch_game_detail(&game("1195776867")).await.unwrap();
+    assert_eq!(
+        detail.achievements[0].icon_url.as_deref(),
+        Some("https://images-eds-ssl.xboxlive.com/image?url=ach-icon")
     );
 }
 
