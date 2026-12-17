@@ -101,6 +101,8 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
         a.Ranks.SequenceEqual(b.Ranks) &&
         a.MonthlyActivity.SequenceEqual(b.MonthlyActivity) &&
         a.CumulativeProgression.SequenceEqual(b.CumulativeProgression) &&
+        a.CumulativeTimeline.SequenceEqual(b.CumulativeTimeline) &&
+        MismaActividadHoraria(a.TimeOfDay, b.TimeOfDay) &&
         a.Highlights.RarestUnlocks.SequenceEqual(b.Highlights.RarestUnlocks) &&
         a.Rarity.Slices.SequenceEqual(b.Rarity.Slices) &&
         a.PlatformBreakdown.PsnTrophies.SequenceEqual(b.PlatformBreakdown.PsnTrophies) &&
@@ -114,6 +116,8 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
             Ranks = b.Ranks,
             MonthlyActivity = b.MonthlyActivity,
             CumulativeProgression = b.CumulativeProgression,
+            CumulativeTimeline = b.CumulativeTimeline,
+            TimeOfDay = b.TimeOfDay,
             Highlights = a.Highlights with { RarestUnlocks = b.Highlights.RarestUnlocks },
             Rarity = a.Rarity with { Slices = b.Rarity.Slices },
             PlatformBreakdown = a.PlatformBreakdown with
@@ -123,6 +127,11 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
             },
             PsnLevelTimeline = b.PsnLevelTimeline,
         } == b;
+
+    private static bool MismaActividadHoraria(TimeOfDayActivity a, TimeOfDayActivity b) =>
+        a.Hours.SequenceEqual(b.Hours) &&
+        a.Periods.SequenceEqual(b.Periods) &&
+        a with { Hours = b.Hours, Periods = b.Periods } == b;
 
     private static bool MismaEvolución(PsnLevelTimeline? a, PsnLevelTimeline? b) =>
         a is null || b is null

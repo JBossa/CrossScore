@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.ui.games.formatAxisDate
 import dev.logros.ui.games.formatOneDecimal
+import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.formatYearMonthShort
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
@@ -43,8 +44,13 @@ import kotlin.time.Instant
 private const val VIEWPORT_EPSILON = 1e-6
 private const val STEP_TOLERANCE = 1.05
 private const val ONE_SNAP_TOLERANCE = 0.03
+private const val MAX_ORDINAL_ZOOM = 256.0
+private const val MAX_TIMESTAMP_ZOOM = 1_048_576.0
+private const val MIN_TIMESTAMP_WINDOW_MS = 60_000L
 private const val SUB_TWO_DAY_WINDOW_MS = 48L * 60 * 60 * 1000
-private val ZOOM_STEPS = doubleArrayOf(0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0)
+private const val SUB_FIVE_MIN_WINDOW_MS = 5L * 60 * 1000
+private const val MAX_EXACT_VISIBLE_POINTS = 500
+private const val DOWNSAMPLE_BINS = 250
 
 internal data class ChartViewport(val start: Double = 0.0, val end: Double = 1.0) {
     val span: Double get() = end - start
@@ -59,18 +65,36 @@ internal data class ChartViewport(val start: Double = 0.0, val end: Double = 1.0
 
     fun zoomInStep(maxZoom: Double, anchorInView: Double = 0.5, minZoom: Double = DEFAULT_MIN_ZOOM): ChartViewport {
         if (!canZoomIn(maxZoom)) return this
-        val target = ZOOM_STEPS.firstOrNull { it > zoom * STEP_TOLERANCE }?.let { min(it, maxZoom) } ?: maxZoom
+        val target = when {
+            0.5 > zoom * STEP_TOLERANCE -> min(0.5, maxZoom)
+            1.0 > zoom * STEP_TOLERANCE -> min(1.0, maxZoom)
+            else -> {
+                var step = 2.0
+                while (step <= zoom * STEP_TOLERANCE && step < maxZoom) step *= 2.0
+                min(step, maxZoom)
+            }
+        }
         return zoomTo(target, maxZoom, anchorInView, minZoom)
     }
 
     fun zoomOutStep(
         anchorInView: Double = 0.5,
         minZoom: Double = DEFAULT_MIN_ZOOM,
-        maxZoom: Double = ZOOM_STEPS.last(),
+        maxZoom: Double = MAX_TIMESTAMP_ZOOM,
     ): ChartViewport {
         val lo = minZoom.coerceIn(DEFAULT_MIN_ZOOM, 1.0)
         if (!canZoomOut(lo)) return this
-        val target = ZOOM_STEPS.lastOrNull { it < zoom / STEP_TOLERANCE }?.let { max(it, lo) } ?: lo
+        val threshold = zoom / STEP_TOLERANCE
+        val target = when {
+            threshold <= 0.5 -> lo
+            threshold <= 1.0 -> max(0.5, lo)
+            threshold <= 2.0 -> 1.0
+            else -> {
+                var step = 1.0
+                while (step * 2.0 < threshold) step *= 2.0
+                max(step, lo)
+            }
+        }
         return zoomTo(target, maxZoom, anchorInView, lo)
     }
 
@@ -139,7 +163,7 @@ internal data class ChartViewport(val start: Double = 0.0, val end: Double = 1.0
         if (!isZoomed) return "1×"
         if (zoom >= 1.0) {
             val rounded = zoom.roundToInt().toDouble()
-            return if (abs(zoom - rounded) < 0.05) "${rounded.toInt()}×" else "${formatOneDecimal(zoom)}×"
+            return if (abs(zoom - rounded) < 0.05) "${formatThousands(rounded.toInt())}×" else "${formatOneDecimal(zoom)}×"
         }
         return "${formatOneDecimal(zoom)}×"
     }
@@ -153,7 +177,14 @@ internal data class ChartViewport(val start: Double = 0.0, val end: Double = 1.0
         fun maxZoomFor(pointCount: Int, timeSpan: Long): Double {
             if (pointCount < 2) return 1.0
             val raw = if (timeSpan > 0L) timeSpan.toDouble() else (pointCount - 1).toDouble()
-            return raw.coerceIn(2.0, ZOOM_STEPS.last())
+            return raw.coerceIn(2.0, MAX_ORDINAL_ZOOM)
+        }
+
+        fun maxZoomForTimestamps(pointCount: Int, timeSpanMs: Long): Double {
+            if (pointCount < 2) return 1.0
+            if (timeSpanMs <= 0L) return (pointCount - 1).toDouble().coerceIn(2.0, MAX_ORDINAL_ZOOM)
+            val raw = timeSpanMs.toDouble() / MIN_TIMESTAMP_WINDOW_MS
+            return raw.coerceIn(2.0, MAX_TIMESTAMP_ZOOM)
         }
     }
 }
@@ -207,11 +238,34 @@ internal fun projectChartSeries(
         )
     }
 
-    val visiblePoints = buildList {
-        for (i in times.indices) {
-            if (xs[i] >= viewport.start - eps && xs[i] <= viewport.end + eps) {
+    val firstVisible = lowerBound(xs, viewport.start - eps)
+    val afterLastVisible = upperBound(xs, viewport.end + eps)
+    val visibleCount = (afterLastVisible - firstVisible).coerceAtLeast(0)
+    val visiblePoints = buildList(min(visibleCount, MAX_EXACT_VISIBLE_POINTS)) {
+        if (visibleCount <= MAX_EXACT_VISIBLE_POINTS) {
+            for (i in firstVisible until afterLastVisible) {
                 val vx = ((xs[i] - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
                 add(VisibleChartPoint(i, vx, values[i]))
+            }
+        } else {
+            var lastBin = -1
+            var binLastIndex = -1
+            for (i in firstVisible until afterLastVisible) {
+                val vx = ((xs[i] - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
+                val bin = min(DOWNSAMPLE_BINS - 1, (vx * DOWNSAMPLE_BINS).toInt())
+                if (bin != lastBin) {
+                    if (binLastIndex >= 0 && (isEmpty() || last().index != binLastIndex)) {
+                        val prevVx = ((xs[binLastIndex] - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
+                        add(VisibleChartPoint(binLastIndex, prevVx, values[binLastIndex]))
+                    }
+                    add(VisibleChartPoint(i, vx, values[i]))
+                    lastBin = bin
+                }
+                binLastIndex = i
+            }
+            if (binLastIndex >= 0 && (isEmpty() || last().index != binLastIndex)) {
+                val prevVx = ((xs[binLastIndex] - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
+                add(VisibleChartPoint(binLastIndex, prevVx, values[binLastIndex]))
             }
         }
     }
@@ -249,8 +303,30 @@ internal fun visibleChartDomain(times: List<Long>, viewport: ChartViewport): Pai
     return visStart to max(visStart, visEnd)
 }
 
+internal fun nearestChartPointIndex(normalizedX: List<Double>, viewport: ChartViewport, viewX: Double): Int? {
+    if (normalizedX.isEmpty()) return null
+    val eps = 1e-9
+    val firstVisible = lowerBound(normalizedX, viewport.start - eps)
+    val afterLastVisible = upperBound(normalizedX, viewport.end + eps)
+    val targetX = viewport.start + viewX.coerceIn(0.0, 1.0) * viewport.span
+    val rangeStart = if (firstVisible < afterLastVisible) firstVisible else 0
+    val rangeEnd = if (firstVisible < afterLastVisible) afterLastVisible else normalizedX.size
+    var hi = lowerBound(normalizedX, targetX, rangeStart, rangeEnd)
+    if (hi >= rangeEnd) hi = rangeEnd - 1
+    var best = hi
+    val bestDist = abs(normalizedX[hi] - targetX)
+    while (best + 1 < rangeEnd && abs(normalizedX[best + 1] - normalizedX[best]) <= 1e-12) {
+        best++
+    }
+    if (hi > rangeStart) {
+        val lo = hi - 1
+        if (abs(normalizedX[lo] - targetX) < bestDist) best = lo
+    }
+    return best
+}
+
 internal fun isSubTwoDayWindow(times: List<Long>, viewport: ChartViewport): Boolean {
-    if (!viewport.isZoomed || times.size < 2) return false
+    if (times.size < 2) return false
     val (visStart, visEnd) = visibleChartDomain(times, viewport)
     return visEnd > visStart && visEnd - visStart < SUB_TWO_DAY_WINDOW_MS
 }
@@ -264,12 +340,16 @@ internal fun formatTimestampAxisLabels(
 ): ChartAxisLabels {
     if (times.isEmpty()) return ChartAxisLabels("", "", "")
     if (times.size == 1) {
-        return ChartAxisLabels("", formatAxisDate(Instant.fromEpochMilliseconds(times.first()), zone, forceIncludeYear), "")
+        val instant = Instant.fromEpochMilliseconds(times.first())
+        val single = "${formatAxisDate(instant, zone, forceIncludeYear)} ${formatShortTime(instant, zone)}"
+        return ChartAxisLabels("", single, "")
     }
     val (visStart, visEnd) = visibleChartDomain(times, viewport)
     val visSpan = visEnd - visStart
     if (visSpan <= 0L) {
-        return ChartAxisLabels("", formatAxisDate(Instant.fromEpochMilliseconds(visStart), zone, forceIncludeYear), "")
+        val instant = Instant.fromEpochMilliseconds(visStart)
+        val single = "${formatAxisDate(instant, zone, forceIncludeYear)} ${formatShortTime(instant, zone)}"
+        return ChartAxisLabels("", single, "")
     }
     val visMid = visStart + visSpan / 2L
     val startInstant = Instant.fromEpochMilliseconds(visStart)
@@ -279,17 +359,27 @@ internal fun formatTimestampAxisLabels(
     val endLocal = endInstant.toLocalDateTime(zone)
     val includeYear = forceIncludeYear || startLocal.year != endLocal.year
 
-    if (viewport.isZoomed && visSpan < SUB_TWO_DAY_WINDOW_MS) {
+    if (visSpan < SUB_TWO_DAY_WINDOW_MS) {
+        val includeSeconds = visSpan < SUB_FIVE_MIN_WINDOW_MS
         val sameDay = startLocal.date == endLocal.date
         return if (sameDay) {
-            val startText = "${formatAxisDate(startInstant, zone, includeYear)} ${formatShortTime(startInstant, zone)}"
-            val endText = formatShortTime(endInstant, zone)
-            val midText = if (showMid) formatShortTime(midInstant, zone).takeUnless { it == endText } ?: "" else ""
+            val startTime = formatShortTime(startInstant, zone, includeSeconds)
+            val startText = "${formatAxisDate(startInstant, zone, includeYear)} $startTime"
+            val endText = formatShortTime(endInstant, zone, includeSeconds)
+            val midText = if (showMid) {
+                formatShortTime(midInstant, zone, includeSeconds).takeUnless { it == startTime || it == endText } ?: ""
+            } else {
+                ""
+            }
             ChartAxisLabels(startText, midText, endText)
         } else {
-            val startText = "${formatAxisDate(startInstant, zone, includeYear)} ${formatShortTime(startInstant, zone)}"
-            val endText = "${formatAxisDate(endInstant, zone, includeYear)} ${formatShortTime(endInstant, zone)}"
-            val rawMid = if (showMid) "${formatAxisDate(midInstant, zone, includeYear)} ${formatShortTime(midInstant, zone)}" else ""
+            val startText = "${formatAxisDate(startInstant, zone, includeYear)} ${formatShortTime(startInstant, zone, includeSeconds)}"
+            val endText = "${formatAxisDate(endInstant, zone, includeYear)} ${formatShortTime(endInstant, zone, includeSeconds)}"
+            val rawMid = if (showMid) {
+                "${formatAxisDate(midInstant, zone, includeYear)} ${formatShortTime(midInstant, zone, includeSeconds)}"
+            } else {
+                ""
+            }
             val midText = rawMid.takeUnless { it == startText || it == endText } ?: ""
             ChartAxisLabels(startText, midText, endText)
         }
@@ -314,9 +404,17 @@ internal fun formatYearMonthAxisLabels(ordinals: List<Long>, viewport: ChartView
     return ChartAxisLabels(startText, midText, endText)
 }
 
-private fun formatShortTime(at: Instant, zone: TimeZone): String {
+private fun formatShortTime(at: Instant, zone: TimeZone, includeSeconds: Boolean = false): String {
     val d = at.toLocalDateTime(zone)
-    return "${d.hour.toString().padStart(2, '0')}:${d.minute.toString().padStart(2, '0')}"
+    val hour12 = (d.hour + 11) % 12 + 1
+    val suffix = if (d.hour < 12) "a. m." else "p. m."
+    val minute = d.minute.toString().padStart(2, '0')
+    return if (includeSeconds) {
+        val second = d.second.toString().padStart(2, '0')
+        "$hour12:$minute:$second $suffix"
+    } else {
+        "$hour12:$minute $suffix"
+    }
 }
 
 private fun formatMonthOrdinal(ord: Long): String {
@@ -326,21 +424,39 @@ private fun formatMonthOrdinal(ord: Long): String {
     return formatYearMonthShort(year, month)
 }
 
+private fun lowerBound(sorted: List<Double>, value: Double, from: Int = 0, to: Int = sorted.size): Int {
+    var lo = from
+    var hi = to
+    while (lo < hi) {
+        val mid = lo + ((hi - lo) ushr 1)
+        if (sorted[mid] < value) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
+private fun upperBound(sorted: List<Double>, value: Double, from: Int = 0, to: Int = sorted.size): Int {
+    var lo = from
+    var hi = to
+    while (lo < hi) {
+        val mid = lo + ((hi - lo) ushr 1)
+        if (sorted[mid] <= value) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
 private fun interpolateValueAt(values: List<Int>, xs: List<Double>, targetX: Double): Double {
     if (targetX <= xs.first()) return values.first().toDouble()
     if (targetX >= xs.last()) return values.last().toDouble()
-    for (i in 0 until xs.lastIndex) {
-        if (xs[i] <= targetX && targetX <= xs[i + 1]) {
-            val dx = xs[i + 1] - xs[i]
-            if (dx <= 1e-12) continue
-            val t = (targetX - xs[i]) / dx
-            return values[i] + t * (values[i + 1] - values[i])
+    val right = upperBound(xs, targetX)
+    val left = (right - 1).coerceAtLeast(0)
+    if (right < xs.size) {
+        val dx = xs[right] - xs[left]
+        if (dx > 1e-12) {
+            val t = (targetX - xs[left]) / dx
+            return values[left] + t * (values[right] - values[left])
         }
     }
-    for (i in xs.indices) {
-        if (abs(xs[i] - targetX) <= 1e-12) return values[i].toDouble()
-    }
-    return values.last().toDouble()
+    return values[left].toDouble()
 }
 
 @Composable

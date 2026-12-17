@@ -12,10 +12,10 @@ namespace Logros.App.Controls;
 
 internal sealed class DistributionBar : Grid
 {
-    public DistributionBar(string etiqueta, int cantidad, double fracción, uint color, ImageSource? logo = null)
+    public DistributionBar(string etiqueta, int cantidad, double fracción, uint color, ImageSource? logo = null, double? maxAnchoEtiqueta = null)
     {
         ColumnSpacing = 8;
-        ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = logo is null ? 112 : 146 });
+        ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = maxAnchoEtiqueta ?? (logo is null ? 112 : 146) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 

@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
 use logros_metrics::{
-    CompletionBucket, CompletionRecord, CumulativePoint, DistributionSlice, MonthlyActivityPoint,
-    Rank, Rarity, RarityBreakdown, StatGameInput, StatUnlockInput, YearMonth, build_stats_report,
-    psn_level, psn_level_history,
+    CompletionBucket, CompletionRecord, CumulativePoint, CumulativeUnlockPoint, DayPeriod,
+    DistributionSlice, HourlyActivityPoint, MonthlyActivityPoint, Rank, Rarity, RarityBreakdown,
+    StatGameInput, StatUnlockInput, YearMonth, build_stats_report, psn_level, psn_level_history,
 };
 use logros_model::{
     AchievementKey, GameKey, Platform, Progress, RaAwardKind, RaGameAward, Tier, Timestamp,
@@ -100,6 +100,11 @@ fn empty_library_produces_empty_lists_and_nulls() {
     assert!(r.ranks.is_empty());
     assert!(r.monthly_activity.is_empty());
     assert!(r.cumulative_progression.is_empty());
+    assert!(r.cumulative_timeline.is_empty());
+    assert!(r.time_of_day.hours.is_empty());
+    assert!(r.time_of_day.periods.is_empty());
+    assert_eq!(r.time_of_day.peak_hour, None);
+    assert_eq!(r.time_of_day.peak_period, None);
     assert_eq!(r.psn_level_timeline, None);
 }
 
@@ -805,4 +810,160 @@ fn unlocks_known_only_by_the_game_counter_count_in_the_totals() {
 
     let steam = build_stats_report(Some(Platform::Steam), &games, &unlocks, now(), &Utc);
     assert_eq!(steam.highlights.total_unlocks, 2);
+}
+
+#[test]
+fn time_of_day_buckets_by_local_hour_and_period_and_excludes_undated() {
+    // UTC-5 (p. ej. Colombia/Perú):
+    // 2026-03-01T03:30Z -> 22:30 (Noche, hora 22)
+    // 2026-03-02T03:45Z -> 22:45 (Noche, hora 22)
+    // 2026-03-02T04:10Z -> 23:10 (Noche, hora 23)
+    // 2026-03-02T15:00Z -> 10:00 (Mañana, hora 10)
+    // 2026-03-02T19:15Z -> 14:15 (Tarde, hora 14)
+    // 2026-03-03T06:00Z -> 01:00 (Madrugada, hora 1)
+    let zone = FixedOffset::west_opt(5 * 3600).unwrap();
+    let mk = |ach_id: &str, at: Timestamp| StatUnlockInput {
+        unlocked_at: at,
+        ..unlock("1", ach_id)
+    };
+    let unlocks = vec![
+        mk("n1", parse_ts("2026-03-01T03:30:00Z")),
+        mk("n2", parse_ts("2026-03-02T03:45:00Z")),
+        mk("n3", parse_ts("2026-03-02T04:10:00Z")),
+        mk("m1", parse_ts("2026-03-02T15:00:00Z")),
+        mk("t1", parse_ts("2026-03-02T19:15:00Z")),
+        mk("e1", parse_ts("2026-03-03T06:00:00Z")),
+        mk("undated", UNKNOWN_UNLOCK_TIME),
+    ];
+
+    let report = build_stats_report(None, &[], &unlocks, now(), &zone);
+    let tod = &report.time_of_day;
+
+    assert_eq!(tod.hours.len(), 24);
+    assert_eq!(
+        tod.hours[1],
+        HourlyActivityPoint {
+            hour: 1,
+            unlocks: 1
+        }
+    );
+    assert_eq!(
+        tod.hours[10],
+        HourlyActivityPoint {
+            hour: 10,
+            unlocks: 1
+        }
+    );
+    assert_eq!(
+        tod.hours[14],
+        HourlyActivityPoint {
+            hour: 14,
+            unlocks: 1
+        }
+    );
+    assert_eq!(
+        tod.hours[22],
+        HourlyActivityPoint {
+            hour: 22,
+            unlocks: 2
+        }
+    );
+    assert_eq!(
+        tod.hours[23],
+        HourlyActivityPoint {
+            hour: 23,
+            unlocks: 1
+        }
+    );
+    assert_eq!(tod.hours[0].unlocks, 0);
+    assert_eq!(
+        tod.peak_hour,
+        Some(HourlyActivityPoint {
+            hour: 22,
+            unlocks: 2,
+        })
+    );
+
+    let by_period: BTreeMap<DayPeriod, i32> =
+        tod.periods.iter().map(|s| (s.key, s.count)).collect();
+    assert_eq!(
+        by_period,
+        BTreeMap::from([
+            (DayPeriod::EarlyMorning, 1),
+            (DayPeriod::Morning, 1),
+            (DayPeriod::Afternoon, 1),
+            (DayPeriod::Night, 3),
+        ]),
+    );
+    let sum_fraction: f64 = tod.periods.iter().map(|s| s.fraction).sum();
+    assert!((sum_fraction - 1.0).abs() <= 1e-9);
+    assert_eq!(
+        tod.peak_period,
+        Some(DistributionSlice {
+            key: DayPeriod::Night,
+            count: 3,
+            fraction: 0.5,
+        })
+    );
+}
+
+#[test]
+fn time_of_day_breaks_ties_deterministically_toward_earliest_hour_and_period() {
+    let mk = |ach_id: &str, at: Timestamp| StatUnlockInput {
+        unlocked_at: at,
+        ..unlock("1", ach_id)
+    };
+    let unlocks = vec![
+        mk("a", parse_ts("2026-03-01T21:00:00Z")),
+        mk("b", parse_ts("2026-03-01T09:00:00Z")),
+    ];
+    let report = build_stats_report(None, &[], &unlocks, now(), &Utc);
+    assert_eq!(
+        report.time_of_day.peak_hour,
+        Some(HourlyActivityPoint {
+            hour: 9,
+            unlocks: 1,
+        })
+    );
+    assert_eq!(
+        report.time_of_day.peak_period.as_ref().map(|p| p.key),
+        Some(DayPeriod::Morning),
+    );
+}
+
+#[test]
+fn cumulative_timeline_preserves_exact_timestamps_and_coalesces_identical_instants() {
+    let t1 = parse_ts("2026-03-01T10:15:30Z");
+    let t2 = parse_ts("2026-03-01T10:45:00Z");
+    let t3 = parse_ts("2026-03-01T22:05:12Z");
+    let mk = |ach_id: &str, at: Timestamp| StatUnlockInput {
+        unlocked_at: at,
+        ..unlock("1", ach_id)
+    };
+    // Desordenados y con dos logros en el mismo instante exacto t1, más uno sin fecha.
+    let unlocks = vec![
+        mk("c", t3),
+        mk("a1", t1),
+        mk("undated", UNKNOWN_UNLOCK_TIME),
+        mk("b", t2),
+        mk("a2", t1),
+    ];
+    let report = build_stats_report(None, &[], &unlocks, now(), &Utc);
+    assert_eq!(
+        report.cumulative_timeline,
+        vec![
+            CumulativeUnlockPoint {
+                at: t1,
+                total_unlocks: 2,
+            },
+            CumulativeUnlockPoint {
+                at: t2,
+                total_unlocks: 3,
+            },
+            CumulativeUnlockPoint {
+                at: t3,
+                total_unlocks: 4,
+            },
+        ]
+    );
 }

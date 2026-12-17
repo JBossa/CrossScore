@@ -1,6 +1,8 @@
 package dev.logros.ui.games
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,8 +42,11 @@ import dev.logros.ui.components.ChartViewport
 import dev.logros.ui.components.ChartZoomBadge
 import dev.logros.ui.components.chartZoomAndPan
 import dev.logros.ui.components.formatTimestampAxisLabels
+import dev.logros.ui.components.isSubTwoDayWindow
+import dev.logros.ui.components.nearestChartPointIndex
 import dev.logros.ui.components.projectChartSeries
 import dev.logros.ui.theme.Logros
+import dev.logros.ui.theme.PillShape
 import kotlinx.datetime.TimeZone
 
 val ChartEndColor = Color(0xFF9FD3FF)
@@ -84,9 +89,10 @@ fun ProgressChart(
     val values = remember(points) { points.map { it.cumulative } }
     val minZoom = remember(times) { ChartViewport.minZoomFor(times.size) }
     val maxZoom = remember(times) {
-        ChartViewport.maxZoomFor(times.size, if (times.size >= 2) times.last() - times.first() else 0L)
+        ChartViewport.maxZoomForTimestamps(times.size, if (times.size >= 2) times.last() - times.first() else 0L)
     }
     var viewport by remember(points) { mutableStateOf(ChartViewport.Full) }
+    var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val projection = projectChartSeries(times, values, 0, ceiling, viewport)
 
     val line = p.accentLine
@@ -97,14 +103,15 @@ fun ProgressChart(
     val midY = minY + (topY - minY) / 2
     val plotPad = 6.dp
 
-    val dynamicAxis = if (viewport.isZoomed) {
+    val useDynamicAxis = viewport.isZoomed || (startLabel == null && endLabel == null) || isSubTwoDayWindow(times, viewport)
+    val dynamicAxis = if (useDynamicAxis) {
         formatTimestampAxisLabels(times, viewport, zone, forceIncludeYear = false, showMid = true)
     } else {
         null
     }
     val displayStart = dynamicAxis?.start ?: startLabel
-    val displayMid = dynamicAxis?.mid?.takeIf { it.isNotEmpty() } ?: if (!viewport.isZoomed) midLabel else null
-    val displayEnd = dynamicAxis?.end?.takeIf { it.isNotEmpty() } ?: if (!viewport.isZoomed) endLabel else null
+    val displayMid = dynamicAxis?.mid?.takeIf { it.isNotEmpty() } ?: if (!useDynamicAxis) midLabel else null
+    val displayEnd = dynamicAxis?.end?.takeIf { it.isNotEmpty() } ?: if (!useDynamicAxis) endLabel else null
 
     Column(
         modifier.onKeyEvent {
@@ -171,6 +178,11 @@ fun ProgressChart(
                             maxZoom = maxZoom,
                             plotPadding = plotPad,
                             onViewportChange = { viewport = it },
+                            onTap = { tap, padPx, plotWidthPx ->
+                                val tapped = ((tap.x - padPx) / plotWidthPx).coerceIn(0f, 1f).toDouble()
+                                val hit = nearestChartPointIndex(projection.normalizedX, viewport, tapped)
+                                selectedIndex = if (hit == selectedIndex) null else hit
+                            },
                         ),
                 ) {
                     val padX = plotPad.toPx()
@@ -235,6 +247,37 @@ fun ProgressChart(
                         }
                     } else {
                         drawCircle(ChartEndColor, radius = 4.5.dp.toPx(), center = at(vertices.first().viewX, vertices.first().value))
+                    }
+                    selectedIndex?.let { idx ->
+                        val nx = projection.normalizedX.getOrNull(idx)
+                        if (nx != null && nx >= viewport.start - 1e-9 && nx <= viewport.end + 1e-9) {
+                            val activeViewX = ((nx - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
+                            val active = at(activeViewX, points[idx].cumulative.toDouble())
+                            drawLine(line.copy(alpha = 0.65f), Offset(active.x, padY), Offset(active.x, padY + h), 1.dp.toPx())
+                            drawCircle(p.surfaceRaised, 5.5.dp.toPx(), active)
+                            drawCircle(ChartEndColor, 3.8.dp.toPx(), active)
+                        }
+                    }
+                }
+                selectedIndex?.let { idx ->
+                    val pt = points.getOrNull(idx)
+                    if (pt != null) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(top = 4.dp, start = 8.dp, end = 52.dp)
+                                .background(p.surface.copy(alpha = 0.9f), PillShape)
+                                .border(1.dp, p.border, PillShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                "${formatUnlockTime(pt.at, zone)} · ${formatThousands(pt.cumulative)} desbloqueados",
+                                style = axisStyle,
+                                color = p.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 ChartZoomBadge(

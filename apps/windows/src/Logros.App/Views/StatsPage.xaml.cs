@@ -31,6 +31,7 @@ public sealed partial class StatsPage : Page, IDisposable
     private StatsViewModel? _modelo;
     private StatsReport? _informe;
     private MonthlyActivityPoint? _mes;
+    private uint? _hora;
     private bool _cargandoFiltro;
     private int _columnas;
     private bool? _destacadosEnFila;
@@ -130,6 +131,8 @@ public sealed partial class StatsPage : Page, IDisposable
 
         if (_informe?.Filter != datos.Filter || !datos.MonthlyActivity.Contains(_mes))
             _mes = null;
+        if (_informe?.Filter != datos.Filter || datos.TimeOfDay.PeakHour is null)
+            _hora = null;
         _informe = datos;
         var resumen = datos.Highlights;
         CompletadoMedio.Percent = resumen.MeanCompletion ?? double.NaN;
@@ -189,6 +192,7 @@ public sealed partial class StatsPage : Page, IDisposable
             ImagenDePlataforma(tramo.Key))), SinLogros);
 
         ActualizarMensual();
+        ActualizarActividadHoraria();
     }
 
     private void PonerBarras(StackPanel panel, IEnumerable<DistributionBar> barras, string vacío)
@@ -202,27 +206,53 @@ public sealed partial class StatsPage : Page, IDisposable
 
     private void ActualizarAcumulado(StatsReport datos)
     {
-        var serie = datos.CumulativeProgression;
+        var líneaTemporal = datos.CumulativeTimeline;
+        var serieMensual = datos.CumulativeProgression;
         var sinFecha = datos.Highlights.UndatedUnlocks;
-        var tieneFechas = serie.Length > 0;
-        EjesAcumulados.Text = sinFecha > 0
-            ? Invariant($"Eje Y: logros acumulados · Eje X: mes ({sinFecha} sin fecha fuera de la serie)")
-            : "Eje Y: logros acumulados · Eje X: mes";
+        var usaTimestamp = líneaTemporal.Length > 0;
+        var tieneFechas = usaTimestamp || serieMensual.Length > 0;
+        EjesAcumulados.Text = (usaTimestamp, sinFecha > 0) switch
+        {
+            (true, true) => Invariant($"Eje Y: logros acumulados · Eje X: fecha y hora ({Cantidad(sinFecha)} sin fecha fuera de la serie)"),
+            (true, false) => "Eje Y: logros acumulados · Eje X: fecha y hora",
+            (false, true) => Invariant($"Eje Y: logros acumulados · Eje X: mes ({Cantidad(sinFecha)} sin fecha fuera de la serie)"),
+            (false, false) => "Eje Y: logros acumulados · Eje X: mes",
+        };
         SerieAcumulada.Visibility = Mostrar(tieneFechas);
         SinFechas.Visibility = Mostrar(!tieneFechas);
         if (!tieneFechas)
             return;
 
-        var puntos = serie.Select(mes => new ChartPoint(mes.Month.Year * 12L + mes.Month.Month, mes.TotalUnlocks)).ToArray();
-        var mesesPorPunto = serie.ToDictionary(mes => mes.Month.Year * 12L + mes.Month.Month, mes => mes.Month);
+        if (usaTimestamp)
+        {
+            var puntos = líneaTemporal.Select(punto => new ChartPoint(punto.AtMs, punto.TotalUnlocks)).ToArray();
+            var inicio = puntos[0].AtMs;
+            GráficoAcumulado.SetSeries(
+                puntos,
+                0,
+                puntos[^1].Cumulative,
+                EjesAcumulados.Text,
+                (punto, _) =>
+                {
+                    var días = Math.Max(1.0, (punto.AtMs - inicio) / 86_400_000.0);
+                    return $"{Format.FormatUnlockTime(punto.AtMs, _zona)} · {Cantidad(punto.Cumulative)} acumulados · {Format.FormatOneDecimal(punto.Cumulative / días)} logros/día";
+                },
+                (pts, vp) => ChartGeometry.FormatTimestampAxisLabels(pts, vp, _zona, forceIncludeYear: true, showMid: true),
+                ChartGeometry.IsSubTwoDayWindow,
+                esTimestamp: true);
+            return;
+        }
+
+        var puntosMensuales = serieMensual.Select(mes => new ChartPoint(mes.Month.Year * 12L + mes.Month.Month, mes.TotalUnlocks)).ToArray();
+        var mesesPorPunto = serieMensual.ToDictionary(mes => mes.Month.Year * 12L + mes.Month.Month, mes => mes.Month);
         GráficoAcumulado.SetSeries(
-            puntos,
+            puntosMensuales,
             0,
-            puntos[^1].Cumulative,
+            puntosMensuales[^1].Cumulative,
             EjesAcumulados.Text,
             (punto, _) =>
             {
-                var meses = Math.Max(1, punto.AtMs - puntos[0].AtMs + 1);
+                var meses = Math.Max(1, punto.AtMs - puntosMensuales[0].AtMs + 1);
                 return $"{YearMonthFullLabel(mesesPorPunto[punto.AtMs])} · {Cantidad(punto.Cumulative)} acumulados · {Format.FormatOneDecimal(punto.Cumulative / (double)meses)} logros/mes";
             },
             ChartGeometry.FormatYearMonthAxisLabels);
@@ -330,6 +360,151 @@ public sealed partial class StatsPage : Page, IDisposable
         return $"{YearMonthFullLabel(mes.Month)}: {logros}{completados}";
     }
 
+    private void ActualizarActividadHoraria()
+    {
+        if (_informe is not { } datos)
+            return;
+
+        var actividad = datos.TimeOfDay;
+        var sinFecha = datos.Highlights.UndatedUnlocks;
+        NotaHoraria.Visibility = Mostrar(sinFecha > 0);
+        if (sinFecha > 0)
+        {
+            NotaHoraria.Text = sinFecha == 1
+                ? "1 logro sin fecha queda fuera del cálculo por hora."
+                : $"{Cantidad(sinFecha)} logros sin fecha quedan fuera del cálculo por hora.";
+        }
+
+        var totalConFecha = actividad.Hours.Sum(h => h.Unlocks);
+        var conDatos = totalConFecha > 0 && actividad.Hours.Length > 0;
+        ContenidoHorario.Visibility = Mostrar(conDatos);
+        SinActividadHoraria.Visibility = Mostrar(!conDatos);
+        if (!conDatos)
+            return;
+
+        var pico = actividad.PeakHour ?? actividad.Hours.MaxBy(h => h.Unlocks);
+        var franjaFavorita = actividad.PeakPeriod ?? actividad.Periods.MaxBy(p => p.Count);
+
+        ValorHoraPico.Text = pico is not null
+            ? Invariant($"{FormatHourRange(pico.Hour)} ({Cantidad(pico.Unlocks)} · {Math.Round(pico.Unlocks * 100.0 / totalConFecha, MidpointRounding.AwayFromZero)}%)")
+            : "—";
+        ValorFranjaFavorita.Text = franjaFavorita is not null
+            ? Invariant($"{DayPeriodLabel(franjaFavorita.Key)} · {DayPeriodRange(franjaFavorita.Key)} ({Math.Round(franjaFavorita.Fraction * 100, MidpointRounding.AwayFromZero)}%)")
+            : "—";
+
+        var resumenBase = pico is not null
+            ? $"Mayor actividad entre {FormatHourRange(pico.Hour)}. Selecciona una hora para ver el detalle."
+            : "Selecciona una hora para ver el detalle.";
+        var horaActual = _hora is uint sel ? actividad.Hours.FirstOrDefault(h => h.Hour == sel) : null;
+        ResumenHorario.Text = horaActual is not null ? DescribirHora(horaActual, totalConFecha) : resumenBase;
+
+        uint? colorDePlataforma = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : null;
+        var colorSerie = colorDePlataforma ?? AccentLine(Oscuro, Acento);
+        var pincelFuerte = Pincel(colorSerie);
+        var colorSuave = (colorSerie & 0x00FFFFFFu) | 0xB8000000u;
+        var pincelSuave = Pincel(colorSuave);
+        var pincelVacío = Pincel(Oscuro ? 0x33FFFFFFu : 0x22000000u);
+
+        var máximo = Math.Max(1, actividad.Hours.Max(h => h.Unlocks));
+        Horas.Children.Clear();
+        Horas.ColumnDefinitions.Clear();
+        void AplicarColoresDeHoras()
+        {
+            foreach (var botón in Horas.Children.OfType<ToggleButton>())
+            {
+                if (botón.Tag is not HourlyActivityPoint h || botón.Content is not Border cuerpo)
+                    continue;
+                cuerpo.Background = h.Unlocks == 0
+                    ? pincelVacío
+                    : (_hora == h.Hour || (_hora is null && pico?.Hour == h.Hour) ? pincelFuerte : pincelSuave);
+            }
+        }
+        for (var i = 0; i < actividad.Hours.Length; i++)
+        {
+            var punto = actividad.Hours[i];
+            Horas.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 14 });
+            var estáMarcada = _hora == punto.Hour;
+            var barra = new ToggleButton
+            {
+                Tag = punto,
+                IsChecked = estáMarcada,
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(1, 0, 1, 3),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Bottom,
+                Content = new Border
+                {
+                    Height = Math.Max(2, 94d * punto.Unlocks / máximo),
+                    CornerRadius = new CornerRadius(2),
+                },
+            };
+            var detalle = DescribirHora(punto, totalConFecha);
+            AutomationProperties.SetName(barra, detalle);
+            ToolTipService.SetToolTip(barra, detalle);
+            barra.Checked += (_, _) =>
+            {
+                _hora = punto.Hour;
+                foreach (var otra in Horas.Children.OfType<ToggleButton>().Where(otra => otra != barra))
+                    otra.IsChecked = false;
+                ResumenHorario.Text = detalle;
+                AplicarColoresDeHoras();
+            };
+            barra.Unchecked += (_, _) =>
+            {
+                if (_hora != punto.Hour)
+                    return;
+
+                _hora = null;
+                ResumenHorario.Text = resumenBase;
+                AplicarColoresDeHoras();
+            };
+            Grid.SetColumn(barra, i);
+            Horas.Children.Add(barra);
+        }
+        // Etiquetas del eje X en tramos que no se solapan ni envuelven sobre barras estrechas.
+        if (actividad.Hours.Length == 24)
+        {
+            (uint Hora, int Columna, int Span, TextAlignment Alineación)[] marcas =
+            [
+                (0u, 0, 4, TextAlignment.Left),
+                (6u, 4, 5, TextAlignment.Center),
+                (12u, 10, 5, TextAlignment.Center),
+                (18u, 17, 3, TextAlignment.Center),
+                (23u, 20, 4, TextAlignment.Right),
+            ];
+            foreach (var (hora, columna, span, alineación) in marcas)
+            {
+                var etiqueta = Secundario(FormatHourShort(hora));
+                etiqueta.FontSize = 11;
+                etiqueta.TextWrapping = TextWrapping.NoWrap;
+                etiqueta.TextAlignment = alineación;
+                etiqueta.Margin = new Thickness(0, 6, 0, 0);
+                Grid.SetColumn(etiqueta, columna);
+                Grid.SetColumnSpan(etiqueta, span);
+                Grid.SetRow(etiqueta, 1);
+                Horas.Children.Add(etiqueta);
+            }
+        }
+        AplicarColoresDeHoras();
+
+        PonerBarras(FranjasHorarias, actividad.Periods.Select(tramo => new DistributionBar(
+            $"{DayPeriodLabel(tramo.Key)}\n{DayPeriodShortRange(tramo.Key)}",
+            tramo.Count,
+            tramo.Fraction,
+            colorDePlataforma ?? DayPeriodColor(tramo.Key, Oscuro, Acento),
+            maxAnchoEtiqueta: 132)), SinLogros);
+    }
+
+    private static string DescribirHora(HourlyActivityPoint punto, int totalConFecha)
+    {
+        var logros = punto.Unlocks == 1 ? "1 logro" : $"{Cantidad(punto.Unlocks)} logros";
+        var porcentaje = Format.FormatOneDecimal(totalConFecha > 0 ? punto.Unlocks * 100.0 / totalConFecha : 0.0);
+        return $"{FormatHourRange(punto.Hour)}: {logros} ({porcentaje}%)";
+    }
+
     private void ActualizarPsn(PsnLevelTimeline? datos)
     {
         EvoluciónPsn.Visibility = Mostrar(datos is not null);
@@ -361,20 +536,17 @@ public sealed partial class StatsPage : Page, IDisposable
                 hitos[0].Level,
                 hitos[^1].Level,
                 "Evolución de nivel PSN",
-                (punto, conHora) =>
-                {
-                    var fecha = conHora ? Format.FormatUnlockTime(punto.AtMs, _zona) : Format.FormatDate(punto.AtMs, _zona);
-                    return $"{fecha} · Nivel {Cantidad(punto.Cumulative)}";
-                },
+                (punto, _) => $"{Format.FormatUnlockTime(punto.AtMs, _zona)} · Nivel {Cantidad(punto.Cumulative)}",
                 (pts, vp) => ChartGeometry.FormatTimestampAxisLabels(pts, vp, _zona, forceIncludeYear: true, showMid: true),
-                ChartGeometry.IsSubTwoDayWindow);
+                ChartGeometry.IsSubTwoDayWindow,
+                esTimestamp: true);
         }
         ÚltimosNiveles.Children.Clear();
         PanelHitosPsn.Visibility = Mostrar(hitos.Length > 0);
         foreach (var hito in hitos.TakeLast(5).Reverse())
         {
             var nivel = Invariant($"Nv. {hito.Level}");
-            var fecha = Format.FormatDate(hito.AtMs, _zona);
+            var fecha = Format.FormatUnlockTime(hito.AtMs, _zona);
             var insignia = TextoFuerte(nivel);
             PlatformTint.SetPlatform(insignia, Platform.Psn);
             var partida = Secundario($"{hito.GameTitle} · {fecha}");
@@ -569,6 +741,13 @@ public sealed partial class StatsPage : Page, IDisposable
         OrganizarCuadrícula(Desglose, ancho >= 1050 ? 3 : ancho >= 730 ? 2 : 1);
         OrganizarCuadrícula(Récords, ancho >= 730 ? 2 : 1);
 
+        var horarioEnFila = ancho >= 820;
+        Grid.SetRow(PanelFranjas, horarioEnFila ? 0 : 1);
+        Grid.SetColumn(PanelFranjas, horarioEnFila ? 1 : 0);
+        PanelActividadHoraria.ColumnDefinitions[0].Width = new GridLength(horarioEnFila ? 1.45 : 1, GridUnitType.Star);
+        PanelActividadHoraria.ColumnDefinitions[1].Width = horarioEnFila ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        PanelActividadHoraria.ColumnSpacing = horarioEnFila ? 18 : 0;
+
         var enFila = ancho >= 920 && PanelHitosPsn.Visibility == Visibility.Visible;
         Grid.SetRow(PanelHitosPsn, enFila ? 0 : 1);
         Grid.SetColumn(PanelHitosPsn, enFila ? 1 : 0);
@@ -584,6 +763,8 @@ public sealed partial class StatsPage : Page, IDisposable
         DistribuirDestacados(args.NewSize.Width >= 760);
 
     private void AlCambiarAnchoDeMeses(object sender, SizeChangedEventArgs args) => Meses.MinWidth = args.NewSize.Width;
+
+    private void AlCambiarAnchoDeHoras(object sender, SizeChangedEventArgs args) => Horas.MinWidth = args.NewSize.Width;
 
     private void DistribuirDestacados(bool enFila)
     {
@@ -617,6 +798,7 @@ public sealed partial class StatsPage : Page, IDisposable
             return;
 
         _columnas = columnas;
+        OrganizarCuadrícula(TarjetasTemporales, columnas);
         OrganizarCuadrícula(Tarjetas, columnas);
     }
 

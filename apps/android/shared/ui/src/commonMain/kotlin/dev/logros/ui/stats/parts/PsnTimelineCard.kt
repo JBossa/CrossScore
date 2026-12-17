@@ -28,7 +28,6 @@ import dev.logros.ui.design.PlatformTag
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
 import dev.logros.ui.games.formatAxisDate
-import dev.logros.ui.games.formatDate
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.formatUnlockTime
 import dev.logros.ui.theme.Logros
@@ -100,25 +99,25 @@ fun PsnTimelineCard(
                 milestones.map {
                     TrendPoint(
                         it.at.toEpochMilliseconds(), it.level, formatAxisDate(it.at, zone, includeYear = true),
-                        "${formatDate(it.at, zone)} · Nivel ${formatThousands(it.level)}",
+                        "${formatUnlockTime(it.at, zone)} · Nivel ${formatThousands(it.level)}",
                     )
                 }
             }
             InteractiveTrendChart(
                 points,
-                "Evolución de nivel PSN por fecha",
+                "Evolución de nivel PSN por fecha y hora",
                 psnLine,
                 modifier = Modifier.padding(top = 12.dp).testTag(PSN_CHART_TAG),
                 minimum = points.first().value,
                 axisLabelsFor = { times, vp ->
                     formatTimestampAxisLabels(times, vp, zone, forceIncludeYear = true, showMid = true)
                 },
-                detailFor = { pt, showTime ->
+                detailFor = { pt, _ ->
                     val instant = Instant.fromEpochMilliseconds(pt.time)
-                    val date = if (showTime) formatUnlockTime(instant, zone) else formatDate(instant, zone)
-                    "$date · Nivel ${formatThousands(pt.value)}"
+                    "${formatUnlockTime(instant, zone)} · Nivel ${formatThousands(pt.value)}"
                 },
                 isSubTwoDay = ::isSubTwoDayWindow,
+                isTimestamp = true,
             )
         } else {
             Text(
@@ -146,7 +145,7 @@ fun PsnTimelineCard(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(milestone.trophyName, style = Logros.type.body, color = p.text)
                             Text(
-                                "${milestone.gameTitle} · ${formatDate(milestone.at, zone)}",
+                                "${milestone.gameTitle} · ${formatUnlockTime(milestone.at, zone)}",
                                 style = Logros.type.label, color = p.textMuted,
                             )
                         }

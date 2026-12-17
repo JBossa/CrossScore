@@ -1,5 +1,8 @@
 package dev.logros.ui.stats
 
+import dev.logros.core.metrics.CumulativeUnlockPoint
+import dev.logros.core.metrics.DayPeriod
+import dev.logros.core.metrics.HourlyActivityPoint
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
 import dev.logros.core.model.AchievementGroup
@@ -103,6 +106,16 @@ class StatsViewModelTest {
             assertNotNull(report.psnLevelTimeline)
             assertEquals("https://img.test/plat.png", report.highlights.rarestUnlocks.first().iconUrl)
             assertEquals("https://img.test/astro.png", report.highlights.slowestCompletion?.coverUrl)
+            assertEquals(
+                listOf(
+                    CumulativeUnlockPoint(t1, 1),
+                    CumulativeUnlockPoint(t1 + 2.hours, 2),
+                    CumulativeUnlockPoint(t2, 4),
+                ),
+                report.cumulativeTimeline,
+            )
+            assertEquals(HourlyActivityPoint(12, 3), report.timeOfDay.peakHour)
+            assertEquals(DayPeriod.AFTERNOON, report.timeOfDay.peakPeriod?.key)
         }
     }
 
@@ -144,6 +157,31 @@ class StatsViewModelTest {
             val allReport = vm.report.await { it != null && it.filter == null && it.highlights.totalGames == 2 }!!
             assertEquals(2, allReport.highlights.totalUnlocks)
             assertNull(allReport.psnLevelTimeline)
+        }
+    }
+
+    @Test
+    fun timeOfDayUsesLocalTimeZone() = openTestCore().use { core ->
+        runTest {
+            val repo = core.achievements
+            val bogota = TimeZone.of("America/Bogota")
+            val steamGame = GameKey(Platform.STEAM, "steam-tz")
+            val ach = Achievement(AchievementKey(steamGame, "a1"), BASE_GROUP_ID, "Nocturno", "d", null, null, null, 20.0, false, 1)
+            val atUtc = Instant.parse("2026-01-01T02:00:00Z") // 21:00 en America/Bogota
+            repo.upsertAccount(Account(Platform.STEAM, "s", "steam-user", null, emptyMap()))
+            repo.saveGameDetail(
+                Game(steamGame, "Juego", null, null, null, null, null),
+                listOf(AchievementGroup(steamGame, BASE_GROUP_ID, "Base", true)),
+                listOf(ach),
+                listOf(Unlock(ach.key, atUtc, null)),
+                atUtc,
+                atUtc,
+            )
+            val vm = StatsViewModel(repo, backgroundScope, fixedClock, bogota)
+            val report = vm.report.await { it != null && it.highlights.totalUnlocks == 1 }!!
+            assertEquals(listOf(CumulativeUnlockPoint(atUtc, 1)), report.cumulativeTimeline)
+            assertEquals(HourlyActivityPoint(21, 1), report.timeOfDay.peakHour)
+            assertEquals(DayPeriod.NIGHT, report.timeOfDay.peakPeriod?.key)
         }
     }
 }

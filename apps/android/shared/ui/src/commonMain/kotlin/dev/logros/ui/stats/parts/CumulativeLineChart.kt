@@ -44,22 +44,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.logros.core.metrics.CumulativePoint
+import dev.logros.core.metrics.CumulativeUnlockPoint
 import dev.logros.core.metrics.YearMonth
 import dev.logros.ui.components.ChartAxisLabels
 import dev.logros.ui.components.ChartPanTrack
 import dev.logros.ui.components.ChartViewport
 import dev.logros.ui.components.ChartZoomBadge
 import dev.logros.ui.components.chartZoomAndPan
+import dev.logros.ui.components.formatTimestampAxisLabels
 import dev.logros.ui.components.formatYearMonthAxisLabels
+import dev.logros.ui.components.isSubTwoDayWindow
+import dev.logros.ui.components.nearestChartPointIndex
 import dev.logros.ui.components.projectChartSeries
 import dev.logros.ui.design.GlassPanel
 import dev.logros.ui.design.bringIntoViewWithHalo
 import dev.logros.ui.design.focusGlow
+import dev.logros.ui.games.formatAxisDate
 import dev.logros.ui.games.formatOneDecimal
 import dev.logros.ui.games.formatThousands
+import dev.logros.ui.games.formatUnlockTime
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
-import kotlin.math.abs
+import kotlinx.datetime.TimeZone
+import kotlin.time.Instant
 
 internal const val CUMULATIVE_CHART_TAG = "stats-cumulative-chart"
 
@@ -68,6 +75,8 @@ fun CumulativeLineChartCard(
     points: List<CumulativePoint>,
     undatedUnlocks: Int = 0,
     modifier: Modifier = Modifier,
+    timeline: List<CumulativeUnlockPoint> = emptyList(),
+    zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     val p = Logros.palette
     GlassPanel(modifier.fillMaxWidth()) {
@@ -79,7 +88,33 @@ fun CumulativeLineChartCard(
                 color = p.textMuted,
             )
         }
-        if (points.isEmpty()) {
+        if (timeline.isNotEmpty()) {
+            val firstMs = timeline.first().at.toEpochMilliseconds()
+            val series = remember(timeline, zone) {
+                timeline.map { point ->
+                    val atMs = point.at.toEpochMilliseconds()
+                    val days = ((atMs - firstMs) / 86_400_000.0).coerceAtLeast(1.0)
+                    TrendPoint(
+                        atMs,
+                        point.totalUnlocks,
+                        formatAxisDate(point.at, zone, includeYear = true),
+                        "${formatUnlockTime(point.at, zone)} · ${formatThousands(point.totalUnlocks)} acumulados · " +
+                            "${formatOneDecimal(point.totalUnlocks / days)} logros/día",
+                    )
+                }
+            }
+            InteractiveTrendChart(
+                series,
+                "Logros acumulados por fecha y hora",
+                p.accentLine,
+                modifier = Modifier.padding(top = 8.dp).testTag(CUMULATIVE_CHART_TAG),
+                axisLabelsFor = { times, vp ->
+                    formatTimestampAxisLabels(times, vp, zone, forceIncludeYear = false, showMid = true)
+                },
+                isSubTwoDay = ::isSubTwoDayWindow,
+                isTimestamp = true,
+            )
+        } else if (points.isEmpty()) {
             Text(
                 "Sin desbloqueos con fecha para graficar.",
                 style = Logros.type.body,
@@ -126,6 +161,7 @@ internal fun InteractiveTrendChart(
     axisLabelsFor: ((List<Long>, ChartViewport) -> ChartAxisLabels)? = null,
     detailFor: ((TrendPoint, Boolean) -> String)? = null,
     isSubTwoDay: ((List<Long>, ChartViewport) -> Boolean)? = null,
+    isTimestamp: Boolean = false,
 ) {
     val p = Logros.palette
     val axisStyle = Logros.type.label.copy(fontSize = 10.sp, lineHeight = 12.sp)
@@ -135,7 +171,10 @@ internal fun InteractiveTrendChart(
     val values = remember(points) { points.map { it.value } }
     val span = times.last() - times.first()
     val minZoom = remember(times) { ChartViewport.minZoomFor(times.size) }
-    val maxZoom = remember(times) { ChartViewport.maxZoomFor(times.size, span) }
+    val maxZoom = remember(times, isTimestamp) {
+        if (isTimestamp) ChartViewport.maxZoomForTimestamps(times.size, span)
+        else ChartViewport.maxZoomFor(times.size, span)
+    }
     var viewport by remember(points) { mutableStateOf(ChartViewport.Full) }
     var index by remember(points) { mutableIntStateOf(points.lastIndex) }
 
@@ -230,13 +269,8 @@ internal fun InteractiveTrendChart(
                             plotPadding = plotPadding,
                             onViewportChange = { viewport = it },
                             onTap = { tap, padPx, plotWidthPx ->
-                                val tapped = ((tap.x - padPx) / plotWidthPx).coerceIn(0f, 1f)
-                                index = if (projection.visiblePoints.isNotEmpty()) {
-                                    projection.visiblePoints.reversed().minBy { abs(it.viewX - tapped) }.index
-                                } else {
-                                    val domainX = viewport.start + tapped * viewport.span
-                                    projection.normalizedX.indices.reversed().minBy { abs(projection.normalizedX[it] - domainX) }
-                                }
+                                val tapped = ((tap.x - padPx) / plotWidthPx).coerceIn(0f, 1f).toDouble()
+                                nearestChartPointIndex(projection.normalizedX, viewport, tapped)?.let { index = it }
                             },
                         ),
                 ) {
@@ -275,11 +309,14 @@ internal fun InteractiveTrendChart(
                         drawPath(stroke, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
 
-                    projection.visiblePoints.firstOrNull { it.index == index }?.let { activePoint ->
-                        val active = at(activePoint.viewX, activePoint.value.toDouble())
-                        drawLine(color.copy(alpha = 0.6f), Offset(active.x, pad), Offset(active.x, bottom), 1.dp.toPx())
-                        drawCircle(p.surfaceRaised, 6.dp.toPx(), active)
-                        drawCircle(color, 4.dp.toPx(), active)
+                    projection.normalizedX.getOrNull(index)?.let { nx ->
+                        if (nx >= viewport.start - 1e-9 && nx <= viewport.end + 1e-9) {
+                            val activeViewX = ((nx - viewport.start) / viewport.span).coerceIn(0.0, 1.0).toFloat()
+                            val active = at(activeViewX, points[index].value.toDouble())
+                            drawLine(color.copy(alpha = 0.6f), Offset(active.x, pad), Offset(active.x, bottom), 1.dp.toPx())
+                            drawCircle(p.surfaceRaised, 6.dp.toPx(), active)
+                            drawCircle(color, 4.dp.toPx(), active)
+                        }
                     }
                 }
                 ChartZoomBadge(

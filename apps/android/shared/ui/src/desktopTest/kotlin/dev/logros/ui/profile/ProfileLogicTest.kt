@@ -250,7 +250,7 @@ class ProfileLogicTest {
             "full", base = Progress(49, 49), lastActivityAt = t0, playtime = 1032, lastPlayedAt = t0, rare = 21,
         )
         val row = buildProfileUi(account(Platform.STEAM), listOf(full), zone).recent.single()
-        assertEquals("17,2 h · última sesión 19/11/2026", row.detail)
+        assertEquals("17,2 h · última sesión 19/11/2026 · 12:00 p. m.", row.detail)
         assertEquals("49/49 logros", row.progress)
         assertEquals("21 raros", row.extra)
         val oneRare = buildProfileUi(account(Platform.STEAM), listOf(full.copy(rareEarned = 1)), zone).recent.single()

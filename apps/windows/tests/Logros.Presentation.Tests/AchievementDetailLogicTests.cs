@@ -46,7 +46,7 @@ public class AchievementDetailLogicTests
 
         Assert.Equal("No se pudo cargar la descripción.", modelo.Descripción);
         Assert.Equal("50 G", modelo.Puntos);
-        Assert.Equal("14/11/2023", modelo.Fecha);
+        Assert.Equal("14/11/2023 · 10:13 p. m.", modelo.Fecha);
         Assert.Null(modelo.Rareza);
         Assert.Null(modelo.Grupo);
     }

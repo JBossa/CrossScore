@@ -10,6 +10,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class FormatTest {
@@ -203,5 +205,13 @@ class FormatTest {
         assertEquals("59 min jugados", playtimeText(59))
         assertEquals("1,0 h jugadas", playtimeText(60))
         assertEquals("42,3 h jugadas", playtimeText(2538))
+    }
+
+    @Test
+    fun paceTextUsesFullTimestampDurationNotWholeHours() {
+        // 36h 30m = 1,52083... días -> 10 / 1,52083 = 6,575 -> "6,6 / día"
+        // (truncado a 36h exactas sería 10 / 1,5 = 6,666 -> "6,7 / día").
+        assertEquals("6,6 / día", paceText(10, 36.hours + 30.minutes))
+        assertEquals("6,7 / día", paceText(10, 36.hours))
     }
 }

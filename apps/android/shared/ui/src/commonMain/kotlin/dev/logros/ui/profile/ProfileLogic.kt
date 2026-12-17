@@ -9,7 +9,7 @@ import dev.logros.core.model.Platform
 import dev.logros.core.model.RaAwardKind
 import dev.logros.core.model.Tier
 import dev.logros.data.repo.GameListEntry
-import dev.logros.ui.games.formatDate
+import dev.logros.ui.games.formatUnlockTime
 import dev.logros.ui.games.formatThousands
 import dev.logros.ui.games.toRowUi
 import dev.logros.ui.games.GameProgressSegment
@@ -154,7 +154,7 @@ private fun GameArt?.portraitArt(): String? = this?.portraitThumbUrl ?: this?.po
 private fun steamActivity(e: GameListEntry, zone: TimeZone, art: GameArt?): ActivityRowUi {
     val parts = listOfNotNull(
         e.game.playtimeMinutes?.let { "${hoursText(it)} h" },
-        e.game.lastPlayedAt?.let { "última sesión ${formatDate(it, zone)}" },
+        e.game.lastPlayedAt?.let { "última sesión ${formatUnlockTime(it, zone)}" },
     )
     val all = e.totalProgress()
     return ActivityRowUi(

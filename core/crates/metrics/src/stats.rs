@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::{Datelike, NaiveDate, TimeDelta, TimeZone};
+use chrono::{Datelike, NaiveDate, TimeDelta, TimeZone, Timelike};
 use logros_model::{
     AchievementKey, GameKey, Platform, Progress, RaAwardKind, RaGameAward, Tier, Timestamp,
     UNKNOWN_UNLOCK_TIME,
@@ -142,6 +142,66 @@ pub struct CumulativePoint {
     pub total_unlocks: i32,
 }
 
+/// Desbloqueos acumulados en un instante exacto (para la curva temporal con zoom).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CumulativeUnlockPoint {
+    pub at: Timestamp,
+    pub total_unlocks: i32,
+}
+
+/// Franja del día en bloques de 6 horas según la zona horaria local.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum DayPeriod {
+    /// 00:00 – 05:59
+    EarlyMorning,
+    /// 06:00 – 11:59
+    Morning,
+    /// 12:00 – 17:59
+    Afternoon,
+    /// 18:00 – 23:59
+    Night,
+}
+
+impl DayPeriod {
+    /// Las cuatro franjas del día en orden cronológico (`EarlyMorning` a `Night`).
+    pub const ALL: [Self; 4] = [
+        Self::EarlyMorning,
+        Self::Morning,
+        Self::Afternoon,
+        Self::Night,
+    ];
+
+    /// Clasifica una hora local (`0..=23`) en su franja del día.
+    pub const fn from_hour(hour: u32) -> Self {
+        match hour {
+            0..=5 => Self::EarlyMorning,
+            6..=11 => Self::Morning,
+            12..=17 => Self::Afternoon,
+            _ => Self::Night,
+        }
+    }
+}
+
+/// Actividad agregada en una hora concreta del día (`hour` en `0..=23`, hora local).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HourlyActivityPoint {
+    pub hour: u32,
+    pub unlocks: i32,
+}
+
+/// Distribución de desbloqueos con fecha a lo largo de las 24 horas del día (hora local).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimeOfDayActivity {
+    /// 24 puntos (`0..=23`) cuando hay al menos un desbloqueo con fecha; vacío si no hay ninguno.
+    pub hours: Vec<HourlyActivityPoint>,
+    /// Las 4 franjas del día (`EarlyMorning`..`Night`); vacío si no hay desbloqueos con fecha.
+    pub periods: Vec<DistributionSlice<DayPeriod>>,
+    /// Hora con más desbloqueos (desempate: hora más temprana).
+    pub peak_hour: Option<HourlyActivityPoint>,
+    /// Franja del día con más desbloqueos (desempate: orden cronológico).
+    pub peak_period: Option<DistributionSlice<DayPeriod>>,
+}
+
 /// Hito individual de subida de nivel de PSN enriquecido con título y nombre del trofeo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PsnLevelMilestone {
@@ -229,6 +289,8 @@ pub struct StatsReport {
     pub ranks: Vec<DistributionSlice<Rank>>,
     pub monthly_activity: Vec<MonthlyActivityPoint>,
     pub cumulative_progression: Vec<CumulativePoint>,
+    pub cumulative_timeline: Vec<CumulativeUnlockPoint>,
+    pub time_of_day: TimeOfDayActivity,
     pub psn_level_timeline: Option<PsnLevelTimeline>,
     pub platform_breakdown: PlatformSpecificBreakdown,
 }
@@ -271,6 +333,8 @@ pub fn build_stats_report<Tz: TimeZone>(
 
     let monthly_activity = build_monthly_activity(&filtered_games, &dated_unlocks, now, zone);
     let cumulative = build_cumulative_progression(&monthly_activity);
+    let cumulative_timeline = build_cumulative_timeline(&dated_unlocks);
+    let time_of_day = build_time_of_day_activity(&dated_unlocks, zone);
     let best_month = monthly_activity.iter().copied().max_by(|a, b| {
         a.unlocks
             .cmp(&b.unlocks)
@@ -396,6 +460,8 @@ pub fn build_stats_report<Tz: TimeZone>(
         ranks: build_ranks(&filtered_games),
         monthly_activity,
         cumulative_progression: cumulative,
+        cumulative_timeline,
+        time_of_day,
         psn_level_timeline: build_psn_level_timeline(filter, &filtered_unlocks),
         platform_breakdown: build_platform_breakdown(&filtered_games, &filtered_unlocks),
     }
@@ -535,6 +601,100 @@ fn build_cumulative_progression(monthly: &[MonthlyActivityPoint]) -> Vec<Cumulat
             }
         })
         .collect()
+}
+
+fn build_cumulative_timeline(dated_unlocks: &[&StatUnlockInput]) -> Vec<CumulativeUnlockPoint> {
+    if dated_unlocks.is_empty() {
+        return Vec::new();
+    }
+    let mut times: Vec<Timestamp> = dated_unlocks.iter().map(|u| u.unlocked_at).collect();
+    times.sort_unstable();
+
+    let mut result: Vec<CumulativeUnlockPoint> = Vec::with_capacity(times.len());
+    let mut running = 0_i32;
+    for at in times {
+        running = running.saturating_add(1);
+        if let Some(last) = result.last_mut()
+            && last.at == at
+        {
+            last.total_unlocks = running;
+        } else {
+            result.push(CumulativeUnlockPoint {
+                at,
+                total_unlocks: running,
+            });
+        }
+    }
+    result
+}
+
+fn build_time_of_day_activity<Tz: TimeZone>(
+    dated_unlocks: &[&StatUnlockInput],
+    zone: &Tz,
+) -> TimeOfDayActivity {
+    if dated_unlocks.is_empty() {
+        return TimeOfDayActivity {
+            hours: Vec::new(),
+            periods: Vec::new(),
+            peak_hour: None,
+            peak_period: None,
+        };
+    }
+
+    let mut hourly = [0_i32; 24];
+    for u in dated_unlocks {
+        let hour = u.unlocked_at.with_timezone(zone).hour() as usize;
+        if let Some(slot) = hourly.get_mut(hour) {
+            *slot = slot.saturating_add(1);
+        }
+    }
+
+    let hours: Vec<HourlyActivityPoint> = hourly
+        .iter()
+        .enumerate()
+        .map(|(hour, &unlocks)| HourlyActivityPoint {
+            hour: hour as u32,
+            unlocks,
+        })
+        .collect();
+
+    let peak_hour = hours
+        .iter()
+        .copied()
+        .max_by(|a, b| a.unlocks.cmp(&b.unlocks).then_with(|| b.hour.cmp(&a.hour)));
+
+    let mut period_counts: BTreeMap<DayPeriod, i32> = BTreeMap::new();
+    for point in &hours {
+        let entry = period_counts
+            .entry(DayPeriod::from_hour(point.hour))
+            .or_insert(0);
+        *entry = entry.saturating_add(point.unlocks);
+    }
+
+    let total = dated_unlocks.len() as f64;
+    let periods: Vec<DistributionSlice<DayPeriod>> = DayPeriod::ALL
+        .into_iter()
+        .map(|period| {
+            let count = period_counts.get(&period).copied().unwrap_or(0);
+            DistributionSlice {
+                key: period,
+                count,
+                fraction: f64::from(count) / total,
+            }
+        })
+        .collect();
+
+    let peak_period = periods
+        .iter()
+        .max_by(|a, b| a.count.cmp(&b.count).then_with(|| b.key.cmp(&a.key)))
+        .cloned();
+
+    TimeOfDayActivity {
+        hours,
+        periods,
+        peak_hour,
+        peak_period,
+    }
 }
 
 fn compute_longest_streak_days<Tz: TimeZone>(dated_unlocks: &[&StatUnlockInput], zone: &Tz) -> i32 {

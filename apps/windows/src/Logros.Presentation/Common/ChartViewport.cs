@@ -6,11 +6,13 @@ namespace Logros.Presentation.Common;
 public readonly record struct ChartViewport(double Start, double End)
 {
     public const double DefaultMinZoom = 0.2;
+    public const double MaxTimestampZoom = 1_048_576.0;
 
     private const double Epsilon = 1e-6;
     private const double StepTolerance = 1.05;
     private const double OneSnapTolerance = 0.03;
-    private static readonly double[] Steps = [0.2, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256];
+    private const double MaxOrdinalZoom = 256.0;
+    private const long MinTimestampWindowMs = 60_000L;
 
     public static ChartViewport Full => new(0.0, 1.0);
 
@@ -28,7 +30,19 @@ public readonly record struct ChartViewport(double Start, double End)
             return 1.0;
 
         var raw = timeSpan > 0 ? (double)timeSpan : pointCount - 1;
-        return Math.Clamp(raw, 2.0, Steps[^1]);
+        return Math.Clamp(raw, 2.0, MaxOrdinalZoom);
+    }
+
+    public static double MaxZoomForTimestamps(int pointCount, long timeSpanMs)
+    {
+        if (pointCount < 2)
+            return 1.0;
+
+        if (timeSpanMs <= 0)
+            return Math.Clamp(pointCount - 1, 2.0, MaxOrdinalZoom);
+
+        var raw = timeSpanMs / (double)MinTimestampWindowMs;
+        return Math.Clamp(raw, 2.0, MaxTimestampZoom);
     }
 
     public bool CanZoomIn(double maxZoom) => maxZoom > 1.0 + Epsilon && Zoom < maxZoom - 1e-3;
@@ -39,32 +53,51 @@ public readonly record struct ChartViewport(double Start, double End)
         if (!CanZoomIn(maxZoom))
             return this;
 
-        var target = maxZoom;
-        foreach (var step in Steps)
+        double target;
+        if (0.5 > Zoom * StepTolerance)
         {
-            if (step > Zoom * StepTolerance)
-            {
-                target = Math.Min(step, maxZoom);
-                break;
-            }
+            target = Math.Min(0.5, maxZoom);
+        }
+        else if (1.0 > Zoom * StepTolerance)
+        {
+            target = Math.Min(1.0, maxZoom);
+        }
+        else
+        {
+            var step = 2.0;
+            while (step <= Zoom * StepTolerance && step < maxZoom)
+                step *= 2.0;
+            target = Math.Min(step, maxZoom);
         }
         return ZoomTo(target, maxZoom, anchorInView, minZoom);
     }
 
-    public ChartViewport ZoomOutStep(double anchorInView = 0.5, double minZoom = DefaultMinZoom, double maxZoom = 256.0)
+    public ChartViewport ZoomOutStep(double anchorInView = 0.5, double minZoom = DefaultMinZoom, double maxZoom = MaxTimestampZoom)
     {
         var lo = Math.Clamp(minZoom, DefaultMinZoom, 1.0);
         if (!CanZoomOut(lo))
             return this;
 
-        var target = lo;
-        for (var i = Steps.Length - 1; i >= 0; i--)
+        var threshold = Zoom / StepTolerance;
+        double target;
+        if (threshold <= 0.5)
         {
-            if (Steps[i] < Zoom / StepTolerance)
-            {
-                target = Math.Max(Steps[i], lo);
-                break;
-            }
+            target = lo;
+        }
+        else if (threshold <= 1.0)
+        {
+            target = Math.Max(0.5, lo);
+        }
+        else if (threshold <= 2.0)
+        {
+            target = 1.0;
+        }
+        else
+        {
+            var step = 1.0;
+            while (step * 2.0 < threshold)
+                step *= 2.0;
+            target = Math.Max(step, lo);
         }
         return ZoomTo(target, maxZoom, anchorInView, lo);
     }
@@ -142,7 +175,7 @@ public readonly record struct ChartViewport(double Start, double End)
         {
             var rounded = Math.Round(Zoom);
             return Math.Abs(Zoom - rounded) < 0.05
-                ? Invariant($"{(int)rounded}×")
+                ? $"{Format.FormatThousands((int)rounded)}×"
                 : $"{Format.FormatOneDecimal(Zoom)}×";
         }
 
@@ -168,6 +201,9 @@ public static class ChartGeometry
 {
     private const double Epsilon = 1e-9;
     private const long SubTwoDayWindowMs = 48L * 60 * 60 * 1000;
+    private const long SubFiveMinWindowMs = 5L * 60 * 1000;
+    private const int MaxExactVisiblePoints = 500;
+    private const int DownsampleBins = 250;
 
     public static double[] NormalizeX(IReadOnlyList<ChartPoint> points)
     {
@@ -212,13 +248,43 @@ public static class ChartGeometry
                 0.5);
         }
 
-        var visiblePoints = new List<VisibleChartPoint>();
-        for (var i = 0; i < points.Count; i++)
+        var firstVisible = LowerBound(xs, viewport.Start - Epsilon);
+        var afterLastVisible = UpperBound(xs, viewport.End + Epsilon);
+        var visibleCount = Math.Max(0, afterLastVisible - firstVisible);
+        var visiblePoints = new List<VisibleChartPoint>(Math.Min(visibleCount, MaxExactVisiblePoints));
+        if (visibleCount <= MaxExactVisiblePoints)
         {
-            if (xs[i] >= viewport.Start - Epsilon && xs[i] <= viewport.End + Epsilon)
+            for (var i = firstVisible; i < afterLastVisible; i++)
             {
                 var viewX = Math.Clamp((xs[i] - viewport.Start) / viewport.Span, 0.0, 1.0);
                 visiblePoints.Add(new VisibleChartPoint(i, viewX, points[i].Cumulative));
+            }
+        }
+        else
+        {
+            // Conserva el primer y el último punto de cada columna para mantener la silueta exacta a 60 fps.
+            var lastBin = -1;
+            var binLastIndex = -1;
+            for (var i = firstVisible; i < afterLastVisible; i++)
+            {
+                var viewX = Math.Clamp((xs[i] - viewport.Start) / viewport.Span, 0.0, 1.0);
+                var bin = Math.Min(DownsampleBins - 1, (int)(viewX * DownsampleBins));
+                if (bin != lastBin)
+                {
+                    if (binLastIndex >= 0 && (visiblePoints.Count == 0 || visiblePoints[^1].Index != binLastIndex))
+                    {
+                        var prevVx = Math.Clamp((xs[binLastIndex] - viewport.Start) / viewport.Span, 0.0, 1.0);
+                        visiblePoints.Add(new VisibleChartPoint(binLastIndex, prevVx, points[binLastIndex].Cumulative));
+                    }
+                    visiblePoints.Add(new VisibleChartPoint(i, viewX, points[i].Cumulative));
+                    lastBin = bin;
+                }
+                binLastIndex = i;
+            }
+            if (binLastIndex >= 0 && (visiblePoints.Count == 0 || visiblePoints[^1].Index != binLastIndex))
+            {
+                var prevVx = Math.Clamp((xs[binLastIndex] - viewport.Start) / viewport.Span, 0.0, 1.0);
+                visiblePoints.Add(new VisibleChartPoint(binLastIndex, prevVx, points[binLastIndex].Cumulative));
             }
         }
 
@@ -259,9 +325,43 @@ public static class ChartGeometry
         return (visStart, Math.Max(visStart, visEnd));
     }
 
+    public static int? NearestPointIndex(IReadOnlyList<double> normalizedX, ChartViewport viewport, double viewX)
+    {
+        if (normalizedX.Count == 0)
+            return null;
+
+        var firstVisible = LowerBound(normalizedX, viewport.Start - Epsilon);
+        var afterLastVisible = UpperBound(normalizedX, viewport.End + Epsilon);
+        if (firstVisible >= afterLastVisible)
+            return null;
+
+        var targetX = viewport.Start + Math.Clamp(viewX, 0.0, 1.0) * viewport.Span;
+        var hi = LowerBound(normalizedX, targetX);
+        if (hi < firstVisible)
+            hi = firstVisible;
+        if (hi >= afterLastVisible)
+            hi = afterLastVisible - 1;
+
+        var best = hi;
+        var bestDist = Math.Abs(normalizedX[hi] - targetX);
+
+        // Si varios puntos comparten la misma X, en empate prevalece el de índice mayor (como en el barrido lineal).
+        while (best + 1 < afterLastVisible && Math.Abs(normalizedX[best + 1] - normalizedX[best]) <= 1e-12)
+            best++;
+
+        if (hi > firstVisible)
+        {
+            var lo = hi - 1;
+            var loDist = Math.Abs(normalizedX[lo] - targetX);
+            if (loDist < bestDist)
+                best = lo;
+        }
+        return best;
+    }
+
     public static bool IsSubTwoDayWindow(IReadOnlyList<ChartPoint> points, ChartViewport viewport)
     {
-        if (!viewport.IsZoomed || points.Count < 2)
+        if (points.Count < 2)
             return false;
 
         var (visStart, visEnd) = VisibleDomain(points, viewport);
@@ -278,34 +378,42 @@ public static class ChartGeometry
         if (points.Count == 0)
             return new ChartAxisLabels("", "", "");
         if (points.Count == 1)
-            return new ChartAxisLabels("", Format.FormatAxisDate(points[0].AtMs, zone, forceIncludeYear), "");
+        {
+            var single = $"{Format.FormatAxisDate(points[0].AtMs, zone, forceIncludeYear)} {FormatShortTime(points[0].AtMs, zone)}";
+            return new ChartAxisLabels("", single, "");
+        }
 
         var (visStart, visEnd) = VisibleDomain(points, viewport);
         var visSpan = visEnd - visStart;
         if (visSpan <= 0)
-            return new ChartAxisLabels("", Format.FormatAxisDate(visStart, zone, forceIncludeYear), "");
+        {
+            var single = $"{Format.FormatAxisDate(visStart, zone, forceIncludeYear)} {FormatShortTime(visStart, zone)}";
+            return new ChartAxisLabels("", single, "");
+        }
 
         var visMid = visStart + visSpan / 2;
         var startLocal = Instants.ToLocal(visStart, zone);
         var endLocal = Instants.ToLocal(visEnd, zone);
         var includeYear = forceIncludeYear || startLocal.Year != endLocal.Year;
 
-        if (viewport.IsZoomed && visSpan < SubTwoDayWindowMs)
+        if (visSpan < SubTwoDayWindowMs)
         {
+            var includeSeconds = visSpan < SubFiveMinWindowMs;
             if (DateOnly.FromDateTime(startLocal.DateTime) == DateOnly.FromDateTime(endLocal.DateTime))
             {
-                var startText = $"{Format.FormatAxisDate(visStart, zone, includeYear)} {FormatShortTime(visStart, zone)}";
-                var midText = showMid ? FormatShortTime(visMid, zone) : "";
-                var endText = FormatShortTime(visEnd, zone);
-                if (midText == endText)
+                var startTime = FormatShortTime(visStart, zone, includeSeconds);
+                var startText = $"{Format.FormatAxisDate(visStart, zone, includeYear)} {startTime}";
+                var midText = showMid ? FormatShortTime(visMid, zone, includeSeconds) : "";
+                var endText = FormatShortTime(visEnd, zone, includeSeconds);
+                if (midText == startTime || midText == endText)
                     midText = "";
                 return new ChartAxisLabels(startText, midText, endText);
             }
             else
             {
-                var startText = $"{Format.FormatAxisDate(visStart, zone, includeYear)} {FormatShortTime(visStart, zone)}";
-                var midText = showMid ? $"{Format.FormatAxisDate(visMid, zone, includeYear)} {FormatShortTime(visMid, zone)}" : "";
-                var endText = $"{Format.FormatAxisDate(visEnd, zone, includeYear)} {FormatShortTime(visEnd, zone)}";
+                var startText = $"{Format.FormatAxisDate(visStart, zone, includeYear)} {FormatShortTime(visStart, zone, includeSeconds)}";
+                var midText = showMid ? $"{Format.FormatAxisDate(visMid, zone, includeYear)} {FormatShortTime(visMid, zone, includeSeconds)}" : "";
+                var endText = $"{Format.FormatAxisDate(visEnd, zone, includeYear)} {FormatShortTime(visEnd, zone, includeSeconds)}";
                 if (midText == startText || midText == endText)
                     midText = "";
                 return new ChartAxisLabels(startText, midText, endText);
@@ -344,10 +452,14 @@ public static class ChartGeometry
         return new ChartAxisLabels(startLabel, midLabel, endLabel);
     }
 
-    private static string FormatShortTime(long ms, TimeZoneInfo zone)
+    private static string FormatShortTime(long ms, TimeZoneInfo zone, bool includeSeconds = false)
     {
         var local = Instants.ToLocal(ms, zone);
-        return Invariant($"{local.Hour:D2}:{local.Minute:D2}");
+        var hour12 = (local.Hour + 11) % 12 + 1;
+        var suffix = local.Hour < 12 ? "a. m." : "p. m.";
+        return includeSeconds
+            ? Invariant($"{hour12}:{local.Minute:D2}:{local.Second:D2} {suffix}")
+            : Invariant($"{hour12}:{local.Minute:D2} {suffix}");
     }
 
     private static string FormatMonthOrdinal(long ord)
@@ -358,6 +470,36 @@ public static class ChartGeometry
         return Format.FormatYearMonthShort(year, month);
     }
 
+    private static int LowerBound(IReadOnlyList<double> sorted, double value)
+    {
+        var lo = 0;
+        var hi = sorted.Count;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (sorted[mid] < value)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+
+    private static int UpperBound(IReadOnlyList<double> sorted, double value)
+    {
+        var lo = 0;
+        var hi = sorted.Count;
+        while (lo < hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            if (sorted[mid] <= value)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+
     private static double ValueAt(IReadOnlyList<ChartPoint> points, double[] xs, double targetX)
     {
         if (targetX <= xs[0])
@@ -365,23 +507,17 @@ public static class ChartGeometry
         if (targetX >= xs[^1])
             return points[^1].Cumulative;
 
-        for (var i = 0; i < xs.Length - 1; i++)
+        var right = UpperBound(xs, targetX);
+        var left = Math.Max(0, right - 1);
+        if (right < xs.Length)
         {
-            if (xs[i] <= targetX && targetX <= xs[i + 1])
+            var dx = xs[right] - xs[left];
+            if (dx > 1e-12)
             {
-                var dx = xs[i + 1] - xs[i];
-                if (dx <= 1e-12)
-                    continue;
-                var t = (targetX - xs[i]) / dx;
-                return points[i].Cumulative + t * (points[i + 1].Cumulative - points[i].Cumulative);
+                var t = (targetX - xs[left]) / dx;
+                return points[left].Cumulative + t * (points[right].Cumulative - points[left].Cumulative);
             }
         }
-
-        for (var i = 0; i < xs.Length; i++)
-        {
-            if (Math.Abs(xs[i] - targetX) <= 1e-12)
-                return points[i].Cumulative;
-        }
-        return points[^1].Cumulative;
+        return points[left].Cumulative;
     }
 }

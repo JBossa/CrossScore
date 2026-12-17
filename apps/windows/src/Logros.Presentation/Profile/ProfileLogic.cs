@@ -284,7 +284,7 @@ public static class ProfileLogic
         if (juego.PlaytimeMinutes is int minutos)
             detalles.Add(Horas(minutos));
         if (juego.LastPlayedAtMs is long fecha)
-            detalles.Add($"última sesión {Format.FormatDate(fecha, zona)}");
+            detalles.Add($"última sesión {Format.FormatUnlockTime(fecha, zona)}");
 
         var progreso = ProgresoTotal(entrada);
         return new ProfileActivityRowUi(juego.Key, juego.Title, juego.CoverUrl, string.Join(" · ", detalles),

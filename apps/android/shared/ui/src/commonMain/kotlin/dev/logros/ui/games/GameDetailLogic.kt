@@ -16,11 +16,12 @@ import dev.logros.core.model.Tier
 import dev.logros.core.model.UNKNOWN_UNLOCK_TIME
 import dev.logros.core.model.Unlock
 import dev.logros.data.repo.GameDetailData
+import dev.logros.ui.components.ChartViewport
+import dev.logros.ui.components.formatTimestampAxisLabels
 import dev.logros.ui.games.catalog.GameCatalogInfo
 import dev.logros.ui.games.catalog.combineCatalogInfo
 import dev.logros.ui.sync.awardLabel
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 enum class AchievementSort {
@@ -288,8 +289,8 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
     val firstUnlockAt = knownTimes.firstOrNull()
     val hasAnyUnlock = achievements.any(::isEarned)
     val firstUnlockText = when {
-        firstUnlockAt != null -> formatDate(firstUnlockAt, zone)
-        hasAnyUnlock -> formatDate(UNKNOWN_UNLOCK_TIME, zone)
+        firstUnlockAt != null -> formatUnlockTime(firstUnlockAt, zone)
+        hasAnyUnlock -> formatUnlockTime(UNKNOWN_UNLOCK_TIME, zone)
         else -> null
     }
     val lastBaseUnlockAt = baseEarned.mapNotNull { knownTime(unlocks[it.key]) }.maxOrNull()
@@ -299,14 +300,14 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         .mapNotNull { knownTime(unlocks[it.key]) }
         .minOrNull()
     fun hito(tipo: CompletionKind, fecha: Instant?) =
-        DetailMilestone(completionLabel(tipo), formatDate(fecha ?: UNKNOWN_UNLOCK_TIME, zone))
+        DetailMilestone(completionLabel(tipo), formatUnlockTime(fecha ?: UNKNOWN_UNLOCK_TIME, zone))
     val premio = data.raAward
     val completados = completions(platform, base, dlc, platinumAt, premio, firstUnlockAt, lastBaseUnlockAt, lastUnlockAt)
     val completado = completados.primaryCompletion
     val milestone = when {
         completado?.kind == CompletionKind.ALL -> hito(completado.kind, completado.doneAt)
         premio != null -> when (premio.kind) {
-            RaAwardKind.MASTERED, RaAwardKind.COMPLETED -> DetailMilestone(awardLabel(premio.kind), formatDate(premio.at, zone))
+            RaAwardKind.MASTERED, RaAwardKind.COMPLETED -> DetailMilestone(awardLabel(premio.kind), formatUnlockTime(premio.at, zone))
             else -> null
         }
         earnedPlatinums.isNotEmpty() -> hito(CompletionKind.PLATINUM, platinumAt)
@@ -314,11 +315,11 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         else -> null
     }
     val datesText = firstUnlockAt?.let { first ->
-        val firstTerm = (if (platform == Platform.PSN) "Primer trofeo " else "Primer logro ") + formatDate(first, zone)
+        val firstTerm = (if (platform == Platform.PSN) "Primer trofeo " else "Primer logro ") + formatUnlockTime(first, zone)
         if (completado == null) {
             firstTerm
         } else {
-            "$firstTerm · ${completionLabel(completado.kind)} ${formatDate(completado.doneAt, zone)}"
+            "$firstTerm · ${completionLabel(completado.kind)} ${formatUnlockTime(completado.doneAt, zone)}"
         }
     }
 
@@ -342,7 +343,7 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         total = total,
         coverArtUrl = art?.portraitThumbUrl ?: art?.portraitUrl,
         lastPlayedText = game.lastPlayedAt?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
-            ?.let { formatDate(it, zone) },
+            ?.let { formatUnlockTime(it, zone) },
         playtimeText = playtimeDurationText(game.playtimeMinutes),
         hardcore = if (platform == Platform.RETROACHIEVEMENTS && data.hasDetail) {
             Progress(tabs.sumOf { it.hardcoreEarned ?: 0 }, total.total)
@@ -374,31 +375,28 @@ fun buildDetailUi(data: GameDetailData, options: DetailOptions, zone: TimeZone, 
         val matching = achievements.filter { it.tier == tier }
         if (matching.isEmpty()) null else TierCount(tier, matching.count(::isEarned), matching.size)
     }
-    val spansMultipleYears = firstUnlockAt != null && lastUnlockAt != null &&
-        firstUnlockAt.toLocalDateTime(zone).year != lastUnlockAt.toLocalDateTime(zone).year
-    val chartStartLabel = firstUnlockAt?.let { formatAxisDate(it, zone, spansMultipleYears) }
-    val chartEndLabel = if (knownTimes.size >= 2) lastUnlockAt?.let { formatAxisDate(it, zone, spansMultipleYears) } else null
-    val chartMidLabel = if (knownTimes.size >= 3 && firstUnlockAt != null && lastUnlockAt != null) {
-        val midMs = firstUnlockAt.toEpochMilliseconds() + (lastUnlockAt.toEpochMilliseconds() - firstUnlockAt.toEpochMilliseconds()) / 2
-        formatAxisDate(Instant.fromEpochMilliseconds(midMs), zone, spansMultipleYears)
-    } else {
-        null
-    }
+    val axis = formatTimestampAxisLabels(
+        knownTimes.map { it.toEpochMilliseconds() },
+        ChartViewport.Full,
+        zone,
+        forceIncludeYear = false,
+        showMid = true,
+    )
     val metrics = GameMetricsSummary(
         totalEarned = totalEarnedAll,
         totalAchievements = totalAchievementsAll,
         datedUnlocks = datedCount,
         undatedUnlocks = undatedCount,
-        lastUnlockText = lastUnlockAt?.let { formatDate(it, zone) },
+        lastUnlockText = lastUnlockAt?.let { formatUnlockTime(it, zone) },
         activeSpanText = activeSpan?.let(::formatDurationEs),
         paceText = paceText,
         rarityBreakdown = rarityBreakdown,
         unknownRarityEarned = unknownRarity.count(::isEarned),
         unknownRarityTotal = unknownRarity.size,
         tierBreakdown = tierBreakdown,
-        chartStartLabel = chartStartLabel,
-        chartMidLabel = chartMidLabel,
-        chartEndLabel = chartEndLabel,
+        chartStartLabel = axis.start.takeIf { it.isNotEmpty() },
+        chartMidLabel = axis.mid.takeIf { it.isNotEmpty() },
+        chartEndLabel = axis.end.takeIf { it.isNotEmpty() },
         chartMaxY = totalAchievementsAll.coerceAtLeast(datedCount).coerceAtLeast(1),
     )
 

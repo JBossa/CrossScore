@@ -33,7 +33,6 @@ public sealed partial class CumulativeChart : UserControl
 
     private IReadOnlyList<ChartPoint> _puntos = [];
     private ChartProjection _proyección = new([], [], [], 0, 1, null);
-    private (int Índice, Point Posición)[] _puntosVisibles = [];
     private Func<ChartPoint, bool, string>? _describir;
     private Func<IReadOnlyList<ChartPoint>, ChartViewport, ChartAxisLabels>? _formatearEje;
     private Func<IReadOnlyList<ChartPoint>, ChartViewport, bool>? _mostrarHora;
@@ -44,6 +43,7 @@ public sealed partial class CumulativeChart : UserControl
     private int? _visible;
     private int _máximo;
     private int _mínimo;
+    private bool _esTimestamp;
 
     private bool _punteroPulsadoEnLienzo;
     private bool _arrastrandoLienzo;
@@ -110,14 +110,15 @@ public sealed partial class CumulativeChart : UserControl
             0,
             máximo,
             descripción,
-            (punto, conHora) =>
+            (punto, _) =>
             {
-                var días = Math.Max(1, TimeSpan.FromMilliseconds(punto.AtMs - inicio).TotalDays);
-                var fecha = conHora ? Format.FormatUnlockTime(punto.AtMs, zona) : Format.FormatDate(punto.AtMs, zona);
+                var días = Math.Max(1.0, TimeSpan.FromMilliseconds(punto.AtMs - inicio).TotalDays);
+                var fecha = Format.FormatUnlockTime(punto.AtMs, zona);
                 return $"{fecha} · {Format.FormatThousands(punto.Cumulative)} desbloqueados · {Format.FormatOneDecimal(punto.Cumulative / días)} logros/día desde el primero";
             },
             (pts, vp) => ChartGeometry.FormatTimestampAxisLabels(pts, vp, zona, forceIncludeYear: false, showMid: true),
-            ChartGeometry.IsSubTwoDayWindow);
+            ChartGeometry.IsSubTwoDayWindow,
+            esTimestamp: true);
     }
 
     internal void SetSeries(
@@ -127,22 +128,26 @@ public sealed partial class CumulativeChart : UserControl
         string descripción,
         Func<ChartPoint, bool, string> describir,
         Func<IReadOnlyList<ChartPoint>, ChartViewport, ChartAxisLabels> formatearEje,
-        Func<IReadOnlyList<ChartPoint>, ChartViewport, bool>? mostrarHora = null)
+        Func<IReadOnlyList<ChartPoint>, ChartViewport, bool>? mostrarHora = null,
+        bool esTimestamp = false)
     {
         AutomationProperties.SetName(this, descripción);
-        if (_mínimo == mínimo && _máximo == máximo && _puntos.SequenceEqual(puntos))
+        if (_mínimo == mínimo && _máximo == máximo && _esTimestamp == esTimestamp && _puntos.SequenceEqual(puntos))
             return;
 
         _puntos = puntos;
         _mínimo = mínimo;
         _máximo = máximo;
+        _esTimestamp = esTimestamp;
         _describir = describir;
         _formatearEje = formatearEje;
         _mostrarHora = mostrarHora;
         _viewport = ChartViewport.Full;
         var tramo = puntos.Count >= 2 ? puntos[^1].AtMs - puntos[0].AtMs : 0;
         _zoomMínimo = ChartViewport.MinZoomFor(puntos.Count);
-        _zoomMáximo = ChartViewport.MaxZoomFor(puntos.Count, tramo);
+        _zoomMáximo = esTimestamp
+            ? ChartViewport.MaxZoomForTimestamps(puntos.Count, tramo)
+            : ChartViewport.MaxZoomFor(puntos.Count, tramo);
         _fijo = _visible = null;
         CancelarArrastres();
         ActualizarEstadoZoom();
@@ -234,7 +239,6 @@ public sealed partial class CumulativeChart : UserControl
     private void Dibujar()
     {
         Lienzo.Children.Clear();
-        _puntosVisibles = [];
         ActualizarEjeX();
         ActualizarBarraDesplazamiento();
 
@@ -269,13 +273,6 @@ public sealed partial class CumulativeChart : UserControl
 
         if (polilínea.Points.Count > 1)
             Lienzo.Children.Add(polilínea);
-
-        _puntosVisibles = new (int, Point)[_proyección.VisiblePoints.Count];
-        for (var i = 0; i < _proyección.VisiblePoints.Count; i++)
-        {
-            var vp = _proyección.VisiblePoints[i];
-            _puntosVisibles[i] = (vp.Index, new Point(Izquierda + vp.ViewX * ancho, Altura(vp.Value)));
-        }
 
         if (_proyección.LastPointViewX is double finX)
         {
@@ -587,22 +584,14 @@ public sealed partial class CumulativeChart : UserControl
 
     private int? PuntoEn(Point posición)
     {
-        if (_puntosVisibles.Length == 0 || posición.X < Izquierda || posición.X > Lienzo.ActualWidth - Derecha ||
+        var ancho = AnchoÁrea;
+        if (_proyección.NormalizedX.Count == 0 || ancho <= 0 ||
+            posición.X < Izquierda || posición.X > Lienzo.ActualWidth - Derecha ||
             posición.Y < 0 || posición.Y > Lienzo.ActualHeight)
             return null;
 
-        var menor = double.PositiveInfinity;
-        var candidato = _puntosVisibles[0].Índice;
-        foreach (var (índice, punto) in _puntosVisibles)
-        {
-            var distancia = Math.Abs(punto.X - posición.X);
-            if (distancia <= menor)
-            {
-                menor = distancia;
-                candidato = índice;
-            }
-        }
-        return candidato;
+        var viewX = Math.Clamp((posición.X - Izquierda) / ancho, 0.0, 1.0);
+        return ChartGeometry.NearestPointIndex(_proyección.NormalizedX, _viewport, viewX);
     }
 
     private void Mostrar(int? índice)
@@ -610,15 +599,17 @@ public sealed partial class CumulativeChart : UserControl
         _visible = índice;
         var hayDato = índice is int valor && valor >= 0 && valor < _puntos.Count;
         Point? posiciónVisible = null;
-        if (hayDato)
+        if (hayDato && índice!.Value < _proyección.NormalizedX.Count)
         {
-            foreach (var (idx, pos) in _puntosVisibles)
+            var ancho = AnchoÁrea;
+            var alto = Lienzo.ActualHeight - 2 * Arriba;
+            var nx = _proyección.NormalizedX[índice.Value];
+            if (ancho > 0 && alto > 0 && nx >= _viewport.Start - 1e-9 && nx <= _viewport.End + 1e-9)
             {
-                if (idx == índice!.Value)
-                {
-                    posiciónVisible = pos;
-                    break;
-                }
+                var viewX = Math.Clamp((nx - _viewport.Start) / _viewport.Span, 0.0, 1.0);
+                var ySpan = Math.Max(1, _proyección.MaxY - _proyección.MinY);
+                var y = Arriba + (1 - (_puntos[índice.Value].Cumulative - _proyección.MinY) / (double)ySpan) * alto;
+                posiciónVisible = new Point(Izquierda + viewX * ancho, y);
             }
         }
 

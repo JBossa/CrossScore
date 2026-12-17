@@ -1446,6 +1446,42 @@ impl From<metrics::MonthlyActivityPoint> for MonthlyActivityPoint {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, uniffi::Enum)]
+pub enum DayPeriod {
+    EarlyMorning,
+    Morning,
+    Afternoon,
+    Night,
+}
+
+impl From<metrics::DayPeriod> for DayPeriod {
+    fn from(value: metrics::DayPeriod) -> Self {
+        match value {
+            metrics::DayPeriod::EarlyMorning => Self::EarlyMorning,
+            metrics::DayPeriod::Morning => Self::Morning,
+            metrics::DayPeriod::Afternoon => Self::Afternoon,
+            metrics::DayPeriod::Night => Self::Night,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DayPeriodSlice {
+    pub key: DayPeriod,
+    pub count: i32,
+    pub fraction: f64,
+}
+
+impl From<metrics::DistributionSlice<metrics::DayPeriod>> for DayPeriodSlice {
+    fn from(value: metrics::DistributionSlice<metrics::DayPeriod>) -> Self {
+        Self {
+            key: value.key.into(),
+            count: value.count,
+            fraction: value.fraction,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct CumulativePoint {
     pub month: YearMonth,
@@ -1457,6 +1493,55 @@ impl From<metrics::CumulativePoint> for CumulativePoint {
         Self {
             month: value.month.into(),
             total_unlocks: value.total_unlocks,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct CumulativeUnlockPoint {
+    pub at_ms: i64,
+    pub total_unlocks: i32,
+}
+
+impl From<metrics::CumulativeUnlockPoint> for CumulativeUnlockPoint {
+    fn from(value: metrics::CumulativeUnlockPoint) -> Self {
+        Self {
+            at_ms: ts_to_ms(value.at),
+            total_unlocks: value.total_unlocks,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct HourlyActivityPoint {
+    pub hour: u32,
+    pub unlocks: i32,
+}
+
+impl From<metrics::HourlyActivityPoint> for HourlyActivityPoint {
+    fn from(value: metrics::HourlyActivityPoint) -> Self {
+        Self {
+            hour: value.hour,
+            unlocks: value.unlocks,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TimeOfDayActivity {
+    pub hours: Vec<HourlyActivityPoint>,
+    pub periods: Vec<DayPeriodSlice>,
+    pub peak_hour: Option<HourlyActivityPoint>,
+    pub peak_period: Option<DayPeriodSlice>,
+}
+
+impl From<metrics::TimeOfDayActivity> for TimeOfDayActivity {
+    fn from(value: metrics::TimeOfDayActivity) -> Self {
+        Self {
+            hours: value.hours.into_iter().map(Into::into).collect(),
+            periods: value.periods.into_iter().map(Into::into).collect(),
+            peak_hour: value.peak_hour.map(Into::into),
+            peak_period: value.peak_period.map(Into::into),
         }
     }
 }
@@ -1649,6 +1734,8 @@ pub struct StatsReport {
     pub ranks: Vec<RankSlice>,
     pub monthly_activity: Vec<MonthlyActivityPoint>,
     pub cumulative_progression: Vec<CumulativePoint>,
+    pub cumulative_timeline: Vec<CumulativeUnlockPoint>,
+    pub time_of_day: TimeOfDayActivity,
     pub psn_level_timeline: Option<PsnLevelTimeline>,
     pub platform_breakdown: PlatformSpecificBreakdown,
 }
@@ -1681,6 +1768,12 @@ impl From<metrics::StatsReport> for StatsReport {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            cumulative_timeline: value
+                .cumulative_timeline
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            time_of_day: value.time_of_day.into(),
             psn_level_timeline: value.psn_level_timeline.map(Into::into),
             platform_breakdown: value.platform_breakdown.into(),
         }

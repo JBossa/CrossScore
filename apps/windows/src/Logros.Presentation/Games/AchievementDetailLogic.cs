@@ -37,6 +37,6 @@ public static class AchievementDetailLogic
             logro?.Tier ?? origen.Trofeo,
             puntos,
             grupo?.Name,
-            fecha is long instante ? Format.FormatDate(instante, zona) : null);
+            fecha is long instante ? Format.FormatUnlockTime(instante, zona) : null);
     }
 }

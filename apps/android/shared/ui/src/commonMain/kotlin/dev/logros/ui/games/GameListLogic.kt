@@ -127,11 +127,11 @@ internal fun libraryTimeBreakdown(
         secondaryCompletion = completados.secondaryCompletion,
         activeSpanText = activeSpanForDisplay(rawActiveSpan, completados.primaryCompletion),
         paceText = paceText,
-        firstUnlockText = firstUnlockAt?.let { formatDate(it, zone) },
-        lastUnlockText = lastUnlockAt?.let { formatDate(it, zone) },
+        firstUnlockText = firstUnlockAt?.let { formatUnlockTime(it, zone) },
+        lastUnlockText = lastUnlockAt?.let { formatUnlockTime(it, zone) },
         lastPlayedText = entry.game.lastPlayedAt
             ?.takeIf { platform == Platform.STEAM || platform == Platform.XBOX }
-            ?.let { formatDate(it, zone) },
+            ?.let { formatUnlockTime(it, zone) },
     )
 }
 

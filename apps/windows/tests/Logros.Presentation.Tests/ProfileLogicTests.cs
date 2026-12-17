@@ -208,7 +208,7 @@ public class ProfileLogicTests
 
         var completo = Entrada("full", progreso: new(49, 49), actividad: Fecha, minutos: 1032, últimaSesión: Fecha, raros: 21);
         var fila = Assert.Single(BuildProfileUi(cuenta, [completo], Zona).Recent);
-        Assert.Equal("17,2 h · última sesión 19/11/2026", fila.Detail);
+        Assert.Equal("17,2 h · última sesión 19/11/2026 · 12:00 p. m.", fila.Detail);
         Assert.Equal("49/49 logros", fila.Progress);
         Assert.Equal("21 raros", fila.Extra);
         Assert.Equal("1 raro", Assert.Single(BuildProfileUi(cuenta, [completo with { RareEarned = 1 }], Zona).Recent).Extra);

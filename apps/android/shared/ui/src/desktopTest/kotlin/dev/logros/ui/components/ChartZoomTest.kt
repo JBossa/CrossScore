@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.CumulativePoint
+import dev.logros.core.metrics.CumulativeUnlockPoint
 import dev.logros.core.metrics.PsnLevel
 import dev.logros.core.metrics.PsnLevelMilestone
 import dev.logros.core.metrics.PsnLevelTimeline
@@ -275,5 +277,95 @@ class ChartZoomTest {
         onNodeWithText("2×").assertIsDisplayed()
         onNodeWithText("100").assertIsDisplayed()
         onNodeWithText("125").assertIsDisplayed()
+    }
+
+    @Test
+    fun timestampZoomSupportsMinuteScaleShortSpanLabelsAndDownsampling() {
+        assertEquals(1.0, ChartViewport.maxZoomForTimestamps(1, 0L), 1e-6)
+        val twoYearsMs = 730L * 86_400_000L
+        val maxZoom = ChartViewport.maxZoomForTimestamps(500, twoYearsMs)
+        assertEquals(1_048_576.0, maxZoom, 1e-6)
+
+        var vp = ChartViewport.Full.zoomTo(256.0, maxZoom, 0.5)
+        assertEquals("256×", vp.formatZoomLabel())
+        vp = vp.zoomInStep(maxZoom)
+        assertEquals(512.0, vp.zoom, 1e-6)
+        vp = vp.zoomInStep(maxZoom)
+        assertEquals(1024.0, vp.zoom, 1e-6)
+        assertEquals("1.024×", vp.formatZoomLabel())
+        assertEquals(512.0, vp.zoomOutStep().zoom, 1e-6)
+
+        val t0 = Instant.parse("2026-12-08T10:00:00Z").toEpochMilliseconds()
+        val sameDay = listOf(t0, t0 + 6 * 3_600_000L)
+        assertTrue(isSubTwoDayWindow(sameDay, ChartViewport.Full))
+        val dayLabels = formatTimestampAxisLabels(sameDay, ChartViewport.Full, utc)
+        assertEquals("8 dic 10:00 a. m.", dayLabels.start)
+        assertEquals("1:00 p. m.", dayLabels.mid)
+        assertEquals("4:00 p. m.", dayLabels.end)
+
+        val subFiveMin = listOf(t0, t0 + 120_000L)
+        val secLabels = formatTimestampAxisLabels(subFiveMin, ChartViewport.Full, utc)
+        assertEquals("8 dic 10:00:00 a. m.", secLabels.start)
+        assertEquals("10:01:00 a. m.", secLabels.mid)
+        assertEquals("10:02:00 a. m.", secLabels.end)
+
+        val single = listOf(t0 + 900_000L)
+        val singleLabels = formatTimestampAxisLabels(single, ChartViewport.Full, utc)
+        assertEquals("", singleLabels.start)
+        assertEquals("8 dic 10:15 a. m.", singleLabels.mid)
+        assertEquals("", singleLabels.end)
+
+        val bigTimes = List(2000) { i -> t0 + i * 3_600_000L }
+        val bigValues = List(2000) { i -> i + 1 }
+        val proj = projectChartSeries(bigTimes, bigValues, 0, 2000, ChartViewport.Full)
+        assertEquals(2000, proj.normalizedX.size)
+        assertTrue(proj.vertices.size <= 510)
+        assertEquals(0, nearestChartPointIndex(proj.normalizedX, ChartViewport.Full, 0.0))
+        assertEquals(1999, nearestChartPointIndex(proj.normalizedX, ChartViewport.Full, 1.0))
+        val mid = nearestChartPointIndex(proj.normalizedX, ChartViewport.Full, 0.5)
+        assertTrue(mid != null && mid in 999..1000)
+    }
+
+    @Test
+    fun progressChartTapInspectsTimestampAndShowsHoursForShortSpans() = runComposeUiTest {
+        val t0 = Instant.parse("2026-12-08T09:15:00Z")
+        val t1 = Instant.parse("2026-12-08T21:45:00Z")
+        val points = listOf(ChartPoint(t0, 1), ChartPoint(t1, 2))
+        setContent {
+            LogrosTheme {
+                ProgressChart(
+                    points = points,
+                    maxY = 2,
+                    zone = utc,
+                    modifier = Modifier.width(340.dp).height(164.dp).testTag("short-chart"),
+                )
+            }
+        }
+        onNodeWithText("8 dic 9:15 a. m.").assertIsDisplayed()
+        onNodeWithText("9:45 p. m.").assertIsDisplayed()
+        onNodeWithTag("short-chart").performTouchInput {
+            click(Offset(width * 0.9f, height * 0.5f))
+        }
+        onNodeWithText("8/12/2026 · 9:45 p. m. · 2 desbloqueados").assertIsDisplayed()
+    }
+
+    @Test
+    fun cumulativeLineChartUsesExactTimestampsWhenTimelineProvided() = runComposeUiTest {
+        val t0 = Instant.parse("2026-08-01T10:15:00Z")
+        val t1 = Instant.parse("2026-08-01T22:30:00Z")
+        val timeline = listOf(CumulativeUnlockPoint(t0, 1), CumulativeUnlockPoint(t1, 3))
+        setContent {
+            LogrosTheme {
+                CumulativeLineChartCard(
+                    points = listOf(CumulativePoint(YearMonth(2026, 8), 3)),
+                    timeline = timeline,
+                    zone = utc,
+                    modifier = Modifier.width(340.dp),
+                )
+            }
+        }
+        onNodeWithText("1 ago 10:15 a. m.").assertIsDisplayed()
+        onNodeWithText("10:30 p. m.").assertIsDisplayed()
+        onNodeWithText("1/8/2026 · 10:30 p. m. · 3 acumulados · 3,0 logros/día").assertIsDisplayed()
     }
 }

@@ -52,6 +52,7 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class DetailSheetTest {
+    private val bogota = TimeZone.of("America/Bogota")
     private val first = Instant.parse("2026-08-02T02:00:00Z")
     private val last = Instant.parse("2026-08-18T02:00:00Z")
 
@@ -73,7 +74,7 @@ class DetailSheetTest {
             achievements = achievements,
             unlocks = achievements.zip(times).associate { (a, at) -> a.key to Unlock(a.key, at, null) },
         )
-        buildDetailUi(data, DetailOptions(), TimeZone.of("America/Bogota"), gamepad = true)
+        buildDetailUi(data, DetailOptions(), bogota, gamepad = true)
     }
 
     @Test
@@ -83,7 +84,7 @@ class DetailSheetTest {
         var dismissals = 0
         setContent {
             LogrosTheme(dark = true) {
-                DetailsSheet(ui.header, ui.chart, { dismissals++; visible = false }, visible, ui.metrics, ui.rarestEarned)
+                DetailsSheet(ui.header, ui.chart, { dismissals++; visible = false }, visible, ui.metrics, ui.rarestEarned, bogota)
             }
         }
         onNodeWithTag("detail-sheet").assertDoesNotExist()
@@ -91,9 +92,9 @@ class DetailSheetTest {
             runOnIdle { visible = true }
             onNodeWithText("Avance en el tiempo").assertIsDisplayed()
             onNodeWithText("Primer logro").assertIsDisplayed()
-            onNodeWithText("1/8/2026").assertIsDisplayed()
+            onNodeWithText("1/8/2026 · 9:00 p. m.").assertIsDisplayed()
             onAllNodesWithText("Platino").onFirst().assertIsDisplayed()
-            onNodeWithText("17/8/2026").assertIsDisplayed()
+            onNodeWithText("17/8/2026 · 9:00 p. m.").assertIsDisplayed()
             onNodeWithContentDescription("2 logros con fecha").assertIsDisplayed()
             onNodeWithText("1 ago").assertIsDisplayed()
             onNodeWithText("17 ago").assertIsDisplayed()
@@ -111,7 +112,7 @@ class DetailSheetTest {
         setContent {
             LogrosTheme(dark = false) {
                 Box(Modifier.fillMaxSize().clickable { backgroundClicks++ }) { Text("Fondo") }
-                DetailsSheet(ui.header, ui.chart, { visible = false }, visible, ui.metrics, ui.rarestEarned)
+                DetailsSheet(ui.header, ui.chart, { visible = false }, visible, ui.metrics, ui.rarestEarned, bogota)
             }
         }
         onNodeWithText("Avance en el tiempo").performTouchInput { click() }
@@ -129,21 +130,21 @@ class DetailSheetTest {
     @Test
     fun raAwardHasItsOwnDateEvenWithoutADatedUnlock() = runComposeUiTest {
         val ui = detail(Platform.RETROACHIEVEMENTS, listOf(UNKNOWN_UNLOCK_TIME), RaGameAward(RaAwardKind.MASTERED, last))
-        setContent { LogrosTheme(dark = false) { DetailsSheet(ui.header, ui.chart, {}, true) } }
+        setContent { LogrosTheme(dark = false) { DetailsSheet(ui.header, ui.chart, {}, true, zone = bogota) } }
         onNodeWithText("Primer logro").assertIsDisplayed()
         onNodeWithText("Fecha desconocida").assertIsDisplayed()
         onNodeWithText("Masterizado").assertIsDisplayed()
-        onNodeWithText("17/8/2026").assertIsDisplayed()
+        onNodeWithText("17/8/2026 · 9:00 p. m.").assertIsDisplayed()
         onNodeWithText("Sin logros con fecha").assertIsDisplayed()
     }
 
     @Test
     fun unknownPlatinumDateIsNeverTakenFromOtherUnlocks() = runComposeUiTest {
         val ui = detail(times = listOf(first, UNKNOWN_UNLOCK_TIME), hayPendiente = true)
-        setContent { LogrosTheme(dark = true) { DetailsSheet(ui.header, ui.chart, {}, true) } }
+        setContent { LogrosTheme(dark = true) { DetailsSheet(ui.header, ui.chart, {}, true, zone = bogota) } }
         onNodeWithText("Platino").assertIsDisplayed()
         onNodeWithText("Fecha desconocida").assertIsDisplayed()
-        onAllNodesWithText("1/8/2026").assertCountEquals(1)
+        onAllNodesWithText("1/8/2026 · 9:00 p. m.").assertCountEquals(1)
         onNodeWithContentDescription("1 logro con fecha").assertIsDisplayed()
     }
 }

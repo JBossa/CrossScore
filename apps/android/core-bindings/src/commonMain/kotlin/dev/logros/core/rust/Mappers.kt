@@ -13,7 +13,11 @@ import dev.logros.core.ffi.CompletionBucketSlice as FfiCompletionBucketSlice
 import dev.logros.core.ffi.CompletionRecord as FfiCompletionRecord
 import dev.logros.core.ffi.ConnectorFailure as FfiConnectorFailure
 import dev.logros.core.ffi.CumulativePoint as FfiCumulativePoint
+import dev.logros.core.ffi.CumulativeUnlockPoint as FfiCumulativeUnlockPoint
 import dev.logros.core.ffi.DatabaseStats as FfiDatabaseStats
+import dev.logros.core.ffi.DayPeriod as FfiDayPeriod
+import dev.logros.core.ffi.DayPeriodSlice as FfiDayPeriodSlice
+import dev.logros.core.ffi.HourlyActivityPoint as FfiHourlyActivityPoint
 import dev.logros.core.ffi.Game as FfiGame
 import dev.logros.core.ffi.GameArt as FfiGameArt
 import dev.logros.core.ffi.GameDetailData as FfiGameDetailData
@@ -55,6 +59,7 @@ import dev.logros.core.ffi.SyncPhase as FfiSyncPhase
 import dev.logros.core.ffi.SyncProgress as FfiSyncProgress
 import dev.logros.core.ffi.SyncRunSnapshot as FfiSyncRunSnapshot
 import dev.logros.core.ffi.Tier as FfiTier
+import dev.logros.core.ffi.TimeOfDayActivity as FfiTimeOfDayActivity
 import dev.logros.core.ffi.Unlock as FfiUnlock
 import dev.logros.core.ffi.UnlockStatRow as FfiUnlockStatRow
 import dev.logros.core.ffi.UserPreferences as FfiUserPreferences
@@ -63,7 +68,10 @@ import dev.logros.core.ffi.YearMonth as FfiYearMonth
 import dev.logros.core.metrics.CompletionBucket
 import dev.logros.core.metrics.CompletionRecord
 import dev.logros.core.metrics.CumulativePoint
+import dev.logros.core.metrics.CumulativeUnlockPoint
+import dev.logros.core.metrics.DayPeriod
 import dev.logros.core.metrics.DistributionSlice
+import dev.logros.core.metrics.HourlyActivityPoint
 import dev.logros.core.metrics.MonthlyActivityPoint
 import dev.logros.core.metrics.PlatformSpecificBreakdown
 import dev.logros.core.metrics.Progress
@@ -78,6 +86,7 @@ import dev.logros.core.metrics.StatGameInput
 import dev.logros.core.metrics.StatUnlockInput
 import dev.logros.core.metrics.StatsHighlights
 import dev.logros.core.metrics.StatsReport
+import dev.logros.core.metrics.TimeOfDayActivity
 import dev.logros.core.metrics.YearMonth
 import dev.logros.core.model.Account
 import dev.logros.core.model.Achievement
@@ -651,6 +660,33 @@ internal fun FfiCumulativePoint.toDomain(): CumulativePoint = CumulativePoint(
     totalUnlocks = totalUnlocks,
 )
 
+internal fun FfiCumulativeUnlockPoint.toDomain(): CumulativeUnlockPoint = CumulativeUnlockPoint(
+    at = atMs.toInstant(),
+    totalUnlocks = totalUnlocks,
+)
+
+internal fun FfiDayPeriod.toDomain(): DayPeriod = when (this) {
+    FfiDayPeriod.EARLY_MORNING -> DayPeriod.EARLY_MORNING
+    FfiDayPeriod.MORNING -> DayPeriod.MORNING
+    FfiDayPeriod.AFTERNOON -> DayPeriod.AFTERNOON
+    FfiDayPeriod.NIGHT -> DayPeriod.NIGHT
+}
+
+internal fun FfiDayPeriodSlice.toDomain(): DistributionSlice<DayPeriod> =
+    DistributionSlice(key = key.toDomain(), count = count, fraction = fraction)
+
+internal fun FfiHourlyActivityPoint.toDomain(): HourlyActivityPoint = HourlyActivityPoint(
+    hour = hour.toInt(),
+    unlocks = unlocks,
+)
+
+internal fun FfiTimeOfDayActivity.toDomain(): TimeOfDayActivity = TimeOfDayActivity(
+    hours = hours.map { it.toDomain() },
+    periods = periods.map { it.toDomain() },
+    peakHour = peakHour?.toDomain(),
+    peakPeriod = peakPeriod?.toDomain(),
+)
+
 internal fun FfiPsnLevel.toDomain(): PsnLevel = PsnLevel(
     level = level,
     progressPercent = progressPercent,
@@ -727,4 +763,6 @@ internal fun FfiStatsReport.toDomain(): StatsReport = StatsReport(
     cumulativeProgression = cumulativeProgression.map { it.toDomain() },
     psnLevelTimeline = psnLevelTimeline?.toDomain(),
     platformBreakdown = platformBreakdown.toDomain(),
+    cumulativeTimeline = cumulativeTimeline.map { it.toDomain() },
+    timeOfDay = timeOfDay.toDomain(),
 )

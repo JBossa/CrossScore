@@ -86,6 +86,30 @@ data class CumulativePoint(
     val totalUnlocks: Int,
 )
 
+data class CumulativeUnlockPoint(
+    val at: Instant,
+    val totalUnlocks: Int,
+)
+
+enum class DayPeriod {
+    EARLY_MORNING, // 00:00 – 05:59
+    MORNING,       // 06:00 – 11:59
+    AFTERNOON,     // 12:00 – 17:59
+    NIGHT,         // 18:00 – 23:59
+}
+
+data class HourlyActivityPoint(
+    val hour: Int,
+    val unlocks: Int,
+)
+
+data class TimeOfDayActivity(
+    val hours: List<HourlyActivityPoint> = emptyList(),
+    val periods: List<DistributionSlice<DayPeriod>> = emptyList(),
+    val peakHour: HourlyActivityPoint? = null,
+    val peakPeriod: DistributionSlice<DayPeriod>? = null,
+)
+
 data class PsnLevelMilestone(
     val level: Int,
     val at: Instant,
@@ -160,6 +184,8 @@ data class StatsReport(
     val cumulativeProgression: List<CumulativePoint>,
     val psnLevelTimeline: PsnLevelTimeline?,
     val platformBreakdown: PlatformSpecificBreakdown,
+    val cumulativeTimeline: List<CumulativeUnlockPoint> = emptyList(),
+    val timeOfDay: TimeOfDayActivity = TimeOfDayActivity(),
 )
 
 /** Calcula el informe estadístico completo delegando en el core en Rust. */

@@ -22,6 +22,7 @@ import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.repo.AchievementRepository
 import dev.logros.ui.stats.parts.ActivityRange
+import dev.logros.ui.stats.parts.statsHourBarTag
 import dev.logros.ui.stats.parts.statsMonthBarTag
 import dev.logros.ui.stats.parts.statsRangeTag
 import dev.logros.ui.theme.LogrosTheme
@@ -114,6 +115,14 @@ class StatsScreenTest {
                 onNodeWithTag(statsMonthBarTag(0)).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) {
                     onAllNodesWithText("Enero 2026: 2 logros · 1 completado").fetchSemanticsNodes().isNotEmpty()
+                }
+
+                // Tarjeta de actividad por hora del día: 2 logros a las 10:00Z y 1 a las 14:00Z.
+                onNodeWithText("Actividad por hora del día").performScrollTo().assertIsDisplayed()
+                onNodeWithText("10:00 a. m. – 11:00 a. m. (2 · 67%)").assertIsDisplayed()
+                onNodeWithTag(statsHourBarTag(14)).performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithText("2:00 p. m. – 3:00 p. m.: 1 logro (33,3%)").fetchSemanticsNodes().isNotEmpty()
                 }
 
                 // Filtro por plataforma PSN cambia la distribución a subplataforma y muestra evolución PSN.

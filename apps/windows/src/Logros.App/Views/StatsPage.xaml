@@ -88,7 +88,7 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Grid x:Name="Tarjetas" ColumnSpacing="14" RowSpacing="14" SizeChanged="AlCambiarAnchoDeTarjetas">
+                <Grid x:Name="TarjetasTemporales" ColumnSpacing="14" RowSpacing="14">
                     <Border Style="{StaticResource Tarjeta}">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -122,7 +122,7 @@
                                               VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
                                               HorizontalContentAlignment="Stretch"
                                               SizeChanged="AlCambiarAnchoDeMeses">
-                                    <Grid x:Name="Meses" ColumnSpacing="3" RowDefinitions="104,Auto" />
+                                    <Grid x:Name="Meses" ColumnSpacing="3" RowDefinitions="104,Auto" Margin="0,0,0,18" />
                                 </ScrollViewer>
                             </StackPanel>
                         </StackPanel>
@@ -140,6 +140,50 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                </Grid>
+                <Border x:Name="TarjetaActividadHoraria" Style="{StaticResource Tarjeta}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Actividad por hora del día" Style="{StaticResource Sección}" />
+                            <TextBlock x:Name="NotaHoraria" Style="{StaticResource Secundario}" FontSize="12"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                        <TextBlock x:Name="SinActividadHoraria" Text="Sin desbloqueos con fecha todavía."
+                                   Style="{StaticResource Secundario}" Visibility="Collapsed" />
+                        <StackPanel x:Name="ContenidoHorario" Spacing="12">
+                            <Grid ColumnSpacing="14" ColumnDefinitions="*,*">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Hora pico" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="ValorHoraPico" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="Franja favorita" Style="{StaticResource Secundario}" />
+                                    <TextBlock x:Name="ValorFranjaFavorita" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="PanelActividadHoraria" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
+                                  RowSpacing="14">
+                                <StackPanel Spacing="8">
+                                    <TextBlock x:Name="ResumenHorario" Style="{StaticResource Secundario}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
+                                                  HorizontalContentAlignment="Stretch"
+                                                  SizeChanged="AlCambiarAnchoDeHoras">
+                                        <Grid x:Name="Horas" ColumnSpacing="2" RowDefinitions="104,Auto" Margin="0,0,0,18" />
+                                    </ScrollViewer>
+                                </StackPanel>
+                                <StackPanel x:Name="PanelFranjas" Grid.Row="1" Spacing="8">
+                                    <TextBlock Text="Por franja del día" Style="{StaticResource Subsección}" />
+                                    <StackPanel x:Name="FranjasHorarias" Spacing="7" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Grid x:Name="Tarjetas" ColumnSpacing="14" RowSpacing="14" SizeChanged="AlCambiarAnchoDeTarjetas">
                     <Border Style="{StaticResource Tarjeta}">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Distribución por rareza" Style="{StaticResource Sección}" />
