@@ -193,6 +193,63 @@ public sealed class BacklogStore(CoreHost host)
 
     public Task RemoveAsync(long id) => ChangeAsync(entries => entries.RemoveAll(entry => entry.Game.Id == id));
 
+    public Task RestoreAsync(BacklogEntry entry, int index) => ChangeAsync(entries =>
+    {
+        entries.RemoveAll(previous => previous.Game.Id == entry.Game.Id);
+        var target = Math.Clamp(index, 0, entries.Count);
+        entries.Insert(target, entry);
+    });
+
+    public Task<Dictionary<long, BacklogTrackedGame>> FindTrackedGamesAsync(IReadOnlyList<BacklogEntry> entries)
+    {
+        if (entries.Count == 0)
+            return Task.FromResult(new Dictionary<long, BacklogTrackedGame>());
+
+        var titles = entries.Select(entry => entry.Game).ToArray();
+        var platforms = entries.ToDictionary(entry => entry.Game.Id, entry => entry.AppPlatform);
+        return FindTrackedGamesAsync(titles, platforms);
+    }
+
+    public Task<Dictionary<long, BacklogTrackedGame>> FindTrackedGamesAsync(
+        IReadOnlyList<BacklogTitle> titles,
+        IReadOnlyDictionary<long, Platform?>? preferredPlatforms = null)
+    {
+        if (titles.Count == 0)
+            return Task.FromResult(new Dictionary<long, BacklogTrackedGame>());
+
+        return host.ReadAsync(core =>
+        {
+            var games = core.GameList();
+            var result = new Dictionary<long, BacklogTrackedGame>();
+            if (games.Length == 0)
+                return result;
+
+            var igdbIds = new Dictionary<GameKey, long>();
+            foreach (var row in games)
+            {
+                if (core.GameCatalogMetadata(row.Game.Key, true)?.IgdbId is long igdbId && igdbId > 0)
+                    igdbIds[row.Game.Key] = igdbId;
+            }
+
+            foreach (var title in titles)
+            {
+                Platform? preferred = null;
+                preferredPlatforms?.TryGetValue(title.Id, out preferred);
+                if (BacklogLogic.MatchTrackedGame(title, preferred, games, igdbIds) is { } matched)
+                    result[title.Id] = matched;
+            }
+
+            return result;
+        });
+    }
+
+    public async Task<BacklogTrackedGame?> FindTrackedGameAsync(BacklogTitle title, Platform? preferredPlatform = null)
+    {
+        var preferred = new Dictionary<long, Platform?> { [title.Id] = preferredPlatform };
+        var matches = await FindTrackedGamesAsync([title], preferred).ConfigureAwait(false);
+        return matches.GetValueOrDefault(title.Id);
+    }
+
     public Task<string[]> FindLibraryAchievementsAsync(BacklogTitle title) => host.ReadAsync(core =>
         core.GameList()
             .Where(row => row.Base.Total + (long)row.Dlc.Total > 0)
