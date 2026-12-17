@@ -241,7 +241,13 @@ public static class ChromeShine
         }
 
         private void AlCargar(object sender, RoutedEventArgs args) => Montar();
-        private void AlDescargar(object sender, RoutedEventArgs args) => Quitar();
+        private void AlDescargar(object sender, RoutedEventArgs args)
+        {
+            // Las listas sacan y vuelven a meter sus filas al filtrar, y el Unloaded de la salida puede llegar después
+            // del Loaded de la vuelta: si ya está otra vez en pantalla, quitar el foil lo dejaría sin él para siempre.
+            if (!_elemento.IsLoaded)
+                Quitar();
+        }
         private void AlCambiarTamaño(object sender, SizeChangedEventArgs args) => Ajustar();
         private void AlCambiarTema(FrameworkElement sender, object args) => AplicarPinceles();
 

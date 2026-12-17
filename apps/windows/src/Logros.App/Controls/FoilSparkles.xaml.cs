@@ -41,7 +41,12 @@ public sealed partial class FoilSparkles : UserControl
             _destellos.Add((destello, halo));
         }
         Loaded += (_, _) => Montar();
-        Unloaded += (_, _) => Quitar();
+        Unloaded += (_, _) =>
+        {
+            // Al reciclar cartas puede llegar después del Loaded de su vuelta (ver ChromeShine).
+            if (!IsLoaded)
+                Quitar();
+        };
         SizeChanged += (_, _) => Colocar();
         ActualThemeChanged += (_, _) => AplicarHalo();
         AplicarHalo();

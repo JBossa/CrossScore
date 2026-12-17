@@ -46,6 +46,9 @@ internal static class VitrinaEffects
         elemento.SizeChanged += (_, _) => Evaluar();
         elemento.Unloaded += (_, _) =>
         {
+            // Al reciclar cartas puede llegar después del Loaded de su vuelta (ver ChromeShine).
+            if (elemento.IsLoaded)
+                return;
             vista = null;
             quitar();
         };
