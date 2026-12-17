@@ -56,6 +56,7 @@ import dev.logros.ui.stats.parts.RarityDistributionCard
 import dev.logros.ui.stats.parts.RecordsCard
 import dev.logros.ui.stats.parts.ScreenTimeActivityCard
 import dev.logros.ui.stats.parts.StatsHighlightsCard
+import dev.logros.ui.stats.parts.TimeOfDayActivityCard
 import dev.logros.ui.sync.platformLabel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PillShape
@@ -174,8 +175,20 @@ fun StatsReportBody(
         if (wide) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
                 ScreenTimeActivityCard(report.monthlyActivity, Modifier.weight(1.15f), report.filter)
-                CumulativeLineChartCard(report.cumulativeProgression, report.highlights.undatedUnlocks, Modifier.weight(1f))
+                CumulativeLineChartCard(
+                    points = report.cumulativeProgression,
+                    undatedUnlocks = report.highlights.undatedUnlocks,
+                    modifier = Modifier.weight(1f),
+                    timeline = report.cumulativeTimeline,
+                    zone = zone,
+                )
             }
+            TimeOfDayActivityCard(
+                timeOfDay = report.timeOfDay,
+                undatedUnlocks = report.highlights.undatedUnlocks,
+                platform = report.filter,
+                wide = true,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SectionGap)) {
                 RarityDistributionCard(report.rarity, Modifier.weight(1f))
                 CompletionBucketsCard(report.completionBuckets, Modifier.weight(1f))
@@ -187,7 +200,18 @@ fun StatsReportBody(
             }
         } else {
             ScreenTimeActivityCard(report.monthlyActivity, platform = report.filter)
-            CumulativeLineChartCard(report.cumulativeProgression, report.highlights.undatedUnlocks)
+            CumulativeLineChartCard(
+                points = report.cumulativeProgression,
+                undatedUnlocks = report.highlights.undatedUnlocks,
+                timeline = report.cumulativeTimeline,
+                zone = zone,
+            )
+            TimeOfDayActivityCard(
+                timeOfDay = report.timeOfDay,
+                undatedUnlocks = report.highlights.undatedUnlocks,
+                platform = report.filter,
+                wide = false,
+            )
             RarityDistributionCard(report.rarity)
             CompletionBucketsCard(report.completionBuckets)
             RanksDistributionCard(report.ranks)

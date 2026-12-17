@@ -203,7 +203,7 @@ public class GameDetailLogicTests
     {
         var cabecera = Detalle().Header;
         Assert.Equal("Platino en 3 semanas, 1 día", cabecera.CompletionText);
-        Assert.Equal("Primer trofeo 26/7/2026 · Platino 17/8/2026", cabecera.DatesText);
+        Assert.Equal("Primer trofeo 26/7/2026 · 10:00 a. m. · Platino 17/8/2026 · 12:38 p. m.", cabecera.DatesText);
         Assert.Equal(Rank.B, cabecera.Rank);
         Assert.Equal(new Progress(3, 4), cabecera.Base);
         Assert.Equal("PS4 · JBossa100", cabecera.Subtitle);
@@ -263,8 +263,8 @@ public class GameDetailLogicTests
         Assert.Equal("Platino en 1 semana, 3 días", cabecera.SecondaryCompletionText);
         Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 6 días"), cabecera.CompletionDuration);
         Assert.Equal(new DetailCompletionDuration(CompletionKind.Platinum, "Platino", "1 semana, 3 días"), cabecera.SecondaryCompletionDuration);
-        Assert.Equal(new DetailMilestone("Completado", "21/8/2026"), cabecera.Milestone);
-        Assert.Equal("Primer trofeo 1/8/2026 · Completado 21/8/2026", cabecera.DatesText);
+        Assert.Equal(new DetailMilestone("Completado", "21/8/2026 · 10:00 a. m."), cabecera.Milestone);
+        Assert.Equal("Primer trofeo 1/8/2026 · 10:00 a. m. · Completado 21/8/2026 · 10:00 a. m.", cabecera.DatesText);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class GameDetailLogicTests
     {
         var cabecera = Detalle(DatosPsn(desbloqueos: [Desbloqueo(Dlc1, FechaDlc)])).Header;
         Assert.Null(cabecera.CompletionText);
-        Assert.Equal("Primer trofeo 26/7/2026", cabecera.DatesText);
+        Assert.Equal("Primer trofeo 26/7/2026 · 10:00 a. m.", cabecera.DatesText);
         Assert.Null(Detalle(DatosPsn(desbloqueos: [])).Header.DatesText);
     }
 
@@ -321,7 +321,7 @@ public class GameDetailLogicTests
         Assert.Equal("10 pts", filaA.PointsText);
         Assert.Equal("15/15 pts", detalle.Header.PointsText);
         Assert.Equal("", detalle.Header.Subtitle);
-        Assert.Equal("Primer logro 1/8/2026 · 100% base 17/8/2026", detalle.Header.DatesText);
+        Assert.Equal("Primer logro 1/8/2026 · 10:00 a. m. · 100% base 17/8/2026 · 12:38 p. m.", detalle.Header.DatesText);
         Assert.Equal("100% base", detalle.Header.Milestone?.Label);
         Assert.Equal("100% base en 2 semanas, 2 días", detalle.Header.CompletionText);
         Assert.Null(detalle.Header.SecondaryCompletionText);
@@ -394,8 +394,8 @@ public class GameDetailLogicTests
         Assert.Equal("Completado en 2 semanas, 2 días", cabecera.CompletionText);
         Assert.Equal(new DetailCompletionDuration(CompletionKind.All, "Completado", "2 semanas, 2 días"), cabecera.CompletionDuration);
         Assert.Null(cabecera.SecondaryCompletionDuration);
-        Assert.Equal(new DetailMilestone("Completado", "17/8/2026"), cabecera.Milestone);
-        Assert.Equal("Primer logro 1/8/2026 · Completado 17/8/2026", cabecera.DatesText);
+        Assert.Equal(new DetailMilestone("Completado", "17/8/2026 · 12:38 p. m."), cabecera.Milestone);
+        Assert.Equal("Primer logro 1/8/2026 · 10:00 a. m. · Completado 17/8/2026 · 12:38 p. m.", cabecera.DatesText);
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public class GameDetailLogicTests
         Assert.Null(fila.TimeText);
         Assert.Equal("0/10 G", detalle.Header.PointsText);
         Assert.Equal("me", detalle.Header.Subtitle);
-        Assert.Equal("1/8/2026", detalle.Header.LastPlayedText);
+        Assert.Equal("1/8/2026 · 10:00 a. m.", detalle.Header.LastPlayedText);
         Assert.Null(detalle.Header.PlaytimeText);
     }
 
@@ -487,6 +487,33 @@ public class GameDetailLogicTests
         var oculto = detalle.PendingPreview[1];
         Assert.True(oculto.Masked);
         Assert.Equal("Logro oculto", oculto.Name);
+    }
+
+    [Fact]
+    public void SameDayUnlocksPreserveTimeOfDayInMilestonesAndAxes()
+    {
+        var mañana = Instante("2026-08-01T09:15:00Z");
+        var noche = Instante("2026-08-01T21:45:00Z");
+        var datos = DatosPsn(desbloqueos: [Desbloqueo(Oro, mañana), Desbloqueo(Dlc1, noche)]);
+        var detalle = Detalle(datos);
+
+        Assert.Equal("1/8/2026 · 9:15 a. m.", detalle.Header.FirstUnlockText);
+        Assert.Equal("1/8/2026 · 9:45 p. m.", detalle.Metrics.LastUnlockText);
+        Assert.NotEqual(detalle.Header.FirstUnlockText, detalle.Metrics.LastUnlockText);
+        Assert.Equal("1 ago 9:15 a. m.", detalle.Metrics.ChartStartLabel);
+        Assert.Equal("9:45 p. m.", detalle.Metrics.ChartEndLabel);
+    }
+
+    [Fact]
+    public void PaceTextUsesExactTimestampMilliseconds()
+    {
+        var inicio = Instante("2026-08-01T00:00:00Z");
+        var fin = inicio + 36L * 3_600_000 + 30L * 60_000; // 36 h 30 min = 1,52083 días
+        var logros = Enumerable.Range(0, 10).Select(i => Logro(Psn, $"p{i}", "base", i, Tier.Bronze, 50)).ToArray();
+        var desbloqueos = logros.Select((l, i) => Desbloqueo(l, i == 0 ? inicio : fin)).ToArray();
+        var datos = DatosPsn(logros, desbloqueos);
+
+        Assert.Equal("6,6 / día", Detalle(datos).Metrics.PaceText);
     }
 
     private static Achievement Logro(GameKey juego, string id, string grupo, int orden, Tier? tipo, double? porcentaje,

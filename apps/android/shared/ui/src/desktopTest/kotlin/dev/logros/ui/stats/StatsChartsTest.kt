@@ -24,10 +24,14 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.logros.core.metrics.CumulativePoint
+import dev.logros.core.metrics.DayPeriod
+import dev.logros.core.metrics.DistributionSlice
+import dev.logros.core.metrics.HourlyActivityPoint
 import dev.logros.core.metrics.MonthlyActivityPoint
 import dev.logros.core.metrics.PsnLevel
 import dev.logros.core.metrics.PsnLevelMilestone
 import dev.logros.core.metrics.PsnLevelTimeline
+import dev.logros.core.metrics.TimeOfDayActivity
 import dev.logros.core.metrics.YearMonth
 import dev.logros.core.model.AchievementKey
 import dev.logros.core.model.GameKey
@@ -37,6 +41,8 @@ import dev.logros.ui.stats.parts.CUMULATIVE_CHART_TAG
 import dev.logros.ui.stats.parts.CumulativeLineChartCard
 import dev.logros.ui.stats.parts.PsnTimelineCard
 import dev.logros.ui.stats.parts.ScreenTimeActivityCard
+import dev.logros.ui.stats.parts.TimeOfDayActivityCard
+import dev.logros.ui.stats.parts.statsHourBarTag
 import dev.logros.ui.stats.parts.statsRangeTag
 import dev.logros.ui.theme.LogrosTheme
 import kotlinx.datetime.TimeZone
@@ -99,7 +105,50 @@ class StatsChartsTest {
         }
         onNodeWithText("Nivel máximo").assertIsDisplayed()
         onNodeWithText("100%").assertIsDisplayed()
+        onNodeWithText("Astro Bot · 7/12/2026 · 3:00 p. m.").assertIsDisplayed()
         onNodeWithText("Último trofeo").performClick()
         assertEquals(game, opened)
+    }
+
+    @Test
+    fun timeOfDayCardShowsPeakMetricsAndSelectsHourBar() = runComposeUiTest {
+        val hours = List(24) { h ->
+            HourlyActivityPoint(
+                hour = h,
+                unlocks = when (h) {
+                    10 -> 1
+                    22 -> 3
+                    else -> 0
+                },
+            )
+        }
+        val periods = listOf(
+            DistributionSlice(DayPeriod.EARLY_MORNING, 0, 0.0),
+            DistributionSlice(DayPeriod.MORNING, 1, 0.25),
+            DistributionSlice(DayPeriod.AFTERNOON, 0, 0.0),
+            DistributionSlice(DayPeriod.NIGHT, 3, 0.75),
+        )
+        val activity = TimeOfDayActivity(
+            hours = hours,
+            periods = periods,
+            peakHour = HourlyActivityPoint(22, 3),
+            peakPeriod = DistributionSlice(DayPeriod.NIGHT, 3, 0.75),
+        )
+        setContent {
+            LogrosTheme {
+                TimeOfDayActivityCard(
+                    timeOfDay = activity,
+                    undatedUnlocks = 2,
+                    wide = true,
+                    modifier = Modifier.width(860.dp),
+                )
+            }
+        }
+        onNodeWithText("Actividad por hora del día").assertIsDisplayed()
+        onNodeWithText("2 logros sin fecha quedan fuera del cálculo por hora.").assertIsDisplayed()
+        onNodeWithText("10:00 p. m. – 11:00 p. m. (3 · 75%)").assertIsDisplayed()
+        onNodeWithText("Noche · 6:00 p. m. – 12:00 a. m. (75%)").assertIsDisplayed()
+        onNodeWithTag(statsHourBarTag(10)).performClick().assertIsSelected()
+        onNodeWithText("10:00 a. m. – 11:00 a. m.: 1 logro (25,0%)").assertIsDisplayed()
     }
 }

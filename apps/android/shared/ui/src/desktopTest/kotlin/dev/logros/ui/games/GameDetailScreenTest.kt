@@ -12,6 +12,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -252,8 +253,8 @@ class GameDetailScreenTest {
             }
             onNodeWithText("Avance en el tiempo").assertIsDisplayed()
             onNodeWithText("Primer logro").assertIsDisplayed()
-            onNodeWithText("26/7/2026").assertIsDisplayed()
-            onNodeWithText("17/8/2026").assertIsDisplayed()
+            onAllNodesWithText("26/7/2026 · 10:00 a. m.").onFirst().assertIsDisplayed()
+            onAllNodesWithText("17/8/2026 · 12:38 p. m.").onFirst().assertIsDisplayed()
 
             onNodeWithText("Cerrar").assertIsFocused().performKeyInput { pressKey(Key.ButtonB) }
             waitUntil(timeoutMillis = 10_000) {

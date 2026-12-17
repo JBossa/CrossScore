@@ -78,6 +78,6 @@ internal fun detalleDelLogro(
         trofeo = logro?.tier ?: origen.trofeo,
         puntos = (logro?.points ?: origen.puntos)?.let { puntos -> unidad?.let { "${formatThousands(puntos)} $it" } },
         grupo = grupo?.name,
-        fecha = fecha?.let { formatDate(it, zona) },
+        fecha = fecha?.let { formatUnlockTime(it, zona) },
     )
 }

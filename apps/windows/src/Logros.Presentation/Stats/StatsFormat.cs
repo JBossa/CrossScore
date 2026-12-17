@@ -33,6 +33,58 @@ public static class StatsFormat
         _ => throw new ArgumentOutOfRangeException(nameof(bucket)),
     };
 
+    public static string DayPeriodLabel(DayPeriod period) => period switch
+    {
+        DayPeriod.EarlyMorning => "Madrugada",
+        DayPeriod.Morning => "Mañana",
+        DayPeriod.Afternoon => "Tarde",
+        DayPeriod.Night => "Noche",
+        _ => throw new ArgumentOutOfRangeException(nameof(period)),
+    };
+
+    public static string DayPeriodRange(DayPeriod period) => period switch
+    {
+        DayPeriod.EarlyMorning => "12:00 a. m. – 6:00 a. m.",
+        DayPeriod.Morning => "6:00 a. m. – 12:00 p. m.",
+        DayPeriod.Afternoon => "12:00 p. m. – 6:00 p. m.",
+        DayPeriod.Night => "6:00 p. m. – 12:00 a. m.",
+        _ => throw new ArgumentOutOfRangeException(nameof(period)),
+    };
+
+    public static string DayPeriodShortRange(DayPeriod period) => period switch
+    {
+        DayPeriod.EarlyMorning => "12–6 a. m.",
+        DayPeriod.Morning => "6 a. m.–12 p. m.",
+        DayPeriod.Afternoon => "12–6 p. m.",
+        DayPeriod.Night => "6 p. m.–12 a. m.",
+        _ => throw new ArgumentOutOfRangeException(nameof(period)),
+    };
+
+    public static uint DayPeriodColor(DayPeriod period, bool oscuro, AccentColor acento) => period switch
+    {
+        DayPeriod.EarlyMorning => Platino(oscuro),
+        DayPeriod.Morning => Éxito(oscuro),
+        DayPeriod.Afternoon => Oro(oscuro),
+        DayPeriod.Night => AccentLine(oscuro, acento),
+        _ => throw new ArgumentOutOfRangeException(nameof(period)),
+    };
+
+    public static string FormatHourRange(uint hour)
+    {
+        var h = (int)(hour % 24);
+        var siguiente = (h + 1) % 24;
+        return $"{Hora12(h, conMinutos: true)} – {Hora12(siguiente, conMinutos: true)}";
+    }
+
+    public static string FormatHourShort(uint hour) => Hora12((int)(hour % 24), conMinutos: false);
+
+    private static string Hora12(int hora24, bool conMinutos)
+    {
+        var hora = (hora24 + 11) % 12 + 1;
+        var sufijo = hora24 < 12 ? "a. m." : "p. m.";
+        return conMinutos ? Invariant($"{hora}:00 {sufijo}") : Invariant($"{hora} {sufijo}");
+    }
+
     public static uint RarityColor(Rarity rarity) => RarityColor(rarity, true, AccentColor.Morado);
 
     public static uint RarityColor(Rarity rarity, bool oscuro, AccentColor acento) => rarity switch

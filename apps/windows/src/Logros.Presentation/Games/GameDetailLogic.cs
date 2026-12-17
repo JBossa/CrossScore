@@ -269,7 +269,7 @@ public static class GameDetailLogic
             : null;
 
         var primeraFechaVisible = primeraFecha.HasValue || logros.Any(logro => desbloqueos.ContainsKey(logro.Key))
-            ? Format.FormatDate(primeraFecha ?? Instants.UnknownUnlockTimeMs, zona)
+            ? Format.FormatUnlockTime(primeraFecha ?? Instants.UnknownUnlockTimeMs, zona)
             : null;
         var últimaFechaBase = FechasConocidas(ganados, desbloqueos).Select(fecha => (long?)fecha).Max();
         var últimaFecha = FechasConocidas(logros, desbloqueos).Select(fecha => (long?)fecha).Max();
@@ -281,7 +281,7 @@ public static class GameDetailLogic
         {
             _ when completados.PrimaryCompletion is { Kind: CompletionKind.All } total => Hito(total.Kind, total.DoneAtMs),
             { Kind: RaAwardKind.Mastered or RaAwardKind.Completed } premio =>
-                new DetailMilestone(Labels.AwardLabel(premio.Kind), Format.FormatDate(premio.AtMs, zona)),
+                new DetailMilestone(Labels.AwardLabel(premio.Kind), Format.FormatUnlockTime(premio.AtMs, zona)),
             not null => null,
             _ when platinos.Length > 0 => Hito(CompletionKind.Platinum, fechaPlatino),
             _ when LogrosFfiMethods.IsCompleted(progresoBase, false, null) => Hito(CompletionKind.Full, últimaFechaBase),
@@ -294,12 +294,12 @@ public static class GameDetailLogic
             var primerLogro = plataforma == Platform.Psn ? "Primer trofeo" : "Primer logro";
             fechas = $"{primerLogro} {primeraFechaVisible}";
             if (completados.PrimaryCompletion is { } completado)
-                fechas += $" · {Format.CompletionLabel(completado.Kind)} {Format.FormatDate(completado.DoneAtMs, zona)}";
+                fechas += $" · {Format.CompletionLabel(completado.Kind)} {Format.FormatUnlockTime(completado.DoneAtMs, zona)}";
         }
 
         // PSN y RetroAchievements también usan este campo para actividad de logros.
         var últimaPartida = plataforma is Platform.Steam or Platform.Xbox && juego.LastPlayedAtMs is long fechaPartida
-            ? Format.FormatDate(fechaPartida, zona) : null;
+            ? Format.FormatUnlockTime(fechaPartida, zona) : null;
 
         return new DetailHeader(
             Title: juego.Title,
@@ -330,7 +330,7 @@ public static class GameDetailLogic
             IsCompleted: GameListLogic.Completado(plataforma, progresoBase, progresoDlc, platinos.Length > 0, datos.RaAward?.Kind));
 
         DetailMilestone Hito(CompletionKind tipo, long? fecha) =>
-            new(Format.CompletionLabel(tipo), Format.FormatDate(fecha ?? Instants.UnknownUnlockTimeMs, zona));
+            new(Format.CompletionLabel(tipo), Format.FormatUnlockTime(fecha ?? Instants.UnknownUnlockTimeMs, zona));
 
         static DetailCompletionDuration? Duración(Completion? completado) => completado is null
             ? null
@@ -345,28 +345,27 @@ public static class GameDetailLogic
             logro.GlobalRarityPercent is double valor ? LogrosFfiMethods.Rarity(valor) : (Rarity?)null);
         var porTipo = logros.ToLookup(logro => logro.Tier);
 
-        var primera = fechas.Length > 0 ? fechas[0] : (long?)null;
         var última = fechas.Length > 0 ? fechas[^1] : (long?)null;
         var duración = fechas.Length > 0 ? fechas[^1] - fechas[0] : 0;
         string? ritmo = null;
         if (duración > 0)
         {
-            var horasEnteras = duración / 3_600_000;
-            var porDía = fechas.Length / Math.Max(1.0, horasEnteras / 24.0);
+            var días = Math.Max(1.0, duración / 86_400_000.0);
+            var porDía = fechas.Length / días;
             ritmo = porDía >= 1.0
                 ? $"{Format.FormatOneDecimal(porDía)} / día"
                 : $"{Format.FormatOneDecimal(porDía * 7.0)} / sem.";
         }
 
-        var variosAños = primera is long inicio && última is long fin &&
-            Instants.ToLocalDate(inicio, zona).Year != Instants.ToLocalDate(fin, zona).Year;
+        var puntos = fechas.Select((fecha, i) => new ChartPoint(fecha, i + 1)).ToArray();
+        var eje = ChartGeometry.FormatTimestampAxisLabels(puntos, ChartViewport.Full, zona, forceIncludeYear: false, showMid: true);
         return new GameMetricsSummary
         {
             TotalEarned = totalGanados,
             TotalAchievements = logros.Length,
             DatedUnlocks = fechas.Length,
             UndatedUnlocks = Math.Max(0, totalGanados - fechas.Length),
-            LastUnlockText = última is long fecha ? Format.FormatDate(fecha, zona) : null,
+            LastUnlockText = última is long fecha ? Format.FormatUnlockTime(fecha, zona) : null,
             ActiveSpanText = duración > 0 ? LogrosFfiMethods.FormatDurationEs(duración) : null,
             PaceText = ritmo,
             RarityBreakdown = Enum.GetValues<Rarity>()
@@ -377,9 +376,9 @@ public static class GameDetailLogic
             TierBreakdown = Enum.GetValues<Tier>()
                 .Where(tipo => porTipo.Contains(tipo))
                 .Select(tipo => new TierCountUi(tipo, porTipo[tipo].Count(ganado), porTipo[tipo].Count())).ToArray(),
-            ChartStartLabel = primera.HasValue ? Format.FormatAxisDate(fechas[0], zona, variosAños) : null,
-            ChartMidLabel = fechas.Length >= 3 ? Format.FormatAxisDate(fechas[0] + duración / 2, zona, variosAños) : null,
-            ChartEndLabel = fechas.Length >= 2 ? Format.FormatAxisDate(fechas[^1], zona, variosAños) : null,
+            ChartStartLabel = string.IsNullOrEmpty(eje.Start) ? null : eje.Start,
+            ChartMidLabel = string.IsNullOrEmpty(eje.Mid) ? null : eje.Mid,
+            ChartEndLabel = string.IsNullOrEmpty(eje.End) ? null : eje.End,
             ChartMaxY = Math.Max(1, Math.Max(logros.Length, fechas.Length)),
         };
     }

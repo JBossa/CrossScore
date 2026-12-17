@@ -302,6 +302,7 @@ fun GameDetailScreen(
             visible = active && modal == DetailModal.METRICS,
             metrics = model.metrics,
             rarestEarned = model.rarestEarned,
+            zone = vm.zone,
         )
         if (active) when (modal) {
             DetailModal.INFORMATION -> modalState.SaveableStateProvider("game-information") {

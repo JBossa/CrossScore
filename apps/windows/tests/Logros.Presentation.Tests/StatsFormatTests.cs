@@ -25,6 +25,13 @@ public class StatsFormatTests
             Assert.Equal("Enero 2026", YearMonthFullLabel(new(2026, 1)));
             Assert.Equal("Marzo 2026", YearMonthFullLabel(new(2026, 3)));
             Assert.Equal("100%", CompletionBucketLabel(CompletionBucket.Complete));
+            Assert.Equal("Madrugada", DayPeriodLabel(DayPeriod.EarlyMorning));
+            Assert.Equal("6:00 p. m. – 12:00 a. m.", DayPeriodRange(DayPeriod.Night));
+            Assert.Equal("6 a. m.–12 p. m.", DayPeriodShortRange(DayPeriod.Morning));
+            Assert.Equal("12:00 a. m. – 1:00 a. m.", FormatHourRange(0));
+            Assert.Equal("11:00 p. m. – 12:00 a. m.", FormatHourRange(23));
+            Assert.Equal("9 a. m.", FormatHourShort(9));
+            Assert.Equal("12 p. m.", FormatHourShort(12));
             Assert.Equal("0", FormatLongThousands(0));
             Assert.Equal("3", FormatLongThousands(3));
             Assert.Equal("18.611", FormatLongThousands(18_611));
@@ -75,6 +82,9 @@ public class StatsFormatTests
         Assert.Equal(línea, CompletionColor(CompletionBucket.NearFull, oscuro, AccentColor.Azul));
         Assert.Equal(oro, CompletionColor(CompletionBucket.Complete, oscuro, AccentColor.Azul));
         Assert.Equal(steam, PlatformColor(Platform.Steam, oscuro));
+        Assert.Equal(éxito, DayPeriodColor(DayPeriod.Morning, oscuro, AccentColor.Azul));
+        Assert.Equal(oro, DayPeriodColor(DayPeriod.Afternoon, oscuro, AccentColor.Azul));
+        Assert.Equal(línea, DayPeriodColor(DayPeriod.Night, oscuro, AccentColor.Azul));
     }
 }
 

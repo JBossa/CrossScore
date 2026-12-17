@@ -9,7 +9,8 @@ use logros_model as model;
 
 use crate::types::{
     Platform, PlatformSpecificBreakdown, Progress, RaAwardKind, Rank, Rarity, RarityBreakdown,
-    StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, ms_to_ts_lossy,
+    StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, TimeOfDayActivity,
+    ms_to_ts_lossy,
 };
 
 fn ms_to_duration_saturating(duration_ms: i64) -> TimeDelta {
@@ -50,6 +51,13 @@ fn empty_stats_report(filter: Option<Platform>) -> StatsReport {
         ranks: Vec::new(),
         monthly_activity: Vec::new(),
         cumulative_progression: Vec::new(),
+        cumulative_timeline: Vec::new(),
+        time_of_day: TimeOfDayActivity {
+            hours: Vec::new(),
+            periods: Vec::new(),
+            peak_hour: None,
+            peak_period: None,
+        },
         psn_level_timeline: None,
         platform_breakdown: PlatformSpecificBreakdown {
             psn_trophies: Vec::new(),

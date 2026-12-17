@@ -14,8 +14,9 @@ pub use psn_level::{
     PsnLevel, PsnLevelUp, psn_level, psn_level_history, psn_points_for_level, psn_trophy_points,
 };
 pub use stats::{
-    CompletionBucket, CompletionRecord, CumulativePoint, DistributionSlice, MonthlyActivityPoint,
-    PlatformSpecificBreakdown, PsnLevelMilestone, PsnLevelTimeline, RareUnlockHighlight,
-    RarityBreakdown, StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, YearMonth,
+    CompletionBucket, CompletionRecord, CumulativePoint, CumulativeUnlockPoint, DayPeriod,
+    DistributionSlice, HourlyActivityPoint, MonthlyActivityPoint, PlatformSpecificBreakdown,
+    PsnLevelMilestone, PsnLevelTimeline, RareUnlockHighlight, RarityBreakdown, StatGameInput,
+    StatUnlockInput, StatsHighlights, StatsReport, TimeOfDayActivity, YearMonth,
     build_stats_report,
 };

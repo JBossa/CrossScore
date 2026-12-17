@@ -56,7 +56,7 @@ class AchievementDetailLogicTest {
 
         assertEquals("No se pudo cargar la descripción.", modelo.descripcion)
         assertEquals("50 G", modelo.puntos)
-        assertEquals("14/11/2023", modelo.fecha)
+        assertEquals("14/11/2023 · 10:13 p. m.", modelo.fecha)
         assertNull(modelo.rareza)
         assertNull(modelo.grupo)
     }

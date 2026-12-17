@@ -222,9 +222,9 @@ public class ChartViewportTests
         var sameDayVp = new ChartViewport(0.85, 0.95);
         Assert.True(ChartGeometry.IsSubTwoDayWindow(points, sameDayVp));
         var sameDay = ChartGeometry.FormatTimestampAxisLabels(points, sameDayVp, Utc);
-        Assert.Equal("12 dic 06:00", sameDay.Start);
-        Assert.Equal("12:00", sameDay.Mid);
-        Assert.Equal("18:00", sameDay.End);
+        Assert.Equal("12 dic 6:00 a. m.", sameDay.Start);
+        Assert.Equal("12:00 p. m.", sameDay.Mid);
+        Assert.Equal("6:00 p. m.", sameDay.End);
     }
 
     [Fact]
@@ -251,6 +251,72 @@ public class ChartViewportTests
         Assert.Equal("jul 24", zoomedOut.Start);
         Assert.Equal("jul 25", zoomedOut.Mid);
         Assert.Equal("jul 26", zoomedOut.End);
+    }
+
+    [Fact]
+    public void MaxZoomForTimestamps_AllowsMinuteResolutionAcrossMultiYearSpans()
+    {
+        Assert.Equal(1.0, ChartViewport.MaxZoomForTimestamps(1, 0));
+        var twoYearsMs = 730L * 86_400_000;
+        var maxZoom = ChartViewport.MaxZoomForTimestamps(500, twoYearsMs);
+        Assert.Equal(ChartViewport.MaxTimestampZoom, maxZoom);
+
+        // Los pasos dinámicos escalan en potencias de 2 más allá de 256× y formatean miles.
+        var vp = ChartViewport.Full.ZoomTo(256.0, maxZoom, 0.5);
+        Assert.Equal("256×", vp.FormatZoomLabel());
+        vp = vp.ZoomInStep(maxZoom);
+        Assert.Equal(512.0, vp.Zoom, 6);
+        vp = vp.ZoomInStep(maxZoom);
+        Assert.Equal(1024.0, vp.Zoom, 6);
+        Assert.Equal("1.024×", vp.FormatZoomLabel());
+        Assert.Equal(512.0, vp.ZoomOutStep().Zoom, 6);
+    }
+
+    [Fact]
+    public void FormatTimestampAxisLabels_ShowsHoursAt1xForShortSpansAndSecondsUnderFiveMinutes()
+    {
+        var t0 = Instante("2026-12-08T10:00:00Z");
+        ChartPoint[] sameDay = [new(t0, 1), new(t0 + 6 * 3_600_000L, 5)];
+        Assert.True(ChartGeometry.IsSubTwoDayWindow(sameDay, ChartViewport.Full));
+        var labels = ChartGeometry.FormatTimestampAxisLabels(sameDay, ChartViewport.Full, Utc);
+        Assert.Equal("8 dic 10:00 a. m.", labels.Start);
+        Assert.Equal("1:00 p. m.", labels.Mid);
+        Assert.Equal("4:00 p. m.", labels.End);
+
+        ChartPoint[] subFiveMin = [new(t0, 1), new(t0 + 120_000L, 4)];
+        var secLabels = ChartGeometry.FormatTimestampAxisLabels(subFiveMin, ChartViewport.Full, Utc);
+        Assert.Equal("8 dic 10:00:00 a. m.", secLabels.Start);
+        Assert.Equal("10:01:00 a. m.", secLabels.Mid);
+        Assert.Equal("10:02:00 a. m.", secLabels.End);
+
+        ChartPoint[] single = [new(t0 + 900_000L, 1)];
+        var singleLabels = ChartGeometry.FormatTimestampAxisLabels(single, ChartViewport.Full, Utc);
+        Assert.Equal("", singleLabels.Start);
+        Assert.Equal("8 dic 10:15 a. m.", singleLabels.Mid);
+        Assert.Equal("", singleLabels.End);
+    }
+
+    [Fact]
+    public void Project_DownsamplesLargeSeriesAndNearestPointIndexFindsClosest()
+    {
+        var t0 = Instante("2026-01-01T00:00:00Z");
+        var points = Enumerable.Range(0, 2000)
+            .Select(i => new ChartPoint(t0 + i * 3_600_000L, i + 1))
+            .ToArray();
+
+        var proj = ChartGeometry.Project(points, 0, 2000, ChartViewport.Full);
+        Assert.Equal(2000, proj.NormalizedX.Count);
+        Assert.True(proj.Vertices.Count <= 510);
+        Assert.Equal(0.0, proj.Vertices[0].ViewX, 6);
+        Assert.Equal(1.0, proj.Vertices[^1].ViewX, 6);
+        Assert.Equal(1.0, proj.Vertices[0].Value, 6);
+        Assert.Equal(2000.0, proj.Vertices[^1].Value, 6);
+
+        Assert.Equal(0, ChartGeometry.NearestPointIndex(proj.NormalizedX, ChartViewport.Full, 0.0));
+        Assert.Equal(1999, ChartGeometry.NearestPointIndex(proj.NormalizedX, ChartViewport.Full, 1.0));
+        var mid = ChartGeometry.NearestPointIndex(proj.NormalizedX, ChartViewport.Full, 0.5);
+        Assert.NotNull(mid);
+        Assert.InRange(mid.Value, 999, 1000);
     }
 
     private static long Instante(string iso) =>

@@ -293,8 +293,8 @@ class GameListLogicTest {
         assertEquals(CompletionKind.PLATINUM, completed.secondaryCompletion?.kind)
         assertNull(completed.activeSpanText)
         assertEquals("2,9 / día", completed.paceText)
-        assertEquals("1/5/2025", completed.firstUnlockText)
-        assertEquals("15/5/2025", completed.lastUnlockText)
+        assertEquals("1/5/2025 · 12:00 p. m.", completed.firstUnlockText)
+        assertEquals("15/5/2025 · 12:00 p. m.", completed.lastUnlockText)
         assertNull(completed.lastPlayedText)
 
         val steamActive = GameListEntry(
@@ -307,6 +307,6 @@ class GameListLogicTest {
         val active = libraryTimeBreakdown(steamActive, TimeZone.UTC)
         assertNull(active.primaryCompletion)
         assertEquals("6 días", active.activeSpanText)
-        assertEquals("15/5/2025", active.lastPlayedText)
+        assertEquals("15/5/2025 · 12:00 p. m.", active.lastPlayedText)
     }
 }

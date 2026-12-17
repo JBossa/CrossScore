@@ -32,6 +32,11 @@ public sealed class StatsViewModelTests
         Assert.NotNull(informe.PsnLevelTimeline);
         Assert.Equal("https://img.test/plat.png", informe.Highlights.RarestUnlocks[0].IconUrl);
         Assert.Equal("https://img.test/astro.png", informe.Highlights.SlowestCompletion?.CoverUrl);
+        Assert.Equal([new CumulativeUnlockPoint(T1, 1), new CumulativeUnlockPoint(T1 + 7_200_000, 2), new CumulativeUnlockPoint(T2, 4)],
+            informe.CumulativeTimeline);
+        Assert.Equal(4, informe.TimeOfDay.Hours.Sum(h => h.Unlocks));
+        Assert.Equal(new HourlyActivityPoint(12u, 3), informe.TimeOfDay.PeakHour);
+        Assert.Equal(DayPeriod.Afternoon, informe.TimeOfDay.PeakPeriod?.Key);
     }
 
     [Fact]
@@ -91,6 +96,10 @@ public sealed class StatsViewModelTests
         Assert.Equal(new YearMonth(2025, 12), diciembre.Month);
         Assert.Equal(1, diciembre.Unlocks);
         Assert.Equal(1, diciembre.Completions);
+        Assert.Equal([new CumulativeUnlockPoint(eneroUtc, 1)], informe.CumulativeTimeline);
+        Assert.Equal(1, informe.TimeOfDay.Hours.Sum(h => h.Unlocks));
+        Assert.Equal(new HourlyActivityPoint(21u, 1), informe.TimeOfDay.PeakHour);
+        Assert.Equal(DayPeriod.Night, informe.TimeOfDay.PeakPeriod?.Key);
     }
 
     [Fact]

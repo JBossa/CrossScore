@@ -38,6 +38,7 @@ import dev.logros.ui.games.TierCount
 import dev.logros.ui.games.rarityName
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.TileShape
+import kotlinx.datetime.TimeZone
 
 const val DETAIL_SHEET_TAG = "detail-sheet"
 
@@ -54,6 +55,7 @@ fun DetailsSheet(
     visible: Boolean,
     metrics: GameMetricsSummary = GameMetricsSummary(),
     rarestEarned: AchievementRowUi? = null,
+    zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     val p = Logros.palette
     BottomSheet(
@@ -87,9 +89,9 @@ fun DetailsSheet(
                 Text("Avance en el tiempo", style = Logros.type.label, color = p.textMuted)
                 if (chart.isNotEmpty()) {
                     val axisHint = if (metrics.undatedUnlocks > 0) {
-                        "Eje Y: logros · Eje X: fecha (${metrics.undatedUnlocks} sin fecha)"
+                        "Eje Y: logros · Eje X: fecha y hora (${metrics.undatedUnlocks} sin fecha)"
                     } else {
-                        "Eje Y: logros · Eje X: fecha"
+                        "Eje Y: logros · Eje X: fecha y hora"
                     }
                     Text(axisHint, style = Logros.type.label, color = p.textMuted)
                 }
@@ -104,6 +106,7 @@ fun DetailsSheet(
                     startLabel = metrics.chartStartLabel,
                     midLabel = metrics.chartMidLabel,
                     endLabel = metrics.chartEndLabel,
+                    zone = zone,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(164.dp)

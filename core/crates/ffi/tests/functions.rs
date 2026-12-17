@@ -3,10 +3,11 @@
 
 use chrono::DateTime;
 use logros_ffi::{
-    AchievementKey, AwardCount, GameKey, Platform, Progress, RaAwardKind, RaGameAward, Rank,
-    Rarity, StatGameInput, StatUnlockInput, YearMonth, build_stats_report, clean_npsso,
-    format_duration_es, is_completed, mean_completion, psn_authorize_url, psn_code_from_redirect,
-    psn_npsso_page_url, psn_redirect_uri, psn_web_login_url, rank, rarity,
+    AchievementKey, AwardCount, DayPeriod, GameKey, HourlyActivityPoint, Platform, Progress,
+    RaAwardKind, RaGameAward, Rank, Rarity, StatGameInput, StatUnlockInput, YearMonth,
+    build_stats_report, clean_npsso, format_duration_es, is_completed, mean_completion,
+    psn_authorize_url, psn_code_from_redirect, psn_npsso_page_url, psn_redirect_uri,
+    psn_web_login_url, rank, rarity,
 };
 
 #[test]
@@ -459,4 +460,50 @@ fn stats_report_counts_ra_subset_awards_like_the_website() {
     }
     assert_eq!(report.highlights.ra_beaten_games, 1);
     assert_eq!(report.highlights.mean_completion, Some(50.0));
+}
+
+#[test]
+fn stats_report_exposes_time_of_day_and_cumulative_timeline_in_local_zone() {
+    // 2024-03-01T02:30Z -> 21:30 en America/Bogota (UTC-5), 02:30 en UTC.
+    let first_ms = rfc3339_ms("2024-03-01T02:30:00Z");
+    let second_ms = rfc3339_ms("2024-03-01T02:50:00Z");
+    let (games, unlocks) = sample_two_unlocks(first_ms, second_ms);
+
+    let bogota = build_stats_report(
+        None,
+        games.clone(),
+        unlocks.clone(),
+        second_ms,
+        "America/Bogota".to_owned(),
+    );
+    assert_eq!(bogota.time_of_day.hours.len(), 24);
+    assert_eq!(
+        bogota.time_of_day.peak_hour,
+        Some(HourlyActivityPoint {
+            hour: 21,
+            unlocks: 2,
+        })
+    );
+    assert_eq!(
+        bogota.time_of_day.peak_period.as_ref().map(|p| p.key),
+        Some(DayPeriod::Night)
+    );
+    assert_eq!(bogota.cumulative_timeline.len(), 2);
+    assert_eq!(bogota.cumulative_timeline[0].at_ms, first_ms);
+    assert_eq!(bogota.cumulative_timeline[0].total_unlocks, 1);
+    assert_eq!(bogota.cumulative_timeline[1].at_ms, second_ms);
+    assert_eq!(bogota.cumulative_timeline[1].total_unlocks, 2);
+
+    let utc = build_stats_report(None, games, unlocks, second_ms, "UTC".to_owned());
+    assert_eq!(
+        utc.time_of_day.peak_hour,
+        Some(HourlyActivityPoint {
+            hour: 2,
+            unlocks: 2,
+        })
+    );
+    assert_eq!(
+        utc.time_of_day.peak_period.as_ref().map(|p| p.key),
+        Some(DayPeriod::EarlyMorning)
+    );
 }

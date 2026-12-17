@@ -189,7 +189,7 @@ internal fun completionLabel(kind: CompletionKind): String = when (kind) {
 
 internal fun paceText(datedCount: Int, activeSpan: Duration?): String? {
     if (datedCount < 2 || activeSpan == null || activeSpan <= Duration.ZERO) return null
-    val spanDays = (activeSpan.inWholeHours / 24.0).coerceAtLeast(1.0)
+    val spanDays = (activeSpan.inWholeMilliseconds / 86_400_000.0).coerceAtLeast(1.0)
     val perDay = datedCount / spanDays
     return if (perDay >= 1.0) "${formatOneDecimal(perDay)} / día" else "${formatOneDecimal(perDay * 7.0)} / sem."
 }

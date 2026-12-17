@@ -160,7 +160,7 @@ class GameDetailLogicTest {
     fun headerShowsPlatinumDates() {
         val h = ui().header
         assertEquals("Platino en 3 semanas, 1 día", h.completionText)
-        assertEquals("Primer trofeo 26/7/2026 · Platino 17/8/2026", h.datesText)
+        assertEquals("Primer trofeo 26/7/2026 · 10:00 a. m. · Platino 17/8/2026 · 12:38 p. m.", h.datesText)
         assertEquals(Rank.B, h.rank)
         assertEquals(Progress(3, 4), h.base)
         assertEquals(Progress(4, 6), h.total)
@@ -195,8 +195,8 @@ class GameDetailLogicTest {
         val cabecera = ui(datos).header
         assertEquals("Completado en 2 semanas, 6 días", cabecera.completionText)
         assertEquals("Platino en 1 semana, 3 días", cabecera.secondaryCompletionText)
-        assertEquals(DetailMilestone("Completado", "21/8/2026"), cabecera.milestone)
-        assertEquals("Primer trofeo 1/8/2026 · Completado 21/8/2026", cabecera.datesText)
+        assertEquals(DetailMilestone("Completado", "21/8/2026 · 10:00 a. m."), cabecera.milestone)
+        assertEquals("Primer trofeo 1/8/2026 · 10:00 a. m. · Completado 21/8/2026 · 10:00 a. m.", cabecera.datesText)
     }
 
     @Test
@@ -224,7 +224,7 @@ class GameDetailLogicTest {
     fun headerWithFirstUnlockButNoCompletion() {
         val h = ui(psnData(unlocks = mapOf(unlock(dlc1, dlcAt)))).header
         assertNull(h.completionText)
-        assertEquals("Primer trofeo 26/7/2026", h.datesText)
+        assertEquals("Primer trofeo 26/7/2026 · 10:00 a. m.", h.datesText)
         val none = ui(psnData(unlocks = emptyMap())).header
         assertNull(none.datesText)
     }
@@ -249,7 +249,7 @@ class GameDetailLogicTest {
         assertEquals(Progress(1, 2), u.header.hardcore)
         assertEquals(1, u.tabs.single().hardcoreEarned)
         assertEquals("", u.header.subtitle)
-        assertEquals("Primer logro 1/8/2026 · 100% base 17/8/2026", u.header.datesText)
+        assertEquals("Primer logro 1/8/2026 · 10:00 a. m. · 100% base 17/8/2026 · 12:38 p. m.", u.header.datesText)
         assertEquals("100% base", u.header.milestone?.label)
         assertEquals("100% base en 2 semanas, 2 días", u.header.completionText)
         assertNull(u.header.secondaryCompletionText)
@@ -325,8 +325,8 @@ class GameDetailLogicTest {
 
             val cabecera = ui(datos).header
             assertEquals("Completado en 2 semanas, 2 días", cabecera.completionText)
-            assertEquals(DetailMilestone("Completado", "17/8/2026"), cabecera.milestone)
-            assertEquals("Primer logro 1/8/2026 · Completado 17/8/2026", cabecera.datesText)
+            assertEquals(DetailMilestone("Completado", "17/8/2026 · 12:38 p. m."), cabecera.milestone)
+            assertEquals("Primer logro 1/8/2026 · 10:00 a. m. · Completado 17/8/2026 · 12:38 p. m.", cabecera.datesText)
         }
     }
 
@@ -402,5 +402,18 @@ class GameDetailLogicTest {
         assertEquals(4, m.tierBreakdown.size)
         assertTrue(m.rarityBreakdown.isNotEmpty())
         assertTrue(m.paceText != null)
+    }
+
+    @Test
+    fun sameDayUnlocksPreserveTimeOfDayInMilestonesAndAxes() {
+        val morning = Instant.parse("2026-08-01T09:15:00Z")
+        val evening = Instant.parse("2026-08-01T21:45:00Z")
+        val data = psnData(unlocks = mapOf(unlock(gold, morning), unlock(dlc1, evening)))
+        val detail = ui(data)
+
+        assertEquals("1/8/2026 · 9:15 a. m.", detail.header.firstUnlockText)
+        assertEquals("1/8/2026 · 9:45 p. m.", detail.metrics.lastUnlockText)
+        assertEquals("1 ago 9:15 a. m.", detail.metrics.chartStartLabel)
+        assertEquals("9:45 p. m.", detail.metrics.chartEndLabel)
     }
 }

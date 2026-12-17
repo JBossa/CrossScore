@@ -39,7 +39,7 @@ class GameDetailViewModel internal constructor(
     repo: AchievementRepository,
     private val key: GameKey,
     scope: CoroutineScope,
-    zone: TimeZone = TimeZone.currentSystemDefault(),
+    internal val zone: TimeZone = TimeZone.currentSystemDefault(),
     gamepad: Boolean,
     artRepo: GameArtRepository? = null,
     initial: DetailOptions = DetailOptions(),
