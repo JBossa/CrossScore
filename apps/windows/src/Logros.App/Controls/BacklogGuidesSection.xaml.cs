@@ -182,6 +182,7 @@ public sealed partial class BacklogGuidesSection : UserControl
     private void Pintar()
     {
         var personalizado = GameGuideRules.TryNormalizePsnProfilesUrl(_enlacePersonalizado);
+        PíldoraEnlaceDirecto.Visibility = personalizado is not null ? Visibility.Visible : Visibility.Collapsed;
         var etiquetaEditar = personalizado is not null
             ? "Editar enlace de PSNProfiles"
             : "Enlazar URL directa de PSNProfiles";
@@ -195,18 +196,24 @@ public sealed partial class BacklogGuidesSection : UserControl
 
         if (_cargando && !actuales.HasAny)
         {
+            AnilloGuías.IsActive = true;
+            AnilloGuías.Visibility = Visibility.Visible;
             EstadoGuías.Text = "Buscando guías disponibles…";
-            EstadoGuías.Visibility = Visibility.Visible;
+            FilaEstadoGuías.Visibility = Visibility.Visible;
         }
         else if (!_cargando && !actuales.HasAny)
         {
+            AnilloGuías.IsActive = false;
+            AnilloGuías.Visibility = Visibility.Collapsed;
             EstadoGuías.Text = "No se encontraron guías automáticas en PSNProfiles, Steam ni PowerPyx para este juego.";
-            EstadoGuías.Visibility = Visibility.Visible;
+            FilaEstadoGuías.Visibility = Visibility.Visible;
         }
         else
         {
+            AnilloGuías.IsActive = false;
+            AnilloGuías.Visibility = Visibility.Collapsed;
             EstadoGuías.Text = "";
-            EstadoGuías.Visibility = Visibility.Collapsed;
+            FilaEstadoGuías.Visibility = Visibility.Collapsed;
         }
 
         if (_guíasMostradas != actuales)

@@ -5,65 +5,112 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Unloaded="AlDescargar">
     <UserControl.Resources>
-        <Style x:Key="Secundario" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="BotónGuía" TargetType="Button">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Padding" Value="12,10" />
-            <Setter Property="CornerRadius" Value="8" />
-        </Style>
-        <Style x:Key="TítuloGuía" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="MaxLines" Value="2" />
-        </Style>
-        <Style x:Key="SubtítuloGuía" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="IconoEnlaceExterno" TargetType="FontIcon">
-            <Setter Property="Glyph" Value="&#xE8A7;" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="#10FFFFFF" />
+                    <SolidColorBrush x:Key="BordeInset" Color="#18FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="#08000000" />
+                    <SolidColorBrush x:Key="BordeInset" Color="#14000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="BordeInset" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="Secundario" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="BotónGuía" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="CornerRadius" Value="10" />
+            </Style>
+            <Style x:Key="TítuloGuía" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="MaxLines" Value="2" />
+            </Style>
+            <Style x:Key="SubtítuloGuía" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="IconoEnlaceExterno" TargetType="FontIcon">
+                <Setter Property="Glyph" Value="&#xE8A7;" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
-    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+    <Border Padding="14" CornerRadius="12" BorderThickness="1"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBlock Text="Guías" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                <Button x:Name="EditarEnlace" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}"
-                        Padding="0" Width="32" Height="30" Click="AlAlternarEditorEnlace"
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Grid Width="28" Height="28" VerticalAlignment="Center"
+                      AutomationProperties.AccessibilityView="Raw">
+                    <Border CornerRadius="8" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.14" />
+                    <FontIcon Glyph="&#xE736;" FontSize="13"
+                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="Guías de logros" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   VerticalAlignment="Center" />
+                        <Border x:Name="PíldoraEnlaceDirecto" CornerRadius="8" Padding="7,1"
+                                Background="{ThemeResource SuperficieInset}"
+                                BorderBrush="{ThemeResource BordeInset}" BorderThickness="1"
+                                Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Text="Enlace directo" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="Consulta guías de trofeos y logros en PSNProfiles, Steam o PowerPyx."
+                               Style="{StaticResource SubtítuloGuía}" />
+                </StackPanel>
+                <Button x:Name="EditarEnlace" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                        Padding="0" Width="32" Height="32" CornerRadius="8" Click="AlAlternarEditorEnlace"
                         ToolTipService.ToolTip="Enlazar URL directa de PSNProfiles"
                         AutomationProperties.Name="Enlazar URL directa de PSNProfiles">
                     <FontIcon Glyph="&#xE71B;" FontSize="14" />
                 </Button>
             </Grid>
-            <TextBlock x:Name="EstadoGuías" Style="{StaticResource Secundario}" Visibility="Collapsed"
-                       AutomationProperties.LiveSetting="Polite" />
-            <StackPanel x:Name="BotonesGuías" Spacing="8" />
-            <StackPanel x:Name="EditorEnlace" Spacing="8" Visibility="Collapsed">
-                <TextBlock Text="Pega la URL de la guía en psnprofiles.com para abrirla directamente desde esta ficha."
-                           Style="{StaticResource SubtítuloGuía}" />
-                <TextBox x:Name="CampoEnlace" Header="Enlace directo de PSNProfiles"
-                         PlaceholderText="https://psnprofiles.com/guides/…"
-                         TextChanged="AlCambiarEnlace" KeyDown="AlPulsarTeclaEnlace" />
-                <TextBlock x:Name="AvisoEnlace" Style="{StaticResource SubtítuloGuía}" Visibility="Collapsed"
+
+            <StackPanel x:Name="FilaEstadoGuías" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                <ProgressRing x:Name="AnilloGuías" Width="14" Height="14" IsActive="False" Visibility="Collapsed" />
+                <TextBlock x:Name="EstadoGuías" Style="{StaticResource Secundario}" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="GuardarEnlace" Content="Guardar enlace" Style="{StaticResource AccentButtonStyle}"
-                            Click="AlGuardarEnlace" IsEnabled="False" />
-                    <Button x:Name="QuitarEnlace" Content="Volver a búsqueda automática"
-                            Click="AlQuitarEnlace" Visibility="Collapsed" />
-                    <Button x:Name="CancelarEnlace" Content="Cancelar" Click="AlCancelarEnlace" />
-                </StackPanel>
             </StackPanel>
+
+            <StackPanel x:Name="BotonesGuías" Spacing="8" />
+
+            <Border x:Name="EditorEnlace" Padding="12" CornerRadius="10" BorderThickness="1"
+                    Background="{ThemeResource SuperficieInset}" BorderBrush="{ThemeResource BordeInset}"
+                    Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Pega la URL de la guía en psnprofiles.com para abrirla directamente desde esta ficha."
+                               Style="{StaticResource SubtítuloGuía}" />
+                    <TextBox x:Name="CampoEnlace" Header="Enlace directo de PSNProfiles" CornerRadius="8"
+                             PlaceholderText="https://psnprofiles.com/guides/…"
+                             TextChanged="AlCambiarEnlace" KeyDown="AlPulsarTeclaEnlace" />
+                    <TextBlock x:Name="AvisoEnlace" Style="{StaticResource SubtítuloGuía}" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="GuardarEnlace" Content="Guardar enlace" Style="{StaticResource AccentButtonStyle}"
+                                Click="AlGuardarEnlace" IsEnabled="False" CornerRadius="8" />
+                        <Button x:Name="QuitarEnlace" Content="Volver a búsqueda automática"
+                                Click="AlQuitarEnlace" Visibility="Collapsed" CornerRadius="8" />
+                        <Button x:Name="CancelarEnlace" Content="Cancelar" Click="AlCancelarEnlace" CornerRadius="8" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </Border>
 </UserControl>
