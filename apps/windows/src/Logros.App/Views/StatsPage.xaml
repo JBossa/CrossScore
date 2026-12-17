@@ -1,280 +1,1017 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Puerto de apps/android/shared/ui/src/commonMain/kotlin/dev/logros/ui/stats/StatsScreen.kt y stats/parts/. -->
 <Page x:Class="Logros.App.Views.StatsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls">
     <Page.Resources>
-        <Style x:Key="Tarjeta" TargetType="Border">
-            <Setter Property="Padding" Value="16" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style x:Key="Secundario" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="Sección" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
-        </Style>
-        <Style x:Key="Subsección" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
-        </Style>
-        <Style x:Key="TextoFuerte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="ValorDeRécord" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="TarjetaDePlataforma" TargetType="Border">
-            <Setter Property="Padding" Value="14" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style x:Key="EnlaceDeEstadística" TargetType="Button">
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="#10FFFFFF" />
+                    <SolidColorBrush x:Key="BordeInset" Color="#18FFFFFF" />
+                    <SolidColorBrush x:Key="SuperficiePista" Color="#1EFFFFFF" />
+                    <SolidColorBrush x:Key="FondoOroSuave" Color="#26E8B84A" />
+                    <SolidColorBrush x:Key="TextoOroSuave" Color="#F3C969" />
+                    <SolidColorBrush x:Key="FondoÉxitoSuave" Color="#2422C55E" />
+                    <SolidColorBrush x:Key="TextoÉxitoSuave" Color="#4ADE80" />
+                    <SolidColorBrush x:Key="FondoAvisoSuave" Color="#24F59E0B" />
+                    <SolidColorBrush x:Key="TextoAvisoSuave" Color="#FBBF24" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="#08000000" />
+                    <SolidColorBrush x:Key="BordeInset" Color="#14000000" />
+                    <SolidColorBrush x:Key="SuperficiePista" Color="#14000000" />
+                    <SolidColorBrush x:Key="FondoOroSuave" Color="#24B45309" />
+                    <SolidColorBrush x:Key="TextoOroSuave" Color="#8A5A00" />
+                    <SolidColorBrush x:Key="FondoÉxitoSuave" Color="#1E16A34A" />
+                    <SolidColorBrush x:Key="TextoÉxitoSuave" Color="#15803D" />
+                    <SolidColorBrush x:Key="FondoAvisoSuave" Color="#20D97706" />
+                    <SolidColorBrush x:Key="TextoAvisoSuave" Color="#B45309" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SuperficieInset" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="BordeInset" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SuperficiePista" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="FondoOroSuave" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="TextoOroSuave" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="FondoÉxitoSuave" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="TextoÉxitoSuave" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="FondoAvisoSuave" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="TextoAvisoSuave" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="Tarjeta" TargetType="Border">
+                <Setter Property="Padding" Value="20" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+
+            <Style x:Key="TarjetaSuave" TargetType="Border">
+                <Setter Property="Padding" Value="16" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+
+            <Style x:Key="PanelInset" TargetType="Border">
+                <Setter Property="Padding" Value="13,11" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource SuperficieInset}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource BordeInset}" />
+            </Style>
+
+            <Style x:Key="PistaBarra" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SuperficiePista}" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+
+            <Style x:Key="PíldoraSuave" TargetType="Border">
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource SuperficieInset}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource BordeInset}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="InsigniaSección" TargetType="Border">
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Opacity" Value="0.14" />
+            </Style>
+
+            <Style x:Key="TítuloSección" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            </Style>
+
+            <Style x:Key="SubtítuloSección" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="Subsección" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
+            </Style>
+
+            <Style x:Key="Secundario" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="TextoFuerte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="ValorKpi" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+                <Setter Property="FontSize" Value="22" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="ValorDeRécord" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="BotónPíldora" TargetType="ToggleButton">
+                <Setter Property="Padding" Value="12,5" />
+                <Setter Property="MinHeight" Value="32" />
+                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="BotónPeriodo" TargetType="ToggleButton">
+                <Setter Property="Padding" Value="11,4" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+
+            <Style x:Key="BotónBarra" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Bottom" />
+            </Style>
+
+            <Style x:Key="EnlaceDeEstadística" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource BordeInset}" />
+                <Setter Property="Background" Value="{ThemeResource SuperficieInset}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            </Style>
+
+            <Style x:Key="BotónInsight" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Padding" Value="16,14" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            </Style>
+
+            <Style x:Key="PuntoCompletadoMes" TargetType="Ellipse">
+                <Setter Property="Width" Value="6" />
+                <Setter Property="Height" Value="6" />
+                <Setter Property="Fill" Value="{ThemeResource TextoOroSuave}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="PíldoraRécordRápido" TargetType="Border">
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Background" Value="{ThemeResource FondoÉxitoSuave}" />
+            </Style>
+
+            <Style x:Key="PíldoraRécordLargo" TargetType="Border">
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Background" Value="{ThemeResource FondoAvisoSuave}" />
+            </Style>
+
+            <Style x:Key="TextoRécordRápido" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource TextoÉxitoSuave}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="TextoRécordLargo" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource TextoAvisoSuave}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="IconoRécordRápido" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{ThemeResource TextoÉxitoSuave}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="IconoRécordLargo" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{ThemeResource TextoAvisoSuave}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="InsigniaPuestoPrimero" TargetType="Border">
+                <Setter Property="Width" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource FondoOroSuave}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource TextoOroSuave}" />
+            </Style>
+
+            <Style x:Key="TextoPuestoPrimero" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="{ThemeResource TextoOroSuave}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="InsigniaPuestoNormal" TargetType="Border">
+                <Setter Property="Width" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource SuperficieInset}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource BordeInset}" />
+            </Style>
+        </ResourceDictionary>
     </Page.Resources>
-    <ScrollViewer MaxWidth="1280" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Padding="24,20,24,32" Spacing="16">
-            <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
-                <TextBlock Text="Estadísticas" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
+
+    <Grid MaxWidth="1180" Padding="24,20,24,0" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+
+        <!-- Cabecera Fluent 2 con subtítulo amigable y píldora de resumen -->
+        <Grid x:Name="FilaCabecera" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+              ColumnSpacing="16" RowSpacing="0" SizeChanged="AlCambiarAnchoCabecera">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Estadísticas" Style="{StaticResource TitleTextBlockStyle}"
                            AutomationProperties.HeadingLevel="Level1" />
-                <ComboBox x:Name="FiltroDePlataforma" Grid.Column="1" Width="132"
-                          AutomationProperties.Name="Plataforma" SelectionChanged="AlFiltrarPlataforma" />
-            </Grid>
-            <TextBlock x:Name="Cargando" Text="Cargando estadísticas…" Style="{StaticResource Secundario}"
-                       AutomationProperties.LiveSetting="Polite" />
-            <Border x:Name="Vacío" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
-                <TextBlock Text="Aún no hay estadísticas registradas. Vincula una cuenta y sincroniza para ver tus analíticas."
+                <TextBlock x:Name="SubtítuloCabecera"
+                           Text="Tu progreso, ritmo de juego y récords en todas tus plataformas."
                            Style="{StaticResource Secundario}" />
-            </Border>
-            <StackPanel x:Name="Informe" Spacing="14" Visibility="Collapsed" SizeChanged="AlCambiarAnchoDelInforme">
-                <Border Style="{StaticResource Tarjeta}">
-                    <Grid x:Name="Destacados" ColumnSpacing="16" RowSpacing="14" SizeChanged="AlCambiarAnchoDeDestacados">
-                        <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*">
-                            <controles:ProgressRing x:Name="CompletadoMedio" Width="58" Height="58"
-                                                   VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock Text="Completado medio" Style="{StaticResource Sección}" />
-                                <TextBlock x:Name="Iniciados" Style="{StaticResource Secundario}" />
-                            </StackPanel>
-                        </Grid>
-                        <StackPanel>
-                            <TextBlock x:Name="Platinos" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock Text="Platinos / Base 100%" Style="{StaticResource Secundario}" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock x:Name="Completados" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock Text="Completados (100%)" Style="{StaticResource Secundario}" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock x:Name="LogrosTotales" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock Text="Logros totales" Style="{StaticResource Secundario}" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock x:Name="Racha" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock Text="Racha máxima" Style="{StaticResource Secundario}" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <Grid x:Name="TarjetasTemporales" ColumnSpacing="14" RowSpacing="14">
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBlock Text="Actividad en el tiempo" Style="{StaticResource Sección}" />
-                                <ComboBox x:Name="Periodo" Grid.Column="1" SelectedIndex="1"
-                                          AutomationProperties.Name="Periodo de actividad" SelectionChanged="AlCambiarPeriodo">
-                                    <ComboBoxItem Content="6 meses" Tag="6" />
-                                    <ComboBoxItem Content="12 meses" Tag="12" />
-                                    <ComboBoxItem Content="Todo" />
-                                </ComboBox>
-                            </Grid>
-                            <TextBlock x:Name="ResumenMensual" Style="{StaticResource Secundario}"
-                                       AutomationProperties.LiveSetting="Polite" />
-                            <StackPanel x:Name="SerieMensual" Spacing="8">
-                                <Grid ColumnSpacing="8" ColumnDefinitions="*,*,*">
-                                    <StackPanel>
-                                        <TextBlock Text="Total en periodo" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="TotalMensual" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="Media mensual" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="MediaMensual" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    </StackPanel>
-                                    <StackPanel x:Name="MejorMes" Grid.Column="2">
-                                        <TextBlock Text="Mejor mes" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="ValorMejorMes" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                              VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
-                                              HorizontalContentAlignment="Stretch"
-                                              SizeChanged="AlCambiarAnchoDeMeses">
-                                    <Grid x:Name="Meses" ColumnSpacing="3" RowDefinitions="104,Auto" Margin="0,0,0,18" />
-                                </ScrollViewer>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Progresión acumulada" Style="{StaticResource Sección}" />
-                            <TextBlock x:Name="EjesAcumulados" Style="{StaticResource Secundario}" />
-                            <TextBlock x:Name="SinFechas" Text="Sin desbloqueos con fecha para graficar."
-                                       Style="{StaticResource Secundario}" />
-                            <StackPanel x:Name="SerieAcumulada" Spacing="6">
-                                <controles:CumulativeChart x:Name="GráficoAcumulado" ChartHeight="124"
-                                    Foreground="{ThemeResource AccentFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-                <Border x:Name="TarjetaActividadHoraria" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="12">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Actividad por hora del día" Style="{StaticResource Sección}" />
-                            <TextBlock x:Name="NotaHoraria" Style="{StaticResource Secundario}" FontSize="12"
-                                       Visibility="Collapsed" />
-                        </StackPanel>
-                        <TextBlock x:Name="SinActividadHoraria" Text="Sin desbloqueos con fecha todavía."
-                                   Style="{StaticResource Secundario}" Visibility="Collapsed" />
-                        <StackPanel x:Name="ContenidoHorario" Spacing="12">
-                            <Grid ColumnSpacing="14" ColumnDefinitions="*,*">
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="Hora pico" Style="{StaticResource Secundario}" />
-                                    <TextBlock x:Name="ValorHoraPico" Style="{StaticResource SubtitleTextBlockStyle}"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="Franja favorita" Style="{StaticResource Secundario}" />
-                                    <TextBlock x:Name="ValorFranjaFavorita" Style="{StaticResource SubtitleTextBlockStyle}"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Grid>
-                            <Grid x:Name="PanelActividadHoraria" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
-                                  RowSpacing="14">
-                                <StackPanel Spacing="8">
-                                    <TextBlock x:Name="ResumenHorario" Style="{StaticResource Secundario}"
-                                               AutomationProperties.LiveSetting="Polite" />
-                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
-                                                  HorizontalContentAlignment="Stretch"
-                                                  SizeChanged="AlCambiarAnchoDeHoras">
-                                        <Grid x:Name="Horas" ColumnSpacing="2" RowDefinitions="104,Auto" Margin="0,0,0,18" />
-                                    </ScrollViewer>
-                                </StackPanel>
-                                <StackPanel x:Name="PanelFranjas" Grid.Row="1" Spacing="8">
-                                    <TextBlock Text="Por franja del día" Style="{StaticResource Subsección}" />
-                                    <StackPanel x:Name="FranjasHorarias" Spacing="7" />
-                                </StackPanel>
-                            </Grid>
-                        </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="AccionesCabecera" Grid.Column="1" Orientation="Horizontal"
+                        Spacing="10" VerticalAlignment="Center">
+                <Border x:Name="PíldoraAlcance" CornerRadius="14" Padding="11,5"
+                        BorderThickness="1" VerticalAlignment="Center" MaxWidth="320">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                        <Ellipse x:Name="PuntoAlcance" Width="7" Height="7" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TextoAlcance" Style="{StaticResource CaptionTextBlockStyle}"
+                                   FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
-                </Border>
-                <Grid x:Name="Tarjetas" ColumnSpacing="14" RowSpacing="14" SizeChanged="AlCambiarAnchoDeTarjetas">
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Distribución por rareza" Style="{StaticResource Sección}" />
-                            <StackPanel x:Name="Rareza" Spacing="7" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Distribución de completado" Style="{StaticResource Sección}" />
-                            <StackPanel x:Name="DistribuciónDeCompletado" Spacing="7" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Rangos de juegos (S–F)" Style="{StaticResource Sección}" />
-                            <StackPanel x:Name="Rangos" Spacing="7" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Tarjeta}">
-                        <StackPanel Spacing="8">
-                            <TextBlock x:Name="TítuloCategorías" Style="{StaticResource Sección}" />
-                            <StackPanel x:Name="Categorías" Spacing="7" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
-                <Border x:Name="LogrosPorPlataforma" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Logros por plataforma" Style="{StaticResource Sección}" />
-                        <StackPanel x:Name="DistribuciónPorPlataforma" Spacing="7" />
-                    </StackPanel>
-                </Border>
-                <Border x:Name="DesgloseNativo" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Desglose por plataforma" Style="{StaticResource Sección}" />
-                        <Grid x:Name="Desglose" ColumnSpacing="10" RowSpacing="10" />
-                    </StackPanel>
-                </Border>
-                <Border x:Name="EvoluciónPsn" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="14">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                            <Image x:Name="LogoEvoluciónPsn" Width="24" Height="24"
-                                   AutomationProperties.AccessibilityView="Raw" />
-                            <TextBlock Grid.Column="1" Text="Evolución de nivel de PlayStation" Style="{StaticResource Sección}" />
-                        </Grid>
-                        <Grid x:Name="PanelEvoluciónPsn" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
-                              RowSpacing="14">
-                            <StackPanel Spacing="10">
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="Nivel actual" Style="{StaticResource Secundario}" />
-                                        <TextBlock x:Name="NivelPsn" Style="{StaticResource TitleTextBlockStyle}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Bottom">
-                                        <TextBlock x:Name="PorcentajePsn" TextAlignment="Right"
-                                                   Style="{StaticResource SubtitleTextBlockStyle}" />
-                                        <TextBlock x:Name="SiguienteNivelPsn" TextAlignment="Right"
-                                                   Style="{StaticResource Secundario}" />
-                                    </StackPanel>
-                                </Grid>
-                                <ProgressBar x:Name="ProgresoPsn" Maximum="100" AutomationProperties.Name="Progreso del nivel de PlayStation" />
-                                <StackPanel x:Name="SeriePsn" Spacing="6">
-                                    <controles:CumulativeChart x:Name="GráficoPsn" ChartHeight="160"
-                                                               BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                                </StackPanel>
-                                <TextBlock x:Name="SinSeriePsn" Text="Aún faltan niveles con fecha para mostrar la evolución."
-                                           Style="{StaticResource Secundario}" />
-                                <TextBlock x:Name="NotaPsn" Style="{StaticResource Secundario}" FontSize="12" />
-                            </StackPanel>
-                            <StackPanel x:Name="PanelHitosPsn" Grid.Row="1" Spacing="8">
-                                <TextBlock Text="Últimos niveles alcanzados" Style="{StaticResource Subsección}" />
-                                <StackPanel x:Name="ÚltimosNiveles" Spacing="6" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-                <Border x:Name="PanelRécords" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="Récords de completado" Style="{StaticResource Sección}" />
-                        <Grid x:Name="Récords" ColumnSpacing="10" RowSpacing="10" />
-                    </StackPanel>
-                </Border>
-                <Border x:Name="PanelLogrosRaros" Style="{StaticResource Tarjeta}">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Logros más raros" Style="{StaticResource Sección}" />
-                        <StackPanel x:Name="LogrosRaros" Spacing="6" />
-                    </StackPanel>
-                </Border>
-                <Border x:Name="SinRécords" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
-                    <TextBlock Text="Aún no hay récords suficientes para mostrar." Style="{StaticResource Secundario}" />
                 </Border>
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </Grid>
+
+        <!-- Barra de pestañas Fluent 2 + filtro rápido por plataforma en 1 clic -->
+        <Grid x:Name="BarraNavegación" Grid.Row="1" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+              ColumnSpacing="12" RowSpacing="0" SizeChanged="AlCambiarAnchoNavegación">
+            <Border Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="1"
+                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <StackPanel x:Name="PanelFiltroPlataformas" Grid.Row="0" Grid.ColumnSpan="2"
+                        Visibility="Collapsed" Margin="0,0,0,2">
+                <controles:WrapPanel x:Name="PíldorasPlataforma" HorizontalSpacing="6" VerticalSpacing="6" />
+            </StackPanel>
+
+            <SelectorBar x:Name="SelectorSección" Grid.Row="1" Grid.Column="0"
+                         SelectionChanged="AlCambiarSección"
+                         AutomationProperties.Name="Secciones de estadísticas">
+                <SelectorBarItem x:Name="PestañaResumen" Text="Resumen" IsSelected="True">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE8A9;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem x:Name="PestañaActividad" Text="Actividad">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem x:Name="PestañaBiblioteca" Text="Biblioteca">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE8F1;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem x:Name="PestañaRécords" Text="Récords">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE735;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+            </SelectorBar>
+        </Grid>
+
+        <!-- Zona principal con desplazamiento limpio por pestaña -->
+        <Grid Grid.Row="2">
+            <!-- Estado de carga -->
+            <StackPanel x:Name="EstadoCargando" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Spacing="12" Margin="0,0,0,48">
+                <ProgressRing IsActive="True" Width="32" Height="32"
+                              AutomationProperties.Name="Cargando estadísticas" />
+                <TextBlock Text="Calculando tus estadísticas…" Style="{StaticResource Secundario}"
+                           HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <!-- Estado vacío guiado -->
+            <Border x:Name="EstadoVacío" Style="{StaticResource Tarjeta}" Padding="32,36"
+                    VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed">
+                <StackPanel HorizontalAlignment="Center" Spacing="12" MaxWidth="420">
+                    <Grid Width="52" Height="52" HorizontalAlignment="Center"
+                          AutomationProperties.AccessibilityView="Raw">
+                        <Border CornerRadius="14" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.14" />
+                        <FontIcon Glyph="&#xE9D9;" FontSize="24"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Grid>
+                    <TextBlock Text="Todavía no hay estadísticas" Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Center" TextAlignment="Center" />
+                    <TextBlock Text="Vincula una de tus cuentas de juego y sincroniza tu progreso para ver gráficas, hábitos y récords."
+                               Style="{StaticResource Secundario}" HorizontalAlignment="Center" TextAlignment="Center" />
+                    <Button Style="{StaticResource AccentButtonStyle}" Content="Vincular cuenta"
+                            Click="AlVincularCuenta" HorizontalAlignment="Center" Padding="18,8"
+                            CornerRadius="8" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Contenido principal de pestañas -->
+            <ScrollViewer x:Name="Desplazador" Visibility="Collapsed"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled">
+                <StackPanel x:Name="Informe" Padding="0,6,0,36" Spacing="18"
+                            SizeChanged="AlCambiarAnchoDelInforme">
+
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <!-- PESTAÑA 1: RESUMEN                                 -->
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <StackPanel x:Name="VistaResumen" Spacing="16">
+
+                        <!-- Hero principal: anillo de completado + 4 KPIs claros -->
+                        <Border x:Name="TarjetaHero" Style="{StaticResource Tarjeta}" Padding="22,20">
+                            <StackPanel Spacing="18">
+                                <Grid x:Name="RejillaHero" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
+                                      ColumnSpacing="20" RowSpacing="14">
+                                    <controles:ProgressRing x:Name="CompletadoMedio" Width="88" Height="88"
+                                                            VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                            <Image x:Name="LogoAlcanceHero" Width="16" Height="16"
+                                                   Visibility="Collapsed" VerticalAlignment="Center"
+                                                   AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock x:Name="EtiquetaAlcanceHero" Text="Resumen global"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Completado medio" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock x:Name="Iniciados" Style="{StaticResource Secundario}" />
+                                        <Border x:Name="BandaInsightHero" Style="{StaticResource PíldoraSuave}"
+                                                HorizontalAlignment="Left" Margin="0,6,0,0" Padding="10,5"
+                                                Visibility="Collapsed">
+                                            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                <FontIcon Glyph="&#xE946;" FontSize="12" VerticalAlignment="Center"
+                                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                          AutomationProperties.AccessibilityView="Raw" />
+                                                <TextBlock x:Name="FraseInsightHero"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 4 KPIs con explicación humana -->
+                                <controles:EqualColumnsPanel x:Name="KpisHero" MinColumnWidth="200" Spacing="12">
+                                    <Border Style="{StaticResource PanelInset}">
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Grid Width="28" Height="28" AutomationProperties.AccessibilityView="Raw">
+                                                    <Border CornerRadius="8" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.14" />
+                                                    <FontIcon Glyph="&#xE734;" FontSize="13"
+                                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                </Grid>
+                                                <TextBlock Text="Logros totales" Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="LogrosTotales" Style="{StaticResource ValorKpi}" />
+                                            <TextBlock x:Name="DetalleLogrosTotales" Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource PanelInset}"
+                                            ToolTipService.ToolTip="Juegos con platino o con el 100% de los logros del juego base.">
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Grid Width="28" Height="28" AutomationProperties.AccessibilityView="Raw">
+                                                    <Border CornerRadius="8" Background="{ThemeResource FondoOroSuave}" />
+                                                    <FontIcon Glyph="&#xE73E;" FontSize="13"
+                                                              Foreground="{ThemeResource TextoOroSuave}" />
+                                                </Grid>
+                                                <TextBlock Text="Platinos / Base 100%" Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="Platinos" Style="{StaticResource ValorKpi}" />
+                                            <TextBlock x:Name="DetallePlatinos" Text="Juego base completado"
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource PanelInset}"
+                                            ToolTipService.ToolTip="Juegos completados al 100% incluyendo todos sus DLCs y expansiones.">
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Grid Width="28" Height="28" AutomationProperties.AccessibilityView="Raw">
+                                                    <Border CornerRadius="8" Background="{ThemeResource FondoÉxitoSuave}" />
+                                                    <FontIcon Glyph="&#xE735;" FontSize="13"
+                                                              Foreground="{ThemeResource TextoÉxitoSuave}" />
+                                                </Grid>
+                                                <TextBlock Text="Completados (100%)" Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="Completados" Style="{StaticResource ValorKpi}" />
+                                            <TextBlock x:Name="DetalleCompletados" Text="Base + DLCs al 100%"
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource PanelInset}"
+                                            ToolTipService.ToolTip="Máximo número de días consecutivos desbloqueando al menos un logro.">
+                                        <StackPanel Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Grid Width="28" Height="28" AutomationProperties.AccessibilityView="Raw">
+                                                    <Border CornerRadius="8" Background="{ThemeResource FondoAvisoSuave}" />
+                                                    <FontIcon Glyph="&#xE945;" FontSize="13"
+                                                              Foreground="{ThemeResource TextoAvisoSuave}" />
+                                                </Grid>
+                                                <TextBlock Text="Racha máxima" Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="Racha" Style="{StaticResource ValorKpi}" />
+                                            <TextBlock x:Name="DetalleRacha" Text="Días seguidos ganando logros"
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Border>
+                                </controles:EqualColumnsPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 3 tarjetas de acceso rápido a las demás pestañas -->
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Explora tus puntos clave" Style="{StaticResource Subsección}"
+                                       Margin="2,0,0,0" />
+                            <controles:EqualColumnsPanel x:Name="RejillaInsights" MinColumnWidth="260" Spacing="12" />
+                        </StackPanel>
+
+                        <!-- Resumen visual entre plataformas (solo en vista global con 2+ plataformas) -->
+                        <Border x:Name="TarjetaResumenPlataformas" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" />
+                                        <FontIcon Glyph="&#xE7FC;" FontSize="16"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Reparto entre plataformas" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Dónde se concentran tus juegos y tus logros desbloqueados."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                                            Click="AlIrABiblioteca" VerticalAlignment="Center" CornerRadius="8"
+                                            Padding="10,6" AutomationProperties.Name="Ver todas las distribuciones en Biblioteca">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Ver distribuciones" Style="{StaticResource CaptionTextBlockStyle}"
+                                                       FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <FontIcon Glyph="&#xE76C;" FontSize="10" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <Grid x:Name="RejillaResumenPlataformas" ColumnSpacing="18" RowSpacing="16">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Juegos por plataforma" Style="{StaticResource Subsección}" />
+                                        <Grid x:Name="BarraApiladaJuegosResumen" />
+                                        <StackPanel x:Name="ResumenJuegosPlataforma" Spacing="8" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="Logros por plataforma" Style="{StaticResource Subsección}" />
+                                        <Grid x:Name="BarraApiladaLogrosResumen" />
+                                        <StackPanel x:Name="ResumenLogrosPlataforma" Spacing="8" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Desglose nativo por ecosistema (PSN / RA / Xbox) -->
+                        <Border x:Name="DesgloseNativo" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" />
+                                        <FontIcon Glyph="&#xE735;" FontSize="16"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Métricas propias de cada plataforma" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Trofeos y puntos de PlayStation, modo Hardcore de RetroAchievements y Gamerscore de Xbox."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid x:Name="Desglose" ColumnSpacing="12" RowSpacing="12" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <!-- PESTAÑA 2: ACTIVIDAD                               -->
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <StackPanel x:Name="VistaActividad" Spacing="16" Visibility="Collapsed">
+
+                        <!-- 1. Actividad mensual -->
+                        <Border x:Name="TarjetaMensual" Style="{StaticResource Tarjeta}">
+                            <StackPanel Spacing="14">
+                                <Grid x:Name="CabeceraMensual" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+                                      ColumnSpacing="12" RowSpacing="0">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" />
+                                        <FontIcon Glyph="&#xE787;" FontSize="16"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Actividad mensual" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Logros desbloqueados cada mes; pasa el cursor o haz clic en una barra para fijarla."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="PíldorasPeriodo" Grid.Column="2" Orientation="Horizontal"
+                                                Spacing="6" VerticalAlignment="Center">
+                                        <ToggleButton x:Name="BtnPeriodo6" Content="6 meses" Style="{StaticResource BotónPeriodo}"
+                                                      Click="AlElegirPeriodo" Tag="6"
+                                                      AutomationProperties.Name="Mostrar últimos 6 meses" />
+                                        <ToggleButton x:Name="BtnPeriodo12" Content="12 meses" Style="{StaticResource BotónPeriodo}"
+                                                      IsChecked="True" Click="AlElegirPeriodo" Tag="12"
+                                                      AutomationProperties.Name="Mostrar últimos 12 meses" />
+                                        <ToggleButton x:Name="BtnPeriodoTodo" Content="Todo" Style="{StaticResource BotónPeriodo}"
+                                                      Click="AlElegirPeriodo" Tag="0"
+                                                      AutomationProperties.Name="Mostrar todo el historial mensual" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock x:Name="SinMensual" Text="Sin desbloqueos con fecha todavía."
+                                           Style="{StaticResource Secundario}" Visibility="Collapsed" />
+
+                                <StackPanel x:Name="SerieMensual" Spacing="12">
+                                    <controles:EqualColumnsPanel MinColumnWidth="150" Spacing="10">
+                                        <Border Style="{StaticResource PanelInset}" Padding="12,9">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Total en periodo" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="TotalMensual" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource PanelInset}" Padding="12,9">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Media mensual" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="MediaMensual" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="MejorMes" Style="{StaticResource PanelInset}" Padding="12,9">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Mejor mes" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="ValorMejorMes" Style="{StaticResource SubtitleTextBlockStyle}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="TarjetaCompletadosPeriodo" Style="{StaticResource PanelInset}" Padding="12,9">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Completados" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="CompletadosPeriodo" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </controles:EqualColumnsPanel>
+
+                                    <!-- Banda interactiva de lectura -->
+                                    <Border Style="{StaticResource PanelInset}" Padding="12,8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <TextBlock x:Name="ResumenMensual" Style="{StaticResource TextoFuerte}"
+                                                       FontSize="13" VerticalAlignment="Center"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                        VerticalAlignment="Center">
+                                                <StackPanel x:Name="LeyendaCompletadosMes" Orientation="Horizontal"
+                                                            Spacing="5" VerticalAlignment="Center" Visibility="Collapsed">
+                                                    <Ellipse Width="6" Height="6" Fill="{ThemeResource TextoOroSuave}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="Mes con completado"
+                                                               Style="{StaticResource SubtítuloSección}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <Border x:Name="InsigniaFijadoMes" CornerRadius="10" Padding="8,2"
+                                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                        Visibility="Collapsed" VerticalAlignment="Center">
+                                                    <TextBlock Text="Fijado" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer x:Name="ScrollMeses" HorizontalScrollBarVisibility="Auto"
+                                                  HorizontalScrollMode="Enabled"
+                                                  VerticalScrollBarVisibility="Disabled"
+                                                  VerticalScrollMode="Disabled"
+                                                  HorizontalContentAlignment="Stretch"
+                                                  SizeChanged="AlCambiarAnchoDeMeses">
+                                        <Grid x:Name="Meses" ColumnSpacing="2" RowDefinitions="120,Auto" Margin="0,4,0,14" />
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 2. Progresión acumulada (ancho completo para zoom cómodo) -->
+                        <Border x:Name="TarjetaAcumulada" Style="{StaticResource Tarjeta}">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" />
+                                        <FontIcon Glyph="&#xE9D9;" FontSize="16"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Progresión acumulada" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Crecimiento histórico de tu colección. Usa la rueda para ampliar o arrastra para explorar."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                    <Border x:Name="InsigniaSinFechaAcumulada" Grid.Column="2"
+                                            Style="{StaticResource PíldoraSuave}" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE946;" FontSize="11"
+                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                      AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock x:Name="TextoSinFechaAcumulada"
+                                                       Style="{StaticResource SubtítuloSección}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="SinFechas" Text="Sin desbloqueos con fecha para graficar."
+                                           Style="{StaticResource Secundario}" Visibility="Collapsed" />
+
+                                <StackPanel x:Name="SerieAcumulada" Spacing="6">
+                                    <controles:CumulativeChart x:Name="GráficoAcumulado" ChartHeight="172"
+                                        Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 3. Actividad por hora del día -->
+                        <Border x:Name="TarjetaActividadHoraria" Style="{StaticResource Tarjeta}">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" />
+                                        <FontIcon Glyph="&#xE823;" FontSize="16"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Hábitos por hora del día" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="En qué momentos del día sueles conseguir más logros según tu hora local."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                    <Border x:Name="PíldoraCronotipo" Grid.Column="2" Style="{StaticResource PíldoraSuave}"
+                                            Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon x:Name="IconoCronotipo" FontSize="12" VerticalAlignment="Center"
+                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                      AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock x:Name="TextoCronotipo" Style="{StaticResource CaptionTextBlockStyle}"
+                                                       FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="NotaHoraria" Style="{StaticResource SubtítuloSección}"
+                                           Visibility="Collapsed" />
+
+                                <TextBlock x:Name="SinActividadHoraria" Text="Sin desbloqueos con fecha todavía."
+                                           Style="{StaticResource Secundario}" Visibility="Collapsed" />
+
+                                <StackPanel x:Name="ContenidoHorario" Spacing="14">
+                                    <controles:EqualColumnsPanel MinColumnWidth="220" Spacing="10">
+                                        <Border Style="{StaticResource PanelInset}" Padding="13,10">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Hora pico" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="ValorHoraPico" Style="{StaticResource SubtitleTextBlockStyle}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock x:Name="DetalleHoraPico" Style="{StaticResource SubtítuloSección}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource PanelInset}" Padding="13,10">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Franja favorita" Style="{StaticResource SubtítuloSección}" />
+                                                <TextBlock x:Name="ValorFranjaFavorita" Style="{StaticResource SubtitleTextBlockStyle}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock x:Name="DetalleFranjaFavorita" Style="{StaticResource SubtítuloSección}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </controles:EqualColumnsPanel>
+
+                                    <Grid x:Name="PanelActividadHoraria" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
+                                          RowSpacing="16">
+                                        <StackPanel Spacing="10">
+                                            <Border Style="{StaticResource PanelInset}" Padding="12,8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBlock x:Name="ResumenHorario" Style="{StaticResource TextoFuerte}"
+                                                               FontSize="13" VerticalAlignment="Center"
+                                                               AutomationProperties.LiveSetting="Polite" />
+                                                    <Border x:Name="InsigniaFijadoHora" Grid.Column="1" CornerRadius="10"
+                                                            Padding="8,2" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                            Visibility="Collapsed" VerticalAlignment="Center">
+                                                        <TextBlock Text="Fijado" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                            <ScrollViewer x:Name="ScrollHoras" HorizontalScrollBarVisibility="Auto"
+                                                          HorizontalScrollMode="Enabled"
+                                                          VerticalScrollBarVisibility="Disabled"
+                                                          VerticalScrollMode="Disabled"
+                                                          HorizontalContentAlignment="Stretch"
+                                                          SizeChanged="AlCambiarAnchoDeHoras">
+                                                <Grid x:Name="Horas" ColumnSpacing="2" RowDefinitions="108,Auto" Margin="0,4,0,14" />
+                                            </ScrollViewer>
+                                        </StackPanel>
+
+                                        <StackPanel x:Name="PanelFranjas" Grid.Row="1" Spacing="10">
+                                            <TextBlock Text="Por franja del día" Style="{StaticResource Subsección}" />
+                                            <Grid x:Name="BarraApiladaFranjas" />
+                                            <StackPanel x:Name="FranjasHorarias" Spacing="8" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 4. Evolución de nivel de PlayStation (cuando hay cuenta PSN) -->
+                        <Border x:Name="EvoluciónPsn" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="16">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Border Width="36" Height="36" CornerRadius="10"
+                                            Background="{ThemeResource SuperficieInset}"
+                                            BorderBrush="{ThemeResource BordeInset}" BorderThickness="1"
+                                            VerticalAlignment="Center">
+                                        <Image x:Name="LogoEvoluciónPsn" Width="20" Height="20"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               AutomationProperties.AccessibilityView="Raw" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Evolución de nivel de PlayStation" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Progresión histórica de tu nivel de trofeos y los hitos que te hicieron subir."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="PanelEvoluciónPsn" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto"
+                                      RowSpacing="16">
+                                    <StackPanel Spacing="12">
+                                        <Border Style="{StaticResource PanelInset}" Padding="14,12">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                                    <StackPanel Spacing="1">
+                                                        <TextBlock Text="Nivel actual" Style="{StaticResource SubtítuloSección}" />
+                                                        <TextBlock x:Name="NivelPsn" Style="{StaticResource TitleTextBlockStyle}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Bottom">
+                                                        <TextBlock x:Name="PorcentajePsn" TextAlignment="Right"
+                                                                   Style="{StaticResource SubtitleTextBlockStyle}" />
+                                                        <TextBlock x:Name="SiguienteNivelPsn" TextAlignment="Right"
+                                                                   Style="{StaticResource SubtítuloSección}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ProgressBar x:Name="ProgresoPsn" Maximum="100"
+                                                             AutomationProperties.Name="Progreso del nivel de PlayStation" />
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel x:Name="SeriePsn" Spacing="6">
+                                            <controles:CumulativeChart x:Name="GráficoPsn" ChartHeight="172"
+                                                                       BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="SinSeriePsn"
+                                                   Text="Aún faltan niveles con fecha para mostrar la evolución."
+                                                   Style="{StaticResource Secundario}" />
+                                        <TextBlock x:Name="NotaPsn" Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="PanelHitosPsn" Grid.Row="1" Spacing="10">
+                                        <TextBlock Text="Últimos niveles alcanzados" Style="{StaticResource Subsección}" />
+                                        <StackPanel x:Name="ÚltimosNiveles" Spacing="8" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <!-- PESTAÑA 3: BIBLIOTECA                              -->
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <StackPanel x:Name="VistaBiblioteca" Spacing="16" Visibility="Collapsed">
+                        <Grid x:Name="TarjetasBiblioteca" ColumnSpacing="14" RowSpacing="14"
+                              SizeChanged="AlCambiarAnchoDeTarjetas">
+
+                            <!-- Rareza -->
+                            <Border Style="{StaticResource Tarjeta}">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Grid Width="34" Height="34" VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw">
+                                            <Border CornerRadius="9" Background="{ThemeResource FondoOroSuave}" />
+                                            <FontIcon Glyph="&#xE734;" FontSize="15"
+                                                      Foreground="{ThemeResource TextoOroSuave}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="Rareza de tus logros" Style="{StaticResource TítuloSección}" />
+                                            <TextBlock Text="Según el porcentaje global de jugadores que los obtuvieron."
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid x:Name="BarraApiladaRareza" />
+                                    <StackPanel x:Name="Rareza" Spacing="8" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Completado -->
+                            <Border Style="{StaticResource Tarjeta}">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Grid Width="34" Height="34" VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw">
+                                            <Border CornerRadius="9" Background="{ThemeResource FondoÉxitoSuave}" />
+                                            <FontIcon Glyph="&#xE73E;" FontSize="15"
+                                                      Foreground="{ThemeResource TextoÉxitoSuave}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="Progreso por juego" Style="{StaticResource TítuloSección}" />
+                                            <TextBlock Text="Cuántos juegos tienes en cada tramo de avance."
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid x:Name="BarraApiladaCompletado" />
+                                    <StackPanel x:Name="DistribuciónDeCompletado" Spacing="8" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Rangos S-F -->
+                            <Border Style="{StaticResource Tarjeta}">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Grid Width="34" Height="34" VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw">
+                                            <Border Style="{StaticResource InsigniaSección}" CornerRadius="9" />
+                                            <FontIcon Glyph="&#xE735;" FontSize="15"
+                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="Rangos de juegos (S–F)" Style="{StaticResource TítuloSección}" />
+                                            <TextBlock Text="Calificación automática según el porcentaje del juego base."
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid x:Name="BarraApiladaRangos" />
+                                    <StackPanel x:Name="Rangos" Spacing="8" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Juegos por plataforma / consola -->
+                            <Border Style="{StaticResource Tarjeta}">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Grid Width="34" Height="34" VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw">
+                                            <Border Style="{StaticResource InsigniaSección}" CornerRadius="9" />
+                                            <FontIcon Glyph="&#xE7FC;" FontSize="15"
+                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock x:Name="TítuloCategorías" Text="Juegos por plataforma"
+                                                       Style="{StaticResource TítuloSección}" />
+                                            <TextBlock x:Name="SubtítuloCategorías"
+                                                       Text="Dónde se concentra tu biblioteca de videojuegos."
+                                                       Style="{StaticResource SubtítuloSección}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid x:Name="BarraApiladaCategorías" />
+                                    <StackPanel x:Name="Categorías" Spacing="8" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Logros por plataforma (global & 2+ plataformas) -->
+                        <Border x:Name="LogrosPorPlataforma" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Grid Width="34" Height="34" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border Style="{StaticResource InsigniaSección}" CornerRadius="9" />
+                                        <FontIcon Glyph="&#xE8F1;" FontSize="15"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Logros por plataforma" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Participación de cada ecosistema en el total de logros conseguidos."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid x:Name="BarraApiladaLogrosPlataforma" />
+                                <StackPanel x:Name="DistribuciónPorPlataforma" Spacing="8" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <!-- PESTAÑA 4: RÉCORDS                                 -->
+                    <!-- ═══════════════════════════════════════════════════ -->
+                    <StackPanel x:Name="VistaRécords" Spacing="16" Visibility="Collapsed">
+
+                        <Border x:Name="SinRécords" Style="{StaticResource Tarjeta}" Padding="28,32" Visibility="Collapsed">
+                            <StackPanel HorizontalAlignment="Center" Spacing="10" MaxWidth="420">
+                                <Grid Width="48" Height="48" HorizontalAlignment="Center"
+                                      AutomationProperties.AccessibilityView="Raw">
+                                    <Border CornerRadius="12" Background="{ThemeResource FondoOroSuave}" />
+                                    <FontIcon Glyph="&#xE735;" FontSize="22"
+                                              Foreground="{ThemeResource TextoOroSuave}" />
+                                </Grid>
+                                <TextBlock Text="Aún no hay récords registrados" Style="{StaticResource SubtitleTextBlockStyle}"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
+                                <TextBlock Text="Completa juegos con fechas de desbloqueo o sincroniza logros con dato de rareza para llenar esta vitrina."
+                                           Style="{StaticResource Secundario}" HorizontalAlignment="Center" TextAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Récords de velocidad -->
+                        <Border x:Name="PanelRécords" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border CornerRadius="10" Background="{ThemeResource FondoÉxitoSuave}" />
+                                        <FontIcon Glyph="&#xE945;" FontSize="16"
+                                                  Foreground="{ThemeResource TextoÉxitoSuave}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Récords de velocidad" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Tu completado más rápido y la travesía más larga hasta el 100%."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid x:Name="Récords" ColumnSpacing="12" RowSpacing="12" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Logros más raros -->
+                        <Border x:Name="PanelLogrosRaros" Style="{StaticResource Tarjeta}" Visibility="Collapsed">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw">
+                                        <Border CornerRadius="10" Background="{ThemeResource FondoOroSuave}" />
+                                        <FontIcon Glyph="&#xE735;" FontSize="16"
+                                                  Foreground="{ThemeResource TextoOroSuave}" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Logros más exclusivos" Style="{StaticResource TítuloSección}" />
+                                        <TextBlock Text="Tus desbloqueos más raros ordenados por porcentaje global. Haz clic para ver el detalle."
+                                                   Style="{StaticResource SubtítuloSección}" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel x:Name="LogrosRaros" Spacing="8" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 </Page>
