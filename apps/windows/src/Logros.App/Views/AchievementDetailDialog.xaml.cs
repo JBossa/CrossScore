@@ -38,8 +38,7 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         _leer = leer;
         _acento = acento;
         _puedeVolver = canGoBack;
-        if (canGoBack)
-            SecondaryButtonText = "Volver";
+        BotónVolver.Visibility = MostrarVis(canGoBack);
 
         var plataforma = origen.Clave.Game.Platform;
         var logo = new BitmapImage(PlatformAssets.Logo(plataforma));
@@ -151,19 +150,11 @@ public sealed partial class AchievementDetailDialog : ContentDialog
     private void AplicarTintesTema()
     {
         var plataforma = _origen.Clave.Game.Platform;
-        var completado = _actual?.EsJuegoCompletado == true;
-        if (completado)
-        {
-            FranjaJuego.Background = null;
-            ChromeShine.SetKind(FranjaJuego, "Fill");
+        FranjaJuego.Background = PlatformTint.BrushFor(plataforma, ActualTheme);
+        if (_actual?.EsJuegoCompletado == true)
             ProgresoJuegoTexto.Foreground = new SolidColorBrush(ChromeShine.TextColor(Oscuro));
-        }
         else
-        {
-            ChromeShine.SetKind(FranjaJuego, null);
-            FranjaJuego.Background = PlatformTint.BrushFor(plataforma, ActualTheme);
             ProgresoJuegoTexto.ClearValue(TextBlock.ForegroundProperty);
-        }
 
         if (_actual is not { RarezaPorcentaje: double porcentaje, CategoríaRareza: Rarity categoría })
             return;
@@ -254,7 +245,11 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         };
     }
 
-    private void AlVolver(ContentDialog sender, ContentDialogButtonClickEventArgs args) => GoBack = true;
+    private void AlVolverClic(object sender, RoutedEventArgs args)
+    {
+        GoBack = true;
+        Hide();
+    }
 
     private void AlCerrar(ContentDialog sender, ContentDialogClosingEventArgs args)
     {

@@ -4,8 +4,20 @@
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:controles="using:Logros.App.Controls"
                Style="{StaticResource DefaultContentDialogStyle}"
-               Title="Detalle del logro" PrimaryButtonText="Ver juego" CloseButtonText="Cerrar" DefaultButton="Close"
-               Opened="AlAbrir" Closing="AlCerrar" SecondaryButtonClick="AlVolver" PreviewKeyDown="AlPulsarTecla">
+               PrimaryButtonText="Ver juego" CloseButtonText="Cerrar" DefaultButton="Close"
+               Opened="AlAbrir" Closing="AlCerrar" PreviewKeyDown="AlPulsarTecla">
+    <ContentDialog.Title>
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="BotónVolver" Style="{StaticResource SubtleButtonStyle}"
+                    Width="32" Height="32" Padding="0" CornerRadius="8" VerticalAlignment="Center"
+                    Click="AlVolverClic" Visibility="Collapsed"
+                    ToolTipService.ToolTip="Volver al desglose (Alt+←)"
+                    AutomationProperties.Name="Volver al desglose">
+                <FontIcon Glyph="&#xE72B;" FontSize="14" />
+            </Button>
+            <TextBlock Text="Detalle del logro" VerticalAlignment="Center" />
+        </StackPanel>
+    </ContentDialog.Title>
     <ContentDialog.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>

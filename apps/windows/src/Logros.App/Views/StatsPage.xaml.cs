@@ -377,7 +377,7 @@ public sealed partial class StatsPage : Page, IDisposable
                 return;
             }
 
-            if (detalle.GoBack || respuesta == ContentDialogResult.Secondary)
+            if (detalle.GoBack)
                 continue;
 
             break;
