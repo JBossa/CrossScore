@@ -23,6 +23,7 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
     private readonly StatsBreakdownResult _resultado;
     private readonly uint _colorDestacado;
     private readonly AccentColor _acento;
+    private readonly bool _esGrupoFoil;
     private readonly TimeZoneInfo _zona = TimeZoneInfo.Local;
 
     internal StatsBreakdownDialog(
@@ -31,12 +32,15 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
         AccentColor acento,
         string? glifo = null,
         string? insignia = null,
-        ImageSource? logo = null)
+        ImageSource? logo = null,
+        bool esGrupoFoil = false,
+        string? búsquedaInicial = null)
     {
         InitializeComponent();
         _resultado = resultado;
         _colorDestacado = colorDestacado;
         _acento = acento;
+        _esGrupoFoil = esGrupoFoil;
 
         Title = resultado.IsGames ? "Juegos en este grupo" : "Logros en este grupo";
         TítuloDesglose.Text = resultado.Title;
@@ -46,15 +50,18 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
         var totalVisibles = resultado.IsGames ? resultado.Games.Count : resultado.Unlocks.Count;
         BarraBúsqueda.Visibility = totalVisibles >= 6 ? Visibility.Visible : Visibility.Collapsed;
         FiltroTexto.PlaceholderText = resultado.SearchPlaceholder;
+        if (!string.IsNullOrWhiteSpace(búsquedaInicial))
+            FiltroTexto.Text = búsquedaInicial;
 
         ConstruirInsigniaCabecera(glifo, insignia, logo);
         ActualThemeChanged += (_, _) => AplicarTintesCabecera();
         AplicarTintesCabecera();
-        RenderizarLista(null);
+        RenderizarLista(FiltroTexto.Text);
     }
 
     internal GameKey? SelectedGame { get; private set; }
     internal AchievementDetailSource? SelectedAchievement { get; private set; }
+    internal string SearchText => FiltroTexto.Text;
 
     private bool Oscuro => ActualTheme == ElementTheme.Dark;
 
@@ -67,18 +74,21 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
     private void ConstruirInsigniaCabecera(string? glifo, string? insignia, ImageSource? logo)
     {
         ContenedorInsignia.Children.Clear();
-        var colorValor = ThemeApplier.ColorArgb(_colorDestacado);
+        var colorValor = _esGrupoFoil ? ChromeShine.TextColor(Oscuro) : ThemeApplier.ColorArgb(_colorDestacado);
         var fondo = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)42 : (byte)28, colorValor.R, colorValor.G, colorValor.B));
         var borde = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)96 : (byte)76, colorValor.R, colorValor.G, colorValor.B));
         var tinta = new SolidColorBrush(colorValor);
 
-        ContenedorInsignia.Children.Add(new Border
+        var marco = new Border
         {
             CornerRadius = new CornerRadius(10),
             Background = fondo,
-            BorderBrush = borde,
-            BorderThickness = new Thickness(1),
-        });
+            BorderBrush = _esGrupoFoil ? null : borde,
+            BorderThickness = new Thickness(_esGrupoFoil ? 1.5 : 1),
+        };
+        if (_esGrupoFoil)
+            ChromeShine.SetKind(marco, "Stroke");
+        ContenedorInsignia.Children.Add(marco);
 
         if (logo is not null)
         {
@@ -118,9 +128,20 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
 
     private void AplicarTintesCabecera()
     {
-        var colorValor = ThemeApplier.ColorArgb(_colorDestacado);
+        var colorValor = _esGrupoFoil ? ChromeShine.TextColor(Oscuro) : ThemeApplier.ColorArgb(_colorDestacado);
         PíldoraConteo.Background = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)36 : (byte)24, colorValor.R, colorValor.G, colorValor.B));
-        PíldoraConteo.BorderBrush = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)84 : (byte)64, colorValor.R, colorValor.G, colorValor.B));
+        if (_esGrupoFoil)
+        {
+            PíldoraConteo.BorderBrush = null;
+            PíldoraConteo.BorderThickness = new Thickness(1.5);
+            ChromeShine.SetKind(PíldoraConteo, "Stroke");
+        }
+        else
+        {
+            ChromeShine.SetKind(PíldoraConteo, null);
+            PíldoraConteo.BorderThickness = new Thickness(1);
+            PíldoraConteo.BorderBrush = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)84 : (byte)64, colorValor.R, colorValor.G, colorValor.B));
+        }
         TextoConteo.Foreground = new SolidColorBrush(colorValor);
     }
 
@@ -177,11 +198,13 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
 
     private Button CrearFilaJuego(StatsBreakdownGameItem juego)
     {
+        var esCompletado = juego.Total > 0 && juego.Earned >= juego.Total;
         var portada = new CoverImage
         {
             Url = juego.CoverUrl,
             Width = 40,
             Height = 54,
+            IsCompleted = esCompletado,
             ImageStretch = Stretch.Uniform,
         };
         AutomationProperties.SetAccessibilityView(portada, AccessibilityView.Raw);
@@ -257,15 +280,18 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
         };
         if (juego.Rank is { } rango)
         {
-            var colorRango = ThemeApplier.ColorArgb(StatsFormat.RankColor(rango, Oscuro, _acento));
-            filaPct.Children.Add(new Border
+            var esRangoFoil = rango == Rank.S || esCompletado;
+            var colorRango = esRangoFoil
+                ? ChromeShine.TextColor(Oscuro)
+                : ThemeApplier.ColorArgb(StatsFormat.RankColor(rango, Oscuro, _acento));
+            var insigniaRango = new Border
             {
                 Width = 22,
                 Height = 22,
                 CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)44 : (byte)30, colorRango.R, colorRango.G, colorRango.B)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)96 : (byte)76, colorRango.R, colorRango.G, colorRango.B)),
-                BorderThickness = new Thickness(1),
+                BorderBrush = esRangoFoil ? null : new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)96 : (byte)76, colorRango.R, colorRango.G, colorRango.B)),
+                BorderThickness = new Thickness(esRangoFoil ? 1.5 : 1),
                 Child = new TextBlock
                 {
                     Text = rango.ToString(),
@@ -275,23 +301,34 @@ public sealed partial class StatsBreakdownDialog : ContentDialog
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 },
-            });
+            };
+            if (esRangoFoil)
+                ChromeShine.SetKind(insigniaRango, "Stroke");
+            filaPct.Children.Add(insigniaRango);
         }
 
-        filaPct.Children.Add(new TextBlock
+        var textoPct = new TextBlock
         {
             Text = juego.Total > 0 ? Invariant($"{pctRedondeado}%") : "—",
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        if (esCompletado)
+            textoPct.Foreground = new SolidColorBrush(ChromeShine.TextColor(Oscuro));
+        filaPct.Children.Add(textoPct);
         progresoPanel.Children.Add(filaPct);
 
         if (juego.Total > 0)
         {
-            var barra = new ProgressBar { Maximum = 100, Value = juego.Percent, Width = 96 };
-            PlatformTint.SetPlatform(barra, juego.Platform);
-            AutomationProperties.SetAccessibilityView(barra, AccessibilityView.Raw);
+            var barra = new FoilProgressBar
+            {
+                Width = 96,
+                BarHeight = 5,
+                Platform = juego.Platform,
+                Percent = juego.Percent,
+                IsCompleted = esCompletado,
+            };
             progresoPanel.Children.Add(barra);
 
             var conteo = new TextBlock

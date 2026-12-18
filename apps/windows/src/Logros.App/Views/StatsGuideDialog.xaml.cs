@@ -39,7 +39,7 @@ public sealed partial class StatsGuideDialog : ContentDialog
         foreach (var rango in new[] { Rank.S, Rank.A, Rank.B, Rank.C, Rank.D, Rank.E, Rank.F })
         {
             var color = StatsFormat.RankColor(rango, Oscuro, _acento);
-            PíldorasRangos.Children.Add(CrearPíldora(rango.ToString(), StatsLogic.RankRangeCaption(rango), color));
+            PíldorasRangos.Children.Add(CrearPíldora(rango.ToString(), StatsLogic.RankRangeCaption(rango), color, esFoil: rango == Rank.S));
         }
 
         PíldorasRareza.Children.Clear();
@@ -50,16 +50,16 @@ public sealed partial class StatsGuideDialog : ContentDialog
         }
     }
 
-    private Border CrearPíldora(string título, string rango, uint colorArgb)
+    private Border CrearPíldora(string título, string rango, uint colorArgb, bool esFoil = false)
     {
-        var color = ThemeApplier.ColorArgb(colorArgb);
-        return new Border
+        var color = esFoil ? ChromeShine.TextColor(Oscuro) : ThemeApplier.ColorArgb(colorArgb);
+        var píldora = new Border
         {
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(9, 4, 9, 4),
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(esFoil ? 1.5 : 1),
             Background = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)36 : (byte)24, color.R, color.G, color.B)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)84 : (byte)64, color.R, color.G, color.B)),
+            BorderBrush = esFoil ? null : new SolidColorBrush(Color.FromArgb(Oscuro ? (byte)84 : (byte)64, color.R, color.G, color.B)),
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -85,6 +85,9 @@ public sealed partial class StatsGuideDialog : ContentDialog
                 },
             },
         };
+        if (esFoil)
+            ChromeShine.SetKind(píldora, "Stroke");
+        return píldora;
     }
 
     private void AlPulsarTecla(object sender, KeyRoutedEventArgs args)

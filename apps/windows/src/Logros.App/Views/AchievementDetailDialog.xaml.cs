@@ -5,6 +5,7 @@ using Logros.Core.Hosting;
 using Logros.Presentation.Common;
 using Logros.Presentation.Games;
 using Logros.Presentation.Stats;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -13,6 +14,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.System;
+using Windows.UI.Core;
 using static System.FormattableString;
 
 namespace Logros.App.Views;
@@ -22,27 +24,35 @@ public sealed partial class AchievementDetailDialog : ContentDialog
     private readonly AchievementDetailSource _origen;
     private readonly Func<GameKey, Task<(GameDetailData? Datos, GameArt? Arte)>> _leer;
     private readonly AccentColor _acento;
+    private readonly bool _puedeVolver;
     private AchievementDetailUi? _actual;
     private bool _cerrado;
 
     internal AchievementDetailDialog(AchievementDetailSource origen,
         Func<GameKey, Task<(GameDetailData? Datos, GameArt? Arte)>> leer,
-        AccentColor acento = AccentColor.Morado)
+        AccentColor acento = AccentColor.Morado,
+        bool canGoBack = false)
     {
         InitializeComponent();
         _origen = origen;
         _leer = leer;
         _acento = acento;
+        _puedeVolver = canGoBack;
+        if (canGoBack)
+            SecondaryButtonText = "Volver";
+
         var plataforma = origen.Clave.Game.Platform;
         var logo = new BitmapImage(PlatformAssets.Logo(plataforma));
         Logo.Source = logo;
         LogoHero.Source = logo;
         PlatformTint.SetPlatform(Plataforma, plataforma);
         PlatformTint.SetPlatform(PlataformaHero, plataforma);
-        PlatformTint.SetPlatform(ProgresoJuegoBarra, plataforma);
+        ProgresoJuegoBarra.Platform = plataforma;
         ActualThemeChanged += (_, _) => AplicarTintesTema();
         Mostrar(AchievementDetailLogic.Crear(origen, null, TimeZoneInfo.Local), cargando: true);
     }
+
+    internal bool GoBack { get; private set; }
 
     private bool Oscuro => ActualTheme == ElementTheme.Dark;
 
@@ -95,13 +105,15 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         Juego.Text = dato.Juego;
         Portada.Url = dato.Portada;
         Portada.FallbackUrl = dato.PortadaAlternativa;
+        Portada.IsCompleted = dato.EsJuegoCompletado;
         Plataforma.Text = dato.Plataforma;
         PíldoraSubplataforma.Visibility = MostrarVis(!string.IsNullOrWhiteSpace(dato.Subplataforma));
         Subplataforma.Text = dato.Subplataforma ?? "";
 
         PanelProgresoJuego.Visibility = MostrarVis(!string.IsNullOrWhiteSpace(dato.ProgresoDelJuego));
         ProgresoJuegoTexto.Text = dato.ProgresoDelJuego ?? "";
-        ProgresoJuegoBarra.Value = dato.PorcentajeDelJuego ?? 0;
+        ProgresoJuegoBarra.Percent = dato.PorcentajeDelJuego ?? 0;
+        ProgresoJuegoBarra.IsCompleted = dato.EsJuegoCompletado;
 
         ActualizarRarezaYMetadatos(dato);
         AplicarTintesTema();
@@ -139,7 +151,19 @@ public sealed partial class AchievementDetailDialog : ContentDialog
     private void AplicarTintesTema()
     {
         var plataforma = _origen.Clave.Game.Platform;
-        FranjaJuego.Background = PlatformTint.BrushFor(plataforma, ActualTheme);
+        var completado = _actual?.EsJuegoCompletado == true;
+        if (completado)
+        {
+            FranjaJuego.Background = null;
+            ChromeShine.SetKind(FranjaJuego, "Fill");
+            ProgresoJuegoTexto.Foreground = new SolidColorBrush(ChromeShine.TextColor(Oscuro));
+        }
+        else
+        {
+            ChromeShine.SetKind(FranjaJuego, null);
+            FranjaJuego.Background = PlatformTint.BrushFor(plataforma, ActualTheme);
+            ProgresoJuegoTexto.ClearValue(TextBlock.ForegroundProperty);
+        }
 
         if (_actual is not { RarezaPorcentaje: double porcentaje, CategoríaRareza: Rarity categoría })
             return;
@@ -230,6 +254,8 @@ public sealed partial class AchievementDetailDialog : ContentDialog
         };
     }
 
+    private void AlVolver(ContentDialog sender, ContentDialogButtonClickEventArgs args) => GoBack = true;
+
     private void AlCerrar(ContentDialog sender, ContentDialogClosingEventArgs args)
     {
         _cerrado = true;
@@ -238,6 +264,18 @@ public sealed partial class AchievementDetailDialog : ContentDialog
 
     private void AlPulsarTecla(object sender, KeyRoutedEventArgs args)
     {
+        if (_puedeVolver)
+        {
+            var alt = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down);
+            if (args.Key is VirtualKey.GoBack or VirtualKey.GamepadB || (alt && args.Key == VirtualKey.Left))
+            {
+                GoBack = true;
+                args.Handled = true;
+                Hide();
+                return;
+            }
+        }
+
         if (args.Key is not (VirtualKey.Escape or VirtualKey.GamepadB or VirtualKey.GoBack))
             return;
 

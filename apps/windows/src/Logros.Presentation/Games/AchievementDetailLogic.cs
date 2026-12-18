@@ -12,7 +12,8 @@ public sealed record AchievementDetailUi(
     string Nombre, string Descripción, string? Icono, string Juego, string? Portada, string? PortadaAlternativa, string Plataforma,
     string? Rareza, Tier? Trofeo, string? Puntos, string? Grupo, string? Fecha,
     double? RarezaPorcentaje = null, Rarity? CategoríaRareza = null, bool EsHardcore = false, bool EsOculto = false,
-    string? Subplataforma = null, string? ProgresoDelJuego = null, double? PorcentajeDelJuego = null, string? Contexto = null);
+    string? Subplataforma = null, string? ProgresoDelJuego = null, double? PorcentajeDelJuego = null, string? Contexto = null,
+    bool EsJuegoCompletado = false);
 
 public static class AchievementDetailLogic
 {
@@ -31,7 +32,7 @@ public static class AchievementDetailLogic
         var esHardcore = plataforma == Platform.RetroAchievements && desbloqueo?.HardcoreAtMs is not null;
         var esOculto = logro?.Hidden == true;
         var subplataforma = string.IsNullOrWhiteSpace(datos?.Game.SubPlatform) ? null : datos!.Game.SubPlatform!.Trim();
-        var (progresoJuego, porcentajeJuego) = CalcularProgresoDelJuego(datos);
+        var (progresoJuego, porcentajeJuego, esJuegoCompletado) = CalcularProgresoDelJuego(datos);
 
         return new AchievementDetailUi(
             logro?.Name ?? origen.Nombre,
@@ -54,13 +55,14 @@ public static class AchievementDetailLogic
             subplataforma,
             progresoJuego,
             porcentajeJuego,
-            string.IsNullOrWhiteSpace(origen.Contexto) ? null : origen.Contexto.Trim());
+            string.IsNullOrWhiteSpace(origen.Contexto) ? null : origen.Contexto.Trim(),
+            esJuegoCompletado);
     }
 
-    private static (string? Texto, double? Porcentaje) CalcularProgresoDelJuego(GameDetailData? datos)
+    private static (string? Texto, double? Porcentaje, bool Completado) CalcularProgresoDelJuego(GameDetailData? datos)
     {
         if (datos is null)
-            return (null, null);
+            return (null, null, false);
 
         var total = datos.Achievements.Length;
         var ganados = datos.Unlocks.Length;
@@ -70,11 +72,12 @@ public static class AchievementDetailLogic
             ganados = resumen.Earned;
         }
         if (total <= 0)
-            return (null, null);
+            return (null, null, false);
 
+        var completado = ganados >= total;
         var porcentaje = Math.Clamp(ganados * 100.0 / total, 0.0, 100.0);
         var porcentajeRedondeado = (int)Math.Round(porcentaje, MidpointRounding.AwayFromZero);
         var etiqueta = total == 1 ? "1 logro" : $"{Format.FormatThousands(total)} logros";
-        return (Invariant($"{Format.FormatThousands(ganados)} de {etiqueta} · {porcentajeRedondeado}%"), porcentaje);
+        return (Invariant($"{Format.FormatThousands(ganados)} de {etiqueta} · {porcentajeRedondeado}%"), porcentaje, completado);
     }
 }

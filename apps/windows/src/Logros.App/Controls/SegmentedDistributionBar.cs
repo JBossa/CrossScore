@@ -9,7 +9,7 @@ using static System.FormattableString;
 
 namespace Logros.App.Controls;
 
-internal readonly record struct DistributionSegment(string Etiqueta, int Cantidad, double Fracción, uint Color);
+internal readonly record struct DistributionSegment(string Etiqueta, int Cantidad, double Fracción, uint Color, bool EsFoil = false);
 
 /// <summary>
 /// Barra apilada horizontal para visualizar proporciones completas de un vistazo antes del desglose fila a fila.
@@ -43,8 +43,10 @@ internal sealed class SegmentedDistributionBar : Grid
             {
                 Height = 10,
                 CornerRadius = new CornerRadius(radioIzq, radioDer, radioDer, radioIzq),
-                Background = new SolidColorBrush(ThemeApplier.ColorArgb(seg.Color)),
+                Background = seg.EsFoil ? null : new SolidColorBrush(ThemeApplier.ColorArgb(seg.Color)),
             };
+            if (seg.EsFoil)
+                ChromeShine.SetKind(trozo, "Fill");
             var porcentaje = Math.Round(Math.Clamp(seg.Fracción, 0, 1) * 100, MidpointRounding.AwayFromZero);
             ToolTipService.SetToolTip(trozo, Invariant($"{seg.Etiqueta}: {Format.FormatThousands(seg.Cantidad)} ({porcentaje}%)"));
             SetColumn(trozo, i);

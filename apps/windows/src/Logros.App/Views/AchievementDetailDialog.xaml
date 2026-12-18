@@ -5,7 +5,7 @@
                xmlns:controles="using:Logros.App.Controls"
                Style="{StaticResource DefaultContentDialogStyle}"
                Title="Detalle del logro" PrimaryButtonText="Ver juego" CloseButtonText="Cerrar" DefaultButton="Close"
-               Opened="AlAbrir" Closing="AlCerrar" PreviewKeyDown="AlPulsarTecla">
+               Opened="AlAbrir" Closing="AlCerrar" SecondaryButtonClick="AlVolver" PreviewKeyDown="AlPulsarTecla">
     <ContentDialog.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
@@ -38,7 +38,7 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
+            <x:Double x:Key="ContentDialogMaxWidth">576</x:Double>
 
             <Style x:Key="Tarjeta" TargetType="Border">
                 <Setter Property="Padding" Value="14" />
@@ -95,9 +95,9 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Ancho fijo: el diálogo conserva estabilidad visual al llegar los detalles desde la base local. -->
-        <StackPanel Width="496" Spacing="12" Padding="0,0,8,0">
+    <ScrollViewer x:Name="Desplazamiento" Width="512" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <!-- Ancho fijo + margen derecho generoso para despegar las tarjetas de la barra de desplazamiento. -->
+        <StackPanel Spacing="12" Padding="0,0,18,4">
 
             <!-- Banda opcional de contexto (ej. Puesto #1 o Hito de nivel PSN) -->
             <Border x:Name="BandaContexto" Style="{StaticResource PíldoraOro}" Visibility="Collapsed">
@@ -241,8 +241,7 @@
                             </StackPanel>
                             <StackPanel x:Name="PanelProgresoJuego" Spacing="4" Margin="0,2,0,0" Visibility="Collapsed">
                                 <TextBlock x:Name="ProgresoJuegoTexto" Style="{StaticResource Descripción}" />
-                                <ProgressBar x:Name="ProgresoJuegoBarra" Maximum="100"
-                                             AutomationProperties.AccessibilityView="Raw" />
+                                <controles:FoilProgressBar x:Name="ProgresoJuegoBarra" BarHeight="5" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>

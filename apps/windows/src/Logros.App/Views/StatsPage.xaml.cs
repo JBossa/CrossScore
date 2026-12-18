@@ -311,39 +311,80 @@ public sealed partial class StatsPage : Page, IDisposable
         Button? origen = null,
         string? glifo = null,
         string? insignia = null,
-        ImageSource? logo = null)
+        ImageSource? logo = null,
+        bool esGrupoFoil = false)
     {
-        if (_diálogo is not null || XamlRoot is null || _modelo?.Snapshot is not { } instantánea)
+        if (_diálogo is not null || _visita is not { } visita || XamlRoot is null || _modelo?.Snapshot is not { } instantánea)
             return;
 
         var resultado = StatsBreakdownLogic.Build(consulta, instantánea, _zona);
-        var diálogo = new StatsBreakdownDialog(resultado, color, Acento, glifo, insignia, logo)
+        string? búsquedaActual = null;
+
+        while (_visita == visita && XamlRoot is not null)
         {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-        };
-        _diálogo = diálogo;
-        try
-        {
-            await diálogo.ShowAsync();
-        }
-        finally
-        {
-            if (ReferenceEquals(_diálogo, diálogo))
-                _diálogo = null;
+            var diálogo = new StatsBreakdownDialog(resultado, color, Acento, glifo, insignia, logo, esGrupoFoil, búsquedaActual)
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+            };
+            _diálogo = diálogo;
+            try
+            {
+                await diálogo.ShowAsync();
+            }
+            finally
+            {
+                if (ReferenceEquals(_diálogo, diálogo))
+                    _diálogo = null;
+            }
+
+            if (_visita != visita)
+                return;
+
+            if (diálogo.SelectedGame is { } juego)
+            {
+                visita.Navigator.Push(new Dest.GameDetail(juego));
+                return;
+            }
+
+            if (diálogo.SelectedAchievement is not { } logro)
+                break;
+
+            búsquedaActual = diálogo.SearchText;
+            var detalle = new AchievementDetailDialog(logro, visita.Services.ReadGameDetailAsync, Acento, canGoBack: true)
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+            };
+            _diálogo = detalle;
+            ContentDialogResult respuesta;
+            try
+            {
+                respuesta = await detalle.ShowAsync();
+            }
+            finally
+            {
+                if (ReferenceEquals(_diálogo, detalle))
+                    _diálogo = null;
+            }
+
+            if (_visita != visita)
+                return;
+
+            if (respuesta == ContentDialogResult.Primary)
+            {
+                visita.Navigator.Push(new Dest.GameDetail(logro.Clave.Game));
+                return;
+            }
+
+            if (detalle.GoBack || respuesta == ContentDialogResult.Secondary)
+                continue;
+
+            break;
         }
 
-        if (_visita is not { } visita)
-            return;
-
-        if (diálogo.SelectedGame is { } juego)
-        {
-            visita.Navigator.Push(new Dest.GameDetail(juego));
-        }
-        else if (diálogo.SelectedAchievement is { } logro && origen is not null)
-        {
-            await visita.OpenAchievement(logro, origen);
-        }
+        if (origen is { IsLoaded: true })
+            origen.Focus(FocusState.Programmatic);
     }
 
     // ─── Carga y refresco principal del informe ────────────────────────────
@@ -563,34 +604,38 @@ public sealed partial class StatsPage : Page, IDisposable
         // 2. Progreso por juego (Completion buckets)
         var segsCompletado = datos.CompletionBuckets
             .Select(t => new DistributionSegment(CompletionBucketLabel(t.Key), t.Count, t.Fraction,
-                colorDePlataforma ?? CompletionColor(t.Key, Oscuro, Acento)))
+                colorDePlataforma ?? CompletionColor(t.Key, Oscuro, Acento), EsFoil: t.Key == CompletionBucket.Complete))
             .ToArray();
         PonerBarraApilada(BarraApiladaCompletado, segsCompletado);
         PonerElementos(DistribuciónDeCompletado, datos.CompletionBuckets.Select(tramo =>
         {
+            var esFoil = tramo.Key == CompletionBucket.Complete;
             var color = colorDePlataforma ?? CompletionColor(tramo.Key, Oscuro, Acento);
             var barra = CrearBarraDistribución(
                 CompletionBucketLabel(tramo.Key),
                 tramo.Count,
                 tramo.Fraction,
                 color,
-                subtítulo: StatsLogic.CompletionBucketHint(tramo.Key));
+                subtítulo: StatsLogic.CompletionBucketHint(tramo.Key),
+                esFoil: esFoil);
             return EnvolverBarraInteractiva(
                 barra,
                 tramo.Count,
                 new StatsBreakdownQuery.ByCompletionBucket(tramo.Key),
                 color,
-                glifo: "\uE73E");
+                glifo: "\uE73E",
+                esGrupoFoil: esFoil);
         }), SinMedibles);
 
         // 3. Rangos S-F (con insignia de letra)
         var segsRangos = datos.Ranks
             .Select(t => new DistributionSegment($"Rango {t.Key}", t.Count, t.Fraction,
-                colorDePlataforma ?? RankColor(t.Key, Oscuro, Acento)))
+                colorDePlataforma ?? RankColor(t.Key, Oscuro, Acento), EsFoil: t.Key == Rank.S))
             .ToArray();
         PonerBarraApilada(BarraApiladaRangos, segsRangos);
         PonerElementos(Rangos, datos.Ranks.Select(tramo =>
         {
+            var esFoil = tramo.Key == Rank.S;
             var color = colorDePlataforma ?? RankColor(tramo.Key, Oscuro, Acento);
             var barra = CrearBarraDistribución(
                 $"Rango {tramo.Key}",
@@ -598,13 +643,15 @@ public sealed partial class StatsPage : Page, IDisposable
                 tramo.Fraction,
                 color,
                 subtítulo: StatsLogic.RankRangeCaption(tramo.Key),
-                insignia: tramo.Key.ToString());
+                insignia: tramo.Key.ToString(),
+                esFoil: esFoil);
             return EnvolverBarraInteractiva(
                 barra,
                 tramo.Count,
                 new StatsBreakdownQuery.ByRank(tramo.Key),
                 color,
-                insignia: tramo.Key.ToString());
+                insignia: tramo.Key.ToString(),
+                esGrupoFoil: esFoil);
         }), SinMedibles);
 
         // 4. Juegos por plataforma / consola
@@ -708,7 +755,8 @@ public sealed partial class StatsPage : Page, IDisposable
         uint color,
         string? glifo = null,
         string? insignia = null,
-        ImageSource? logo = null)
+        ImageSource? logo = null,
+        bool esGrupoFoil = false)
     {
         if (cantidad <= 0)
         {
@@ -724,7 +772,7 @@ public sealed partial class StatsPage : Page, IDisposable
         var nombre = AutomationProperties.GetName(barra);
         AutomationProperties.SetName(botón, $"{nombre} · Ver detalle");
         ToolTipService.SetToolTip(botón, $"{nombre}\nHaz clic para explorar los elementos");
-        botón.Click += async (_, _) => await AbrirDesgloseAsync(consulta, color, botón, glifo, insignia, logo);
+        botón.Click += async (_, _) => await AbrirDesgloseAsync(consulta, color, botón, glifo, insignia, logo, esGrupoFoil);
         return botón;
     }
 
@@ -736,9 +784,10 @@ public sealed partial class StatsPage : Page, IDisposable
         ImageSource? logo = null,
         double? maxAnchoEtiqueta = null,
         string? subtítulo = null,
-        string? insignia = null) =>
+        string? insignia = null,
+        bool esFoil = false) =>
         new(etiqueta, cantidad, fracción, color, logo, maxAnchoEtiqueta, subtítulo, insignia, Oscuro,
-            EstiloSecundario, EstiloPista);
+            EstiloSecundario, EstiloPista, esFoil);
 
     private static void PonerBarraApilada(Grid contenedor, IEnumerable<DistributionSegment> segmentos)
     {
@@ -1398,7 +1447,14 @@ public sealed partial class StatsPage : Page, IDisposable
             Children = { píldoraTipo, valor, título, Marca(dato.Game.Platform, 14) },
         };
 
-        var portada = new CoverImage { Url = dato.CoverUrl, Width = 56, Height = 78, ImageStretch = Stretch.Uniform };
+        var portada = new CoverImage
+        {
+            Url = dato.CoverUrl,
+            Width = 56,
+            Height = 78,
+            IsCompleted = true,
+            ImageStretch = Stretch.Uniform,
+        };
 
         var fila = FilaConDetalleYFlecha(portada, ficha, separación: 14);
         var etiquetaAccesible = esRápido ? "Completado más rápido" : "Completado más largo";

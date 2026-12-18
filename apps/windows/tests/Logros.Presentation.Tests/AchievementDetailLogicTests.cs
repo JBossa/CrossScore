@@ -85,5 +85,12 @@ public class AchievementDetailLogicTests
         Assert.Equal(Rarity.UltraRare, modelo.CategoríaRareza);
         Assert.Equal("1 de 2 logros · 50%", modelo.ProgresoDelJuego);
         Assert.Equal(50.0, modelo.PorcentajeDelJuego);
+        Assert.False(modelo.EsJuegoCompletado);
+
+        var completo = AchievementDetailLogic.Crear(origen,
+            datos with { Unlocks = [new Unlock(claveLogro, 1, 1), new Unlock(new AchievementKey(claveJuego, "a2"), 2, 2)] },
+            TimeZoneInfo.Utc);
+        Assert.Equal("2 de 2 logros · 100%", completo.ProgresoDelJuego);
+        Assert.True(completo.EsJuegoCompletado);
     }
 }

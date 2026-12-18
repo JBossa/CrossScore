@@ -29,9 +29,10 @@ internal sealed class DistributionBar : Grid
         string? insignia = null,
         bool oscuro = true,
         Style? estiloSecundario = null,
-        Style? estiloPista = null)
+        Style? estiloPista = null,
+        bool esFoil = false)
     {
-        var colorValor = ThemeApplier.ColorArgb(color);
+        var colorValor = esFoil ? ChromeShine.TextColor(oscuro) : ThemeApplier.ColorArgb(color);
         var pincelColor = new SolidColorBrush(colorValor);
         var anchoEtiqueta = maxAnchoEtiqueta ?? (logo is not null ? 156 : insignia is not null ? 132 : 142);
         var porcentaje = Math.Round(Math.Clamp(fracción, 0, 1) * 100, MidpointRounding.AwayFromZero);
@@ -42,10 +43,10 @@ internal sealed class DistributionBar : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 92 });
 
-        var encabezado = CrearEncabezado(etiqueta, subtítulo, logo, insignia, colorValor, pincelColor, oscuro, estiloSecundario);
+        var encabezado = CrearEncabezado(etiqueta, subtítulo, logo, insignia, colorValor, pincelColor, oscuro, estiloSecundario, esFoil);
         Children.Add(encabezado);
 
-        var barra = CrearBarraProporcional(cantidad, fracción, pincelColor, oscuro, estiloPista);
+        var barra = CrearBarraProporcional(cantidad, fracción, pincelColor, oscuro, estiloPista, esFoil);
         SetColumn(barra, 1);
         Children.Add(barra);
 
@@ -91,7 +92,8 @@ internal sealed class DistributionBar : Grid
         Color colorValor,
         SolidColorBrush pincelColor,
         bool oscuro,
-        Style? estiloSecundario)
+        Style? estiloSecundario,
+        bool esFoil)
     {
         var fila = new Grid
         {
@@ -120,14 +122,14 @@ internal sealed class DistributionBar : Grid
         {
             var fondoInsignia = Color.FromArgb(oscuro ? (byte)44 : (byte)32, colorValor.R, colorValor.G, colorValor.B);
             var bordeInsignia = Color.FromArgb(oscuro ? (byte)96 : (byte)76, colorValor.R, colorValor.G, colorValor.B);
-            indicador = new Border
+            var marco = new Border
             {
                 Width = 24,
                 Height = 24,
                 CornerRadius = new CornerRadius(7),
                 Background = new SolidColorBrush(fondoInsignia),
-                BorderBrush = new SolidColorBrush(bordeInsignia),
-                BorderThickness = new Thickness(1),
+                BorderBrush = esFoil ? null : new SolidColorBrush(bordeInsignia),
+                BorderThickness = new Thickness(esFoil ? 1.5 : 1),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
@@ -139,6 +141,21 @@ internal sealed class DistributionBar : Grid
                     VerticalAlignment = VerticalAlignment.Center,
                 },
             };
+            if (esFoil)
+                ChromeShine.SetKind(marco, "Stroke");
+            indicador = marco;
+        }
+        else if (esFoil)
+        {
+            var puntoFoil = new Border
+            {
+                Width = 9,
+                Height = 9,
+                CornerRadius = new CornerRadius(4.5),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            ChromeShine.SetKind(puntoFoil, "Disc");
+            indicador = puntoFoil;
         }
         else
         {
@@ -195,7 +212,8 @@ internal sealed class DistributionBar : Grid
         double fracción,
         SolidColorBrush pincelColor,
         bool oscuro,
-        Style? estiloPista)
+        Style? estiloPista,
+        bool esFoil)
     {
         var f = Math.Clamp(fracción, 0, 1);
         var contenedor = new Grid
@@ -223,9 +241,11 @@ internal sealed class DistributionBar : Grid
                 CornerRadius = new CornerRadius(4),
                 Height = 8,
                 MinWidth = 6,
-                Background = pincelColor,
+                Background = esFoil ? null : pincelColor,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
+            if (esFoil)
+                ChromeShine.SetKind(relleno, "Fill");
 
             if (f >= 0.999)
             {

@@ -359,7 +359,7 @@
                                     <TextBlock x:Name="PorcentajeSubsetActivo" Grid.Column="1"
                                                Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 </Grid>
-                                <ProgressBar x:Name="BarraSubsetActivo" Maximum="100" />
+                                <controles:FoilProgressBar x:Name="BarraSubsetActivo" BarHeight="5" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="BarraDeFiltros" Padding="12,8" CornerRadius="8" BorderThickness="1"
