@@ -151,6 +151,22 @@
                 <Setter Property="VerticalContentAlignment" Value="Bottom" />
             </Style>
 
+            <Style x:Key="BotónFilaDistribución" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="BotónAcciónLectura" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Padding" Value="9,3" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
             <Style x:Key="EnlaceDeEstadística" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Padding" Value="12,10" />
                 <Setter Property="CornerRadius" Value="10" />
@@ -275,6 +291,17 @@
                                    AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                 </Border>
+                <Button x:Name="BotónGuíaMétricas" Style="{StaticResource SubtleButtonStyle}"
+                        Click="AlAbrirGuía" Padding="10,5" CornerRadius="14"
+                        ToolTipService.ToolTip="Cómo se calculan las estadísticas"
+                        AutomationProperties.Name="Cómo se calculan las estadísticas">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE946;" FontSize="13" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Cómo se calculan" Style="{StaticResource CaptionTextBlockStyle}"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
 
@@ -510,12 +537,12 @@
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Juegos por plataforma" Style="{StaticResource Subsección}" />
                                         <Grid x:Name="BarraApiladaJuegosResumen" />
-                                        <StackPanel x:Name="ResumenJuegosPlataforma" Spacing="8" />
+                                        <StackPanel x:Name="ResumenJuegosPlataforma" Spacing="2" />
                                     </StackPanel>
                                     <StackPanel Spacing="10">
                                         <TextBlock Text="Logros por plataforma" Style="{StaticResource Subsección}" />
                                         <Grid x:Name="BarraApiladaLogrosResumen" />
-                                        <StackPanel x:Name="ResumenLogrosPlataforma" Spacing="8" />
+                                        <StackPanel x:Name="ResumenLogrosPlataforma" Spacing="2" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -631,6 +658,15 @@
                                                     <TextBlock Text="Fijado" FontSize="11" FontWeight="SemiBold"
                                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                                 </Border>
+                                                <Button x:Name="BotónDetalleMes" Style="{StaticResource BotónAcciónLectura}"
+                                                        Click="AlAbrirDetalleMes" Visibility="Collapsed"
+                                                        AutomationProperties.Name="Ver logros desbloqueados en el mes seleccionado">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <TextBlock Text="Ver logros" Style="{StaticResource CaptionTextBlockStyle}"
+                                                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <FontIcon Glyph="&#xE76C;" FontSize="10" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -747,12 +783,23 @@
                                                     <TextBlock x:Name="ResumenHorario" Style="{StaticResource TextoFuerte}"
                                                                FontSize="13" VerticalAlignment="Center"
                                                                AutomationProperties.LiveSetting="Polite" />
-                                                    <Border x:Name="InsigniaFijadoHora" Grid.Column="1" CornerRadius="10"
-                                                            Padding="8,2" Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                            Visibility="Collapsed" VerticalAlignment="Center">
-                                                        <TextBlock Text="Fijado" FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <Border x:Name="InsigniaFijadoHora" CornerRadius="10"
+                                                                Padding="8,2" Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                                Visibility="Collapsed" VerticalAlignment="Center">
+                                                            <TextBlock Text="Fijado" FontSize="11" FontWeight="SemiBold"
+                                                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                                        </Border>
+                                                        <Button x:Name="BotónDetalleHora" Style="{StaticResource BotónAcciónLectura}"
+                                                                Click="AlAbrirDetalleHora" Visibility="Collapsed"
+                                                                AutomationProperties.Name="Ver logros desbloqueados en la hora seleccionada">
+                                                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                                <TextBlock Text="Ver logros" Style="{StaticResource CaptionTextBlockStyle}"
+                                                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                <FontIcon Glyph="&#xE76C;" FontSize="10" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
                                                 </Grid>
                                             </Border>
                                             <ScrollViewer x:Name="ScrollHoras" HorizontalScrollBarVisibility="Auto"
@@ -768,7 +815,7 @@
                                         <StackPanel x:Name="PanelFranjas" Grid.Row="1" Spacing="10">
                                             <TextBlock Text="Por franja del día" Style="{StaticResource Subsección}" />
                                             <Grid x:Name="BarraApiladaFranjas" />
-                                            <StackPanel x:Name="FranjasHorarias" Spacing="8" />
+                                            <StackPanel x:Name="FranjasHorarias" Spacing="2" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -857,7 +904,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <Grid x:Name="BarraApiladaRareza" />
-                                    <StackPanel x:Name="Rareza" Spacing="8" />
+                                    <StackPanel x:Name="Rareza" Spacing="2" />
                                 </StackPanel>
                             </Border>
 
@@ -878,7 +925,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <Grid x:Name="BarraApiladaCompletado" />
-                                    <StackPanel x:Name="DistribuciónDeCompletado" Spacing="8" />
+                                    <StackPanel x:Name="DistribuciónDeCompletado" Spacing="2" />
                                 </StackPanel>
                             </Border>
 
@@ -899,7 +946,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <Grid x:Name="BarraApiladaRangos" />
-                                    <StackPanel x:Name="Rangos" Spacing="8" />
+                                    <StackPanel x:Name="Rangos" Spacing="2" />
                                 </StackPanel>
                             </Border>
 
@@ -922,7 +969,7 @@
                                         </StackPanel>
                                     </Grid>
                                     <Grid x:Name="BarraApiladaCategorías" />
-                                    <StackPanel x:Name="Categorías" Spacing="8" />
+                                    <StackPanel x:Name="Categorías" Spacing="2" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -944,7 +991,7 @@
                                     </StackPanel>
                                 </Grid>
                                 <Grid x:Name="BarraApiladaLogrosPlataforma" />
-                                <StackPanel x:Name="DistribuciónPorPlataforma" Spacing="8" />
+                                <StackPanel x:Name="DistribuciónPorPlataforma" Spacing="2" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

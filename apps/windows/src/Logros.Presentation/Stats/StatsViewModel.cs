@@ -6,6 +6,8 @@ using Logros.Presentation.Infrastructure;
 
 namespace Logros.Presentation.Stats;
 
+public sealed record StatsSnapshot(Platform? Filter, StatGameInput[] Games, StatUnlockInput[] Unlocks);
+
 public sealed class StatsViewModel : ObservableObject, IDisposable
 {
     private static readonly Platform[] Orden = [Platform.Psn, Platform.Steam, Platform.RetroAchievements, Platform.Xbox];
@@ -34,6 +36,7 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
     public Platform? SelectedPlatform => Volatile.Read(ref _selección).Plataforma;
     public IReadOnlyList<Platform> AvailablePlatforms { get; private set; } = [];
     public StatsReport? Report { get; private set; }
+    public StatsSnapshot? Snapshot { get; private set; }
 
     public void SetPlatform(Platform? platform)
     {
@@ -72,7 +75,10 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
         var desbloqueos = core.UnlockStats(selección.Plataforma).Select(StatsInputs.ToStatUnlockInput).ToArray();
         var informe = LogrosFfiMethods.BuildStatsReport(selección.Plataforma, juegos, desbloqueos,
             _reloj.GetUtcNow().ToUnixTimeMilliseconds(), _zonaCore);
-        return new(selección, informe);
+        var juegosFiltrados = selección.Plataforma is { } filtro
+            ? juegos.Where(j => j.Key.Platform == filtro).ToArray()
+            : juegos;
+        return new(selección, informe, new StatsSnapshot(selección.Plataforma, juegosFiltrados, desbloqueos));
     }
 
     private void AplicarInforme(Resultado resultado)
@@ -81,6 +87,8 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
         {
             if (_cerrado || !ReferenceEquals(resultado.Selección, _selección))
                 return;
+
+            Snapshot = resultado.Instantánea;
 
             // La sincronización avisa por cada juego que guarda. Publicar un informe idéntico haría
             // que la página recreara todos sus gráficos y parpadeara.
@@ -156,5 +164,5 @@ public sealed class StatsViewModel : ObservableObject, IDisposable
     }
 
     private sealed record Selección(Platform? Plataforma);
-    private sealed record Resultado(Selección Selección, StatsReport Informe);
+    private sealed record Resultado(Selección Selección, StatsReport Informe, StatsSnapshot Instantánea);
 }

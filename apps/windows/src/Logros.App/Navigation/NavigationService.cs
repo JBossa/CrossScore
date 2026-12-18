@@ -69,7 +69,7 @@ internal sealed class NavigationService : IDisposable
             return;
 
         var página = _frame.Content;
-        var diálogo = new AchievementDetailDialog(logro, _servicios.ReadGameDetailAsync)
+        var diálogo = new AchievementDetailDialog(logro, _servicios.ReadGameDetailAsync, _servicios.Appearance.Accent)
         {
             XamlRoot = raíz,
             RequestedTheme = origen.ActualTheme,

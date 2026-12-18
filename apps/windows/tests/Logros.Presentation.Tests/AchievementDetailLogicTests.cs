@@ -49,5 +49,41 @@ public class AchievementDetailLogicTests
         Assert.Equal("14/11/2023 · 10:13 p. m.", modelo.Fecha);
         Assert.Null(modelo.Rareza);
         Assert.Null(modelo.Grupo);
+        Assert.Null(modelo.ProgresoDelJuego);
+        Assert.False(modelo.EsHardcore);
+    }
+
+    [Fact]
+    public void CalculaContextoHardcoreSubplataformaYProgresoDelJuego()
+    {
+        var claveJuego = new GameKey(Platform.RetroAchievements, "42");
+        var claveLogro = new AchievementKey(claveJuego, "a1");
+        var datos = new GameDetailData(
+            new Game(claveJuego, "Super Metroid", "portada", null, "SNES", null, null),
+            null,
+            null,
+            true,
+            [new AchievementGroup(claveJuego, "base", "Base", true)],
+            [
+                new Achievement(claveLogro, "base", "Sin daño", "Derrota a Ridley sin recibir golpes.", "icono", null, 50, 3.2, true, 0),
+                new Achievement(new AchievementKey(claveJuego, "a2"), "base", "Otro", "Desc", null, null, 10, 40.0, false, 1),
+            ],
+            [new Unlock(claveLogro, 1_700_000_000_000, 1_700_000_000_000)],
+            null,
+            []);
+
+        var origen = new AchievementDetailSource(claveLogro, "Sin daño", "Super Metroid",
+            Contexto: "Puesto #1 entre tus logros más raros");
+
+        var modelo = AchievementDetailLogic.Crear(origen, datos, TimeZoneInfo.Utc);
+
+        Assert.Equal("Puesto #1 entre tus logros más raros", modelo.Contexto);
+        Assert.True(modelo.EsHardcore);
+        Assert.True(modelo.EsOculto);
+        Assert.Equal("SNES", modelo.Subplataforma);
+        Assert.Equal(3.2, modelo.RarezaPorcentaje);
+        Assert.Equal(Rarity.UltraRare, modelo.CategoríaRareza);
+        Assert.Equal("1 de 2 logros · 50%", modelo.ProgresoDelJuego);
+        Assert.Equal(50.0, modelo.PorcentajeDelJuego);
     }
 }

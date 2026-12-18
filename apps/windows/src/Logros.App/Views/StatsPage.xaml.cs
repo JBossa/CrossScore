@@ -45,6 +45,7 @@ public sealed partial class StatsPage : Page, IDisposable
     private bool _aplicandoFiltro;
     private bool _aplicandoPeriodo;
     private int _columnasTarjetas;
+    private ContentDialog? _diálogo;
 
     public StatsPage()
     {
@@ -76,6 +77,11 @@ public sealed partial class StatsPage : Page, IDisposable
 
     public void Dispose()
     {
+        if (_diálogo is { } diálogo)
+        {
+            _diálogo = null;
+            diálogo.Hide();
+        }
         if (_visita is { } visita)
             visita.Services.Appearance.Changed -= ActualizarColores;
         _visita = null;
@@ -250,6 +256,95 @@ public sealed partial class StatsPage : Page, IDisposable
     private void AlIrABiblioteca(object sender, RoutedEventArgs e) => NavegarAPestaña(StatsTab.Library);
 
     private void AlVincularCuenta(object sender, RoutedEventArgs e) => _visita?.OpenAccounts();
+
+    private async void AlAbrirGuía(object sender, RoutedEventArgs e)
+    {
+        if (_diálogo is not null || XamlRoot is null)
+            return;
+
+        var diálogo = new StatsGuideDialog(Acento)
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+        };
+        _diálogo = diálogo;
+        try
+        {
+            await diálogo.ShowAsync();
+        }
+        finally
+        {
+            if (ReferenceEquals(_diálogo, diálogo))
+                _diálogo = null;
+        }
+    }
+
+    private async void AlAbrirDetalleMes(object sender, RoutedEventArgs e)
+    {
+        if (_mesFijado is not { Unlocks: > 0 } mes || _informe is not { } datos)
+            return;
+
+        var color = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : AccentLine(Oscuro, Acento);
+        await AbrirDesgloseAsync(
+            new StatsBreakdownQuery.ByMonth(mes.Month, mes.Completions),
+            color,
+            origen: BotónDetalleMes,
+            glifo: "\uE787");
+    }
+
+    private async void AlAbrirDetalleHora(object sender, RoutedEventArgs e)
+    {
+        if (_horaFijada is not uint hora || _informe is not { } datos)
+            return;
+
+        var color = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : AccentLine(Oscuro, Acento);
+        await AbrirDesgloseAsync(
+            new StatsBreakdownQuery.ByHour(hora),
+            color,
+            origen: BotónDetalleHora,
+            glifo: "\uE823");
+    }
+
+    private async Task AbrirDesgloseAsync(
+        StatsBreakdownQuery consulta,
+        uint color,
+        Button? origen = null,
+        string? glifo = null,
+        string? insignia = null,
+        ImageSource? logo = null)
+    {
+        if (_diálogo is not null || XamlRoot is null || _modelo?.Snapshot is not { } instantánea)
+            return;
+
+        var resultado = StatsBreakdownLogic.Build(consulta, instantánea, _zona);
+        var diálogo = new StatsBreakdownDialog(resultado, color, Acento, glifo, insignia, logo)
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+        };
+        _diálogo = diálogo;
+        try
+        {
+            await diálogo.ShowAsync();
+        }
+        finally
+        {
+            if (ReferenceEquals(_diálogo, diálogo))
+                _diálogo = null;
+        }
+
+        if (_visita is not { } visita)
+            return;
+
+        if (diálogo.SelectedGame is { } juego)
+        {
+            visita.Navigator.Push(new Dest.GameDetail(juego));
+        }
+        else if (diálogo.SelectedAchievement is { } logro && origen is not null)
+        {
+            await visita.OpenAchievement(logro, origen);
+        }
+    }
 
     // ─── Carga y refresco principal del informe ────────────────────────────
 
@@ -441,18 +536,25 @@ public sealed partial class StatsPage : Page, IDisposable
         Rareza.Children.Clear();
         foreach (var tramo in datos.Rarity.Slices)
         {
-            Rareza.Children.Add(CrearBarraDistribución(
+            var color = colorDePlataforma ?? RarityColor(tramo.Key, Oscuro, Acento);
+            var barra = CrearBarraDistribución(
                 Format.RarityName(tramo.Key),
                 tramo.Count,
                 tramo.Fraction,
-                colorDePlataforma ?? RarityColor(tramo.Key, Oscuro, Acento),
-                subtítulo: StatsLogic.RarityRangeCaption(tramo.Key)));
+                color,
+                subtítulo: StatsLogic.RarityRangeCaption(tramo.Key));
+            Rareza.Children.Add(EnvolverBarraInteractiva(
+                barra,
+                tramo.Count,
+                new StatsBreakdownQuery.ByRarity(tramo.Key),
+                color,
+                glifo: "\uE734"));
         }
         if (datos.Rarity.UnknownCount > 0)
         {
             var nota = Secundario($"Sin dato de rareza global: {Cantidad(datos.Rarity.UnknownCount)}");
             nota.FontSize = 12;
-            nota.Margin = new Thickness(0, 4, 0, 0);
+            nota.Margin = new Thickness(6, 4, 0, 0);
             Rareza.Children.Add(nota);
         }
         if (Rareza.Children.Count == 0)
@@ -464,12 +566,22 @@ public sealed partial class StatsPage : Page, IDisposable
                 colorDePlataforma ?? CompletionColor(t.Key, Oscuro, Acento)))
             .ToArray();
         PonerBarraApilada(BarraApiladaCompletado, segsCompletado);
-        PonerBarras(DistribuciónDeCompletado, datos.CompletionBuckets.Select(tramo => CrearBarraDistribución(
-            CompletionBucketLabel(tramo.Key),
-            tramo.Count,
-            tramo.Fraction,
-            colorDePlataforma ?? CompletionColor(tramo.Key, Oscuro, Acento),
-            subtítulo: StatsLogic.CompletionBucketHint(tramo.Key))), SinMedibles);
+        PonerElementos(DistribuciónDeCompletado, datos.CompletionBuckets.Select(tramo =>
+        {
+            var color = colorDePlataforma ?? CompletionColor(tramo.Key, Oscuro, Acento);
+            var barra = CrearBarraDistribución(
+                CompletionBucketLabel(tramo.Key),
+                tramo.Count,
+                tramo.Fraction,
+                color,
+                subtítulo: StatsLogic.CompletionBucketHint(tramo.Key));
+            return EnvolverBarraInteractiva(
+                barra,
+                tramo.Count,
+                new StatsBreakdownQuery.ByCompletionBucket(tramo.Key),
+                color,
+                glifo: "\uE73E");
+        }), SinMedibles);
 
         // 3. Rangos S-F (con insignia de letra)
         var segsRangos = datos.Ranks
@@ -477,13 +589,23 @@ public sealed partial class StatsPage : Page, IDisposable
                 colorDePlataforma ?? RankColor(t.Key, Oscuro, Acento)))
             .ToArray();
         PonerBarraApilada(BarraApiladaRangos, segsRangos);
-        PonerBarras(Rangos, datos.Ranks.Select(tramo => CrearBarraDistribución(
-            $"Rango {tramo.Key}",
-            tramo.Count,
-            tramo.Fraction,
-            colorDePlataforma ?? RankColor(tramo.Key, Oscuro, Acento),
-            subtítulo: StatsLogic.RankRangeCaption(tramo.Key),
-            insignia: tramo.Key.ToString())), SinMedibles);
+        PonerElementos(Rangos, datos.Ranks.Select(tramo =>
+        {
+            var color = colorDePlataforma ?? RankColor(tramo.Key, Oscuro, Acento);
+            var barra = CrearBarraDistribución(
+                $"Rango {tramo.Key}",
+                tramo.Count,
+                tramo.Fraction,
+                color,
+                subtítulo: StatsLogic.RankRangeCaption(tramo.Key),
+                insignia: tramo.Key.ToString());
+            return EnvolverBarraInteractiva(
+                barra,
+                tramo.Count,
+                new StatsBreakdownQuery.ByRank(tramo.Key),
+                color,
+                insignia: tramo.Key.ToString());
+        }), SinMedibles);
 
         // 4. Juegos por plataforma / consola
         TítuloCategorías.Text = datos.Filter is null ? "Juegos por plataforma" : "Juegos por consola / subplataforma";
@@ -505,7 +627,7 @@ public sealed partial class StatsPage : Page, IDisposable
         }).ToArray();
         PonerBarraApilada(BarraApiladaCategorías, segsCategorías);
 
-        PonerBarras(Categorías, topCategorías.Select(tramo => CrearBarraCategoría(tramo, datos.Filter is null, colorDeSerie)),
+        PonerElementos(Categorías, topCategorías.Select(tramo => CrearFilaCategoría(tramo, datos.Filter is null, colorDeSerie)),
             "Sin juegos registrados.");
 
         // 5. Logros por plataforma (global con >1 plataforma)
@@ -516,45 +638,94 @@ public sealed partial class StatsPage : Page, IDisposable
                 PlatformColor(t.Key, Oscuro)))
             .ToArray();
         PonerBarraApilada(BarraApiladaLogrosPlataforma, segsLogrosPlat);
-        PonerBarras(DistribuciónPorPlataforma, datos.UnlocksByPlatform.Select(tramo => CrearBarraDistribución(
-            StatsLogic.PlatformDisplayName(tramo.Key),
-            tramo.Count,
-            tramo.Fraction,
-            PlatformColor(tramo.Key, Oscuro),
-            logo: ImagenDePlataforma(tramo.Key))), SinLogros);
+        PonerElementos(DistribuciónPorPlataforma, datos.UnlocksByPlatform.Select(tramo => CrearFilaLogrosPlataforma(tramo)), SinLogros);
 
         // 6. Bloque resumen entre plataformas en pestaña Resumen
         TarjetaResumenPlataformas.Visibility = Mostrar(mostrarMultiplataforma);
         if (mostrarMultiplataforma)
         {
             PonerBarraApilada(BarraApiladaJuegosResumen, segsCategorías);
-            PonerBarras(ResumenJuegosPlataforma,
-                topCategorías.Select(tramo => CrearBarraCategoría(tramo, isGlobal: true, colorDeSerie)),
+            PonerElementos(ResumenJuegosPlataforma,
+                topCategorías.Select(tramo => CrearFilaCategoría(tramo, isGlobal: true, colorDeSerie)),
                 "Sin juegos registrados.");
 
             PonerBarraApilada(BarraApiladaLogrosResumen, segsLogrosPlat);
-            PonerBarras(ResumenLogrosPlataforma, datos.UnlocksByPlatform.Select(tramo => CrearBarraDistribución(
-                StatsLogic.PlatformDisplayName(tramo.Key),
-                tramo.Count,
-                tramo.Fraction,
-                PlatformColor(tramo.Key, Oscuro),
-                logo: ImagenDePlataforma(tramo.Key))), SinLogros);
+            PonerElementos(ResumenLogrosPlataforma, datos.UnlocksByPlatform.Select(tramo => CrearFilaLogrosPlataforma(tramo)), SinLogros);
         }
     }
 
-    private DistributionBar CrearBarraCategoría(CategorySlice tramo, bool isGlobal, uint colorDeSerie)
+    private FrameworkElement CrearFilaCategoría(CategorySlice tramo, bool isGlobal, uint colorDeSerie)
     {
         if (isGlobal && Enum.TryParse<Platform>(tramo.Key, true, out var plataforma) && Enum.IsDefined(plataforma))
         {
-            return CrearBarraDistribución(
+            var logo = ImagenDePlataforma(plataforma);
+            var color = PlatformColor(plataforma, Oscuro);
+            var barra = CrearBarraDistribución(
                 StatsLogic.PlatformDisplayName(plataforma),
                 tramo.Count,
                 tramo.Fraction,
-                PlatformColor(plataforma, Oscuro),
-                logo: ImagenDePlataforma(plataforma));
+                color,
+                logo: logo);
+            return EnvolverBarraInteractiva(
+                barra,
+                tramo.Count,
+                new StatsBreakdownQuery.ByGameCategory(tramo.Key, IsGlobal: true),
+                color,
+                logo: logo);
         }
 
-        return CrearBarraDistribución(tramo.Key, tramo.Count, tramo.Fraction, colorDeSerie);
+        var barraConsola = CrearBarraDistribución(tramo.Key, tramo.Count, tramo.Fraction, colorDeSerie);
+        return EnvolverBarraInteractiva(
+            barraConsola,
+            tramo.Count,
+            new StatsBreakdownQuery.ByGameCategory(tramo.Key, IsGlobal: false),
+            colorDeSerie,
+            glifo: "\uE7FC");
+    }
+
+    private FrameworkElement CrearFilaLogrosPlataforma(PlatformSlice tramo)
+    {
+        var logo = ImagenDePlataforma(tramo.Key);
+        var color = PlatformColor(tramo.Key, Oscuro);
+        var barra = CrearBarraDistribución(
+            StatsLogic.PlatformDisplayName(tramo.Key),
+            tramo.Count,
+            tramo.Fraction,
+            color,
+            logo: logo);
+        return EnvolverBarraInteractiva(
+            barra,
+            tramo.Count,
+            new StatsBreakdownQuery.ByPlatformUnlocks(tramo.Key),
+            color,
+            logo: logo);
+    }
+
+    private FrameworkElement EnvolverBarraInteractiva(
+        DistributionBar barra,
+        int cantidad,
+        StatsBreakdownQuery consulta,
+        uint color,
+        string? glifo = null,
+        string? insignia = null,
+        ImageSource? logo = null)
+    {
+        if (cantidad <= 0)
+        {
+            barra.Margin = new Thickness(6, 4, 6, 4);
+            return barra;
+        }
+
+        var botón = new Button
+        {
+            Style = (Style)Resources["BotónFilaDistribución"],
+            Content = barra,
+        };
+        var nombre = AutomationProperties.GetName(barra);
+        AutomationProperties.SetName(botón, $"{nombre} · Ver detalle");
+        ToolTipService.SetToolTip(botón, $"{nombre}\nHaz clic para explorar los elementos");
+        botón.Click += async (_, _) => await AbrirDesgloseAsync(consulta, color, botón, glifo, insignia, logo);
+        return botón;
     }
 
     private DistributionBar CrearBarraDistribución(
@@ -578,11 +749,11 @@ public sealed partial class StatsPage : Page, IDisposable
             contenedor.Children.Add(barra);
     }
 
-    private void PonerBarras(StackPanel panel, IEnumerable<DistributionBar> barras, string vacío)
+    private void PonerElementos(StackPanel panel, IEnumerable<FrameworkElement> elementos, string vacío)
     {
         panel.Children.Clear();
-        foreach (var barra in barras)
-            panel.Children.Add(barra);
+        foreach (var elemento in elementos)
+            panel.Children.Add(elemento);
         if (panel.Children.Count == 0)
             panel.Children.Add(Secundario(vacío));
     }
@@ -714,6 +885,7 @@ public sealed partial class StatsPage : Page, IDisposable
             var activo = _mesHover ?? _mesFijado;
             ResumenMensual.Text = activo is { } sel ? StatsLogic.DescribeMonth(sel) : resumenBase;
             InsigniaFijadoMes.Visibility = Mostrar(_mesFijado is not null && _mesHover is null);
+            BotónDetalleMes.Visibility = Mostrar(_mesFijado is { Unlocks: > 0 });
         }
 
         Meses.Children.Clear();
@@ -939,6 +1111,8 @@ public sealed partial class StatsPage : Page, IDisposable
             var punto = horaActiva is uint sel ? actividad.Hours.FirstOrDefault(h => h.Hour == sel) : null;
             ResumenHorario.Text = punto is not null ? StatsLogic.DescribeHour(punto, totalConFecha) : resumenBase;
             InsigniaFijadoHora.Visibility = Mostrar(_horaFijada is not null && _horaHover is null);
+            var puntoFijado = _horaFijada is uint f ? actividad.Hours.FirstOrDefault(h => h.Hour == f) : null;
+            BotónDetalleHora.Visibility = Mostrar(puntoFijado is { Unlocks: > 0 });
         }
 
         uint? colorDePlataforma = datos.Filter is { } filtro ? PlatformColor(filtro, Oscuro) : null;
@@ -1061,13 +1235,23 @@ public sealed partial class StatsPage : Page, IDisposable
                 colorDePlataforma ?? DayPeriodColor(t.Key, Oscuro, Acento)))
             .ToArray();
         PonerBarraApilada(BarraApiladaFranjas, segsFranjas);
-        PonerBarras(FranjasHorarias, actividad.Periods.Select(tramo => CrearBarraDistribución(
-            DayPeriodLabel(tramo.Key),
-            tramo.Count,
-            tramo.Fraction,
-            colorDePlataforma ?? DayPeriodColor(tramo.Key, Oscuro, Acento),
-            maxAnchoEtiqueta: 124,
-            subtítulo: DayPeriodShortRange(tramo.Key))), SinLogros);
+        PonerElementos(FranjasHorarias, actividad.Periods.Select(tramo =>
+        {
+            var color = colorDePlataforma ?? DayPeriodColor(tramo.Key, Oscuro, Acento);
+            var barra = CrearBarraDistribución(
+                DayPeriodLabel(tramo.Key),
+                tramo.Count,
+                tramo.Fraction,
+                color,
+                maxAnchoEtiqueta: 124,
+                subtítulo: DayPeriodShortRange(tramo.Key));
+            return EnvolverBarraInteractiva(
+                barra,
+                tramo.Count,
+                new StatsBreakdownQuery.ByDayPeriod(tramo.Key),
+                color,
+                glifo: "\uE823");
+        }), SinLogros);
     }
 
     // ─── Evolución de nivel de PlayStation ─────────────────────────────────
@@ -1139,7 +1323,19 @@ public sealed partial class StatsPage : Page, IDisposable
             };
 
             var fila = FilaConDetalleYFlecha(píldoraNivel, textoHito);
-            ÚltimosNiveles.Children.Add(Enlace(hito.TrophyKey.Game, fila, $"{nivel} · {hito.TrophyName} · {partida.Text}"));
+            var logroHito = new AchievementDetailSource(
+                hito.TrophyKey,
+                hito.TrophyName,
+                hito.GameTitle,
+                FechaMs: hito.AtMs,
+                Contexto: Invariant($"Hito de PlayStation · Alcanzaste el nivel {Cantidad(hito.Level)} con este trofeo"));
+            var botónHito = BotónDeEstadística(fila, $"{nivel} · {hito.TrophyName} · {partida.Text}");
+            botónHito.Click += async (_, _) =>
+            {
+                if (_visita is { } visita)
+                    await visita.OpenAchievement(logroHito, botónHito);
+            };
+            ÚltimosNiveles.Children.Add(botónHito);
         }
     }
 
@@ -1292,7 +1488,8 @@ public sealed partial class StatsPage : Page, IDisposable
         fila.Children.Add(flecha);
 
         var logro = new AchievementDetailSource(dato.Key, dato.AchievementName, dato.GameTitle, dato.IconUrl,
-            FechaMs: dato.UnlockedAtMs, Rareza: dato.RarityPercent);
+            FechaMs: dato.UnlockedAtMs, Rareza: dato.RarityPercent,
+            Contexto: Invariant($"Puesto #{posición} entre tus logros más raros"));
         var botón = BotónDeEstadística(fila,
             $"Puesto {posición}: {dato.AchievementName} · {dato.GameTitle} · {StatsLogic.PlatformDisplayName(plataforma)} · {porcentajeTexto} · {rarezaTexto}");
         botón.Click += async (_, _) =>
