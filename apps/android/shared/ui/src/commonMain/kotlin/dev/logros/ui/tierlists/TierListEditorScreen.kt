@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.toSize
 import dev.logros.core.art.GameArt
 import dev.logros.core.model.GameKey
 import dev.logros.data.repo.TierListGame
+import dev.logros.data.repo.TierListView
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
 import dev.logros.ui.components.PadButtonStyle
@@ -92,6 +93,18 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.TileShape
 import kotlinx.coroutines.launch
 
+internal enum class ImageAction(val title: String, val failure: String) {
+    SHARE("Compartir imagen", "No se pudo compartir la imagen."),
+    SAVE("Guardar en la galería", "No se pudo guardar la imagen en la galería."),
+}
+
+internal fun interface TierListSharing {
+    suspend fun export(view: TierListView, covers: Map<GameKey, String?>, action: ImageAction)
+}
+
+@Composable
+internal expect fun rememberTierListSharing(): TierListSharing?
+
 private enum class Sheet { LEVELS, ADD, EDIT, DELETE }
 
 @Composable
@@ -105,6 +118,8 @@ internal fun TierListEditorScreen(
     val art by library.art.collectAsState(emptyMap())
     val scope = rememberCoroutineScope()
     val files = rememberTierListFiles(vm)
+    val sharing = rememberTierListSharing()
+    var exporting by remember { mutableStateOf(false) }
     val view = state.view
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var selected by remember { mutableStateOf<TierListGame?>(null) }
@@ -128,7 +143,25 @@ internal fun TierListEditorScreen(
             state.title, view != null, onBack,
             onSheet = { vm.showMessage(null); sheet = it },
             onExport = { files.save(vm.id, state.title) },
+            onImage = if (sharing == null || view == null || exporting) null else { action ->
+                exporting = true
+                vm.showMessage(null)
+                scope.launch {
+                    try {
+                        val covers = view.tiers.flatMap { it.games }.associate { item ->
+                            val key = item.game.key
+                            key to art[key]?.let { it.portraitUrl ?: it.portraitThumbUrl }
+                        }
+                        sharing.export(view, covers, action)
+                    } catch (e: Exception) {
+                        vm.reportFailure(action.failure, e)
+                    } finally {
+                        exporting = false
+                    }
+                }
+            },
         )
+        if (exporting) Text("Preparando imagen…", color = Logros.palette.text)
         if (state.missing && !deleting) Text("Esta tier list ya no existe.", color = Logros.palette.text)
         if (sheet == null) state.message?.let { message ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,6 +220,7 @@ private fun EditorHeader(
     onBack: () -> Unit,
     onSheet: (Sheet) -> Unit,
     onExport: () -> Unit,
+    onImage: ((ImageAction) -> Unit)?,
 ) {
     val focus = remember { FocusRequester() }
     InitialFocus(focus)
@@ -210,6 +244,9 @@ private fun EditorHeader(
                 }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Editar lista") }, { menu = false; onSheet(Sheet.EDIT) })
+                    if (onImage != null) ImageAction.entries.forEach { action ->
+                        DropdownMenuItem({ Text(action.title) }, { menu = false; onImage(action) })
+                    }
                     DropdownMenuItem({ Text("Exportar archivo") }, { menu = false; onExport() })
                     DropdownMenuItem({ Text("Eliminar", color = Logros.palette.danger) }, { menu = false; onSheet(Sheet.DELETE) })
                 }
