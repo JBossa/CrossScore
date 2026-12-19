@@ -647,7 +647,14 @@ impl Store {
     pub fn game_list(&self) -> Result<Vec<GameListEntry>, StoreError> {
         let mut conn = self.lock_conn();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
-        let mut subset_awards = read_subset_awards(&tx)?;
+        let games = Self::read_game_list(&tx)?;
+        tx.commit()?;
+        Ok(games)
+    }
+
+    /// Permite leer la biblioteca y las tier lists en la misma instantánea de SQLite.
+    pub(crate) fn read_game_list(tx: &Transaction<'_>) -> Result<Vec<GameListEntry>, StoreError> {
+        let mut subset_awards = read_subset_awards(tx)?;
         let mut stmt = tx.prepare(SELECT_GAME_LIST)?;
         let rows = stmt.query_map([], |r| {
             Ok(RawGameListRow {
@@ -762,8 +769,6 @@ impl Store {
                 mean_rarity: r.mean_rarity,
             });
         }
-        drop(stmt);
-        tx.commit()?;
         Ok(out)
     }
 

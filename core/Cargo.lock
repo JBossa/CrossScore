@@ -966,6 +966,7 @@ name = "logros-store"
 version = "0.7.0"
 dependencies = [
  "chrono",
+ "logros-metrics",
  "logros-model",
  "rusqlite",
  "serde_json",

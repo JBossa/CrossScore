@@ -11,11 +11,13 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use crate::error::StoreError;
 
 /// Versión actual del esquema.
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 12;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-const CREATE_SCHEMA_SQL: &str = r#"
+const CREATE_SCHEMA_SQL: &[&str] = &[BASE_SCHEMA_SQL, MIGRATION_6_TO_7, MIGRATION_11_TO_12];
+
+const BASE_SCHEMA_SQL: &str = r#"
 CREATE TABLE account (
     platform TEXT NOT NULL,
     external_id TEXT NOT NULL,
@@ -357,6 +359,35 @@ WHERE platform = 'XBOX'
   );
 "#;
 
+const MIGRATION_11_TO_12: &str = r#"
+CREATE TABLE tier_list (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    source_platform TEXT,
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE TABLE tier_list_tier (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id INTEGER NOT NULL REFERENCES tier_list(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    position INTEGER NOT NULL
+);
+CREATE TABLE tier_list_entry (
+    list_id INTEGER NOT NULL REFERENCES tier_list(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    tier_id INTEGER REFERENCES tier_list_tier(id) ON DELETE SET NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    manual INTEGER NOT NULL DEFAULT 0,
+    excluded INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (list_id, platform, external_id)
+);
+"#;
+
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, MIGRATION_1_TO_2),
     (2, MIGRATION_2_TO_3),
@@ -368,6 +399,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (8, MIGRATION_8_TO_9),
     (9, MIGRATION_9_TO_10),
     (10, MIGRATION_10_TO_11),
+    (11, MIGRATION_11_TO_12),
 ];
 
 /// Abre un archivo SQLite versionado por `PRAGMA user_version`.
@@ -452,8 +484,9 @@ fn ensure_schema(conn: &mut Connection) -> Result<u32, StoreError> {
         // se eliminan atómicamente los objetos antiguos antes de recrear el esquema actual.
         drop_all_user_objects(&tx)?;
         // `CREATE_SCHEMA_SQL` ya incluye las columnas de las migraciones 7 → 8 y 8 → 9.
-        tx.execute_batch(CREATE_SCHEMA_SQL)?;
-        tx.execute_batch(MIGRATION_6_TO_7)?;
+        for sql in CREATE_SCHEMA_SQL {
+            tx.execute_batch(sql)?;
+        }
     } else {
         for &(from_version, sql) in MIGRATIONS {
             if from_version >= version {

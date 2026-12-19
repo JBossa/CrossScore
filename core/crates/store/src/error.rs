@@ -17,6 +17,12 @@ pub enum StoreError {
     InvalidTimestamp(i64),
     #[error("entero fuera de rango en la columna `{column}`: {value}")]
     InvalidInteger { column: &'static str, value: i64 },
+    #[error("no existe la tier list {0}")]
+    TierListNotFound(i64),
+    #[error("no existe el nivel {0} en la tier list")]
+    TierNotFound(i64),
+    #[error("tier list inválida: {0}")]
+    InvalidTierList(String),
     #[error("versión de esquema no soportada: {found} (máxima soportada: {supported})")]
     UnsupportedSchemaVersion { found: u32, supported: u32 },
 }

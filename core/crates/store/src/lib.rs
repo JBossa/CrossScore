@@ -9,6 +9,7 @@ mod repo;
 mod schema;
 mod settings;
 mod store;
+mod tier_lists;
 mod types;
 
 pub use error::StoreError;
@@ -19,6 +20,10 @@ pub use preferences::{
 };
 pub use schema::SCHEMA_VERSION;
 pub use store::Store;
+pub use tier_lists::{
+    TierDraft, TierListGame, TierListSource, TierListSourceKind, TierListSummary, TierListTier,
+    TierListView,
+};
 pub use types::{
     ART_RETRY_FAILED, ART_RETRY_NOT_FOUND, ArtStatus, DatabaseStats, DetailState, GameDetailData,
     GameDetailWrite, GameGroupProgress, GameListEntry, GameSummaryRow, GameWithProgress,

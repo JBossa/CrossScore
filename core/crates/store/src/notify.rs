@@ -7,6 +7,7 @@
 //! Dependencias entre lecturas y temas (útil para la fachada de la fase 5):
 //! - `accounts` / `account_of` → [`ChangeTopic::Accounts`]
 //! - `games` / `game_list` → [`ChangeTopic::Games`], [`ChangeTopic::Achievements`]
+//! - `tier_lists` / `tier_list` → [`ChangeTopic::TierLists`], [`ChangeTopic::Games`], [`ChangeTopic::Achievements`]
 //! - `game_detail` → [`ChangeTopic::Games`], [`ChangeTopic::Achievements`], [`ChangeTopic::Accounts`]
 //! - `recent_unlocks` / `unlock_stats` → [`ChangeTopic::Games`], [`ChangeTopic::Achievements`]
 //! - `unlock_times_since` → [`ChangeTopic::Achievements`]
@@ -35,6 +36,7 @@ pub enum ChangeTopic {
     GameArt,
     ProfileSnapshots,
     Settings,
+    TierLists,
 }
 
 /// Identificador de un listener síncrono registrado en [`crate::Store`].
@@ -85,6 +87,7 @@ fn all_topics() -> BTreeSet<ChangeTopic> {
         ChangeTopic::GameArt,
         ChangeTopic::ProfileSnapshots,
         ChangeTopic::Settings,
+        ChangeTopic::TierLists,
     ])
 }
 
