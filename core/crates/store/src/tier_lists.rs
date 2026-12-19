@@ -434,6 +434,11 @@ impl Store {
             }
             for tier_id in remaining {
                 tx.execute(
+                    "DELETE FROM tier_list_entry
+                     WHERE list_id = ?1 AND tier_id = ?2 AND manual = 0 AND excluded = 0",
+                    params![id, tier_id],
+                )?;
+                tx.execute(
                     "UPDATE tier_list_entry SET tier_id = NULL, position = 0
                      WHERE list_id = ?1 AND tier_id = ?2",
                     params![id, tier_id],

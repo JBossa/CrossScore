@@ -413,6 +413,48 @@ fn set_tiers_renames_reorders_adds_and_deletes() {
 }
 
 #[test]
+fn deleting_tier_drops_plain_entries_keeps_manual() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("logros.db");
+    let store = Store::open(&path).unwrap();
+    let id = create(&store, Kind::Played);
+    let tier = view(&store, id).tiers[0].id;
+    let plain = seed(&store, "plain");
+    let manual = seed(&store, "manual");
+    store.add_tier_list_game(id, &manual, ts(2)).unwrap();
+    for (index, key) in (0..).zip([&plain, &manual]) {
+        store
+            .place_tier_list_game(id, key, Some(tier), index, ts(3))
+            .unwrap();
+    }
+    store
+        .set_tier_list_tiers(id, &[draft(None, "X", "#123456")], ts(4))
+        .unwrap();
+
+    let conn = Connection::open(path).unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT external_id, tier_id, position, manual, excluded
+             FROM tier_list_entry WHERE list_id = ?1",
+        )
+        .unwrap();
+    let rows = stmt
+        .query_map([id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, bool>(3)?,
+                r.get::<_, bool>(4)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(rows, [("manual".to_owned(), None, 0, true, false)]);
+}
+
+#[test]
 fn set_tiers_validates() {
     let store = Store::open_in_memory().unwrap();
     let id = create(&store, Kind::Played);
