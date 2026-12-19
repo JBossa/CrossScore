@@ -4,6 +4,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controles="using:Logros.App.Controls"
       xmlns:listas="using:Logros.Presentation.TierLists"
+      xmlns:tema="using:Logros.App.Theming"
       xmlns:vistas="using:Logros.App.Views">
     <Page.Resources>
         <Style x:Key="Portadas" TargetType="GridView">
@@ -49,11 +50,21 @@
                     DefaultLabelPosition="Right" HorizontalAlignment="Stretch">
             <AppBarButton Label="Editar niveles" Icon="Bullets" Click="AlEditarNiveles" />
             <AppBarButton Label="Añadir juego" Icon="Add" Click="AlAñadir" />
+            <AppBarButton Label="Compartir imagen" Icon="Pictures">
+                <AppBarButton.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Guardar PNG…" Icon="Save" Click="AlGuardarPng" />
+                        <MenuFlyoutItem Text="Copiar imagen" Icon="Copy" Click="AlCopiarImagen" />
+                    </MenuFlyout>
+                </AppBarButton.Flyout>
+            </AppBarButton>
             <AppBarButton Label="Exportar archivo" Icon="Save" Click="AlExportar" />
             <AppBarButton Label="Editar lista" Icon="Edit" Click="AlEditar" />
             <AppBarButton Label="Eliminar" Icon="Delete" Click="AlEliminar" />
         </CommandBar>
         <InfoBar Grid.Row="2" x:Name="Aviso" Severity="Error" Margin="0,0,0,8" />
+        <ProgressBar Grid.Row="1" x:Name="ProgresoImagen" IsIndeterminate="True"
+                     VerticalAlignment="Bottom" Visibility="Collapsed" AutomationProperties.Name="Preparando imagen" />
         <Grid Grid.Row="3" x:Name="Tablero" RowDefinitions="2*,Auto,*" Visibility="Collapsed">
             <ScrollViewer x:Name="Desplazamiento" VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="Niveles" Margin="0,0,12,0">
@@ -62,7 +73,7 @@
                             <Grid ColumnDefinitions="112,*" CornerRadius="8" Margin="0,0,0,6" BorderThickness="1"
                                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                <Border Background="{x:Bind vistas:TierEditorDialog.Pincel(Color)}" Padding="6"
+                                <Border Background="{x:Bind tema:TierListColors.Pincel(Color)}" Padding="6"
                                         Tag="{Binding ElementName=Fila}" AllowDrop="True" DragOver="AlPasar"
                                         DragLeave="AlSalir" Drop="AlSoltar"
                                         RequestedTheme="{x:Bind vistas:TierListEditorPage.Tema(UsesDarkText)}">

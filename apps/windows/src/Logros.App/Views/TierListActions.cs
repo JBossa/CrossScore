@@ -33,15 +33,21 @@ internal static class TierListActions
         WinRT.Interop.InitializeWithWindow.Initialize(selector, hwnd);
     }
 
-    internal static async Task ExportarAsync(XamlRoot raíz, string título, string json)
+    internal static async Task<StorageFile?> ElegirArchivoAsync(XamlRoot raíz, string título,
+        string tipo, string extensión, string sufijo)
     {
         var nombre = string.Join("_", título.Split(Path.GetInvalidFileNameChars())).TrimEnd(' ', '.');
         var selector = new FileSavePicker();
         AsociarVentana(raíz, selector);
-        selector.FileTypeChoices.Add($"Tier list (*{Sufijo})", new[] { Extensión });
-        selector.DefaultFileExtension = Extensión;
-        selector.SuggestedFileName = (nombre.Length == 0 ? "Tier list" : nombre) + Sufijo;
-        if (await selector.PickSaveFileAsync() is { } archivo)
+        selector.FileTypeChoices.Add($"{tipo} (*{sufijo})", new[] { extensión });
+        selector.DefaultFileExtension = extensión;
+        selector.SuggestedFileName = (nombre.Length == 0 ? "Tier list" : nombre) + sufijo;
+        return await selector.PickSaveFileAsync();
+    }
+
+    internal static async Task ExportarAsync(XamlRoot raíz, string título, string json)
+    {
+        if (await ElegirArchivoAsync(raíz, título, "Tier list", Extensión, Sufijo) is { } archivo)
             await FileIO.WriteTextAsync(archivo, json);
     }
 }

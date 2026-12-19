@@ -1,10 +1,8 @@
-using System.Globalization;
 using Logros.App.Theming;
 using Logros.Core.Ffi;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace Logros.App.Views;
 
@@ -35,9 +33,6 @@ public sealed partial class TierEditorDialog : ContentDialog
 
     internal IReadOnlyList<TierDraft> Tiers =>
         _niveles.Select(n => new TierDraft(n.Id, n.Name.Trim(), n.Color)).ToArray();
-
-    public static SolidColorBrush Pincel(string color) => new(ThemeApplier.ColorArgb(
-        0xFF000000 | uint.Parse(color.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
 
     private void Actualizar()
     {
@@ -110,7 +105,7 @@ public sealed partial class TierEditorDialog : ContentDialog
 
         foreach (var color in Paleta)
         {
-            var botón = new Button { Width = 32, Height = 32, Background = Pincel(color) };
+            var botón = new Button { Width = 32, Height = 32, Background = TierListColors.Pincel(color) };
             AutomationProperties.SetName(botón, color);
             botón.Click += (_, _) => Aplicar(color);
             Grid.SetRow(botón, muestras.Children.Count / 6);

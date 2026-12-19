@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
+using Windows.Storage;
 
 namespace Logros.App.Views;
 
@@ -267,6 +268,28 @@ public sealed partial class TierListEditorPage : Page, IDisposable
             if (await diálogo.ShowAsync() == ContentDialogResult.Primary && _modelo == modelo &&
                 diálogo.SelectedGame is { } clave)
                 await modelo.AddAsync(clave);
+        });
+
+    private async void AlGuardarPng(object sender, RoutedEventArgs e) => await CompartirAsync(copiar: false);
+    private async void AlCopiarImagen(object sender, RoutedEventArgs e) => await CompartirAsync(copiar: true);
+
+    private Task CompartirAsync(bool copiar) =>
+        EjecutarAsync(copiar ? "No se pudo copiar la imagen." : "No se pudo guardar la imagen.", async (modelo, lista) =>
+        {
+            ProgresoImagen.Visibility = Visibility.Visible;
+            try
+            {
+                var arte = modelo.Tiers.SelectMany(n => n.Games).ToDictionary(j => j.Key, j => j.ArtUrl);
+                var png = await TierListImageExporter.RenderPngAsync(lista, XamlRoot, arte);
+                if (_modelo != modelo)
+                    return;
+                if (copiar)
+                    TierListImageExporter.Copiar(png);
+                else if (await TierListActions.ElegirArchivoAsync(XamlRoot, lista.Name, "Imagen PNG", ".png", ".png")
+                         is { } archivo)
+                    await FileIO.WriteBytesAsync(archivo, png);
+            }
+            finally { ProgresoImagen.Visibility = Visibility.Collapsed; }
         });
 
     private async void AlExportar(object sender, RoutedEventArgs e) =>
