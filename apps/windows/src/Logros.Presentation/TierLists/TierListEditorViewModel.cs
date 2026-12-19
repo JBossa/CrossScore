@@ -135,5 +135,9 @@ public sealed class TierListEditorViewModel : TierListViewModelBase, IDisposable
     public Task SaveTiersAsync(IReadOnlyList<TierDraft> tiers) =>
         EjecutarAsync(core => core.SetTierListTiers(_id, [.. tiers]));
 
-    public Task<GameListEntry[]> LibraryAsync() => EjecutarAsync(core => core.GameList(), []);
+    public Task<GameListEntry[]> LibraryAsync()
+    {
+        var incluidos = Tiers.SelectMany(n => n.Games).Concat(_bandeja).Select(j => j.Key).ToHashSet();
+        return EjecutarAsync(core => core.GameList().Where(j => !incluidos.Contains(j.Game.Key)).ToArray(), []);
+    }
 }

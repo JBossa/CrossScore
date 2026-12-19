@@ -15,9 +15,6 @@ internal static class TierListImageExporter
 {
     private const int Ancho = TierListImageLayout.Width;
 
-    internal static Task<byte[]> RenderPngAsync(TierListView view, XamlRoot root) =>
-        RenderPngAsync(view, root, new Dictionary<GameKey, string?>());
-
     internal static async Task<byte[]> RenderPngAsync(TierListView view, XamlRoot root,
         IReadOnlyDictionary<GameKey, string?> art)
     {

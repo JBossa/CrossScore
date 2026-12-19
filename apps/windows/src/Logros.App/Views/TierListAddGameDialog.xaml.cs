@@ -1,5 +1,6 @@
 using Logros.Core.Ffi;
 using Logros.Presentation.Games;
+using Logros.Presentation.TierLists;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -27,6 +28,7 @@ public sealed partial class TierListAddGameDialog : ContentDialog
     {
         var juegos = GameListLogic.ApplyQuery(_biblioteca, new(Sort: GameSort.Alpha) { Search = Campo.Text });
         Resultados.ItemsSource = juegos.Select(j => j.Game).ToArray();
+        Estado.Text = TierListTexts.AddGameEmpty(Campo.Text);
         Estado.Visibility = juegos.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

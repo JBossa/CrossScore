@@ -19,6 +19,13 @@ public sealed class TierListTextsTests
     }
 
     [Fact]
+    public void AddGameEmpty_DistinguishesSearchFromEmptyLibrary()
+    {
+        Assert.Equal("No hay juegos para añadir.", AddGameEmpty("  "));
+        Assert.Equal("Ningún juego coincide con tu búsqueda.", AddGameEmpty("Portal"));
+    }
+
+    [Fact]
     public void CountLabel_ZeroTotal() => Assert.Equal("Sin juegos todavía", CountLabel(0, 0));
 
     [Fact]

@@ -11,6 +11,26 @@ public sealed class TierListsViewModelTests
 {
     private static readonly TierListSource Jugados = new(TierListSourceKind.Played, null);
 
+    private sealed class DespachadorEnCola : IUiDispatcher
+    {
+        public TaskCompletionSource<Action> Pendiente { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Post(Action action) => Pendiente.TrySetResult(action);
+    }
+
+    [Fact]
+    public async Task EmptyGallery_WaitsForFirstLoad()
+    {
+        using var host = TestCores.OpenTemp();
+        var ui = new DespachadorEnCola();
+        using var galería = new TierListsViewModel(host, ui);
+        var aplicar = await ui.Pendiente.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(galería.Loaded);
+        Assert.False(galería.IsEmpty);
+        aplicar();
+        Assert.True(galería.Loaded);
+        Assert.True(galería.IsEmpty);
+    }
+
     [Fact]
     public async Task Create_AppearsFirstInGallery()
     {
@@ -66,7 +86,7 @@ public sealed class TierListsViewModelTests
         using var host = TestCores.OpenTemp();
         using var galería = new TierListsViewModel(host, new ImmediateDispatcher());
         Assert.Equal(0L, await galería.CreateAsync("  ", Jugados));
-        Assert.False(string.IsNullOrWhiteSpace(galería.ErrorMessage));
+        Assert.Equal("El nombre de la lista debe tener entre 1 y 80 caracteres.", galería.ErrorMessage);
         Assert.Empty(await host.ReadAsync(core => core.TierLists()));
     }
 

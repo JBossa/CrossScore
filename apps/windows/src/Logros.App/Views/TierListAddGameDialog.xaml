@@ -23,7 +23,7 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <TextBlock x:Name="Estado" Grid.Row="1" Text="Ningún juego coincide con tu búsqueda."
+        <TextBlock x:Name="Estado" Grid.Row="1"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     </Grid>

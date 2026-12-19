@@ -20,26 +20,29 @@ public sealed class TierListsViewModel : TierListViewModelBase, IDisposable
             Leer, filas =>
             {
                 Items = filas;
+                if (!Loaded)
+                {
+                    Loaded = true;
+                    OnPropertyChanged(nameof(Loaded));
+                }
                 OnPropertyChanged(nameof(Items));
                 OnPropertyChanged(nameof(IsEmpty));
             });
     }
 
     public IReadOnlyList<TierListRow> Items { get; private set; } = [];
-    public bool IsEmpty => Items.Count == 0;
+    public bool Loaded { get; private set; }
+    public bool IsEmpty => Loaded && Items.Count == 0;
     public void Dispose() => _recarga.Dispose();
 
     private static TierListRow[] Leer(LogrosCore core)
     {
         var listas = core.TierLists();
-        var claves = listas.SelectMany(lista => lista.Preview).Select(juego => juego.Key).ToHashSet();
+        var claves = listas.SelectMany(lista => lista.Preview).Select(juego => juego.Game.Key).ToHashSet();
         var arte = claves.Count == 0 ? [] : core.FoundArt().Where(a => claves.Contains(a.Key))
             .ToDictionary(a => a.Key, a => GameListLogic.PortraitArt(a.Art));
-        var completados = claves.Count == 0 ? [] : core.GameList()
-            .Where(e => claves.Contains(e.Game.Key) && GameListLogic.Completado(e))
-            .Select(e => e.Game.Key).ToHashSet();
-        TierListCover Portada(Game juego) => new(juego.Title, arte.GetValueOrDefault(juego.Key),
-            juego.CoverUrl, completados.Contains(juego.Key));
+        TierListCover Portada(TierListGame juego) => new(juego.Game.Title, arte.GetValueOrDefault(juego.Game.Key),
+            juego.Game.CoverUrl, juego.Completed);
         return listas.Select(lista => new TierListRow(lista.Id, lista.Name, lista.Source,
             TierListTexts.SourceLabel(lista.Source), TierListTexts.CountLabel(lista.Ranked, lista.Total),
             lista.Preview.Select(Portada).ToArray())).ToArray();

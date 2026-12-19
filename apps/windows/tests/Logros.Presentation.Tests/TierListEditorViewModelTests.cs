@@ -126,6 +126,20 @@ public sealed class TierListEditorViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LibraryAsync_ExcludesRankedAndUnrankedEvenWhenFiltered()
+    {
+        using var editor = await AbrirAsync();
+        await editor.MoveAsync(Clave, editor.Tiers[0].Id, 0);
+        await Esperas.Hasta(() => editor.CurrentView?.Tiers[0].Games.Length == 1);
+        editor.UnrankedFilter = "astro";
+        var candidato = Assert.Single(await editor.LibraryAsync());
+        Assert.Equal("Astro", candidato.Game.Title);
+        await editor.AddAsync(candidato.Game.Key);
+        await Esperas.Hasta(() => editor.CurrentView?.Unranked.Length == 2);
+        Assert.Empty(await editor.LibraryAsync());
+    }
+
+    [Fact]
     public async Task AddRemove_RefreshesFilteredTray()
     {
         using var editor = await AbrirAsync();
@@ -143,7 +157,7 @@ public sealed class TierListEditorViewModelTests : IDisposable
     {
         using var editor = await AbrirAsync();
         await editor.SaveTiersAsync([]);
-        Assert.False(string.IsNullOrWhiteSpace(editor.ErrorMessage));
+        Assert.Equal("Una tier list necesita entre 1 y 20 niveles.", editor.ErrorMessage);
         await editor.MoveAsync(Clave, -1, 0);
         Assert.False(string.IsNullOrWhiteSpace(editor.ErrorMessage));
         Assert.Contains(editor.Unranked, j => j.Key == Clave);

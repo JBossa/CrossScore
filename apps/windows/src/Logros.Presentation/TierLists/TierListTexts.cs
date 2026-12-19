@@ -8,6 +8,10 @@ public static class TierListTexts
 {
     public const string Missing = "La tier list ya no existe.";
 
+    public static string AddGameEmpty(string query) => string.IsNullOrWhiteSpace(query)
+        ? "No hay juegos para añadir."
+        : "Ningún juego coincide con tu búsqueda.";
+
     public static string SourceLabel(TierListSource s)
     {
         var origen = s.Kind switch
