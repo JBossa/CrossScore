@@ -172,6 +172,7 @@ Los nombres son orientativos; quien implemente puede ajustarlos siguiendo el est
 
 - Las plataformas se escriben con los mismos nombres que usa el store. El campo `title` solo sirve
   para leer el archivo y no se usa al importar.
+- En `tiers[].games[]`, la marca opcional `"manual": true` conserva los juegos añadidos a mano al devolverlos a Sin clasificar.
 - Importar crea **siempre una lista nueva**. Si el nombre ya existe, se le añade « (importada)».
 - Los juegos que no están en la biblioteca de ese dispositivo se omiten y se cuentan en `skipped`.
   La app lo avisa: «3 juegos no están en este dispositivo y se omitieron».

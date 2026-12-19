@@ -83,7 +83,8 @@ fn read_file(tx: &Transaction<'_>, id: i64) -> Result<Value, StoreError> {
     let mut added = Vec::new();
     let mut excluded = Vec::new();
     while let Some(row) = rows.next()? {
-        let game = json!({
+        let manual = row.get::<_, bool>(1)?;
+        let mut game = json!({
             "platform": row.get::<_, String>(3)?,
             "id": row.get::<_, String>(4)?,
             "title": row.get::<_, String>(5)?,
@@ -91,8 +92,11 @@ fn read_file(tx: &Transaction<'_>, id: i64) -> Result<Value, StoreError> {
         if row.get::<_, bool>(2)? {
             excluded.push(game);
         } else if let Some(tier) = row.get::<_, Option<i64>>(0)? {
+            if manual {
+                game["manual"] = Value::Bool(true);
+            }
             ranked.entry(tier).or_default().push(game);
-        } else if row.get::<_, bool>(1)? {
+        } else if manual {
             added.push(game);
         }
     }
@@ -174,13 +178,22 @@ fn import_file(
     let mut add_games =
         |games: &[Value], tier_id: Option<i64>, excluded: bool| -> Result<(), StoreError> {
             let mut position = 0i64;
-            // El formato v1 solo identifica altas manuales sin nivel. En una lista
-            // MANUAL, todos los clasificados también se añadieron a mano.
-            let manual =
-                !excluded && (tier_id.is_none() || source.kind == TierListSourceKind::Manual);
             for game in games {
                 let platform: Platform = text(game, "platform")?.parse()?;
                 let id = text(game, "id")?;
+                let manual = match game.get("manual") {
+                    Some(Value::Bool(value)) if tier_id.is_some() => *value,
+                    // Los archivos v1 antiguos omiten la marca en los juegos clasificados.
+                    None | Some(Value::Bool(_)) => {
+                        !excluded
+                            && (tier_id.is_none() || source.kind == TierListSourceKind::Manual)
+                    }
+                    Some(_) => {
+                        return Err(StoreError::InvalidTierListFile(
+                            "se esperaba un booleano en manual".into(),
+                        ));
+                    }
+                };
                 if !seen.insert((platform, id.to_owned())) {
                     continue;
                 }

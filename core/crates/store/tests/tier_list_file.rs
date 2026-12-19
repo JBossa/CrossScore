@@ -118,6 +118,35 @@ fn export_then_import_roundtrip_in_other_db() {
 }
 
 #[test]
+fn roundtrip_keeps_ranked_manual_game_outside_filter_when_unranked() {
+    let a = library();
+    let id = a
+        .import_tier_list(&file().to_string(), now())
+        .unwrap()
+        .list_id;
+    let tier = a.tier_list(id).unwrap().unwrap().tiers[0].id;
+    let steam = GameKey {
+        platform: Platform::Steam,
+        external_id: "A".into(),
+    };
+    a.place_tier_list_game(id, &steam, Some(tier), 0, now())
+        .unwrap();
+    let json = a.export_tier_list(id).unwrap();
+
+    let b = library();
+    let imported = b.import_tier_list(&json, now()).unwrap().list_id;
+    b.place_tier_list_game(imported, &steam, None, 0, now())
+        .unwrap();
+    let list = b.tier_list(imported).unwrap().unwrap();
+    assert!(list.unranked.iter().any(|g| g.game.key == steam));
+
+    let data: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(data["tiers"][0]["games"][0]["manual"], true);
+    assert!(data["tiers"][0]["games"][1].get("manual").is_none());
+    assert_eq!(data["added"], json!([]));
+}
+
+#[test]
 fn import_skips_missing_games_and_counts_them() {
     let store = Store::open_in_memory().unwrap();
     let a = seed(&store, Platform::Psn, "A");
@@ -194,6 +223,11 @@ fn manual_import_keeps_games_when_unranked() {
 fn import_rejects_invalid_files() {
     let store = library();
     let mut invalid = vec!["sin JSON".into()];
+    for value in [json!("true"), Value::Null] {
+        let mut data = file();
+        data["tiers"][1]["games"][0]["manual"] = value;
+        invalid.push(data.to_string());
+    }
     for (pointer, value) in [
         ("/format", json!("otro")),
         ("/version", json!(2)),
