@@ -144,10 +144,13 @@ internal fun TierListsScreen(vm: TierListsViewModel, library: GameListViewModel,
     deleting?.let { item ->
         BottomSheet(true, { deleting = null }, "Eliminar") {
             Text(TierListTexts.deleteConfirm(item.name), color = palette.text)
-            PadButton("Eliminar", {
-                deleting = null
-                scope.launch { vm.delete(item.id) }
-            })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PadButton("Cancelar", { deleting = null }, style = PadButtonStyle.TEXT)
+                PadButton("Eliminar", {
+                    deleting = null
+                    scope.launch { vm.delete(item.id) }
+                })
+            }
         }
     }
 }

@@ -45,6 +45,12 @@ class TierListEditorScreenTest {
                 }
                 waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Prueba").fetchSemanticsNodes().isNotEmpty() }
                 val tile = onNodeWithContentDescription("Prueba")
+                mainClock.autoAdvance = false
+                tile.performTouchInput { down(center) }
+                mainClock.advanceTimeBy(900)
+                tile.performTouchInput { up() }
+                mainClock.autoAdvance = true
+                onNodeWithText("Abrir ficha").assertDoesNotExist()
                 val target = onNodeWithText("S").fetchSemanticsNode().boundsInRoot.center
                 val start = tile.fetchSemanticsNode().boundsInRoot.center
                 mainClock.autoAdvance = false

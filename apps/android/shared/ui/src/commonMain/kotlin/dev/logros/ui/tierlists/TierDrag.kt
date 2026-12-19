@@ -22,6 +22,7 @@ class TierDragState {
     private val items = mutableMapOf<TierSlot, MutableMap<Int, Rect>>()
     private var origin: TierSlot? = null
     private var sourceIndex = -1
+    private var moved = false
     var key by mutableStateOf<GameKey?>(null)
         private set
     var pointer by mutableStateOf(Offset.Zero)
@@ -58,17 +59,22 @@ class TierDragState {
         origin = from
         sourceIndex = items[from]?.entries?.firstOrNull { pointer in it.value }?.key ?: -1
         this.key = key
-        moveTo(pointer)
+        moved = false
+        this.pointer = pointer
+        refresh()
     }
 
     fun moveTo(pointer: Offset) {
+        if (pointer != this.pointer) moved = true
         this.pointer = pointer
         refresh()
     }
 
     fun drop(): TierDropResult? {
         val game = key ?: return null
-        val result = insertion?.let { TierDropResult(game, it.slot, it.index) }
+        val result = insertion?.takeIf {
+            moved && (it.slot != origin || (it.slot != TierSlot.Unranked && it.index != sourceIndex))
+        }?.let { TierDropResult(game, it.slot, it.index) }
         cancel()
         return result
     }

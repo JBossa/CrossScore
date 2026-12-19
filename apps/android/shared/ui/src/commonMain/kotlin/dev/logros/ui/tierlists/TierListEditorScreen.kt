@@ -60,6 +60,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -107,6 +108,7 @@ internal fun TierListEditorScreen(
     val view = state.view
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var selected by remember { mutableStateOf<TierListGame?>(null) }
+    var deleting by remember { mutableStateOf(false) }
     var trayOpen by remember { mutableStateOf(true) }
     val dismiss = {
         vm.showMessage(null)
@@ -118,7 +120,7 @@ internal fun TierListEditorScreen(
     }
     fun move(key: GameKey, target: Long?, index: Int) {
         scope.launch {
-            if (vm.move(key, target, index) && target == null) revealTray()
+            if (vm.move(key, target, index) && target == null) trayOpen = true
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -127,7 +129,7 @@ internal fun TierListEditorScreen(
             onSheet = { vm.showMessage(null); sheet = it },
             onExport = { files.save(vm.id, state.title) },
         )
-        if (state.missing) Text("Esta tier list ya no existe.", color = Logros.palette.text)
+        if (state.missing && !deleting) Text("Esta tier list ya no existe.", color = Logros.palette.text)
         if (sheet == null) state.message?.let { message ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(message, Modifier.weight(1f), color = Logros.palette.danger)
@@ -152,10 +154,14 @@ internal fun TierListEditorScreen(
         }
         Sheet.DELETE -> BottomSheet(true, dismiss, "Eliminar") {
             Text(TierListTexts.deleteConfirm(state.title), color = Logros.palette.text)
-            PadButton("Eliminar", {
-                dismiss()
-                scope.launch { if (vm.delete(vm.id)) onBack() }
-            })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PadButton("Cancelar", dismiss, style = PadButtonStyle.TEXT)
+                PadButton("Eliminar", {
+                    deleting = true
+                    dismiss()
+                    scope.launch { if (vm.delete(vm.id)) onBack() else deleting = false }
+                })
+            }
         }
         null -> Unit
     }
@@ -226,6 +232,13 @@ private fun TierBoard(
     onDrop: (TierDropResult) -> Unit,
 ) {
     val drag = remember { TierDragState() }
+    // El clic de la portada y el fin del arrastre pueden recibir el mismo evento de soltado.
+    var suppressTap by remember { mutableStateOf(false) }
+    val tap: (TierListGame) -> Unit = { if (!suppressTap) onTap(it) }
+    val scope = rememberCoroutineScope()
+    fun endDrag() {
+        if (drag.key != null) scope.launch { withFrameNanos { suppressTap = false } }
+    }
     val list = rememberLazyListState()
     val tray = rememberLazyGridState()
     val current by rememberUpdatedState(state)
@@ -277,6 +290,7 @@ private fun TierBoard(
                             is TierSlot.Tier -> current.tiers.firstOrNull { it.id == slot.id }?.games
                         }
                         games?.getOrNull(index)?.let {
+                            suppressTap = true
                             floating = it
                             drag.start(it.game.key, slot, point)
                         }
@@ -287,8 +301,8 @@ private fun TierBoard(
                             drag.moveTo(origin + change.position)
                         }
                     },
-                    onDragEnd = { floating = null; drag.drop()?.let(drop) },
-                    onDragCancel = { floating = null; drag.cancel() },
+                    onDragEnd = { endDrag(); floating = null; drag.drop()?.let(drop) },
+                    onDragCancel = { endDrag(); floating = null; drag.cancel() },
                 )
             },
     ) {
@@ -299,7 +313,7 @@ private fun TierBoard(
                 Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() },
                 state = list, userScrollEnabled = drag.key == null, verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(state.tiers, key = { it.id }) { tier -> TierRow(tier, art, drag, onTap) }
+                items(state.tiers, key = { it.id }) { tier -> TierRow(tier, art, drag, tap) }
             }
             Column(
                 Modifier.fillMaxWidth().then(if (trayOpen) Modifier.height(trayHeight) else Modifier)
@@ -336,8 +350,10 @@ private fun TierBoard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        itemsIndexed(state.unranked) { index, game ->
-                            DraggableCover(game, art[game.game.key], TierSlot.Unranked, index, drag, onTap)
+                        itemsIndexed(state.unranked, key = { _, item ->
+                            with(item.game.key) { "${platform.name}:$externalId" }
+                        }) { index, game ->
+                            DraggableCover(game, art[game.game.key], TierSlot.Unranked, index, drag, tap)
                         }
                     }
                 }
@@ -423,7 +439,8 @@ private fun DraggableCover(
             // El recorte del viewport no debe alterar el centro de la portada en las filas parciales.
             drag.registerItem(slot, index, Rect(it.positionInRoot(), it.size.toSize()))
         }.focusHalo(TileShape).semantics { contentDescription = item.game.title }
-            .clickable { onTap(item) }.alpha(if (drag.key == item.game.key) 0.25f else 1f),
+            .clickable { onTap(item) }
+            .graphicsLayer { alpha = if (drag.key == item.game.key) 0.25f else 1f },
     )
 }
 

@@ -55,6 +55,19 @@ class TierDragTest {
         assertNull(drag.drop())
     }
 
+    @Test fun noOpDropIsIgnored() {
+        fill()
+        drag.start(key, tier, Offset(15f, 50f))
+        drag.moveTo(Offset(60f, 50f))
+        assertNull(drag.drop())
+        drag.start(key, tier, Offset(15f, 50f))
+        // El desplazamiento automático puede cambiar el destino con el dedo inmóvil.
+        drag.unregisterContainer(tier)
+        drag.registerContainer(TierSlot.Tier(2), Rect(0f, 0f, 200f, 200f))
+        assertNull(drag.drop())
+        assertNull(fromTray(120f, 300f))
+    }
+
     @Test fun sameRowAfterOwnPositionCompensates() {
         fill()
         drag.start(key, tier, Offset(15f, 50f))

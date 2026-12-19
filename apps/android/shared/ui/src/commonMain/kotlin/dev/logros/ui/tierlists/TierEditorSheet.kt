@@ -50,7 +50,8 @@ private val hexColor = Regex("#[0-9A-Fa-f]{6}")
 private class Level(val id: Long?, name: String, color: String) {
     var name by mutableStateOf(name)
     var color by mutableStateOf(color)
-    val valid get() = name.isNotBlank() && hexColor.matches(color)
+    val tooLong get() = name.trim().count { !it.isLowSurrogate() } > 24
+    val valid get() = !tooLong && name.isNotBlank() && hexColor.matches(color)
 }
 
 @Composable
@@ -86,6 +87,8 @@ internal fun TierEditorSheet(
                     Swatch(level.color, "Color de ${level.name}") { expanded = !expanded }
                     OutlinedTextField(
                         value = level.name, onValueChange = { level.name = it }, singleLine = true,
+                        isError = level.tooLong,
+                        supportingText = if (level.tooLong) { { Text("Máximo 24 caracteres") } } else null,
                         label = { Text("Nivel ${index + 1}") }, colors = fieldColors(),
                         modifier = Modifier.weight(1f),
                     )
