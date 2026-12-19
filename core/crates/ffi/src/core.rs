@@ -27,8 +27,9 @@ use crate::types::{
     Account, DatabaseStats, Game, GameArt, GameArtEntry, GameDetailData, GameDetailInput,
     GameGroupProgress, GameKey, GameListEntry, GameMetadata, GameWithProgress, Platform,
     PlatformSyncError, PlatformTime, ProfileSnapshot, Progress, RaGameAward, RecentUnlock,
-    SyncError, SyncInterval, UnlockStatRow, UserPreferences, group_awards_from_ffi, ms_to_ts,
-    opt_ms_to_ts, ts_to_ms,
+    SyncError, SyncInterval, TierDraft, TierListImport, TierListSource, TierListSummary,
+    TierListView, UnlockStatRow, UserPreferences, group_awards_from_ffi, ms_to_ts, opt_ms_to_ts,
+    ts_to_ms,
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -65,6 +66,7 @@ pub struct CoreConfig {
 pub struct LogrosCore {
     pub(crate) store: Arc<Store>,
     pub(crate) engine: Arc<SyncEngine>,
+    clock: Arc<dyn Clock>,
     pub(crate) linker: Arc<AccountLinker>,
     factory: Arc<dyn ConnectorFactory>,
     pub(crate) runtime: Mutex<Option<Runtime>>,
@@ -126,7 +128,7 @@ impl LogrosCore {
         let engine = Arc::new(SyncEngine::new(SyncEngineDeps {
             sources,
             repo: Arc::clone(&store) as Arc<dyn SyncRepository>,
-            clock,
+            clock: Arc::clone(&clock),
             art_repo: Some(Arc::clone(&store) as Arc<dyn ArtRepository>),
             settings: Some(Arc::clone(&store) as Arc<dyn SettingsWriter>),
         }));
@@ -176,6 +178,7 @@ impl LogrosCore {
         Ok(Arc::new(Self {
             store,
             engine,
+            clock,
             linker,
             factory,
             runtime: Mutex::new(Some(runtime)),
@@ -197,6 +200,10 @@ impl LogrosCore {
             return Err(CoreError::Closed);
         }
         Ok(())
+    }
+
+    fn now(&self) -> Result<model::Timestamp, CoreError> {
+        ms_to_ts(self.clock.now_millis())
     }
 
     pub(crate) fn run_sync<T>(
@@ -578,6 +585,84 @@ impl LogrosCore {
             store.save_art_not_found(&key, at)?;
             Ok(())
         })
+    }
+
+    // -----------------------------------------------------------------------
+    // Tier lists
+    // -----------------------------------------------------------------------
+
+    pub fn tier_lists(&self) -> Result<Vec<TierListSummary>, CoreError> {
+        self.run_sync(|store| Ok(store.tier_lists()?.into_iter().map(Into::into).collect()))
+    }
+
+    pub fn tier_list(&self, id: i64) -> Result<Option<TierListView>, CoreError> {
+        self.run_sync(|store| Ok(store.tier_list(id)?.map(Into::into)))
+    }
+
+    pub fn create_tier_list(&self, name: String, source: TierListSource) -> Result<i64, CoreError> {
+        self.run_sync(|store| Ok(store.create_tier_list(&name, &source.into(), self.now()?)?))
+    }
+
+    pub fn update_tier_list(
+        &self,
+        id: i64,
+        name: String,
+        source: TierListSource,
+    ) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            store.update_tier_list(id, &name, &source.into(), self.now()?)?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_tier_list(&self, id: i64) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            store.delete_tier_list(id)?;
+            Ok(())
+        })
+    }
+
+    pub fn set_tier_list_tiers(&self, id: i64, tiers: Vec<TierDraft>) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            let tiers: Vec<_> = tiers.into_iter().map(Into::into).collect();
+            store.set_tier_list_tiers(id, &tiers, self.now()?)?;
+            Ok(())
+        })
+    }
+
+    pub fn place_tier_list_game(
+        &self,
+        id: i64,
+        key: GameKey,
+        tier_id: Option<i64>,
+        index: u32,
+    ) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            store.place_tier_list_game(id, &key.into(), tier_id, index, self.now()?)?;
+            Ok(())
+        })
+    }
+
+    pub fn add_tier_list_game(&self, id: i64, key: GameKey) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            store.add_tier_list_game(id, &key.into(), self.now()?)?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_tier_list_game(&self, id: i64, key: GameKey) -> Result<(), CoreError> {
+        self.run_sync(|store| {
+            store.remove_tier_list_game(id, &key.into(), self.now()?)?;
+            Ok(())
+        })
+    }
+
+    pub fn export_tier_list(&self, id: i64) -> Result<String, CoreError> {
+        self.run_sync(|store| Ok(store.export_tier_list(id)?))
+    }
+
+    pub fn import_tier_list(&self, json: String) -> Result<TierListImport, CoreError> {
+        self.run_sync(|store| Ok(store.import_tier_list(&json, self.now()?)?.into()))
     }
 
     // -----------------------------------------------------------------------

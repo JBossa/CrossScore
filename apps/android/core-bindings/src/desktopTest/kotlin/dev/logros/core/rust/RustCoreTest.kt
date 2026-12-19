@@ -300,6 +300,12 @@ class RustCoreTest {
             cancellableCall { throw CoreException.Storage() }
         }
         assertTrue(!storage.message.isNullOrBlank())
+        for (error in listOf(CoreException.NotFound(), CoreException.InvalidInput("Detalle"))) {
+            val mapped = assertFailsWith<IllegalStateException> {
+                cancellableCall { throw error }
+            }
+            assertEquals(storage.message, mapped.message)
+        }
 
         val unsupported = assertFailsWith<IllegalStateException> {
             cancellableCall { throw CoreException.UnsupportedDatabaseVersion(99u) }

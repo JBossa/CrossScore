@@ -953,6 +953,174 @@ pub struct GameDetailInput {
 }
 
 // ---------------------------------------------------------------------------
+// Tier lists
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TierListSourceKind {
+    Played,
+    Completed,
+    Platinum,
+    Manual,
+}
+
+impl From<store::TierListSourceKind> for TierListSourceKind {
+    fn from(value: store::TierListSourceKind) -> Self {
+        match value {
+            store::TierListSourceKind::Played => Self::Played,
+            store::TierListSourceKind::Completed => Self::Completed,
+            store::TierListSourceKind::Platinum => Self::Platinum,
+            store::TierListSourceKind::Manual => Self::Manual,
+        }
+    }
+}
+
+impl From<TierListSourceKind> for store::TierListSourceKind {
+    fn from(value: TierListSourceKind) -> Self {
+        match value {
+            TierListSourceKind::Played => Self::Played,
+            TierListSourceKind::Completed => Self::Completed,
+            TierListSourceKind::Platinum => Self::Platinum,
+            TierListSourceKind::Manual => Self::Manual,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TierListSource {
+    pub kind: TierListSourceKind,
+    pub platform: Option<Platform>,
+}
+
+impl From<store::TierListSource> for TierListSource {
+    fn from(value: store::TierListSource) -> Self {
+        Self {
+            kind: value.kind.into(),
+            platform: value.platform.map(Into::into),
+        }
+    }
+}
+
+impl From<TierListSource> for store::TierListSource {
+    fn from(value: TierListSource) -> Self {
+        Self {
+            kind: value.kind.into(),
+            platform: value.platform.map(Into::into),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierListGame {
+    pub game: Game,
+    pub completed: bool,
+}
+
+impl From<store::TierListGame> for TierListGame {
+    fn from(value: store::TierListGame) -> Self {
+        Self {
+            game: value.game.into(),
+            completed: value.completed,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierListTier {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub games: Vec<TierListGame>,
+}
+
+impl From<store::TierListTier> for TierListTier {
+    fn from(value: store::TierListTier) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            color: value.color,
+            games: value.games.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierListView {
+    pub id: i64,
+    pub name: String,
+    pub source: TierListSource,
+    pub tiers: Vec<TierListTier>,
+    pub unranked: Vec<TierListGame>,
+}
+
+impl From<store::TierListView> for TierListView {
+    fn from(value: store::TierListView) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            source: value.source.into(),
+            tiers: value.tiers.into_iter().map(Into::into).collect(),
+            unranked: value.unranked.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierListSummary {
+    pub id: i64,
+    pub name: String,
+    pub source: TierListSource,
+    pub ranked: u32,
+    pub total: u32,
+    pub preview: Vec<Game>,
+}
+
+impl From<store::TierListSummary> for TierListSummary {
+    fn from(value: store::TierListSummary) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            source: value.source.into(),
+            ranked: value.ranked,
+            total: value.total,
+            preview: value.preview.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierDraft {
+    pub id: Option<i64>,
+    pub name: String,
+    pub color: String,
+}
+
+impl From<TierDraft> for store::TierDraft {
+    fn from(value: TierDraft) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            color: value.color,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TierListImport {
+    pub list_id: i64,
+    pub skipped: u32,
+}
+
+impl From<store::TierListImport> for TierListImport {
+    fn from(value: store::TierListImport) -> Self {
+        Self {
+            list_id: value.list_id,
+            skipped: value.skipped,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Progreso y resultado de sincronización (`logros-sync`)
 // ---------------------------------------------------------------------------
 

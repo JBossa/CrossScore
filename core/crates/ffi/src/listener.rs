@@ -21,6 +21,7 @@ pub enum DataTopic {
     GameArt,
     ProfileSnapshots,
     Settings,
+    TierLists,
 }
 
 impl From<ChangeTopic> for DataTopic {
@@ -34,6 +35,7 @@ impl From<ChangeTopic> for DataTopic {
             ChangeTopic::GameArt => Self::GameArt,
             ChangeTopic::ProfileSnapshots => Self::ProfileSnapshots,
             ChangeTopic::Settings => Self::Settings,
+            ChangeTopic::TierLists => Self::TierLists,
         }
     }
 }

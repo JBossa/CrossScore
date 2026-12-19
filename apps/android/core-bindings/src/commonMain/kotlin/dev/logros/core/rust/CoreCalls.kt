@@ -65,7 +65,8 @@ internal fun mapCoreException(e: CoreException): Throwable = when (e) {
     is CoreException.RateLimited -> ConnectorError.RateLimited(
         e.retryAfterSeconds?.coerceAtMost(Long.MAX_VALUE.toULong())?.toLong(),
     )
-    is CoreException.Storage -> IllegalStateException("Error de almacenamiento del core")
+    is CoreException.Storage, is CoreException.NotFound, is CoreException.InvalidInput ->
+        IllegalStateException("Error de almacenamiento del core")
     is CoreException.UnsupportedDatabaseVersion ->
         IllegalStateException("Versión de base de datos no soportada")
     is CoreException.Closed -> IllegalStateException("El core está cerrado")
