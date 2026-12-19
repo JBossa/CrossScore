@@ -6,6 +6,8 @@ namespace Logros.Presentation.TierLists;
 
 public static class TierListTexts
 {
+    public const string Missing = "La tier list ya no existe.";
+
     public static string SourceLabel(TierListSource s)
     {
         var origen = s.Kind switch

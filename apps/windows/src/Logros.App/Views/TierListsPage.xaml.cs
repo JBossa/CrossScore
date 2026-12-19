@@ -13,9 +13,6 @@ namespace Logros.App.Views;
 
 public sealed partial class TierListsPage : Page, IDisposable
 {
-    // WinRT solo acepta un punto en cada extensión del filtro. El sufijo completo va en el nombre.
-    private const string Extensión = ".json";
-    private const string Sufijo = ".tierlist" + Extensión;
     private TierListsViewModel? _modelo;
     private Navigator? _navegador;
     private bool _ocupado;
@@ -28,6 +25,7 @@ public sealed partial class TierListsPage : Page, IDisposable
         _navegador = visita.Navigator;
         _modelo = visita.Services.CreateTierLists();
         _modelo.PropertyChanged += AlActualizar;
+        MostrarListas(_modelo);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) => Dispose();
@@ -42,13 +40,16 @@ public sealed partial class TierListsPage : Page, IDisposable
         _navegador = null;
     }
 
+    private void MostrarListas(TierListsViewModel modelo)
+    {
+        Galería.ItemsSource = modelo.Items;
+        Vacío.Visibility = modelo.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void AlActualizar(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TierListsViewModel.Items) && _modelo is { } modelo)
-        {
-            Galería.ItemsSource = modelo.Items;
-            Vacío.Visibility = modelo.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
-        }
+            MostrarListas(modelo);
         else if (e.PropertyName == nameof(TierListsViewModel.ErrorMessage) && _modelo?.ErrorMessage is { } error)
             MostrarAviso(error, InfoBarSeverity.Error);
     }
@@ -85,25 +86,9 @@ public sealed partial class TierListsPage : Page, IDisposable
         var fila = (TierListRow)((MenuFlyoutItem)sender).Tag;
         await EjecutarAsync("No se pudo eliminar la tier list.", async modelo =>
         {
-            var diálogo = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = ActualTheme,
-                Title = "Eliminar",
-                Content = TierListTexts.DeleteConfirm(fila.Name),
-                PrimaryButtonText = "Eliminar",
-                CloseButtonText = "Cancelar",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await diálogo.ShowAsync() == ContentDialogResult.Primary && _modelo == modelo)
+            if (await TierListActions.ConfirmarEliminaciónAsync(this, fila.Name) && _modelo == modelo)
                 await modelo.DeleteAsync(fila.Id);
         });
-    }
-
-    private void AsociarVentana(object selector)
-    {
-        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        WinRT.Interop.InitializeWithWindow.Initialize(selector, hwnd);
     }
 
     private async void AlImportar(object sender, RoutedEventArgs e)
@@ -111,8 +96,8 @@ public sealed partial class TierListsPage : Page, IDisposable
         await EjecutarAsync("No se pudo importar el archivo.", async modelo =>
         {
             var selector = new FileOpenPicker();
-            AsociarVentana(selector);
-            selector.FileTypeFilter.Add(Extensión);
+            TierListActions.AsociarVentana(XamlRoot, selector);
+            selector.FileTypeFilter.Add(TierListActions.Extensión);
             if (await selector.PickSingleFileAsync() is not { } archivo || _modelo != modelo)
                 return;
 
@@ -131,14 +116,7 @@ public sealed partial class TierListsPage : Page, IDisposable
             if (_modelo != modelo || modelo.ErrorMessage is not null)
                 return;
 
-            var nombre = string.Join("_", fila.Name.Split(Path.GetInvalidFileNameChars())).TrimEnd(' ', '.');
-            var selector = new FileSavePicker();
-            AsociarVentana(selector);
-            selector.FileTypeChoices.Add($"Tier list (*{Sufijo})", new[] { Extensión });
-            selector.DefaultFileExtension = Extensión;
-            selector.SuggestedFileName = (nombre.Length == 0 ? "Tier list" : nombre) + Sufijo;
-            if (await selector.PickSaveFileAsync() is { } archivo)
-                await FileIO.WriteTextAsync(archivo, json);
+            await TierListActions.ExportarAsync(XamlRoot, fila.Name, json);
         });
     }
 

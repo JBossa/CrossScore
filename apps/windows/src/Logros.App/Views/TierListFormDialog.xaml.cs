@@ -7,7 +7,8 @@ namespace Logros.App.Views;
 
 public sealed partial class TierListFormDialog : ContentDialog
 {
-    private static readonly TierListSourceKind[] Orígenes = Enum.GetValues<TierListSourceKind>();
+    private static readonly TierListSourceKind[] Orígenes =
+        [TierListSourceKind.Played, TierListSourceKind.Completed, TierListSourceKind.Platinum, TierListSourceKind.Manual];
     private static readonly Platform?[] Plataformas = [null, .. BacklogPlatforms.All];
     private int _selecciónAnterior;
 

@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using Logros.Core.Ffi;
 using Logros.Core.Hosting;
 using Logros.Presentation.Games;
@@ -11,15 +10,12 @@ public sealed record TierListCover(string Title, string? ArtUrl, string? CoverUr
 public sealed record TierListRow(long Id, string Name, TierListSource Source, string SourceText,
     string CountText, IReadOnlyList<TierListCover> PreviewCovers);
 
-public sealed class TierListsViewModel : ObservableObject, IDisposable
+public sealed class TierListsViewModel : TierListViewModelBase, IDisposable
 {
-    private readonly CoreHost _host;
     private readonly LiveReload<TierListRow[]> _recarga;
-    private string? _error;
 
-    public TierListsViewModel(CoreHost host, IUiDispatcher ui)
+    public TierListsViewModel(CoreHost host, IUiDispatcher ui) : base(host)
     {
-        _host = host;
         _recarga = new(host, ui, [DataTopic.TierLists, DataTopic.Games, DataTopic.Achievements, DataTopic.GameArt],
             Leer, filas =>
             {
@@ -31,12 +27,6 @@ public sealed class TierListsViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<TierListRow> Items { get; private set; } = [];
     public bool IsEmpty => Items.Count == 0;
-    public string? ErrorMessage
-    {
-        get => _error;
-        private set => SetProperty(ref _error, value);
-    }
-
     public void Dispose() => _recarga.Dispose();
 
     private static TierListRow[] Leer(LogrosCore core)
@@ -59,23 +49,6 @@ public sealed class TierListsViewModel : ObservableObject, IDisposable
     public Task<long> CreateAsync(string name, TierListSource source) =>
         EjecutarAsync(core => core.CreateTierList(name, source), 0L);
 
-    public Task UpdateAsync(long id, string name, TierListSource source) =>
-        EjecutarAsync(core => { core.UpdateTierList(id, name, source); return true; }, false);
-
-    public Task DeleteAsync(long id) =>
-        EjecutarAsync(core => { core.DeleteTierList(id); return true; }, false);
-
-    public Task<string> ExportAsync(long id) => EjecutarAsync(core => core.ExportTierList(id), "");
-
     public Task<TierListImport> ImportAsync(string json) =>
         EjecutarAsync(core => core.ImportTierList(json), new TierListImport(0, 0));
-
-    private async Task<T> EjecutarAsync<T>(Func<LogrosCore, T> operación, T alFallar)
-    {
-        ErrorMessage = null;
-        try { return await _host.ReadAsync(operación); }
-        catch (CoreException.InvalidInput error) { ErrorMessage = error.message; }
-        catch (CoreException.NotFound) { ErrorMessage = "La tier list ya no existe."; }
-        return alFallar;
-    }
 }
