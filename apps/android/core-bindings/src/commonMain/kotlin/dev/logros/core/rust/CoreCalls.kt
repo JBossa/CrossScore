@@ -3,6 +3,7 @@ package dev.logros.core.rust
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.ffi.CancelToken
 import dev.logros.core.ffi.CoreException
+import dev.logros.data.repo.CoreInputException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -57,9 +58,6 @@ internal inline fun <T> runCoreBlocking(block: () -> T): T = try {
 } catch (e: CoreException) {
     throw mapCoreException(e)
 }
-
-/** Mensaje de validación del core que se puede presentar al usuario. */
-class CoreInputException(message: String) : IllegalArgumentException(message)
 
 internal fun mapCoreException(e: CoreException): Throwable = when (e) {
     is CoreException.Cancelled -> CancellationException("Operación cancelada")

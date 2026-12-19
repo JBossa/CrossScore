@@ -11,7 +11,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,17 +45,17 @@ internal actual fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles
         open = {
             try {
                 open.launch(arrayOf(JSON))
-            } catch (_: ActivityNotFoundException) {
-                vm.showMessage("No se pudo abrir el selector de archivos.")
+            } catch (e: ActivityNotFoundException) {
+                vm.reportFailure("No se pudo abrir el selector de archivos.", e)
             }
         },
         save = { list ->
             pendingId = list.id
             try {
                 save.launch("${list.name}.tierlist.json")
-            } catch (_: ActivityNotFoundException) {
+            } catch (e: ActivityNotFoundException) {
                 pendingId = null
-                vm.showMessage("No se pudo abrir el selector de archivos.")
+                vm.reportFailure("No se pudo abrir el selector de archivos.", e)
             }
         },
     )
@@ -65,9 +64,7 @@ internal actual fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles
 private suspend fun <T> TierListsViewModel.documentIO(error: String, block: () -> T): T? =
     try {
         withContext(Dispatchers.IO) { block() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        showMessage(error)
+    } catch (e: Exception) {
+        reportFailure(error, e)
         null
     }

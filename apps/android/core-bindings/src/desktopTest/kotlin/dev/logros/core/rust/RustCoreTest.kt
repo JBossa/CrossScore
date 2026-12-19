@@ -37,6 +37,7 @@ import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.link.LinkResult
 import dev.logros.data.link.XboxLinkStep
+import dev.logros.data.repo.CoreInputException
 import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind

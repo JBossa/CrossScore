@@ -1,20 +1,55 @@
 package dev.logros.ui.tierlists
 
+import dev.logros.core.log.AppLog
 import dev.logros.core.model.Game
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.core.rust.testing.openTestCore
+import dev.logros.data.repo.TierListRepository
 import dev.logros.data.repo.TierListSource
 import dev.logros.data.repo.TierListSourceKind
+import dev.logros.data.repo.TierListSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TierListsViewModelTest {
+    @Test fun logsUnexpectedCausesButNotValidationOrCancellation() = openTestCore().use { core ->
+        runTest {
+            val repo = object : TierListRepository by core.tierLists {
+                override fun observeLists() = flow<List<TierListSummary>> { error("fallo de lectura") }
+                override suspend fun export(id: Long): String = error("fallo de exportación")
+                override suspend fun delete(id: Long): Unit = throw CancellationException()
+            }
+            val errors = mutableListOf<String>()
+            val previous = AppLog.mirror
+            AppLog.mirror = { level, origin, message ->
+                if (origin == "tierlists" && level == "ERROR") errors += message
+            }
+            try {
+                val vm = TierListsViewModel(repo, backgroundScope)
+                val initial = vm.state.first { it.message != null }
+                assertEquals("No se pudieron cargar las tier lists.", initial.message)
+                assertNull(vm.export(1))
+                assertEquals("No se pudo completar la operación con la tier list.", vm.state.value.message)
+                assertNull(vm.import("{}"))
+                assertFailsWith<CancellationException> { vm.delete(1) }
+                assertEquals(2, errors.size)
+                assertTrue("IllegalStateException: fallo de lectura" in errors[0])
+                assertTrue("IllegalStateException: fallo de exportación" in errors[1])
+            } finally {
+                AppLog.mirror = previous
+            }
+        }
+    }
+
     @Test fun createdListAppearsFirst() = openTestCore().use { core ->
         runTest {
             val vm = TierListsViewModel(core.tierLists, backgroundScope)

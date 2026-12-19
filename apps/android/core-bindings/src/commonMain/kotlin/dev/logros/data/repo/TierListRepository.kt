@@ -5,6 +5,9 @@ import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import kotlinx.coroutines.flow.Flow
 
+/** Mensaje de validación del core que se puede presentar al usuario. */
+class CoreInputException(message: String) : IllegalArgumentException(message)
+
 enum class TierListSourceKind { PLAYED, COMPLETED, PLATINUM, MANUAL }
 
 data class TierListSource(val kind: TierListSourceKind, val platform: Platform? = null)

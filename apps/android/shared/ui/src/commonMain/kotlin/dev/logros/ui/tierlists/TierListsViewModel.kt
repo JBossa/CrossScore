@@ -1,6 +1,7 @@
 package dev.logros.ui.tierlists
 
-import dev.logros.core.rust.CoreInputException
+import dev.logros.core.log.AppLog
+import dev.logros.data.repo.CoreInputException
 import dev.logros.data.repo.TierListImport
 import dev.logros.data.repo.TierListRepository
 import dev.logros.data.repo.TierListSource
@@ -29,13 +30,24 @@ class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineS
     init {
         scope.launch {
             repo.observeLists()
-                .catch { showMessage("No se pudieron cargar las tier lists.") }
+                .catch { reportFailure("No se pudieron cargar las tier lists.", it) }
                 .collect { lists -> mutableState.update { it.copy(items = lists, loaded = true) } }
         }
     }
 
     fun showMessage(message: String?) {
         mutableState.update { it.copy(message = message) }
+    }
+
+    internal fun reportFailure(message: String, cause: Throwable) {
+        when (cause) {
+            is CancellationException -> throw cause
+            is CoreInputException -> showMessage(cause.message)
+            else -> {
+                AppLog.error("tierlists", message, cause)
+                showMessage(message)
+            }
+        }
     }
 
     suspend fun create(name: String, source: TierListSource): Long? = attempt { repo.create(name.trim(), source) }
@@ -57,13 +69,8 @@ class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineS
         showMessage(null)
         return try {
             action()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: CoreInputException) {
-            showMessage(e.message)
-            null
-        } catch (_: Exception) {
-            showMessage("No se pudo completar la operación con la tier list.")
+        } catch (e: Exception) {
+            reportFailure("No se pudo completar la operación con la tier list.", e)
             null
         }
     }
