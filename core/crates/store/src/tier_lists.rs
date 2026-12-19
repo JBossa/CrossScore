@@ -12,6 +12,9 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use crate::store::{opt_parse_enum, parse_enum, to_ms};
 use crate::{ChangeTopic, GameListEntry, Store, StoreError};
 
+pub(super) const MAX_LIST_NAME: usize = 80;
+pub(super) const MAX_TIER_NAME: usize = 24;
+
 const DEFAULT_TIERS: [(&str, &str); 5] = [
     ("S", "#FF7F7F"),
     ("A", "#FFBF7F"),
@@ -318,7 +321,7 @@ impl Store {
         Ok(lists.pop().map(|list| list.view(&games)))
     }
 
-    fn write_tier_list<T>(
+    pub(super) fn write_tier_list<T>(
         &self,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
@@ -339,17 +342,9 @@ impl Store {
         source: &TierListSource,
         now: Timestamp,
     ) -> Result<i64, StoreError> {
-        let name = checked_name(name, 80)?;
+        let name = checked_name(name, MAX_LIST_NAME)?;
         self.write_tier_list(|tx| {
-            tx.execute("UPDATE tier_list SET position = position + 1", [])?;
-            tx.execute(
-                "INSERT INTO tier_list(name, source_kind, source_platform, position, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 0, ?4, ?4)",
-                params![
-                    name, source.kind.as_str(), source.platform.as_ref().map(Platform::as_str), to_ms(now)
-                ],
-            )?;
-            let id = tx.last_insert_rowid();
+            let id = insert_list(tx, name, source, now)?;
             for (position, (name, color)) in (0..).zip(DEFAULT_TIERS) {
                 insert_tier(tx, id, name, color, position)?;
             }
@@ -364,7 +359,7 @@ impl Store {
         source: &TierListSource,
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        let name = checked_name(name, 80)?;
+        let name = checked_name(name, MAX_LIST_NAME)?;
         self.write_tier_list(|tx| {
             let count = tx.execute(
                 "UPDATE tier_list SET name = ?2, source_kind = ?3, source_platform = ?4,
@@ -402,11 +397,7 @@ impl Store {
         tiers: &[TierDraft],
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        if !(1..=20).contains(&tiers.len()) {
-            return Err(StoreError::InvalidTierList(
-                "se requieren entre 1 y 20 niveles".into(),
-            ));
-        }
+        check_tier_count(tiers.len())?;
         self.write_tier_list(|tx| {
             touch_list(tx, id, now)?;
             let mut stmt = tx.prepare("SELECT id FROM tier_list_tier WHERE list_id = ?1")?;
@@ -415,7 +406,7 @@ impl Store {
                 .collect::<Result<HashSet<_>, _>>()?;
             let mut seen = HashSet::new();
             for (position, tier) in (0..).zip(tiers) {
-                let name = checked_name(&tier.name, 24)?;
+                let name = checked_name(&tier.name, MAX_TIER_NAME)?;
                 let color = checked_color(&tier.color)?;
                 if let Some(tier_id) = tier.id {
                     if !seen.insert(tier_id) {
@@ -536,7 +527,16 @@ impl Store {
     }
 }
 
-fn checked_name(name: &str, max: usize) -> Result<&str, StoreError> {
+pub(super) fn check_tier_count(count: usize) -> Result<(), StoreError> {
+    if !(1..=20).contains(&count) {
+        return Err(StoreError::InvalidTierList(
+            "se requieren entre 1 y 20 niveles".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn checked_name(name: &str, max: usize) -> Result<&str, StoreError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > max {
         return Err(StoreError::InvalidTierList(format!(
@@ -546,7 +546,7 @@ fn checked_name(name: &str, max: usize) -> Result<&str, StoreError> {
     Ok(name)
 }
 
-fn checked_color(color: &str) -> Result<String, StoreError> {
+pub(super) fn checked_color(color: &str) -> Result<String, StoreError> {
     if color.len() != 7
         || !color.starts_with('#')
         || !color[1..].bytes().all(|b| b.is_ascii_hexdigit())
@@ -569,18 +569,35 @@ fn touch_list(tx: &Transaction<'_>, id: i64, now: Timestamp) -> Result<(), Store
     Ok(())
 }
 
-fn insert_tier(
+pub(super) fn insert_list(
+    tx: &Transaction<'_>,
+    name: &str,
+    source: &TierListSource,
+    now: Timestamp,
+) -> Result<i64, StoreError> {
+    tx.execute("UPDATE tier_list SET position = position + 1", [])?;
+    tx.execute(
+        "INSERT INTO tier_list(name, source_kind, source_platform, position, created_at, updated_at)
+         VALUES (?1, ?2, ?3, 0, ?4, ?4)",
+        params![
+            name, source.kind.as_str(), source.platform.as_ref().map(Platform::as_str), to_ms(now)
+        ],
+    )?;
+    Ok(tx.last_insert_rowid())
+}
+
+pub(super) fn insert_tier(
     tx: &Transaction<'_>,
     id: i64,
     name: &str,
     color: &str,
     position: i64,
-) -> Result<(), StoreError> {
+) -> Result<i64, StoreError> {
     tx.execute(
         "INSERT INTO tier_list_tier(list_id, name, color, position) VALUES (?1, ?2, ?3, ?4)",
         params![id, name, color, position],
     )?;
-    Ok(())
+    Ok(tx.last_insert_rowid())
 }
 
 // Se compactan también las posiciones de juegos temporalmente ausentes de la biblioteca.

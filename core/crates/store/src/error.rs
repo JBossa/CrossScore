@@ -23,6 +23,8 @@ pub enum StoreError {
     TierNotFound(i64),
     #[error("tier list inválida: {0}")]
     InvalidTierList(String),
+    #[error("archivo de tier list inválido: {0}")]
+    InvalidTierListFile(String),
     #[error("versión de esquema no soportada: {found} (máxima soportada: {supported})")]
     UnsupportedSchemaVersion { found: u32, supported: u32 },
 }
