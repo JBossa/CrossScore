@@ -1,0 +1,70 @@
+package dev.logros.ui.tierlists
+
+import dev.logros.core.rust.CoreInputException
+import dev.logros.data.repo.TierListImport
+import dev.logros.data.repo.TierListRepository
+import dev.logros.data.repo.TierListSource
+import dev.logros.data.repo.TierListSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class TierListsState(
+    val items: List<TierListSummary> = emptyList(),
+    val loaded: Boolean = false,
+    val message: String? = null,
+) {
+    val isEmpty get() = items.isEmpty()
+}
+
+class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineScope) {
+    private val mutableState = MutableStateFlow(TierListsState())
+    val state: StateFlow<TierListsState> = mutableState.asStateFlow()
+
+    init {
+        scope.launch {
+            repo.observeLists()
+                .catch { showMessage("No se pudieron cargar las tier lists.") }
+                .collect { lists -> mutableState.update { it.copy(items = lists, loaded = true) } }
+        }
+    }
+
+    fun showMessage(message: String?) {
+        mutableState.update { it.copy(message = message) }
+    }
+
+    suspend fun create(name: String, source: TierListSource): Long? = attempt { repo.create(name.trim(), source) }
+
+    suspend fun update(id: Long, name: String, source: TierListSource): Boolean =
+        attempt { repo.update(id, name.trim(), source) } != null
+
+    suspend fun delete(id: Long) = attempt { repo.delete(id) } != null
+
+    suspend fun export(id: Long): String? = attempt { repo.export(id) }
+
+    suspend fun import(json: String): TierListImport? = attempt {
+        repo.import(json).also { result ->
+            if (result.skipped > 0) showMessage(TierListTexts.skippedMessage(result.skipped))
+        }
+    }
+
+    private suspend fun <T> attempt(action: suspend () -> T): T? {
+        showMessage(null)
+        return try {
+            action()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CoreInputException) {
+            showMessage(e.message)
+            null
+        } catch (_: Exception) {
+            showMessage("No se pudo completar la operación con la tier list.")
+            null
+        }
+    }
+}

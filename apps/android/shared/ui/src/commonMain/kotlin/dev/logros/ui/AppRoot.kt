@@ -59,6 +59,7 @@ import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.link.AccountService
 import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.TierListRepository
 import dev.logros.data.art.ArtStatus
 import dev.logros.data.secrets.SecretKeys
 import dev.logros.data.secrets.SecretStore
@@ -71,6 +72,9 @@ import dev.logros.ui.backlog.BACKLOG_HINTS
 import dev.logros.ui.backlog.BacklogCatalog
 import dev.logros.ui.backlog.BacklogDescriptionTranslator
 import dev.logros.ui.backlog.BacklogScreen
+import dev.logros.ui.tierlists.TierListEditorPlaceholder
+import dev.logros.ui.tierlists.TierListsScreen
+import dev.logros.ui.tierlists.TierListsViewModel
 import dev.logros.ui.backlog.BacklogSteamCatalog
 import dev.logros.ui.backlog.BacklogStore
 import dev.logros.ui.backlog.BacklogTab
@@ -180,6 +184,7 @@ fun AppRoot(
     val navigator = remember { Navigator(Dest.Home) }
     AppContent(
         repo = remember { koin.get<AchievementRepository>() },
+        tierLists = remember { koin.get<TierListRepository>() },
         engine = remember { koin.get<SyncEngine>() },
         accountService = remember { koin.get<AccountService>() },
         secrets = remember { koin.get<SecretStore>() },
@@ -210,6 +215,7 @@ fun AppRoot(
 @Composable
 fun AppContent(
     repo: AchievementRepository,
+    tierLists: TierListRepository,
     engine: SyncEngine,
     accountService: AccountService,
     secrets: SecretStore,
@@ -347,6 +353,7 @@ fun AppContent(
         add(Section.GAMES)
         add(Section.HALL_OF_FAME)
         add(Section.BACKLOG)
+        add(Section.TIER_LISTS)
         add(Section.STATS)
         if (linked.isNotEmpty()) add(Section.PROFILES)
         add(Section.SETTINGS)
@@ -356,6 +363,7 @@ fun AppContent(
         Section.GAMES -> Dest.Games
         Section.HALL_OF_FAME -> Dest.HallOfFame
         Section.BACKLOG -> Dest.Backlog()
+        Section.TIER_LISTS -> Dest.TierLists
         Section.STATS -> Dest.Stats
         Section.PROFILES -> mainIdentity(accountList.orEmpty())?.let { Dest.Profile(it.platform) }
         Section.SETTINGS -> Dest.Settings
@@ -428,6 +436,8 @@ fun AppContent(
     val hints = when (dest) {
         Dest.Games, Dest.HallOfFame -> gameListHints(linkedPlatformChips(linked).size)
         is Dest.Backlog -> BACKLOG_HINTS
+        Dest.TierLists -> listOf(Hint(HintAction.CONFIRM, "Seleccionar"))
+        is Dest.TierListEditor -> LINK_HINTS
         Dest.Stats -> STATS_HINTS
         is Dest.GameDetail -> detailOf(section, (dest as Dest.GameDetail).key).hints
         Dest.Settings -> SETTINGS_HINTS
@@ -516,6 +526,12 @@ fun AppContent(
                 onOpenSettings = { goToSettings(SettingsPart.IGDB) },
                 initialQuery = d.catalogQuery,
             )
+            Dest.TierLists -> {
+                val scope = rememberCoroutineScope()
+                val vm = remember(tierLists) { TierListsViewModel(tierLists, scope) }
+                TierListsScreen(vm, gameListViewModel) { navigator.push(Dest.TierListEditor(it)) }
+            }
+            is Dest.TierListEditor -> TierListEditorPlaceholder(tierLists, d.id, back)
             Dest.Stats -> StatsScreen(
                 vm = statsViewModel,
                 onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },

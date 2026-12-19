@@ -8,11 +8,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -72,6 +74,7 @@ import kotlin.time.Duration.Companion.hours
 import dev.logros.ui.nav.Dest
 import dev.logros.ui.nav.Navigator
 import dev.logros.ui.nav.Section
+import dev.logros.ui.nav.sectionOf
 import dev.logros.ui.settings.AppearanceRepository
 import dev.logros.ui.settings.settingsAccentTag
 import dev.logros.ui.settings.settingsModeTag
@@ -131,7 +134,7 @@ class AppNavigationTest {
                     AppContent(
                         repo = repo, engine = engineOf(repo), accountService = FakeAccountService(),
                         secrets = secrets, settings = settings, appScope = scope, cache = null,
-                        navigator = navigator, prefs = core.preferences,
+                        navigator = navigator, prefs = core.preferences, tierLists = core.tierLists,
                         onCompanionContent = onCompanionContent,
                     )
                 }
@@ -680,6 +683,10 @@ class AppNavigationTest {
         waitSelected(sidebarTag(Section.BACKLOG), true)
         waitAnyFocus()
         nextSection()
+        waitDest(nav, Dest.TierLists)
+        waitSelected(sidebarTag(Section.TIER_LISTS), true)
+        waitAnyFocus()
+        nextSection()
         waitDest(nav, Dest.Stats)
         waitSelected(sidebarTag(Section.STATS), true)
         waitAnyFocus()
@@ -688,6 +695,36 @@ class AppNavigationTest {
         waitSelected(sidebarProfileTag(Platform.PSN), true)
         waitSelected(sidebarProfileTag(Platform.STEAM), false)
         waitSelected(sidebarTag(Section.GAMES), false)
+    }
+
+    @Test fun tierListEditorBelongsToTierListsSection() = withApp { _, nav ->
+        assertEquals(Section.TIER_LISTS, sectionOf(Dest.TierListEditor(7)))
+        openSection(Section.TIER_LISTS)
+        waitDest(nav, Dest.TierLists)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Aún no tienes tier lists").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Nueva tier list").performClick()
+        onNodeWithText("Nombre").performTextInput("Favoritos")
+        onNodeWithText("Todas").performScrollTo().performClick()
+        onNodeWithText("Steam").performClick()
+        onNodeWithText("Crear").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodesWithText("Favoritos").fetchSemanticsNodes().size == 1 &&
+                onAllNodesWithText("Crear").fetchSemanticsNodes().isEmpty()
+        }
+        onNodeWithContentDescription("Opciones de Favoritos").performClick()
+        onNodeWithText("Editar lista").performClick()
+        onNodeWithText("Jugados").performScrollTo().performClick()
+        onNodeWithText("Platinos").performClick()
+        onNodeWithText("PlayStation").assertIsNotEnabled()
+        onNodeWithText("Guardar").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodesWithText("Platinos · PlayStation").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("Favoritos").performClick()
+        waitUntil(timeoutMillis = 10_000) { nav.current.value is Dest.TierListEditor }
+        waitSelected(sidebarTag(Section.TIER_LISTS), true)
+        runOnIdle { nav.back() }
+        waitDest(nav, Dest.TierLists)
     }
 
     @Test fun profilesSectionSkipsUnlinkedPlatform() = withApp { repo, nav ->

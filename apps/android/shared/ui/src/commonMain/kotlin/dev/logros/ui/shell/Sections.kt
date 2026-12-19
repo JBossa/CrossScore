@@ -16,6 +16,7 @@ fun sectionLabel(s: Section): String = when (s) {
     Section.GAMES -> "Juegos"
     Section.HALL_OF_FAME -> "Vitrina"
     Section.BACKLOG -> "Backlog"
+    Section.TIER_LISTS -> "Tier lists"
     Section.STATS -> "Estadísticas"
     Section.PROFILES -> "Perfiles"
     Section.SETTINGS -> "Ajustes"

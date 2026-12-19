@@ -58,6 +58,9 @@ internal inline fun <T> runCoreBlocking(block: () -> T): T = try {
     throw mapCoreException(e)
 }
 
+/** Mensaje de validación del core que se puede presentar al usuario. */
+class CoreInputException(message: String) : IllegalArgumentException(message)
+
 internal fun mapCoreException(e: CoreException): Throwable = when (e) {
     is CoreException.Cancelled -> CancellationException("Operación cancelada")
     is CoreException.Unauthorized -> ConnectorError.Unauthorized(e.detail)
@@ -65,7 +68,8 @@ internal fun mapCoreException(e: CoreException): Throwable = when (e) {
     is CoreException.RateLimited -> ConnectorError.RateLimited(
         e.retryAfterSeconds?.coerceAtMost(Long.MAX_VALUE.toULong())?.toLong(),
     )
-    is CoreException.Storage, is CoreException.NotFound, is CoreException.InvalidInput ->
+    is CoreException.InvalidInput -> CoreInputException(e.detail)
+    is CoreException.Storage, is CoreException.NotFound ->
         IllegalStateException("Error de almacenamiento del core")
     is CoreException.UnsupportedDatabaseVersion ->
         IllegalStateException("Versión de base de datos no soportada")

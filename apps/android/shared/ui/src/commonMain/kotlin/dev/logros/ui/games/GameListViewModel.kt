@@ -1,6 +1,7 @@
 package dev.logros.ui.games
 
 import dev.logros.core.art.GameArt
+import dev.logros.core.metrics.isCompleted
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
@@ -36,7 +37,7 @@ data class GameListing(val query: GameListQuery, val rows: List<GameRowUi>, val 
 @OptIn(FlowPreview::class)
 class GameListViewModel private constructor(
     private val entries: Flow<List<GameListEntry>>,
-    private val art: Flow<Map<GameKey, GameArt>>,
+    internal val art: Flow<Map<GameKey, GameArt>>,
     private val covers: Flow<Map<GameKey, String>>,
     scope: CoroutineScope,
     hallOfFame: Boolean,
@@ -93,6 +94,12 @@ class GameListViewModel private constructor(
 
     val rows: StateFlow<List<GameRowUi>> =
         listing.map { it?.rows.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** La galería usa la misma biblioteca sin filtros y el criterio de completado base del core. */
+    internal fun completedPreviews(keys: Set<GameKey>): Flow<Set<GameKey>> = entries.map { rows ->
+        rows.asSequence().filter { it.game.key in keys && isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) }
+            .map { it.game.key }.toSet()
+    }.distinctUntilChanged()
 
     internal fun companionEditions(key: GameKey): Flow<List<GameLibraryEdition>> =
         combine(entries, art) { rows, assets -> libraryEditions(key, rows, assets) }.distinctUntilChanged()

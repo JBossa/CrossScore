@@ -152,7 +152,7 @@ fun CoverCard(
 }
 
 @Composable
-private fun CoverArt(title: String, imageUrl: String?, fallbackCoverUrl: String?, modifier: Modifier) {
+internal fun CoverArt(title: String, imageUrl: String?, fallbackCoverUrl: String?, modifier: Modifier) {
     val p = Logros.palette
     var imageFailed by remember(imageUrl) { mutableStateOf(false) }
     var coverFailed by remember(fallbackCoverUrl) { mutableStateOf(false) }
