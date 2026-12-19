@@ -19,13 +19,14 @@ class ShellLogicTest {
         assertEquals(Section.GAMES, stepSection(Section.SETTINGS, setOf(Section.HOME, Section.GAMES, Section.SETTINGS), -1))
         assertEquals(Section.HALL_OF_FAME, stepSection(Section.GAMES, all, 1))
         assertEquals(Section.BACKLOG, stepSection(Section.HALL_OF_FAME, all, 1))
-        assertEquals(Section.STATS, stepSection(Section.BACKLOG, all, 1))
+        assertEquals(Section.TIER_LISTS, stepSection(Section.BACKLOG, all, 1))
+        assertEquals(Section.STATS, stepSection(Section.TIER_LISTS, all, 1))
         assertEquals(Section.PROFILES, stepSection(Section.STATS, all, 1))
     }
 
     @Test fun sectionLabelsAndTags() {
         assertEquals(
-            listOf("Inicio", "Juegos", "Vitrina", "Backlog", "Estadísticas", "Perfiles", "Ajustes"),
+            listOf("Inicio", "Juegos", "Vitrina", "Backlog", "Tier lists", "Estadísticas", "Perfiles", "Ajustes"),
             Section.entries.map(::sectionLabel),
         )
         assertEquals("sidebar-PROFILES", sidebarTag(Section.PROFILES))

@@ -37,9 +37,13 @@ import dev.logros.core.model.Unlock
 import dev.logros.core.rust.testing.openTestCore
 import dev.logros.data.link.LinkResult
 import dev.logros.data.link.XboxLinkStep
+import dev.logros.data.repo.CoreInputException
 import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
+import dev.logros.data.repo.TierDraft
+import dev.logros.data.repo.TierListSource
+import dev.logros.data.repo.TierListSourceKind
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.sync.PlatformSyncResult
@@ -71,6 +75,42 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class RustCoreTest {
+    @Test
+    fun tierListsRoundTripThroughRepository() = runBlocking {
+        withTimeout(10.seconds) {
+            openTestCore().use { core ->
+                val repo = core.tierLists
+                val source = TierListSource(TierListSourceKind.MANUAL)
+                val id = repo.create("  Favoritos  ", source)
+                assertEquals("Favoritos", repo.observeLists().first().single().name)
+                val key = GameKey(Platform.STEAM, "620")
+                val game = Game(key, "Portal 2", null, null, null, null, 30)
+                core.achievements.saveGameSummary(game, null, null)
+                repo.add(id, key)
+                val view = assertNotNull(repo.observeList(id).first())
+                assertEquals(key, view.unranked.single().game.key)
+                val tier = view.tiers.first()
+                repo.setTiers(id, listOf(TierDraft(tier.id, "Genial", "#abcdef")))
+                repo.place(id, key, tier.id, 0)
+                repo.update(id, "Mis juegos", source.copy(platform = Platform.STEAM))
+                val summary = repo.observeLists().first().single()
+                assertEquals(1, summary.ranked)
+                assertEquals(Platform.STEAM, summary.source.platform)
+                assertEquals(key, summary.preview.single().key)
+                val copy = repo.import(repo.export(id))
+                assertTrue(copy.listId != id)
+                assertEquals(0, copy.skipped)
+                val imported = assertNotNull(repo.observeList(copy.listId).first()).tiers.single()
+                assertEquals("#ABCDEF", imported.color)
+                assertEquals(key, imported.games.single().game.key)
+                repo.remove(id, key)
+                assertEquals(0, repo.observeLists().first().single { it.id == id }.total)
+                repo.delete(id)
+                assertEquals(null, repo.observeList(id).first())
+            }
+        }
+    }
+
     @Test
     fun observeAccounts_reemits_after_upsert() = runBlocking {
         withTimeout(10.seconds) {
@@ -300,12 +340,14 @@ class RustCoreTest {
             cancellableCall { throw CoreException.Storage() }
         }
         assertTrue(!storage.message.isNullOrBlank())
-        for (error in listOf(CoreException.NotFound(), CoreException.InvalidInput("Detalle"))) {
-            val mapped = assertFailsWith<IllegalStateException> {
-                cancellableCall { throw error }
-            }
-            assertEquals(storage.message, mapped.message)
+        val missing = assertFailsWith<IllegalStateException> {
+            cancellableCall { throw CoreException.NotFound() }
         }
+        assertEquals(storage.message, missing.message)
+        val invalid = assertFailsWith<CoreInputException> {
+            cancellableCall { throw CoreException.InvalidInput("Detalle") }
+        }
+        assertEquals("Detalle", invalid.message)
 
         val unsupported = assertFailsWith<IllegalStateException> {
             cancellableCall { throw CoreException.UnsupportedDatabaseVersion(99u) }

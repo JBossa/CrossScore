@@ -63,6 +63,7 @@ class LogSettingsTest {
                         cache = null,
                         navigator = navigator,
                         prefs = core.preferences,
+                        tierLists = core.tierLists,
                         logSharing = FakeLogSharing(),
                     )
                 }
@@ -107,6 +108,7 @@ class LogSettingsTest {
                         cache = null,
                         navigator = navigator,
                         prefs = core.preferences,
+                        tierLists = core.tierLists,
                         logSharing = sharing,
                     )
                 }

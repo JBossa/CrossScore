@@ -3,6 +3,7 @@ package dev.logros.core.rust
 import dev.logros.core.connector.ConnectorError
 import dev.logros.core.ffi.CancelToken
 import dev.logros.core.ffi.CoreException
+import dev.logros.data.repo.CoreInputException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -65,7 +66,8 @@ internal fun mapCoreException(e: CoreException): Throwable = when (e) {
     is CoreException.RateLimited -> ConnectorError.RateLimited(
         e.retryAfterSeconds?.coerceAtMost(Long.MAX_VALUE.toULong())?.toLong(),
     )
-    is CoreException.Storage, is CoreException.NotFound, is CoreException.InvalidInput ->
+    is CoreException.InvalidInput -> CoreInputException(e.detail)
+    is CoreException.Storage, is CoreException.NotFound ->
         IllegalStateException("Error de almacenamiento del core")
     is CoreException.UnsupportedDatabaseVersion ->
         IllegalStateException("Versión de base de datos no soportada")
