@@ -1072,7 +1072,7 @@ pub struct TierListSummary {
     pub source: TierListSource,
     pub ranked: u32,
     pub total: u32,
-    pub preview: Vec<Game>,
+    pub preview: Vec<TierListGame>,
 }
 
 impl From<store::TierListSummary> for TierListSummary {

@@ -147,14 +147,22 @@ fn roundtrip_keeps_ranked_manual_game_outside_filter_when_unranked() {
 }
 
 #[test]
-fn import_skips_missing_games_and_counts_them() {
+fn import_accepts_utf8_bom() {
+    let store = library();
+    let json = format!("\u{feff}{}", file());
+    let result = store.import_tier_list(&json, now()).unwrap();
+    assert_eq!(result.skipped, 0);
+}
+
+#[test]
+fn import_counts_only_missing_ranked_and_added_games() {
     let store = Store::open_in_memory().unwrap();
     let a = seed(&store, Platform::Psn, "A");
     seed(&store, Platform::Psn, "C");
     let mut data = file();
     data["tiers"][0]["games"][1]["title"] = json!("Título ajeno");
     let result = store.import_tier_list(&data.to_string(), now()).unwrap();
-    assert_eq!(result.skipped, 3);
+    assert_eq!(result.skipped, 2);
     let list = store.tier_list(result.list_id).unwrap().unwrap();
     assert_eq!(list.tiers[0].games[0].game.key, a);
     assert_eq!(list.tiers[0].games[0].game.title, "Juego A");

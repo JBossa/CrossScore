@@ -60,7 +60,7 @@ fn create_place_and_read_back() {
     assert_eq!(summaries[0].name, "Favoritos");
     assert_eq!(summaries[0].source, SOURCE);
     assert_eq!((summaries[0].ranked, summaries[0].total), (1, 1));
-    assert_eq!(summaries[0].preview, vec![game()]);
+    assert_eq!(summaries[0].preview, list.unranked);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn invalid_tiers_return_invalid_input_with_message() {
     assert_eq!(
         core.set_tier_list_tiers(id, vec![]),
         Err(CoreError::InvalidInput {
-            message: "se requieren entre 1 y 20 niveles".into(),
+            message: "Una tier list necesita entre 1 y 20 niveles.".into(),
         })
     );
 }

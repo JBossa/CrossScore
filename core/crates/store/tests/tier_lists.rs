@@ -280,6 +280,26 @@ fn place_moves_between_tiers_and_keeps_positions_compact() {
 }
 
 #[test]
+fn place_uses_visible_index_after_clearing_platform() {
+    let store = Store::open_in_memory().unwrap();
+    let id = create(&store, Kind::Played);
+    let tier = Some(view(&store, id).tiers[0].id);
+    let a = game("A", Platform::Psn);
+    store.save_game_summary(&a, None, None, None).unwrap();
+    for key in [a.key, seed(&store, "B"), seed(&store, "C")] {
+        store
+            .place_tier_list_game(id, &key, tier, u32::MAX, ts(2))
+            .unwrap();
+    }
+    store.clear_platform(Platform::Psn).unwrap();
+    let x = seed(&store, "X");
+    store.place_tier_list_game(id, &x, tier, 1, ts(3)).unwrap();
+    assert_eq!(titles(&view(&store, id).tiers[0].games), ["B", "X", "C"]);
+    store.place_tier_list_game(id, &x, tier, 2, ts(4)).unwrap();
+    assert_eq!(titles(&view(&store, id).tiers[0].games), ["B", "C", "X"]);
+}
+
+#[test]
 fn place_clamps_index_and_rejects_foreign_tier() {
     let store = Store::open_in_memory().unwrap();
     let id = create(&store, Kind::Played);
@@ -490,7 +510,7 @@ fn list_names_and_missing_ids_are_validated() {
     for invalid in ["   ", &"á".repeat(81)] {
         assert!(matches!(
             store.create_tier_list(invalid, &filter, ts(1)),
-            Err(StoreError::InvalidTierList(_))
+            Err(StoreError::InvalidTierList(message)) if message == "El nombre de la lista debe tener entre 1 y 80 caracteres."
         ));
         assert!(matches!(
             store.update_tier_list(id, invalid, &filter, ts(2)),
@@ -549,14 +569,8 @@ fn summary_counts_and_preview() {
     }
     let summary = store.tier_lists().unwrap().remove(0);
     assert_eq!((summary.ranked, summary.total), (7, 10));
-    assert_eq!(
-        summary
-            .preview
-            .iter()
-            .map(|g| g.title.as_str())
-            .collect::<Vec<_>>(),
-        ["6", "5", "4", "3", "2"]
-    );
+    assert_eq!(titles(&summary.preview), ["6", "5", "4", "3", "2"]);
+    assert!(summary.preview.iter().all(|g| g.completed));
 }
 
 #[test]

@@ -13,7 +13,6 @@ use crate::store::{opt_parse_enum, parse_enum, to_ms};
 use crate::{ChangeTopic, GameListEntry, Store, StoreError};
 
 pub(super) const MAX_LIST_NAME: usize = 80;
-pub(super) const MAX_TIER_NAME: usize = 24;
 
 const DEFAULT_TIERS: [(&str, &str); 5] = [
     ("S", "#FF7F7F"),
@@ -92,7 +91,7 @@ pub struct TierListSummary {
     pub source: TierListSource,
     pub ranked: u32,
     pub total: u32,
-    pub preview: Vec<Game>,
+    pub preview: Vec<TierListGame>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,7 +196,7 @@ impl StoredList {
                 .ranked
                 .into_iter()
                 .take(5)
-                .map(|(_, _, g)| g.game.clone())
+                .map(|(_, _, g)| TierListGame::from(g))
                 .collect(),
         }
     }
@@ -342,7 +341,7 @@ impl Store {
         source: &TierListSource,
         now: Timestamp,
     ) -> Result<i64, StoreError> {
-        let name = checked_name(name, MAX_LIST_NAME)?;
+        let name = checked_list_name(name)?;
         self.write_tier_list(|tx| {
             let id = insert_list(tx, name, source, now)?;
             for (position, (name, color)) in (0..).zip(DEFAULT_TIERS) {
@@ -359,7 +358,7 @@ impl Store {
         source: &TierListSource,
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        let name = checked_name(name, MAX_LIST_NAME)?;
+        let name = checked_list_name(name)?;
         self.write_tier_list(|tx| {
             let count = tx.execute(
                 "UPDATE tier_list SET name = ?2, source_kind = ?3, source_platform = ?4,
@@ -406,11 +405,11 @@ impl Store {
                 .collect::<Result<HashSet<_>, _>>()?;
             let mut seen = HashSet::new();
             for (position, tier) in (0..).zip(tiers) {
-                let name = checked_name(&tier.name, MAX_TIER_NAME)?;
+                let name = checked_tier_name(&tier.name)?;
                 let color = checked_color(&tier.color)?;
                 if let Some(tier_id) = tier.id {
                     if !seen.insert(tier_id) {
-                        return Err(StoreError::InvalidTierList("nivel repetido".into()));
+                        return Err(StoreError::InvalidTierList("El mismo nivel aparece más de una vez.".into()));
                     }
                     if !remaining.remove(&tier_id) {
                         return Err(StoreError::TierNotFound(tier_id));
@@ -462,12 +461,17 @@ impl Store {
                 if !exists {
                     return Err(StoreError::TierNotFound(tier_id));
                 }
-                let size: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM tier_list_entry WHERE list_id = ?1 AND tier_id = ?2",
-                    params![id, tier_id],
+                // El índice visible no cuenta los juegos de cuentas desvinculadas.
+                let position: i64 = tx.query_row(
+                    "SELECT COALESCE(
+                        (SELECT e.position FROM tier_list_entry e JOIN game USING (platform, external_id)
+                         WHERE e.list_id = ?1 AND e.tier_id = ?2
+                         ORDER BY e.position LIMIT 1 OFFSET ?3),
+                        (SELECT COUNT(*) FROM tier_list_entry WHERE list_id = ?1 AND tier_id = ?2)
+                     )",
+                    params![id, tier_id, index],
                     |r| r.get(0),
                 )?;
-                let position = i64::from(index).min(size);
                 tx.execute(
                     "UPDATE tier_list_entry SET position = position + 1
                      WHERE list_id = ?1 AND tier_id = ?2 AND position >= ?3",
@@ -530,17 +534,25 @@ impl Store {
 pub(super) fn check_tier_count(count: usize) -> Result<(), StoreError> {
     if !(1..=20).contains(&count) {
         return Err(StoreError::InvalidTierList(
-            "se requieren entre 1 y 20 niveles".into(),
+            "Una tier list necesita entre 1 y 20 niveles.".into(),
         ));
     }
     Ok(())
 }
 
-pub(super) fn checked_name(name: &str, max: usize) -> Result<&str, StoreError> {
+pub(super) fn checked_list_name(name: &str) -> Result<&str, StoreError> {
+    checked_name(name, MAX_LIST_NAME, "de la lista")
+}
+
+pub(super) fn checked_tier_name(name: &str) -> Result<&str, StoreError> {
+    checked_name(name, 24, "del nivel")
+}
+
+fn checked_name<'a>(name: &'a str, max: usize, subject: &str) -> Result<&'a str, StoreError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > max {
         return Err(StoreError::InvalidTierList(format!(
-            "el nombre debe tener entre 1 y {max} caracteres"
+            "El nombre {subject} debe tener entre 1 y {max} caracteres."
         )));
     }
     Ok(name)
@@ -552,7 +564,7 @@ pub(super) fn checked_color(color: &str) -> Result<String, StoreError> {
         || !color[1..].bytes().all(|b| b.is_ascii_hexdigit())
     {
         return Err(StoreError::InvalidTierList(
-            "se esperaba un color #RRGGBB".into(),
+            "El color debe tener el formato #RRGGBB.".into(),
         ));
     }
     Ok(color.to_ascii_uppercase())

@@ -15,6 +15,8 @@ pub const SCHEMA_VERSION: u32 = 12;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
+// La base ya incluye las columnas actuales. Reutilizamos el SQL que crea las tablas
+// de metadatos (6 → 7) y de tier lists (11 → 12) para no duplicar sus definiciones.
 const CREATE_SCHEMA_SQL: &[&str] = &[BASE_SCHEMA_SQL, MIGRATION_6_TO_7, MIGRATION_11_TO_12];
 
 const BASE_SCHEMA_SQL: &str = r#"

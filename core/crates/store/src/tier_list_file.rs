@@ -7,8 +7,8 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
 use crate::tier_lists::{
-    MAX_LIST_NAME, MAX_TIER_NAME, check_tier_count, checked_color, checked_name, insert_list,
-    insert_tier,
+    MAX_LIST_NAME, check_tier_count, checked_color, checked_list_name, checked_tier_name,
+    insert_list, insert_tier,
 };
 use crate::{Store, StoreError, TierListSource, TierListSourceKind};
 
@@ -38,6 +38,7 @@ impl Store {
         json: &str,
         now: Timestamp,
     ) -> Result<TierListImport, StoreError> {
+        let json = json.strip_prefix('\u{feff}').unwrap_or(json);
         let file: Value = serde_json::from_str(json)
             .map_err(|e| StoreError::InvalidTierListFile(e.to_string()))?;
         if file["format"] != FORMAT || file["version"] != VERSION {
@@ -143,7 +144,7 @@ fn import_file(
     file: &Value,
     now: Timestamp,
 ) -> Result<TierListImport, StoreError> {
-    let mut name = checked_name(text(file, "name")?, MAX_LIST_NAME)?.to_owned();
+    let mut name = checked_list_name(text(file, "name")?)?.to_owned();
     let source = &file["source"];
     let source = TierListSource {
         kind: text(source, "kind")?.parse()?,
@@ -206,7 +207,7 @@ fn import_file(
                     manual,
                     excluded
                 ])?;
-                if inserted == 0 {
+                if inserted == 0 && !excluded {
                     skipped += 1;
                 } else if tier_id.is_some() {
                     position += 1;
@@ -216,7 +217,7 @@ fn import_file(
         };
 
     for (position, tier) in (0..).zip(tiers) {
-        let name = checked_name(text(tier, "name")?, MAX_TIER_NAME)?;
+        let name = checked_tier_name(text(tier, "name")?)?;
         let color = checked_color(text(tier, "color")?)?;
         let tier_id = insert_tier(tx, list_id, name, &color, position)?;
         add_games(array(tier, "games")?, Some(tier_id), false)?;
