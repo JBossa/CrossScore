@@ -101,23 +101,25 @@ public sealed partial class TierEditorDialog : ContentDialog
         var campo = new TextBox { Header = "Color hexadecimal (#RRGGBB)", Text = _niveles[índice].Color, MaxLength = 7 };
         var aplicar = new Button { Content = "Aplicar", HorizontalAlignment = HorizontalAlignment.Right };
         var selector = new Flyout { Content = panel };
+        void Aplicar(string color)
+        {
+            selector.Hide();
+            _niveles[índice].Color = color.ToUpperInvariant();
+            Actualizar();
+        }
+
         foreach (var color in Paleta)
         {
             var botón = new Button { Width = 32, Height = 32, Background = Pincel(color) };
             AutomationProperties.SetName(botón, color);
-            botón.Click += (_, _) => campo.Text = color;
+            botón.Click += (_, _) => Aplicar(color);
             Grid.SetRow(botón, muestras.Children.Count / 6);
             Grid.SetColumn(botón, muestras.Children.Count % 6);
             muestras.Children.Add(botón);
         }
         campo.TextChanged += (_, _) => aplicar.IsEnabled = campo.Text is { Length: 7 } texto &&
             texto[0] == '#' && texto.Skip(1).All(char.IsAsciiHexDigit);
-        aplicar.Click += (_, _) =>
-        {
-            selector.Hide();
-            _niveles[índice].Color = campo.Text.ToUpperInvariant();
-            Actualizar();
-        };
+        aplicar.Click += (_, _) => Aplicar(campo.Text);
         panel.Children.Add(muestras);
         panel.Children.Add(campo);
         panel.Children.Add(aplicar);

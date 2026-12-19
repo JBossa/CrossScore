@@ -82,6 +82,27 @@ public sealed class TierListEditorViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task MoveAsync_ReturnToTrayPreservesCoreOrder()
+    {
+        using var editor = await AbrirAsync();
+        var último = editor.Unranked[^1].Key;
+        await editor.MoveAsync(último, editor.Tiers[0].Id, 0);
+        await Esperas.Hasta(() => editor.CurrentView?.Unranked.Length == 1);
+        var primeros = new System.Collections.Concurrent.ConcurrentQueue<GameKey>();
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(editor.Unranked) && editor.Unranked.Count == 2)
+                primeros.Enqueue(editor.Unranked[0].Key);
+        };
+        await editor.MoveAsync(último, null, 0);
+        await Esperas.Hasta(() => editor.CurrentView?.Unranked.Length == 2);
+        Assert.DoesNotContain(último, primeros);
+        editor.UnrankedFilter = "pokemon";
+        Assert.Single(editor.Unranked);
+        Assert.Equal(2, editor.UnrankedCount);
+    }
+
+    [Fact]
     public async Task UnrankedFilter_IgnoresCaseAndAccents()
     {
         using var editor = await AbrirAsync();

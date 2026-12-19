@@ -21,6 +21,7 @@ public sealed partial class TierListEditorPage : Page, IDisposable
     private Navigator? _navegador;
     private sealed record Arrastre(GameKey Clave, long? Nivel, int Índice);
     private Arrastre? _arrastre;
+    private string? _errorPendiente;
     private bool _ocupado;
 
     public TierListEditorPage() => InitializeComponent();
@@ -53,8 +54,14 @@ public sealed partial class TierListEditorPage : Page, IDisposable
     private void AlActualizar(object? sender, PropertyChangedEventArgs e)
     {
         // Una sincronización no debe sustituir los contenedores durante el arrastre.
-        if (_modelo is not { } modelo || _arrastre is not null)
+        if (_modelo is not { } modelo)
             return;
+        if (_arrastre is not null)
+        {
+            if (e.PropertyName == nameof(modelo.ErrorMessage))
+                _errorPendiente = modelo.ErrorMessage;
+            return;
+        }
         switch (e.PropertyName)
         {
             case nameof(modelo.Tiers):
@@ -79,7 +86,7 @@ public sealed partial class TierListEditorPage : Page, IDisposable
     private void MostrarBandeja(TierListEditorViewModel modelo)
     {
         Bandeja.ItemsSource = modelo.Unranked;
-        Recuento.Text = TierListTexts.UnrankedLabel(modelo.Unranked.Count);
+        Recuento.Text = TierListTexts.UnrankedLabel(modelo.UnrankedCount);
     }
 
     private void AlFiltrar(object sender, TextChangedEventArgs e)
@@ -110,18 +117,21 @@ public sealed partial class TierListEditorPage : Page, IDisposable
         {
             MostrarLista(modelo);
             MostrarBandeja(modelo);
+            if (_errorPendiente is { } error)
+                MostrarError(error);
         }
+        _errorPendiente = null;
     }
 
     private void AlSalir(object sender, DragEventArgs e) => Marca.Visibility = Visibility.Collapsed;
 
     private void AlPasar(object sender, DragEventArgs e)
     {
-        if (_arrastre is null || !e.DataView.Contains(FormatoJuego))
+        var fila = sender as GridView ?? (sender as Border)?.Tag as GridView;
+        if (_arrastre is null || fila is null || !e.DataView.Contains(FormatoJuego))
             return;
         e.Handled = true;
         e.AcceptedOperation = DataPackageOperation.Move;
-        var fila = (GridView)sender;
         if (fila != Bandeja)
         {
             var y = e.GetPosition(Desplazamiento).Y;
@@ -130,7 +140,7 @@ public sealed partial class TierListEditorPage : Page, IDisposable
                 Desplazamiento.ChangeView(null, Desplazamiento.VerticalOffset + paso, null, true);
         }
 
-        MostrarMarca(fila, e.GetPosition(fila));
+        MostrarMarca(fila, sender is Border ? new Point(fila.ActualWidth, fila.ActualHeight) : e.GetPosition(fila));
     }
 
     private static (int Primera, List<Rect> Límites) PortadasVisibles(GridView fila)
@@ -171,31 +181,33 @@ public sealed partial class TierListEditorPage : Page, IDisposable
         Marca.Visibility = Visibility.Visible;
     }
 
-    private async void AlSoltar(object sender, DragEventArgs e)
-    {
-        Marca.Visibility = Visibility.Collapsed;
-        if (_arrastre is not { } origen || !e.DataView.Contains(FormatoJuego))
-            return;
-        e.Handled = true;
-        e.AcceptedOperation = DataPackageOperation.Move;
-        var fila = (GridView)sender;
-        var nivel = fila.Tag as TierRow;
-        if (nivel is null && origen.Nivel is null)
-            return;
-        var índice = 0; // Sin clasificar se ordena automáticamente en el core.
-        if (nivel is not null)
+    private async void AlSoltar(object sender, DragEventArgs e) =>
+        await EjecutarAsync("No se pudo mover el juego.", async (modelo, _) =>
         {
-            var (primera, límites) = PortadasVisibles(fila);
-            var mismaFila = nivel.Id == origen.Nivel;
-            índice = primera + TierDrop.IndexFor(límites, e.GetPosition(fila), mismaFila, origen.Índice - primera);
-            if (mismaFila && origen.Índice < primera)
-                índice--;
-        }
+            Marca.Visibility = Visibility.Collapsed;
+            var fila = sender as GridView ?? (sender as Border)?.Tag as GridView;
+            if (_arrastre is not { } origen || fila is null || !e.DataView.Contains(FormatoJuego))
+                return;
+            e.Handled = true;
+            e.AcceptedOperation = DataPackageOperation.Move;
+            var nivel = fila.Tag as TierRow;
+            if (nivel is null && origen.Nivel is null)
+                return;
+            var índice = nivel?.Games.Count ?? 0; // Sobre la etiqueta, al final del nivel.
+            if (nivel is not null && sender is GridView)
+            {
+                var (primera, límites) = PortadasVisibles(fila);
+                var mismaFila = nivel.Id == origen.Nivel;
+                índice = primera + TierDrop.IndexFor(límites, e.GetPosition(fila), mismaFila, origen.Índice - primera);
+                if (mismaFila && origen.Índice < primera)
+                    índice--;
+            }
 
-        // Espera a que GridView termine el arrastre antes de sustituir sus contenedores.
-        await Task.Yield();
-        await MoverAsync(origen.Clave, nivel?.Id, índice);
-    }
+            // Espera a que GridView termine el arrastre antes de sustituir sus contenedores.
+            await Task.Yield();
+            if (_modelo == modelo)
+                await modelo.MoveAsync(origen.Clave, nivel?.Id, índice);
+        });
 
     private Task MoverAsync(GameKey clave, long? destino, int índice) =>
         EjecutarAsync("No se pudo mover el juego.", (modelo, _) => modelo.MoveAsync(clave, destino, índice));

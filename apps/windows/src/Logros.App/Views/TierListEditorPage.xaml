@@ -63,12 +63,14 @@
                                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                 <Border Background="{x:Bind vistas:TierEditorDialog.Pincel(Color)}" Padding="6"
+                                        Tag="{Binding ElementName=Fila}" AllowDrop="True" DragOver="AlPasar"
+                                        DragLeave="AlSalir" Drop="AlSoltar"
                                         RequestedTheme="{x:Bind vistas:TierListEditorPage.Tema(UsesDarkText)}">
                                     <TextBlock Text="{x:Bind Name}" FontSize="22" FontWeight="SemiBold"
                                                VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                 </Border>
-                                <GridView Grid.Column="1" Style="{StaticResource Portadas}" ItemsSource="{x:Bind Games}"
+                                <GridView x:Name="Fila" Grid.Column="1" Style="{StaticResource Portadas}" ItemsSource="{x:Bind Games}"
                                           Tag="{x:Bind}" AutomationProperties.Name="{x:Bind Name}"
                                           ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                           DragItemsStarting="AlArrastrar" DragItemsCompleted="AlTerminar"

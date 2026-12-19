@@ -33,6 +33,7 @@ public sealed class TierListEditorViewModel : TierListViewModelBase, IDisposable
     public string Title { get; private set; } = "";
     public IReadOnlyList<TierRow> Tiers { get; private set; } = [];
     public IReadOnlyList<TierGameRow> Unranked { get; private set; } = [];
+    public int UnrankedCount => _bandeja.Count;
     public string UnrankedFilter
     {
         get => _filtro;
@@ -87,13 +88,15 @@ public sealed class TierListEditorViewModel : TierListViewModelBase, IDisposable
             CultureInfo.InvariantCulture.CompareInfo.IndexOf(j.Title, búsqueda,
                 CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0).ToArray();
         OnPropertyChanged(nameof(Unranked));
+        OnPropertyChanged(nameof(UnrankedCount));
     }
 
     public async Task MoveAsync(GameKey key, long? tierId, int index)
     {
         // CurrentView conserva la última lectura del core, incluso durante el movimiento optimista.
         var juego = Tiers.SelectMany(n => n.Games).Concat(_bandeja).FirstOrDefault(j => j.Key == key);
-        if (juego is not null && (tierId is null || Tiers.Any(n => n.Id == tierId)))
+        // Al devolver un juego a la bandeja esperamos su posición por actividad, que solo conoce el core.
+        if (tierId is not null && juego is not null && Tiers.Any(n => n.Id == tierId))
         {
             IReadOnlyList<TierGameRow> Mover(IReadOnlyList<TierGameRow> juegos, long? destino)
             {
