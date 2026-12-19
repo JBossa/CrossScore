@@ -61,6 +61,10 @@
                                     Style="{StaticResource ElementoDelPanel}" />
                 <NavigationViewItem x:Name="Backlog" Content="Backlog" Icon="List"
                                     Style="{StaticResource ElementoDelPanel}" />
+                <NavigationViewItem x:Name="TierLists" Content="Tier lists"
+                                    Style="{StaticResource ElementoDelPanel}">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="Estadísticas" Content="Estadísticas"
                                     Style="{StaticResource ElementoDelPanel}">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>

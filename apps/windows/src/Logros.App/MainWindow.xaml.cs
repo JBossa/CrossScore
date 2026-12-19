@@ -296,6 +296,8 @@ public sealed partial class MainWindow : Window
             _navegador.SelectSection(Section.HallOfFame, () => new Dest.HallOfFame());
         else if (elemento == Backlog)
             _navegador.SelectSection(Section.Backlog, () => new Dest.Backlog());
+        else if (elemento == TierLists)
+            _navegador.SelectSection(Section.TierLists, () => new Dest.TierLists());
         else if (elemento == Estadísticas)
             _navegador.SelectSection(Section.Stats, () => new Dest.Stats());
         else if (elemento == BuscarJuegos)
@@ -524,6 +526,7 @@ public sealed partial class MainWindow : Window
             Section.Games => Juegos,
             Section.HallOfFame => HallOfFame,
             Section.Backlog => Backlog,
+            Section.TierLists => TierLists,
             Section.Stats => Estadísticas,
             Section.Settings => Ajustes,
             Section.Profiles when perfil is not null => _perfiles.GetValueOrDefault(perfil.Platform)?.Elemento,

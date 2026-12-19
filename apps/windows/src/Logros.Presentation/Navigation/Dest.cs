@@ -11,6 +11,8 @@ public abstract record Dest
     public sealed record Games : Dest;
     public sealed record HallOfFame : Dest;
     public sealed record Backlog(string? InitialQuery = null) : Dest;
+    public sealed record TierLists : Dest;
+    public sealed record TierListEditor(long Id) : Dest;
     public sealed record PlatformGames(Platform Platform) : Dest;
     public sealed record Stats : Dest;
     public sealed record Settings : Dest;

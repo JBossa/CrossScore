@@ -11,6 +11,21 @@ public sealed class NavigatorTests
     private static readonly GameKey Clave = new(Platform.Steam, "620");
 
     [Fact]
+    public void Navigator_TierListEditorBelongsToTierListsSection()
+    {
+        var navegador = new Navigator(new Dest.TierLists());
+        var editor = new Dest.TierListEditor(42);
+        Assert.Equal(Section.TierLists, navegador.Section);
+        Assert.Equal(Section.TierLists, Navigator.SectionOf(editor));
+        navegador.Push(editor);
+        navegador.SelectSection(Section.Games, () => new Dest.Games());
+        navegador.SelectSection(Section.TierLists, () => new Dest.TierLists());
+        Assert.Equal(editor, navegador.Current);
+        Assert.True(navegador.Back());
+        Assert.Equal(new Dest.TierLists(), navegador.Current);
+    }
+
+    [Fact]
     public void BackAtRootReturnsFalse()
     {
         var navegador = new Navigator(new Dest.Games());

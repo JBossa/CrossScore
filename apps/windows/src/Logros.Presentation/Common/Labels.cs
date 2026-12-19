@@ -47,6 +47,7 @@ public static class Labels
         Section.Games => "Juegos",
         Section.HallOfFame => "Vitrina",
         Section.Backlog => "Backlog",
+        Section.TierLists => "Tier lists",
         Section.Stats => "Estadísticas",
         Section.Profiles => "Perfiles",
         Section.Settings => "Ajustes",

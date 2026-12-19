@@ -27,6 +27,7 @@ public sealed class Navigator
         Dest.Games or Dest.GameDetail => Section.Games,
         Dest.HallOfFame => Section.HallOfFame,
         Dest.Backlog => Section.Backlog,
+        Dest.TierLists or Dest.TierListEditor => Section.TierLists,
         Dest.Stats => Section.Stats,
         Dest.Profile or Dest.PlatformGames => Section.Profiles,
         Dest.Settings or Dest.LinkRa or Dest.LinkSteam or Dest.LinkPsn or Dest.LinkXbox => Section.Settings,

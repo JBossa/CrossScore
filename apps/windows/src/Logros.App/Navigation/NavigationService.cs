@@ -110,6 +110,8 @@ internal sealed class NavigationService : IDisposable
             Dest.Home => typeof(HomePage),
             Dest.Games or Dest.PlatformGames or Dest.HallOfFame => typeof(GamesPage),
             Dest.Backlog => typeof(BacklogPage),
+            Dest.TierLists => typeof(TierListsPage),
+            Dest.TierListEditor => typeof(TierListEditorPage),
             Dest.GameDetail => typeof(GameDetailPage),
             Dest.Profile => typeof(ProfilePage),
             Dest.Stats => typeof(StatsPage),
