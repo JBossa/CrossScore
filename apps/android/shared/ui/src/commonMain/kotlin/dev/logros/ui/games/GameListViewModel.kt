@@ -1,7 +1,6 @@
 package dev.logros.ui.games
 
 import dev.logros.core.art.GameArt
-import dev.logros.core.metrics.isCompleted
 import dev.logros.core.model.GameKey
 import dev.logros.core.model.Platform
 import dev.logros.data.art.GameArtRepository
@@ -94,12 +93,6 @@ class GameListViewModel private constructor(
 
     val rows: StateFlow<List<GameRowUi>> =
         listing.map { it?.rows.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
-
-    /** La galería usa la misma biblioteca sin filtros y el criterio de completado base del core. */
-    internal fun completedPreviews(keys: Set<GameKey>): Flow<Set<GameKey>> = entries.map { rows ->
-        rows.asSequence().filter { it.game.key in keys && isCompleted(it.base, it.platinumAt != null, it.raAward?.kind) }
-            .map { it.game.key }.toSet()
-    }.distinctUntilChanged()
 
     /** Biblioteca completa para añadir juegos, incluso si están ocultos por los filtros de Juegos. */
     internal fun libraryGames() = entries.map { rows -> rows.map { it.game } }.distinctUntilChanged()

@@ -1,6 +1,7 @@
 package dev.logros.core.rust
 
 import dev.logros.core.ffi.DataTopic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,13 +28,28 @@ internal class LiveQueries {
         }
     }
 
-    fun <T> observe(vararg topics: DataTopic, query: () -> T): Flow<T> {
+    fun <T> observe(vararg topics: DataTopic, query: () -> T): Flow<T> =
+        observeChanges(*topics) { runCoreBlocking(query) }
+
+    /** Cada fallo de lectura es un resultado. El siguiente aviso vuelve a ejecutar la consulta. */
+    fun <T> observeResults(vararg topics: DataTopic, query: () -> T): Flow<Result<T>> =
+        observeChanges(*topics) {
+            try {
+                Result.success(runCoreBlocking(query))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    private fun <T> observeChanges(vararg topics: DataTopic, query: () -> T): Flow<T> {
         require(topics.isNotEmpty()) { "observe requiere al menos un DataTopic" }
         val flows = topics.distinct().map { versions.getValue(it) }
         val raw: Flow<T> = if (flows.size == 1) {
-            flows[0].map { runCoreBlocking(query) }
+            flows[0].map { query() }
         } else {
-            combine(flows) { runCoreBlocking(query) }
+            combine(flows) { query() }
         }
         return raw.distinctUntilChanged().flowOn(Dispatchers.IO)
     }

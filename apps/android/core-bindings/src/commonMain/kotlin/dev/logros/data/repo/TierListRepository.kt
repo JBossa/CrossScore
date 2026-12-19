@@ -18,7 +18,7 @@ data class TierListSummary(
     val source: TierListSource,
     val ranked: Int,
     val total: Int,
-    val preview: List<Game>,
+    val preview: List<TierListGame>,
 )
 
 data class TierListView(
@@ -35,8 +35,8 @@ data class TierDraft(val id: Long?, val name: String, val color: String)
 data class TierListImport(val listId: Long, val skipped: Int)
 
 interface TierListRepository {
-    fun observeLists(): Flow<List<TierListSummary>>
-    fun observeList(id: Long): Flow<TierListView?>
+    fun observeLists(): Flow<Result<List<TierListSummary>>>
+    fun observeList(id: Long): Flow<Result<TierListView?>>
     suspend fun create(name: String, source: TierListSource): Long
     suspend fun update(id: Long, name: String, source: TierListSource)
     suspend fun delete(id: Long)

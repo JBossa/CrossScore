@@ -66,8 +66,6 @@ internal expect fun rememberTierListFiles(vm: TierListActions): TierListFiles
 internal fun TierListsScreen(vm: TierListsViewModel, library: GameListViewModel, onOpen: (Long) -> Unit) {
     val state by vm.state.collectAsState()
     val art by library.art.collectAsState(emptyMap())
-    val keys = remember(state.items) { state.items.flatMap { it.preview }.map { it.key }.toSet() }
-    val completed by remember(library, keys) { library.completedPreviews(keys) }.collectAsState(emptySet())
     val files = rememberTierListFiles(vm)
     val focus = remember { FocusRequester() }
     var creating by remember { mutableStateOf(false) }
@@ -119,7 +117,7 @@ internal fun TierListsScreen(vm: TierListsViewModel, library: GameListViewModel,
         }
         items(state.items, key = { it.id }) { item ->
             TierListCard(
-                item, art, completed,
+                item, art,
                 onOpen = { onOpen(item.id) },
                 onEdit = {
                     vm.showMessage(null)
@@ -159,7 +157,6 @@ internal fun TierListsScreen(vm: TierListsViewModel, library: GameListViewModel,
 private fun TierListCard(
     item: TierListSummary,
     art: Map<GameKey, GameArt>,
-    completed: Set<GameKey>,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onExport: () -> Unit,
@@ -186,11 +183,11 @@ private fun TierListCard(
         }
         if (item.preview.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                item.preview.forEach { game ->
+                item.preview.forEach { (game, completed) ->
                     val image = art[game.key]
                     Box(Modifier.weight(1f).aspectRatio(2f / 3f).clip(TileShape)) {
                         CoverArt(game.title, image?.portraitThumbUrl ?: image?.portraitUrl, game.coverUrl, Modifier.fillMaxSize())
-                        if (game.key in completed) CompletionSeal(Modifier.align(Alignment.TopEnd).padding(3.dp), 18.dp)
+                        if (completed) CompletionSeal(Modifier.align(Alignment.TopEnd).padding(3.dp), 18.dp)
                     }
                 }
                 if (item.preview.size < 5) Spacer(Modifier.weight((5 - item.preview.size).toFloat()))

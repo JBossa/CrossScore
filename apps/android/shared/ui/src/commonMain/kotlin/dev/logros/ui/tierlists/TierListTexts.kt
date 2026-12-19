@@ -5,6 +5,11 @@ import dev.logros.data.repo.TierListSource
 import dev.logros.data.repo.TierListSourceKind
 
 object TierListTexts {
+    const val missing = "La tier list ya no existe."
+
+    fun addGameEmpty(query: String) = if (query.isBlank()) "No hay juegos para añadir."
+        else "Ningún juego coincide con tu búsqueda."
+
     fun kindLabel(kind: TierListSourceKind) = when (kind) {
         TierListSourceKind.PLAYED -> "Jugados"
         TierListSourceKind.COMPLETED -> "Completados al 100 %"

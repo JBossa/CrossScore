@@ -158,12 +158,12 @@ private class RustTierListRepository(
     private val live: LiveQueries,
 ) : TierListRepository {
     override fun observeLists() =
-        live.observe(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
+        live.observeResults(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
             core.tierLists().map { it.toDomain() }
         }
 
     override fun observeList(id: Long) =
-        live.observe(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
+        live.observeResults(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
             core.tierList(id)?.toDomain()
         }
 

@@ -44,7 +44,7 @@ internal actual fun rememberTierListFiles(vm: TierListActions): TierListFiles {
     return TierListFiles(
         open = {
             try {
-                open.launch(arrayOf(JSON))
+                open.launch(arrayOf(JSON, "application/octet-stream", "text/plain"))
             } catch (e: ActivityNotFoundException) {
                 vm.reportFailure("No se pudo abrir el selector de archivos.", e)
             }

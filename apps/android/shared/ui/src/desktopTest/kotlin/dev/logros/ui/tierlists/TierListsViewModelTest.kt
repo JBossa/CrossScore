@@ -9,9 +9,11 @@ import dev.logros.data.repo.TierListRepository
 import dev.logros.data.repo.TierListSource
 import dev.logros.data.repo.TierListSourceKind
 import dev.logros.data.repo.TierListSummary
+import dev.logros.data.repo.TierListView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +26,8 @@ class TierListsViewModelTest {
     @Test fun logsUnexpectedCausesButNotValidationOrCancellation() = openTestCore().use { core ->
         runTest {
             val repo = object : TierListRepository by core.tierLists {
-                override fun observeLists() = flow<List<TierListSummary>> { error("fallo de lectura") }
+                override fun observeLists() =
+                    flowOf(Result.failure<List<TierListSummary>>(IllegalStateException("fallo de lectura")))
                 override suspend fun export(id: Long): String = error("fallo de exportación")
                 override suspend fun delete(id: Long): Unit = throw CancellationException()
             }
@@ -50,6 +53,33 @@ class TierListsViewModelTest {
         }
     }
 
+    @Test fun galleryAndEditorKeepObservingAfterReadFailure() = openTestCore().use { core ->
+        runTest {
+            val failure = IllegalStateException("fallo de lectura")
+            val lists = MutableStateFlow(Result.failure<List<TierListSummary>>(failure))
+            val list = MutableStateFlow(Result.failure<TierListView?>(failure))
+            val repo = object : TierListRepository by core.tierLists {
+                override fun observeLists() = lists
+                override fun observeList(id: Long) = list
+            }
+            val gallery = TierListsViewModel(repo, backgroundScope)
+            val editor = TierListEditorViewModel(1L, repo, backgroundScope)
+            testScheduler.runCurrent()
+            assertEquals("No se pudieron cargar las tier lists.", gallery.state.value.message)
+            assertEquals("No se pudo cargar la tier list.", editor.state.value.message)
+            assertTrue(!editor.state.value.missing)
+
+            val source = TierListSource(TierListSourceKind.MANUAL)
+            lists.value = Result.success(listOf(TierListSummary(1L, "Lista", source, 0, 0, emptyList())))
+            list.value = Result.success(TierListView(1L, "Lista", source, emptyList(), emptyList()))
+            testScheduler.runCurrent()
+            assertEquals("Lista", gallery.state.value.items.single().name)
+            assertEquals("Lista", editor.state.value.title)
+            assertNull(gallery.state.value.message)
+            assertNull(editor.state.value.message)
+        }
+    }
+
     @Test fun createdListAppearsFirst() = openTestCore().use { core ->
         runTest {
             val vm = TierListsViewModel(core.tierLists, backgroundScope)
@@ -69,7 +99,7 @@ class TierListsViewModelTest {
             val id = assertNotNull(vm.create("Antes", source))
             vm.state.first { it.items.isNotEmpty() }
             assertTrue(!vm.update(id, "x".repeat(81), source))
-            assertEquals("el nombre debe tener entre 1 y 80 caracteres", vm.state.value.message)
+            assertEquals("El nombre de la lista debe tener entre 1 y 80 caracteres.", vm.state.value.message)
             assertEquals("Antes", vm.state.value.items.single().name)
             assertTrue(vm.update(id, "  Ahora  ", source))
             vm.state.first { it.items.singleOrNull()?.name == "Ahora" }

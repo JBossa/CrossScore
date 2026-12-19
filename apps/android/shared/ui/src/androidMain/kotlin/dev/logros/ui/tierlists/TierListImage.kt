@@ -51,7 +51,7 @@ suspend fun renderTierListImage(
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     paint.shader = LinearGradient(
         0f, 0f, layout.width * 0.9f, layout.height.toFloat(),
-        intArrayOf(0xFF272136.toInt(), 0xFF181820.toInt(), 0xFF101517.toInt()),
+        intArrayOf(0xFF272136.toInt(), 0xFF181820.toInt(), 0xFF111116.toInt()),
         floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP,
     )
     canvas.drawPaint(paint)

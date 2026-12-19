@@ -55,7 +55,7 @@ internal fun TierListAddGameSheet(
             value = query, onValueChange = { query = it }, label = { Text("Buscar en la biblioteca") },
             colors = fieldColors(), singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
-        if (matches.isEmpty()) Text("No hay juegos para añadir.", color = Logros.palette.textMuted)
+        if (matches.isEmpty()) Text(TierListTexts.addGameEmpty(query), color = Logros.palette.textMuted)
         matches.take(limit).forEach { (game, _) ->
             Row(
                 Modifier.fillMaxWidth().focusHalo(TileShape).clickable { onAdd(game.key) }.padding(4.dp),

@@ -9,6 +9,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TierListTextsTest {
+    @Test fun emptyStates() {
+        assertEquals("La tier list ya no existe.", TierListTexts.missing)
+        assertEquals("No hay juegos para añadir.", TierListTexts.addGameEmpty("  "))
+        assertEquals("Ningún juego coincide con tu búsqueda.", TierListTexts.addGameEmpty("Portal"))
+    }
+
     @Test fun sourceLabelOmitsPlatformWhenAll() {
         assertEquals("Jugados", TierListTexts.sourceLabel(TierListSource(TierListSourceKind.PLAYED)))
     }

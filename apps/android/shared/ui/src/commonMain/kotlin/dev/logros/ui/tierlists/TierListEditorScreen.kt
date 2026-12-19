@@ -91,6 +91,7 @@ import dev.logros.ui.games.GameListViewModel
 import dev.logros.ui.theme.Logros
 import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.TileShape
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal enum class ImageAction(val title: String, val failure: String) {
@@ -153,6 +154,8 @@ internal fun TierListEditorScreen(
                             key to art[key]?.let { it.portraitUrl ?: it.portraitThumbUrl }
                         }
                         sharing.export(view, covers, action)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         vm.reportFailure(action.failure, e)
                     } finally {
@@ -162,7 +165,7 @@ internal fun TierListEditorScreen(
             },
         )
         if (exporting) Text("Preparando imagen…", color = Logros.palette.text)
-        if (state.missing && !deleting) Text("Esta tier list ya no existe.", color = Logros.palette.text)
+        if (state.missing && !deleting) Text(TierListTexts.missing, color = Logros.palette.text)
         if (sheet == null) state.message?.let { message ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(message, Modifier.weight(1f), color = Logros.palette.danger)

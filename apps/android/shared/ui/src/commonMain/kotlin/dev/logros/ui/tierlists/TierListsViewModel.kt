@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -68,9 +67,14 @@ class TierListsViewModel(repo: TierListRepository, scope: CoroutineScope) : Tier
 
     init {
         scope.launch {
-            repo.observeLists()
-                .catch { reportFailure("No se pudieron cargar las tier lists.", it) }
-                .collect { lists -> mutableState.update { it.copy(items = lists, loaded = true) } }
+            val loadError = "No se pudieron cargar las tier lists."
+            repo.observeLists().collect { result ->
+                result.onFailure { reportFailure(loadError, it) }.onSuccess { lists ->
+                    mutableState.update { state ->
+                        state.copy(items = lists, loaded = true, message = state.message.takeUnless { it == loadError })
+                    }
+                }
+            }
         }
     }
 
