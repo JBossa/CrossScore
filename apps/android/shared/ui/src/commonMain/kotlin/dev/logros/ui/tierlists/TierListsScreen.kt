@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.logros.core.art.GameArt
 import dev.logros.core.model.GameKey
-import dev.logros.data.repo.TierListRepository
 import dev.logros.data.repo.TierListSummary
 import dev.logros.ui.components.InitialFocus
 import dev.logros.ui.components.PadButton
@@ -57,10 +56,10 @@ import dev.logros.ui.theme.PanelShape
 import dev.logros.ui.theme.TileShape
 import kotlinx.coroutines.launch
 
-internal class TierListFiles(val open: () -> Unit, val save: (TierListSummary) -> Unit)
+internal class TierListFiles(val open: () -> Unit, val save: (Long, String) -> Unit)
 
 @Composable
-internal expect fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles
+internal expect fun rememberTierListFiles(vm: TierListActions): TierListFiles
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -126,7 +125,7 @@ internal fun TierListsScreen(vm: TierListsViewModel, library: GameListViewModel,
                     vm.showMessage(null)
                     editing = item
                 },
-                onExport = { files.save(item) },
+                onExport = { files.save(item.id, item.name) },
                 onDelete = { deleting = item },
             )
         }
@@ -195,16 +194,5 @@ private fun TierListCard(
             }
         }
         Text(TierListTexts.countLabel(item.ranked, item.total), style = Logros.type.label, color = p.accentLine)
-    }
-}
-
-@Composable
-internal fun TierListEditorPlaceholder(repo: TierListRepository, id: Long, onBack: () -> Unit) {
-    val view by remember(repo, id) { repo.observeList(id) }.collectAsState(null)
-    val focus = remember { FocusRequester() }
-    InitialFocus(focus)
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(view?.name.orEmpty(), style = Logros.type.title, color = Logros.palette.text)
-        PadButton("Volver", onBack, Modifier.focusRequester(focus))
     }
 }

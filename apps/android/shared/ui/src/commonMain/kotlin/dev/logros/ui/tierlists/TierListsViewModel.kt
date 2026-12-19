@@ -23,21 +23,9 @@ data class TierListsState(
     val isEmpty get() = items.isEmpty()
 }
 
-class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineScope) {
-    private val mutableState = MutableStateFlow(TierListsState())
-    val state: StateFlow<TierListsState> = mutableState.asStateFlow()
-
-    init {
-        scope.launch {
-            repo.observeLists()
-                .catch { reportFailure("No se pudieron cargar las tier lists.", it) }
-                .collect { lists -> mutableState.update { it.copy(items = lists, loaded = true) } }
-        }
-    }
-
-    fun showMessage(message: String?) {
-        mutableState.update { it.copy(message = message) }
-    }
+/** Acciones compartidas por la galería y el editor, sin observar dos veces la biblioteca. */
+abstract class TierListActions(protected val repo: TierListRepository) {
+    abstract fun showMessage(message: String?)
 
     internal fun reportFailure(message: String, cause: Throwable) {
         when (cause) {
@@ -49,8 +37,6 @@ class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineS
             }
         }
     }
-
-    suspend fun create(name: String, source: TierListSource): Long? = attempt { repo.create(name.trim(), source) }
 
     suspend fun update(id: Long, name: String, source: TierListSource): Boolean =
         attempt { repo.update(id, name.trim(), source) } != null
@@ -65,7 +51,7 @@ class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineS
         }
     }
 
-    private suspend fun <T> attempt(action: suspend () -> T): T? {
+    protected suspend fun <T> attempt(action: suspend () -> T): T? {
         showMessage(null)
         return try {
             action()
@@ -74,4 +60,23 @@ class TierListsViewModel(private val repo: TierListRepository, scope: CoroutineS
             null
         }
     }
+}
+
+class TierListsViewModel(repo: TierListRepository, scope: CoroutineScope) : TierListActions(repo) {
+    private val mutableState = MutableStateFlow(TierListsState())
+    val state: StateFlow<TierListsState> = mutableState.asStateFlow()
+
+    init {
+        scope.launch {
+            repo.observeLists()
+                .catch { reportFailure("No se pudieron cargar las tier lists.", it) }
+                .collect { lists -> mutableState.update { it.copy(items = lists, loaded = true) } }
+        }
+    }
+
+    override fun showMessage(message: String?) {
+        mutableState.update { it.copy(message = message) }
+    }
+
+    suspend fun create(name: String, source: TierListSource): Long? = attempt { repo.create(name.trim(), source) }
 }

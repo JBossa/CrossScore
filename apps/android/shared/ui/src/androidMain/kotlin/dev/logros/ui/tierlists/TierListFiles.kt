@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 private const val JSON = "application/json"
 
 @Composable
-internal actual fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles {
+internal actual fun rememberTierListFiles(vm: TierListActions): TierListFiles {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     var pendingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -49,10 +49,10 @@ internal actual fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles
                 vm.reportFailure("No se pudo abrir el selector de archivos.", e)
             }
         },
-        save = { list ->
-            pendingId = list.id
+        save = { id, name ->
+            pendingId = id
             try {
-                save.launch("${list.name}.tierlist.json")
+                save.launch("$name.tierlist.json")
             } catch (e: ActivityNotFoundException) {
                 pendingId = null
                 vm.reportFailure("No se pudo abrir el selector de archivos.", e)
@@ -61,7 +61,7 @@ internal actual fun rememberTierListFiles(vm: TierListsViewModel): TierListFiles
     )
 }
 
-private suspend fun <T> TierListsViewModel.documentIO(error: String, block: () -> T): T? =
+private suspend fun <T> TierListActions.documentIO(error: String, block: () -> T): T? =
     try {
         withContext(Dispatchers.IO) { block() }
     } catch (e: Exception) {

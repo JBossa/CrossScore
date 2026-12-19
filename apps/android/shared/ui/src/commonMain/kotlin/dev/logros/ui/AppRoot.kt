@@ -72,7 +72,8 @@ import dev.logros.ui.backlog.BACKLOG_HINTS
 import dev.logros.ui.backlog.BacklogCatalog
 import dev.logros.ui.backlog.BacklogDescriptionTranslator
 import dev.logros.ui.backlog.BacklogScreen
-import dev.logros.ui.tierlists.TierListEditorPlaceholder
+import dev.logros.ui.tierlists.TierListEditorScreen
+import dev.logros.ui.tierlists.TierListEditorViewModel
 import dev.logros.ui.tierlists.TierListsScreen
 import dev.logros.ui.tierlists.TierListsViewModel
 import dev.logros.ui.backlog.BacklogSteamCatalog
@@ -531,7 +532,11 @@ fun AppContent(
                 val vm = remember(tierLists) { TierListsViewModel(tierLists, scope) }
                 TierListsScreen(vm, gameListViewModel) { navigator.push(Dest.TierListEditor(it)) }
             }
-            is Dest.TierListEditor -> TierListEditorPlaceholder(tierLists, d.id, back)
+            is Dest.TierListEditor -> key(d.id) {
+                val scope = rememberCoroutineScope()
+                val vm = remember(tierLists) { TierListEditorViewModel(d.id, tierLists, scope) }
+                TierListEditorScreen(vm, gameListViewModel, back) { navigator.push(Dest.GameDetail(it)) }
+            }
             Dest.Stats -> StatsScreen(
                 vm = statsViewModel,
                 onOpenGame = { key -> navigator.push(Dest.GameDetail(key)) },
