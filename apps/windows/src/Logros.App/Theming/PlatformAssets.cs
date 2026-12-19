@@ -7,6 +7,7 @@ internal static class PlatformAssets
 {
     private static readonly string Carpeta = Path.Combine(AppContext.BaseDirectory, "Assets", "Plataformas");
     private static readonly string CarpetaConsolas = Path.Combine(AppContext.BaseDirectory, "Assets", "Consolas");
+    private static readonly Dictionary<Platform, BitmapImage> Logos = [];
     private static readonly Dictionary<Tier, BitmapImage> Trofeos = [];
     private static readonly Dictionary<Platform, BitmapImage> InsigniasCompletado = [];
     private static readonly Dictionary<string, BitmapImage?> IconosConsola = new(StringComparer.OrdinalIgnoreCase);
@@ -20,6 +21,16 @@ internal static class PlatformAssets
         Platform.Xbox => "xbox",
         _ => throw new ArgumentOutOfRangeException(nameof(plataforma)),
     });
+
+    internal static BitmapImage LogoImage(Platform plataforma)
+    {
+        if (Logos.TryGetValue(plataforma, out var imagen))
+            return imagen;
+
+        imagen = new BitmapImage(Logo(plataforma));
+        Logos.Add(plataforma, imagen);
+        return imagen;
+    }
 
     internal static Uri PowerPyxLogo() => Ruta("powerpyx");
 

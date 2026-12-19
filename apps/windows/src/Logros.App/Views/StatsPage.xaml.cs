@@ -318,72 +318,28 @@ public sealed partial class StatsPage : Page, IDisposable
             return;
 
         var resultado = StatsBreakdownLogic.Build(consulta, instantánea, _zona);
-        string? búsquedaActual = null;
-
-        while (_visita == visita && XamlRoot is not null)
+        var diálogo = new StatsBreakdownDialog(resultado, visita.Services.ReadGameDetailAsync, color, Acento, glifo, insignia, logo, esGrupoFoil)
         {
-            var diálogo = new StatsBreakdownDialog(resultado, color, Acento, glifo, insignia, logo, esGrupoFoil, búsquedaActual)
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = ActualTheme,
-            };
-            _diálogo = diálogo;
-            try
-            {
-                await diálogo.ShowAsync();
-            }
-            finally
-            {
-                if (ReferenceEquals(_diálogo, diálogo))
-                    _diálogo = null;
-            }
-
-            if (_visita != visita)
-                return;
-
-            if (diálogo.SelectedGame is { } juego)
-            {
-                visita.Navigator.Push(new Dest.GameDetail(juego));
-                return;
-            }
-
-            if (diálogo.SelectedAchievement is not { } logro)
-                break;
-
-            búsquedaActual = diálogo.SearchText;
-            var detalle = new AchievementDetailDialog(logro, visita.Services.ReadGameDetailAsync, Acento, canGoBack: true)
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = ActualTheme,
-            };
-            _diálogo = detalle;
-            ContentDialogResult respuesta;
-            try
-            {
-                respuesta = await detalle.ShowAsync();
-            }
-            finally
-            {
-                if (ReferenceEquals(_diálogo, detalle))
-                    _diálogo = null;
-            }
-
-            if (_visita != visita)
-                return;
-
-            if (respuesta == ContentDialogResult.Primary)
-            {
-                visita.Navigator.Push(new Dest.GameDetail(logro.Clave.Game));
-                return;
-            }
-
-            if (detalle.GoBack)
-                continue;
-
-            break;
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+        };
+        _diálogo = diálogo;
+        try
+        {
+            await diálogo.ShowAsync();
+        }
+        finally
+        {
+            if (ReferenceEquals(_diálogo, diálogo))
+                _diálogo = null;
         }
 
-        if (origen is { IsLoaded: true })
+        if (_visita != visita)
+            return;
+
+        if (diálogo.SelectedGame is { } juego)
+            visita.Navigator.Push(new Dest.GameDetail(juego));
+        else if (origen is { IsLoaded: true })
             origen.Focus(FocusState.Programmatic);
     }
 
@@ -1803,7 +1759,7 @@ public sealed partial class StatsPage : Page, IDisposable
         return fila;
     }
 
-    private static ImageSource ImagenDePlataforma(Platform plataforma) => new BitmapImage(PlatformAssets.Logo(plataforma));
+    private static ImageSource ImagenDePlataforma(Platform plataforma) => PlatformAssets.LogoImage(plataforma);
 
     private void AlCambiarAnchoCabecera(object sender, SizeChangedEventArgs args)
     {
