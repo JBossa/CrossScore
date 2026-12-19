@@ -10,6 +10,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI;
+using Windows.UI.ViewManagement;
 using static System.FormattableString;
 
 namespace Logros.App.Controls;
@@ -265,18 +267,49 @@ public sealed partial class CumulativeChart : UserControl
         var polilínea = new Polyline
         {
             Stroke = Foreground,
-            StrokeThickness = 2,
+            StrokeThickness = 2.25,
             StrokeLineJoin = PenLineJoin.Round,
         };
         foreach (var vértice in _proyección.Vertices)
             polilínea.Points.Add(new Point(Izquierda + vértice.ViewX * ancho, Altura(vértice.Value)));
 
         if (polilínea.Points.Count > 1)
+        {
+            if (Foreground is SolidColorBrush pincelLínea && !new AccessibilitySettings().HighContrast)
+            {
+                var baseColor = pincelLínea.Color;
+                var área = new Polygon
+                {
+                    IsHitTestVisible = false,
+                    Fill = new LinearGradientBrush
+                    {
+                        StartPoint = new Point(0, 0),
+                        EndPoint = new Point(0, 1),
+                        GradientStops =
+                        {
+                            new GradientStop { Offset = 0.0, Color = Color.FromArgb(54, baseColor.R, baseColor.G, baseColor.B) },
+                            new GradientStop { Offset = 1.0, Color = Color.FromArgb(2, baseColor.R, baseColor.G, baseColor.B) },
+                        },
+                    },
+                };
+                foreach (var p in polilínea.Points)
+                    área.Points.Add(p);
+                var fondoY = Arriba + alto;
+                área.Points.Add(new Point(polilínea.Points[^1].X, fondoY));
+                área.Points.Add(new Point(polilínea.Points[0].X, fondoY));
+                Lienzo.Children.Add(área);
+            }
             Lienzo.Children.Add(polilínea);
+        }
 
         if (_proyección.LastPointViewX is double finX)
         {
             var finalY = Altura(_puntos[^1].Cumulative);
+            var halo = new Ellipse { Width = 14, Height = 14, Fill = Foreground, Opacity = 0.22, IsHitTestVisible = false };
+            Canvas.SetLeft(halo, Izquierda + finX * ancho - 7);
+            Canvas.SetTop(halo, finalY - 7);
+            Lienzo.Children.Add(halo);
+
             var marcador = new Ellipse { Width = 8, Height = 8, Fill = Foreground };
             Canvas.SetLeft(marcador, Izquierda + finX * ancho - 4);
             Canvas.SetTop(marcador, finalY - 4);

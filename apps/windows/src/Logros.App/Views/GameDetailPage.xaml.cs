@@ -388,8 +388,10 @@ public sealed partial class GameDetailPage : Page, IDisposable
             Invariant($"{pestaña.Progress.Earned}/{pestaña.Progress.Total} {unidad}"),
             faltante);
         PorcentajeSubsetActivo.Text = pestaña.PercentText;
-        BarraSubsetActivo.Value = pestaña.Percent ?? 0;
-        PlatformTint.SetProgress(BarraSubsetActivo, estado.Header.Platform, pestaña.IsCompleted);
+        PlatformTint.SetProgress(PorcentajeSubsetActivo, estado.Header.Platform, pestaña.IsCompleted);
+        BarraSubsetActivo.Platform = estado.Header.Platform;
+        BarraSubsetActivo.Percent = pestaña.Percent ?? 0;
+        BarraSubsetActivo.IsCompleted = pestaña.IsCompleted;
     }
 
     private static string TextoEstadoSubset(DetailTab pestaña)
