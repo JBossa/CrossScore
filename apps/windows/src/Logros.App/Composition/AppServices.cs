@@ -14,6 +14,7 @@ using Logros.Presentation.Settings;
 using Logros.Presentation.Shell;
 using Logros.Presentation.Stats;
 using Logros.Presentation.Sync;
+using Logros.Presentation.TierLists;
 using Logros.Presentation.Widgets;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -84,6 +85,8 @@ internal sealed class AppServices : IDisposable
 
     public SettingsViewModel CreateSettings() => new(_host, _host, _host, _secretos, Sync, Appearance, _ui, _carpetaRegistros);
     public HomeViewModel CreateHome() => new(_host, _ui, _reloj);
+    public TierListsViewModel CreateTierLists() => new(_host, _ui);
+    public TierListEditorViewModel CreateTierListEditor(long id) => new(id, _host, _ui);
     public GameListViewModel CreateGameList(bool hallOfFame = false) => new(_host, _ui, _reloj, hallOfFame);
     public GameDetailViewModel CreateGameDetail(GameKey clave) => new(_host, _ui, _reloj, clave, memory: _memoriaDeJuegos);
     public Task<(GameDetailData? Datos, GameArt? Arte)> ReadGameDetailAsync(GameKey clave) =>

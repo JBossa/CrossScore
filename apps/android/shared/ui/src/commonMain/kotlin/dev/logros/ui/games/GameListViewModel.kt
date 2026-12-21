@@ -36,7 +36,7 @@ data class GameListing(val query: GameListQuery, val rows: List<GameRowUi>, val 
 @OptIn(FlowPreview::class)
 class GameListViewModel private constructor(
     private val entries: Flow<List<GameListEntry>>,
-    private val art: Flow<Map<GameKey, GameArt>>,
+    internal val art: Flow<Map<GameKey, GameArt>>,
     private val covers: Flow<Map<GameKey, String>>,
     scope: CoroutineScope,
     hallOfFame: Boolean,
@@ -93,6 +93,9 @@ class GameListViewModel private constructor(
 
     val rows: StateFlow<List<GameRowUi>> =
         listing.map { it?.rows.orEmpty() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Biblioteca completa para añadir juegos, incluso si están ocultos por los filtros de Juegos. */
+    internal fun libraryGames() = entries.map { rows -> rows.map { it.game } }.distinctUntilChanged()
 
     internal fun companionEditions(key: GameKey): Flow<List<GameLibraryEdition>> =
         combine(entries, art) { rows, assets -> libraryEditions(key, rows, assets) }.distinctUntilChanged()

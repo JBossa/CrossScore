@@ -60,6 +60,7 @@ public sealed partial class CoverImage : UserControl
 
     public bool ShowPlaceholder { get; set; } = true;
     internal ImageSource? LoadedSource => Imagen.Opacity == 1 ? Imagen.Source : null;
+    internal event EventHandler? ImageAvailable;
     public event EventHandler? ImageUnavailable;
 
     public Stretch ImageStretch
@@ -189,8 +190,11 @@ public sealed partial class CoverImage : UserControl
 
     private void MostrarImagen()
     {
+        if (Imagen.Opacity == 1)
+            return;
         Imagen.Opacity = 1;
         Marcador.Visibility = Visibility.Collapsed;
+        ImageAvailable?.Invoke(this, EventArgs.Empty);
     }
 
     private void AlFallarImagen(object sender, ExceptionRoutedEventArgs args)

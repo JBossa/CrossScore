@@ -411,7 +411,7 @@ fn migration_from_version_3_keeps_data() {
         .unwrap();
     }
     let _store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 11);
+    assert_eq!(SCHEMA_VERSION, 12);
     assert_eq!(
         count(
             &path,
@@ -488,7 +488,10 @@ fn migration_8_to_9_keeps_art_rows() {
     {
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE game_art DROP COLUMN search_title;
+            "DROP TABLE tier_list_entry;
+             DROP TABLE tier_list_tier;
+             DROP TABLE tier_list;
+             ALTER TABLE game_art DROP COLUMN search_title;
              INSERT INTO game_art VALUES ('STEAM', '1', 7, 'h', 'l', 'p', 1, 1, 'pt');
              PRAGMA user_version = 8;",
         )

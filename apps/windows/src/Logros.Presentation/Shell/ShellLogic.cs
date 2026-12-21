@@ -10,7 +10,7 @@ using static System.FormattableString;
 
 namespace Logros.Presentation.Shell;
 
-public enum Section { Home, Games, HallOfFame, Backlog, Stats, Profiles, Settings }
+public enum Section { Home, Games, HallOfFame, Backlog, TierLists, Stats, Profiles, Settings }
 
 public enum SyncDot { Ok, Syncing, Error, Never }
 

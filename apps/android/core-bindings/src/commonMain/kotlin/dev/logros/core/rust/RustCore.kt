@@ -30,6 +30,9 @@ import dev.logros.data.repo.GameWithProgress
 import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.RecentUnlock
 import dev.logros.data.repo.SyncError
+import dev.logros.data.repo.TierDraft
+import dev.logros.data.repo.TierListRepository
+import dev.logros.data.repo.TierListSource
 import dev.logros.data.repo.UnlockStatRow
 import dev.logros.data.secrets.SecretStore
 import dev.logros.data.settings.SettingsStore
@@ -67,6 +70,7 @@ class RustCore private constructor(
     private val closed = AtomicBoolean(false)
 
     val achievements: AchievementRepository = RustAchievementRepository(ffiCore, live)
+    val tierLists: TierListRepository = RustTierListRepository(ffiCore, live)
     val art: GameArtRepository = RustGameArtRepository(ffiCore, live)
     val settings: SettingsStore = RustSettingsStore(ffiCore, live)
     val preferences: UserPreferencesRepository = RustUserPreferencesRepository(ffiCore, live)
@@ -147,6 +151,43 @@ class RustCore private constructor(
             )
         }
     }
+}
+
+private class RustTierListRepository(
+    private val core: LogrosCore,
+    private val live: LiveQueries,
+) : TierListRepository {
+    override fun observeLists() =
+        live.observeResults(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
+            core.tierLists().map { it.toDomain() }
+        }
+
+    override fun observeList(id: Long) =
+        live.observeResults(DataTopic.TIER_LISTS, DataTopic.GAMES, DataTopic.ACHIEVEMENTS) {
+            core.tierList(id)?.toDomain()
+        }
+
+    override suspend fun create(name: String, source: TierListSource) =
+        coreCall { core.createTierList(name, source.toFfi()) }
+
+    override suspend fun update(id: Long, name: String, source: TierListSource) =
+        coreCall { core.updateTierList(id, name, source.toFfi()) }
+
+    override suspend fun delete(id: Long) = coreCall { core.deleteTierList(id) }
+
+    override suspend fun setTiers(id: Long, tiers: List<TierDraft>) =
+        coreCall { core.setTierListTiers(id, tiers.map { it.toFfi() }) }
+
+    override suspend fun place(id: Long, key: GameKey, tierId: Long?, index: Int) =
+        coreCall { core.placeTierListGame(id, key.toFfi(), tierId, index.coerceAtLeast(0).toUInt()) }
+
+    override suspend fun add(id: Long, key: GameKey) = coreCall { core.addTierListGame(id, key.toFfi()) }
+
+    override suspend fun remove(id: Long, key: GameKey) = coreCall { core.removeTierListGame(id, key.toFfi()) }
+
+    override suspend fun export(id: Long) = coreCall { core.exportTierList(id) }
+
+    override suspend fun import(json: String) = coreCall { core.importTierList(json).toDomain() }
 }
 
 private class RustAchievementRepository(

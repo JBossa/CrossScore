@@ -39,8 +39,10 @@ pub use types::{
     Progress, PsnLevel, PsnLevelMilestone, PsnLevelTimeline, RaAwardKind, RaGameAward, Rank,
     RankSlice, RareUnlockHighlight, Rarity, RarityBreakdown, RaritySlice, RecentUnlock,
     StatGameInput, StatUnlockInput, StatsHighlights, StatsReport, SyncError, SyncErrorKind,
-    SyncInterval, SyncPhase, SyncProgress, SyncRunSnapshot, SyncState, Tier, TierCount,
-    TimeOfDayActivity, Unlock, UnlockStatRow, UserPreferences, XboxLinkStep, YearMonth,
+    SyncInterval, SyncPhase, SyncProgress, SyncRunSnapshot, SyncState, Tier, TierCount, TierDraft,
+    TierListGame, TierListImport, TierListSource, TierListSourceKind, TierListSummary,
+    TierListTier, TierListView, TimeOfDayActivity, Unlock, UnlockStatRow, UserPreferences,
+    XboxLinkStep, YearMonth,
 };
 
 uniffi::setup_scaffolding!();

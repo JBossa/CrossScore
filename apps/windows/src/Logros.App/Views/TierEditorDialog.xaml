@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog x:Class="Logros.App.Views.TierEditorDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:vistas="using:Logros.App.Views"
+               xmlns:tema="using:Logros.App.Theming"
+               Title="Editar niveles" PrimaryButtonText="Guardar" CloseButtonText="Cancelar">
+    <StackPanel Width="440" Spacing="12">
+        <ScrollViewer MaxHeight="320" x:Name="Desplazamiento">
+            <ItemsControl x:Name="Niveles" Margin="0,0,14,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vistas:TierLevelDraft">
+                        <Grid Margin="0,4" ColumnSpacing="6" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                            <Button Width="38" Padding="3" Click="AlElegirColor" Tag="{x:Bind}"
+                                    AutomationProperties.Name="Color del nivel" ToolTipService.ToolTip="{x:Bind Color}">
+                                <Border Width="28" Height="22" CornerRadius="3"
+                                        Background="{x:Bind tema:TierListColors.Pincel(Color)}" />
+                            </Button>
+                            <TextBox Grid.Column="1" Text="{x:Bind Name}" MaxLength="24" Tag="{x:Bind}"
+                                     TextChanged="AlRenombrar" AutomationProperties.Name="Nombre del nivel" />
+                            <Button Grid.Column="2" Click="AlSubir" Tag="{x:Bind}" Padding="9"
+                                    AutomationProperties.Name="Subir" ToolTipService.ToolTip="Subir">
+                                <FontIcon Glyph="&#xE70E;" FontSize="14" />
+                            </Button>
+                            <Button Grid.Column="3" Click="AlBajar" Tag="{x:Bind}" Padding="9"
+                                    AutomationProperties.Name="Bajar" ToolTipService.ToolTip="Bajar">
+                                <FontIcon Glyph="&#xE70D;" FontSize="14" />
+                            </Button>
+                            <Button Grid.Column="4" Click="AlBorrar" Tag="{x:Bind}" Padding="9"
+                                    AutomationProperties.Name="Borrar nivel" ToolTipService.ToolTip="Borrar nivel">
+                                <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <Button x:Name="Añadir" Content="Añadir nivel" Click="AlAñadir" />
+        <TextBlock x:Name="Aviso" Visibility="Collapsed" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"
+                   Text="Los juegos de este nivel volverán a Sin clasificar." />
+    </StackPanel>
+</ContentDialog>

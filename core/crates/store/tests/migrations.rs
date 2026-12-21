@@ -50,6 +50,16 @@ fn game_count(path: &Path) -> i64 {
     count(path, "SELECT COUNT(*) FROM game")
 }
 
+fn restore_pre_tier_schema(conn: &Connection, version: u32) {
+    conn.execute_batch(
+        "DROP TABLE tier_list_entry;
+         DROP TABLE tier_list_tier;
+         DROP TABLE tier_list;",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", version).unwrap();
+}
+
 /// Columna de `pragma_table_info`: nombre, tipo, `notnull` y posición en la clave primaria.
 type Column = (String, String, i64, i64);
 
@@ -662,7 +672,7 @@ fn migrates_v9_rewrites_legacy_steam_icon_urls() {
             )
             .unwrap();
         }
-        conn.execute_batch("PRAGMA user_version = 9;").unwrap();
+        restore_pre_tier_schema(&conn, 9);
     }
 
     let check_all = |db_path: &Path| {
@@ -694,16 +704,13 @@ fn migrates_v9_rewrites_legacy_steam_icon_urls() {
     };
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 11);
+    assert_eq!(SCHEMA_VERSION, 12);
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     drop(store);
     check_all(&path);
 
     // Idempotencia: re-ejecutar la migración 9 → 10 no altera ningún registro.
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch("PRAGMA user_version = 9;")
-        .unwrap();
+    restore_pre_tier_schema(&Connection::open(&path).unwrap(), 9);
     let store = Store::open(&path).unwrap();
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     drop(store);
@@ -791,7 +798,7 @@ fn migrates_v10_normalizes_xbox_urls_and_resyncs_missing_icons() {
         )
         .unwrap();
 
-        conn.execute_batch("PRAGMA user_version = 10;").unwrap();
+        restore_pre_tier_schema(&conn, 10);
     }
 
     let check_all = |db_path: &Path| {
@@ -870,21 +877,48 @@ fn migrates_v10_normalizes_xbox_urls_and_resyncs_missing_icons() {
     };
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(SCHEMA_VERSION, 11);
+    assert_eq!(SCHEMA_VERSION, 12);
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     drop(store);
     check_all(&path);
 
     // Idempotencia: re-ejecutar la migración 10 → 11 conserva exactamente el mismo estado.
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch("PRAGMA user_version = 10;")
-        .unwrap();
+    restore_pre_tier_schema(&Connection::open(&path).unwrap(), 10);
     let store = Store::open(&path).unwrap();
     assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
     drop(store);
     check_all(&path);
 
+    drop(Store::open(&fresh).unwrap());
+    assert_eq!(schema_shape(&path), schema_shape(&fresh));
+}
+
+#[test]
+fn migrates_v11_to_v12_creating_tier_tables() {
+    let (dir, path) = db_file();
+    let store = Store::open(&path).unwrap();
+    let user = account(Platform::Steam, "42");
+    store.upsert_account(&user).unwrap();
+    for id in ["1", "2"] {
+        store
+            .save_game_summary(&game(Platform::Steam, id, id), None, Some(ts(1)), None)
+            .unwrap();
+    }
+    store.put_setting("clave", Some("valor")).unwrap();
+    let games = store.game_list().unwrap();
+    drop(store);
+    restore_pre_tier_schema(&Connection::open(&path).unwrap(), 11);
+    assert_eq!(user_version(&path), 11);
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(user_version(&path), 12);
+    assert_eq!(store.accounts().unwrap(), [user]);
+    assert_eq!(store.game_list().unwrap(), games);
+    assert_eq!(store.setting("clave").unwrap().as_deref(), Some("valor"));
+    for table in ["tier_list", "tier_list_tier", "tier_list_entry"] {
+        assert_eq!(count(&path, &format!("SELECT COUNT(*) FROM {table}")), 0);
+    }
+    let fresh = dir.path().join("fresh.db");
     drop(Store::open(&fresh).unwrap());
     assert_eq!(schema_shape(&path), schema_shape(&fresh));
 }

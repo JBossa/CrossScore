@@ -4,6 +4,7 @@ import dev.logros.core.rust.RustCore
 import dev.logros.data.art.GameArtRepository
 import dev.logros.data.link.AccountService
 import dev.logros.data.repo.AchievementRepository
+import dev.logros.data.repo.TierListRepository
 import dev.logros.data.settings.SettingsStore
 import dev.logros.data.settings.UserPreferencesRepository
 import dev.logros.data.sync.SyncEngine
@@ -23,6 +24,7 @@ import org.koin.dsl.module
 val sharedModule = module {
     single { AppScope() }
     single<AchievementRepository> { get<RustCore>().achievements }
+    single<TierListRepository> { get<RustCore>().tierLists }
     single<GameArtRepository> { get<RustCore>().art }
     single<SettingsStore> { get<RustCore>().settings }
     single<UserPreferencesRepository> { get<RustCore>().preferences }

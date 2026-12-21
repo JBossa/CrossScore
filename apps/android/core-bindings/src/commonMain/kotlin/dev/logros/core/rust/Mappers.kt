@@ -59,6 +59,13 @@ import dev.logros.core.ffi.SyncPhase as FfiSyncPhase
 import dev.logros.core.ffi.SyncProgress as FfiSyncProgress
 import dev.logros.core.ffi.SyncRunSnapshot as FfiSyncRunSnapshot
 import dev.logros.core.ffi.Tier as FfiTier
+import dev.logros.core.ffi.TierDraft as FfiTierDraft
+import dev.logros.core.ffi.TierListGame as FfiTierListGame
+import dev.logros.core.ffi.TierListImport as FfiTierListImport
+import dev.logros.core.ffi.TierListSource as FfiTierListSource
+import dev.logros.core.ffi.TierListSourceKind as FfiTierListSourceKind
+import dev.logros.core.ffi.TierListSummary as FfiTierListSummary
+import dev.logros.core.ffi.TierListView as FfiTierListView
 import dev.logros.core.ffi.TimeOfDayActivity as FfiTimeOfDayActivity
 import dev.logros.core.ffi.Unlock as FfiUnlock
 import dev.logros.core.ffi.UnlockStatRow as FfiUnlockStatRow
@@ -111,6 +118,14 @@ import dev.logros.data.repo.ProfileSnapshot
 import dev.logros.data.repo.RecentUnlock
 import dev.logros.data.repo.SyncError
 import dev.logros.data.repo.SyncErrorKind
+import dev.logros.data.repo.TierDraft
+import dev.logros.data.repo.TierListGame
+import dev.logros.data.repo.TierListImport
+import dev.logros.data.repo.TierListSource
+import dev.logros.data.repo.TierListSourceKind
+import dev.logros.data.repo.TierListSummary
+import dev.logros.data.repo.TierListTier
+import dev.logros.data.repo.TierListView
 import dev.logros.data.repo.UnlockStatRow
 import dev.logros.data.settings.SyncInterval
 import dev.logros.data.settings.UserPreferences
@@ -766,3 +781,23 @@ internal fun FfiStatsReport.toDomain(): StatsReport = StatsReport(
     cumulativeTimeline = cumulativeTimeline.map { it.toDomain() },
     timeOfDay = timeOfDay.toDomain(),
 )
+
+internal fun TierListSource.toFfi() = FfiTierListSource(FfiTierListSourceKind.valueOf(kind.name), platform?.toFfi())
+
+private fun FfiTierListSource.toDomain() = TierListSource(TierListSourceKind.valueOf(kind.name), platform?.toDomain())
+
+internal fun TierDraft.toFfi() = FfiTierDraft(id, name, color)
+
+internal fun FfiTierListSummary.toDomain() = TierListSummary(
+    id, name, source.toDomain(), ranked.toInt(), total.toInt(), preview.map { it.toDomain() },
+)
+
+private fun FfiTierListGame.toDomain() = TierListGame(game.toDomain(), completed)
+
+internal fun FfiTierListView.toDomain() = TierListView(
+    id, name, source.toDomain(),
+    tiers.map { tier -> TierListTier(tier.id, tier.name, tier.color, tier.games.map { it.toDomain() }) },
+    unranked.map { it.toDomain() },
+)
+
+internal fun FfiTierListImport.toDomain() = TierListImport(listId, skipped.toInt())

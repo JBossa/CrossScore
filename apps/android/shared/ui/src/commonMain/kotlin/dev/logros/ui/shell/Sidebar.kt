@@ -102,7 +102,7 @@ private const val ADD_PROFILE_TEXT = "Agregar perfil"
 
 /** Secciones con elemento propio en la barra; a Perfiles se llega por sus filas o con L2/R2. */
 private val SIDEBAR_SECTIONS = listOf(
-    Section.HOME, Section.GAMES, Section.HALL_OF_FAME, Section.BACKLOG, Section.STATS, Section.SETTINGS,
+    Section.HOME, Section.GAMES, Section.HALL_OF_FAME, Section.BACKLOG, Section.TIER_LISTS, Section.STATS, Section.SETTINGS,
 )
 
 /** Los `FocusRequester` de los elementos de la barra: para entrar por el seleccionado y para el respaldo de foco. */
@@ -192,6 +192,7 @@ internal fun Sidebar(
                 SectionItem(Section.GAMES, LogrosIcons.Games, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.HALL_OF_FAME, LogrosIcons.Trophy, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.BACKLOG, LogrosIcons.Backlog, expanded, section, enabled, onSection, focus)
+                SectionItem(Section.TIER_LISTS, LogrosIcons.Layers, expanded, section, enabled, onSection, focus)
                 SectionItem(Section.STATS, LogrosIcons.Stats, expanded, section, enabled, onSection, focus)
             }
             ProfilesHeader(expanded)

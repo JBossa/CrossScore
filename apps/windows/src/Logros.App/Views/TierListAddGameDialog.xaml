@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog x:Class="Logros.App.Views.TierListAddGameDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:ffi="using:Logros.Core.Ffi"
+               xmlns:listas="using:Logros.Presentation.TierLists"
+               Title="Añadir juego" PrimaryButtonText="Añadir juego" CloseButtonText="Cancelar"
+               IsPrimaryButtonEnabled="False">
+    <Grid Width="420" RowDefinitions="Auto,*" RowSpacing="8">
+        <TextBox x:Name="Campo" PlaceholderText="Buscar por título…" TextChanged="AlBuscar"
+                 AutomationProperties.Name="Título del juego" />
+        <ListView x:Name="Resultados" Grid.Row="1" Height="300" SelectionChanged="AlElegir"
+                  AutomationProperties.Name="Juegos de la biblioteca">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="ffi:Game">
+                    <StackPanel Padding="0,6" Spacing="2">
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind listas:TierListTexts.PlatformLabel(Key.Platform)}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="Estado" Grid.Row="1"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+</ContentDialog>

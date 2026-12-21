@@ -22,14 +22,15 @@ public class ShellLogicTests
         Assert.Equal(Section.Games, StepSection(Section.Settings, habilitadas, -1));
         Assert.Equal(Section.HallOfFame, StepSection(Section.Games, todas, 1));
         Assert.Equal(Section.Backlog, StepSection(Section.HallOfFame, todas, 1));
-        Assert.Equal(Section.Stats, StepSection(Section.Backlog, todas, 1));
+        Assert.Equal(Section.TierLists, StepSection(Section.Backlog, todas, 1));
+        Assert.Equal(Section.Stats, StepSection(Section.TierLists, todas, 1));
         Assert.Equal(Section.Profiles, StepSection(Section.Stats, todas, 1));
     }
 
     [Fact]
     public void SectionLabelsAndTags()
     {
-        Assert.Equal(["Inicio", "Juegos", "Vitrina", "Backlog", "Estadísticas", "Perfiles", "Ajustes"],
+        Assert.Equal(["Inicio", "Juegos", "Vitrina", "Backlog", "Tier lists", "Estadísticas", "Perfiles", "Ajustes"],
             Enum.GetValues<Section>().Select(Labels.SectionLabel));
         Assert.Equal("sidebar-PROFILES", SidebarTag(Section.Profiles));
         Assert.Equal("sidebar-profile-STEAM", SidebarProfileTag(Platform.Steam));

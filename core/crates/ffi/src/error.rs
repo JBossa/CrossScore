@@ -6,7 +6,7 @@ use logros_store::StoreError;
 /// Error público devuelto por las operaciones de [`crate::LogrosCore`].
 ///
 /// Ninguna variante incluye textos de SQLite, de la red, de excepciones ajenas ni de secretos.
-/// El único texto que cruza la frontera es `Unauthorized.message` (mensajes propios del core).
+/// Los mensajes de `Unauthorized` e `InvalidInput` son textos propios del core.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
     #[error("{message}")]
@@ -25,6 +25,10 @@ pub enum CoreError {
     Closed,
     #[error("error inesperado")]
     Unexpected,
+    #[error("no encontrado")]
+    NotFound,
+    #[error("{message}")]
+    InvalidInput { message: String },
 }
 
 impl From<ConnectorError> for CoreError {
@@ -45,6 +49,11 @@ impl From<ConnectorError> for CoreError {
 impl From<StoreError> for CoreError {
     fn from(err: StoreError) -> Self {
         match err {
+            StoreError::TierListNotFound(_) | StoreError::TierNotFound(_) => Self::NotFound,
+            StoreError::InvalidTierList(message) => Self::InvalidInput { message },
+            StoreError::InvalidTierListFile(_) => Self::InvalidInput {
+                message: "El archivo no es una tier list válida.".into(),
+            },
             StoreError::UnsupportedSchemaVersion { found, .. } => {
                 Self::UnsupportedDatabaseVersion { found }
             }
